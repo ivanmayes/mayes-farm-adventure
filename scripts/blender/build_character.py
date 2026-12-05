@@ -274,7 +274,7 @@ def srgb(h):
 
 LOOK = {
     'skin': '#f4cbb2', 'lips': '#d9837f', 'blush': '#f2a49a', 'freckle': '#d08a62',
-    'hair': '#c4542a', 'hair_dark': '#8e3519', 'brows': '#b2603a',
+    'hair': '#c4542a', 'hair_dark': '#7a2b12', 'hair_light': '#e98a4f', 'brows': '#b2603a',
     'iris': '#6c8aa0', 'pupil': '#1d2328',
     'shirt': '#f6f3ea', 'shirt_print': '#8fa7d6', 'shorts': '#a9d2b0', 'fringe': '#d7ead6',
     'socks': '#fbfbf7', 'shoes': '#efeee8', 'sole': '#cfcac0', 'tie': '#f3c6cb',
@@ -590,7 +590,8 @@ def lowest(phi):
     return math.asin(max(-0.99, min(0.99, y)))
 
 
-NP, NE = 96, 30
+NP, NE = 192, 30
+CLUMPS = 26
 grid = []
 for i in range(NP):
     phi = -math.pi + 2 * math.pi * i / NP
@@ -600,7 +601,10 @@ for i in range(NP):
         e = e0 + (math.pi / 2 - e0) * (r / NE) ** 0.85
         d = Vector((math.sin(phi) * math.cos(e), math.cos(phi) * math.cos(e), math.sin(e)))
         edge = min(1.0, r / 3)
-        ridge = 0.0025 * math.sin(phi * 30) * max(0.0, d.z + 0.2) * edge
+        # Chunky clumps: rounded lobes with sharp creases between them, fading out at the crown
+        # (where they converge) and toward the hairline edge.
+        crown = 1 - (r / NE) ** 3
+        ridge = 0.0055 * (abs(math.sin(phi * CLUMPS / 2)) ** 0.5 - 0.7) * edge * crown
         off = (0.003 + 0.007 * edge) + (0.009 * max(0.0, d.z) + 0.01 * max(0.0, -d.y)) * edge + ridge
         p = head_surface(d)
         row.append(p + (p - C).normalized() * off)
@@ -628,8 +632,11 @@ solidify(hair, 0.005, offset=-1)
 hc = hair.data.color_attributes.new('Col', 'FLOAT_COLOR', 'POINT')
 for v in hair.data.vertices:
     d = hair_dir(v.co)
-    t = 0.5 + 0.5 * math.sin(math.atan2(d.x, d.y) * 30)
-    cc = Vector(srgb(LOOK['hair'])[:3]).lerp(Vector(srgb(LOOK['hair_dark'])[:3]), 0.4 * t)
+    phi = math.atan2(d.x, d.y)
+    crease = 1 - abs(math.sin(phi * CLUMPS / 2)) ** 0.5  # 1 in the creases between clumps
+    tip = max(0.0, min(1.0, (d.z - 0.3) / 0.6))  # lighter on top, where the light catches it
+    cc = Vector(srgb(LOOK['hair'])[:3]).lerp(Vector(srgb(LOOK['hair_dark'])[:3]), 0.7 * crease)
+    cc = cc.lerp(Vector(srgb(LOOK['hair_light'])[:3]), 0.35 * tip * (1 - crease))
     hc.data[v.index].color = (cc.x, cc.y, cc.z, 1)
 set_material(hair, material('Hair', '#ffffff', 0.55, vcol=True))
 rigid_to(hair, 'Head')
@@ -858,6 +865,67 @@ parts.append(face)
 
 for o in (eyes_l, eyes_r, tights, hairhelper):
     bpy.data.objects.remove(o)
+
+
+# ---------------------------------------------------------------- 5b. painted finish
+# Stylized game characters have soft shadow painted into their colours: crevices, under the hair,
+# where the shirt meets the arms. Bake ambient occlusion into each part's vertex colours, plus a
+# gentle top-to-bottom gradient on the clothes.
+def ensure_col(obj):
+    c = obj.data.color_attributes.get('Col')
+    if c:
+        return c
+    m = obj.data.materials[0]
+    bsdf = m.node_tree.nodes['Principled BSDF']
+    base = tuple(bsdf.inputs['Base Color'].default_value)
+    c = obj.data.color_attributes.new('Col', 'FLOAT_COLOR', 'POINT')
+    for i in range(len(obj.data.vertices)):
+        c.data[i].color = base
+    n = m.node_tree.nodes.new('ShaderNodeVertexColor')
+    n.layer_name = 'Col'
+    m.node_tree.links.new(n.outputs['Color'], bsdf.inputs['Base Color'])
+    return c
+
+
+scn = bpy.context.scene
+scn.render.engine = 'CYCLES'
+scn.cycles.device = 'CPU'
+scn.cycles.samples = int(os.environ.get('AO_SAMPLES', '48'))
+if scn.world is None:
+    scn.world = bpy.data.worlds.new('World')
+scn.world.light_settings.distance = 0.06
+scn.render.bake.target = 'VERTEX_COLORS'
+GRADIENT = {'Shirt': 0.12, 'Shorts': 0.14, 'Shoes': 0.08}
+AO_STRENGTH = {'Body': 0.65, 'Shirt': 0.7, 'Shorts': 0.7, 'Shoes': 0.6, 'Hair': 0.8, 'Braid': 0.7}
+for obj in [body] + parts:
+    if obj.name not in AO_STRENGTH:
+        continue
+    col = ensure_col(obj)
+    ao = obj.data.color_attributes.new('AO', 'FLOAT_COLOR', 'POINT')
+    obj.data.color_attributes.active_color = ao
+    for x in bpy.context.selected_objects:
+        x.select_set(False)
+    obj.select_set(True)
+    bpy.context.view_layer.objects.active = obj
+    bpy.ops.object.bake(type='AO', target='VERTEX_COLORS')
+    k = AO_STRENGTH[obj.name]
+    g = GRADIENT.get(obj.name, 0.0)
+    zs = [v.co.z for v in obj.data.vertices]
+    z0, z1 = min(zs), max(zs)
+    warm = obj.name == 'Body'
+    for v in obj.data.vertices:
+        a = ao.data[v.index].color[0]
+        shade = 1 - k * (1 - a)
+        t = (v.co.z - z0) / max(1e-6, z1 - z0)
+        shade *= 1 - g + g * 1.4 * t
+        r0, g0, b0, a0 = col.data[v.index].color
+        if warm:  # skin in shadow turns warmer, not grey
+            col.data[v.index].color = (r0 * (0.35 + 0.65 * shade), g0 * shade, b0 * shade * 0.95, a0)
+        else:
+            col.data[v.index].color = (r0 * shade, g0 * shade, b0 * shade, a0)
+    obj.data.color_attributes.remove(ao)
+    obj.data.color_attributes.active_color = obj.data.color_attributes.get('Col')
+    print('baked AO', obj.name, len(obj.data.vertices), flush=True)
 
 
 # ---------------------------------------------------------------- 6. export
