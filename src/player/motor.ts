@@ -7,7 +7,7 @@
 import * as THREE from 'three'
 import type RAPIER from '@dimforge/rapier3d-compat'
 import type { Heightmap } from '../terrain/heightmap'
-import { sampleHeight } from '../terrain/heightmap'
+import { sampleHeight, slopeDegrees } from '../terrain/heightmap'
 import { waterLevelAt } from '../world/water'
 import { GROUP_PLAYER, GROUP_WORLD, groups } from '../physics/colliders'
 
@@ -72,6 +72,8 @@ export class PlayerMotor {
   airTime = 0
   /** Seconds since the last landing, for the land animation. */
   sinceLanding = 10
+  /** Standing on terrain too steep to walk (a bluff face): no jumping, you slide off. */
+  onSteep = false
   jumpedAt = -10
   time = 0
 
@@ -166,12 +168,20 @@ export class PlayerMotor {
       this.vel.y = THREE.MathUtils.clamp((targetY - this.pos.y) * 3, -3, 3)
       if (inp.jump) this.vel.y = 4.5
     } else {
-      if (inp.jump && (this.grounded || this.airTime < 0.12) && this.time - this.jumpedAt > 0.25) {
+      if (inp.jump && !this.onSteep && (this.grounded || this.airTime < 0.12) && this.time - this.jumpedAt > 0.25) {
         this.vel.y = M.jump * (this.crouching ? 0.7 : 1)
         this.jumpedAt = this.time
         this.grounded = false
       }
       this.vel.y -= M.gravity * dt
+      if (this.onSteep && this.pos.y - sampleHeight(this.hm, this.pos.x, this.pos.z) < 0.3) {
+        // Slide down the face instead of hopping up it.
+        const gx = sampleHeight(this.hm, this.pos.x + 1, this.pos.z) - sampleHeight(this.hm, this.pos.x - 1, this.pos.z)
+        const gz = sampleHeight(this.hm, this.pos.x, this.pos.z + 1) - sampleHeight(this.hm, this.pos.x, this.pos.z - 1)
+        const gl = Math.hypot(gx, gz) || 1
+        this.vel.x -= (gx / gl) * M.gravity * 0.6 * dt
+        this.vel.z -= (gz / gl) * M.gravity * 0.6 * dt
+      }
       if (this.waterDepth > M.wadeDepth) this.vel.y = Math.max(this.vel.y, -6) // water drag
       this.vel.y = Math.max(this.vel.y, -55)
     }
@@ -194,7 +204,22 @@ export class PlayerMotor {
     this.syncCollider()
 
     const wasGrounded = this.grounded
-    this.grounded = !this.flying && !this.swimming && this.controller.computedGrounded()
+    // Bluff faces count as "not ground": the terrain under the feet is steeper than you can walk.
+    // On the terrain itself: is the ground under the feet too steep? Standing on something
+    // (rocks, ledges) near a bluff counts too, so the talus can't be used as a staircase.
+    const agl = this.pos.y - ground
+    let steep = false
+    if (!this.flying && !this.swimming && agl < 8) {
+      steep = slopeDegrees(this.hm, this.pos.x, this.pos.z, 1.5) > M.maxSlopeDeg + 4
+      if (!steep && agl > 0.3) {
+        for (let a = 0; a < 6 && !steep; a++) {
+          const x = this.pos.x + Math.cos(a * 1.047) * 5, z = this.pos.z + Math.sin(a * 1.047) * 5
+          steep = slopeDegrees(this.hm, x, z, 1.5) > M.maxSlopeDeg + 4
+        }
+      }
+    }
+    this.onSteep = steep
+    this.grounded = !this.flying && !this.swimming && !this.onSteep && this.controller.computedGrounded()
     if (this.grounded) {
       if (!wasGrounded && this.airTime > 0.35) this.sinceLanding = 0
       this.airTime = 0
