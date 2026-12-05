@@ -1,0 +1,134 @@
+.ld {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: grid;
+  place-items: center;
+  font-family: ui-rounded, 'SF Pro Rounded', 'Nunito', system-ui, sans-serif;
+  color: #3b2f22;
+  transition: opacity 1s ease 0.1s, backdrop-filter 1s ease;
+  -webkit-backdrop-filter: blur(14px) saturate(1.1);
+  backdrop-filter: blur(14px) saturate(1.1);
+}
+.ld--out {
+  opacity: 0;
+  pointer-events: none;
+}
+.ld-bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  /* The painted farm sits behind the glass until the 3D scene draws, then lets it show through. */
+  opacity: 0.92;
+  filter: blur(2px);
+}
+/* Once the 3D farm is drawing, let it show through the frosted glass. */
+.ld--world .ld-bg,
+.ld--ready .ld-bg {
+  opacity: 0.25;
+  transition: opacity 1.2s ease;
+}
+.ld-glass {
+  position: relative;
+  width: min(420px, 86vw);
+  padding: 28px 32px 24px;
+  border-radius: 24px;
+  text-align: center;
+  background: linear-gradient(160deg, rgba(255, 251, 240, 0.62), rgba(255, 246, 225, 0.38));
+  border: 1px solid rgba(255, 255, 255, 0.7);
+  box-shadow: 0 18px 50px rgba(60, 40, 15, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.8);
+  -webkit-backdrop-filter: blur(22px) saturate(1.3);
+  backdrop-filter: blur(22px) saturate(1.3);
+  transform: translateY(0) scale(1);
+  transition: transform 1s cubic-bezier(0.3, 0.7, 0.2, 1);
+}
+.ld--out .ld-glass {
+  transform: translateY(-14px) scale(0.97);
+}
+.ld-barn {
+  width: 150px;
+  height: auto;
+  display: block;
+  margin: 0 auto 6px;
+  filter: drop-shadow(0 4px 6px rgba(80, 40, 10, 0.2));
+}
+.ld-blades {
+  animation: ld-spin 2.6s linear infinite;
+}
+@keyframes ld-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.ld-title {
+  margin: 4px 0 2px;
+  font-size: 30px;
+  font-weight: 800;
+  letter-spacing: 0.01em;
+  color: #5a2a1c;
+}
+.ld-line {
+  margin: 0 0 18px;
+  min-height: 1.3em;
+  font-size: 15px;
+  color: #5b4a36;
+}
+/* Progress bar as a split-rail fence that fills with fresh paint. */
+.ld-fence {
+  position: relative;
+  height: 22px;
+  border-radius: 6px;
+  background: rgba(122, 90, 58, 0.18);
+  overflow: hidden;
+}
+.ld-fence-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: linear-gradient(180deg, #d9a35a, #b77a3a);
+  transition: width 0.5s ease;
+}
+.ld-fence-posts {
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(transparent 6px, rgba(255, 250, 238, 0.65) 6px 8px, transparent 8px 14px, rgba(255, 250, 238, 0.65) 14px 16px, transparent 16px),
+    repeating-linear-gradient(90deg, transparent 0 38px, rgba(90, 60, 30, 0.45) 38px 42px);
+}
+.ld-steps {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+  margin: 14px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.ld-steps li {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: rgba(122, 90, 58, 0.25);
+  transition: background 0.3s;
+}
+.ld-steps li.now {
+  background: #d9a35a;
+  animation: ld-pulse 1s ease-in-out infinite alternate;
+}
+.ld-steps li.done {
+  background: #6a8a55;
+}
+@keyframes ld-pulse {
+  to {
+    transform: scale(1.35);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ld-blades,
+  .ld-steps li.now {
+    animation: none;
+  }
+  .ld,
+  .ld-glass {
+    transition-duration: 0.01s;
+  }
+}

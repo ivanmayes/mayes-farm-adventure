@@ -35,6 +35,7 @@ import { levelBuildingPads } from './world/pads'
 import { Hud, hudReadout } from './ui/Hud'
 import { TestHooks, TEST_MODE, PERF_MODE } from './debug/testHooks'
 import { PerfOverlay } from './debug/PerfOverlay'
+import { LoadingScreen, LoadProbe } from './ui/LoadingScreen'
 
 /** Writes position/altitude into the HUD a few times a second, without React re-renders. */
 function Readout({ hm }: { hm: Heightmap }) {
@@ -114,8 +115,8 @@ export default function App() {
     }, (e) => setError(String(e)))
   }, [setHeightmap])
 
-  if (error) return <div className="loading">Couldn't load the terrain: {error}</div>
-  if (!hm) return <div className="loading">Loading the farm…</div>
+  const loading = TEST_MODE ? null : <LoadingScreen error={error} />
+  if (error || !hm) return loading ?? <div className="loading">{error ? `Couldn't load the terrain: ${error}` : 'Loading the farm…'}</div>
 
   return (
     <>
@@ -131,8 +132,10 @@ export default function App() {
         <Suspense fallback={null}>
           <World hm={hm} />
         </Suspense>
+        {!TEST_MODE && <LoadProbe />}
       </Canvas>
       <Hud />
+      {loading}
     </>
   )
 }
