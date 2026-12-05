@@ -14,6 +14,7 @@ import { Fields } from './scene/Fields'
 import { Atmosphere } from './scene/Atmosphere'
 import { CameraRig } from './controls/CameraRig'
 import { Hud, hudReadout } from './ui/Hud'
+import { TestHooks, TEST_MODE } from './debug/testHooks'
 
 /** Writes position/altitude into the HUD a few times a second, without React re-renders. */
 function Readout({ hm }: { hm: Heightmap }) {
@@ -49,6 +50,7 @@ function World({ hm }: { hm: Heightmap }) {
       <Buildings hm={hm} />
       <CameraRig hm={hm} />
       <Readout hm={hm} />
+      <TestHooks hm={hm} />
     </>
   )
 }
@@ -57,7 +59,8 @@ export default function App() {
   const hm = useWorld((s) => s.heightmap)
   const setHeightmap = useWorld((s) => s.setHeightmap)
   const [error, setError] = useState<string | null>(null)
-  const [dpr, setDpr] = useState(1.5)
+  // Test mode (?test) pins the pixel ratio and pauses the loop so screenshots repeat exactly.
+  const [dpr, setDpr] = useState(TEST_MODE ? 1 : 1.5)
 
   useEffect(() => {
     loadHeightmap().then(setHeightmap, (e) => setError(String(e)))
@@ -71,11 +74,12 @@ export default function App() {
       <Canvas
         shadows
         dpr={dpr}
+        frameloop={TEST_MODE ? 'never' : 'always'}
         camera={{ fov: 60, near: 0.5, far: 4000 }}
         gl={{ antialias: true, toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: 0.95 }}
       >
-        <PerformanceMonitor onDecline={() => setDpr(1)} onIncline={() => setDpr(1.5)} />
-        <AdaptiveDpr pixelated={false} />
+        {!TEST_MODE && <PerformanceMonitor onDecline={() => setDpr(1)} onIncline={() => setDpr(1.5)} />}
+        {!TEST_MODE && <AdaptiveDpr pixelated={false} />}
         <Suspense fallback={null}>
           <World hm={hm} />
         </Suspense>

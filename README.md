@@ -30,6 +30,19 @@ On a phone or tablet you get a joystick plus Up/Down buttons, and you drag to lo
 Share a specific view by adding `#cam=x,height,z,yawDeg,pitchDeg` to the URL,
 e.g. `#cam=-60,50,330,95,-12` looks at the west bluff line.
 
+## Tests
+
+```bash
+npm run test:e2e          # behaviour tests + screenshots of fixed views
+npm run test:e2e:update   # accept new screenshots after an intended change
+```
+
+The tests run a production build in headless Chromium with software WebGL, so
+no graphics card is needed. The first run on a new machine needs
+`npx playwright install chromium`. Opening the game with `?test` in the URL
+pauses the render loop and exposes `window.render_game_to_text()` and
+`window.advanceTime(ms)`. See CLAUDE.md for how to use them.
+
 ## Stack
 
 - Vite + React + TypeScript

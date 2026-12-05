@@ -11,7 +11,9 @@
     "terrain:dem": "tsx scripts/dem-to-heightmap.ts",
     "boundary": "tsx scripts/kml-to-boundary.ts",
     "creeks": "tsx scripts/extract-creeks.ts",
-    "aerial": "tsx scripts/aerial-to-texture.ts"
+    "aerial": "tsx scripts/aerial-to-texture.ts",
+    "test:e2e": "playwright test",
+    "test:e2e:update": "playwright test --update-snapshots"
   },
   "dependencies": {
     "@react-three/drei": "^10.7.9",
@@ -23,6 +25,7 @@
     "zustand": "^5.1.0"
   },
   "devDependencies": {
+    "@playwright/test": "^1.63.0",
     "@types/node": "^26.6.6",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
