@@ -35,7 +35,7 @@ function ribbonGeometry(hm: Heightmap, path: Path) {
       const off = (path.width / 2) * k
       const x = pts[i][0] - dz * off
       const z = pts[i][1] + dx * off
-      positions.push(x, sampleHeight(hm, x, z) + 0.12, z)
+      positions.push(x, sampleHeight(hm, x, z) + 0.15, z)
       uvs.push(u, along / path.width)
     }
     if (i > 0) {
@@ -60,6 +60,8 @@ function PathMesh({ hm, path }: { hm: Heightmap; path: Path }) {
       material: new THREE.MeshStandardMaterial({
         map,
         roughness: 1,
+        // The strip's winding depends on travel direction; draw both sides.
+        side: THREE.DoubleSide,
         polygonOffset: true,
         polygonOffsetFactor: -3,
         polygonOffsetUnits: -3,

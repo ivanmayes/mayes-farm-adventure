@@ -1,11 +1,11 @@
 {
-  "width": 769,
-  "depth": 769,
+  "width": 1201,
+  "depth": 1201,
   "sizeX": 2400,
   "sizeZ": 2400,
-  "minHeight": 410.46405029296875,
-  "maxHeight": 551.4227905273438,
-  "baseHeight": 410.46405029296875,
+  "minHeight": 410.4344787597656,
+  "maxHeight": 551.439208984375,
+  "baseHeight": 410.4344787597656,
   "source": "DEM data/usgs-3dep-dem.tif",
   "origin": {
     "lat": 36.071185,
