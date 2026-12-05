@@ -1,4 +1,4 @@
-import numpy as np, sys
+import numpy as np, sys, os
 from PIL import Image
 d=np.load('mesh.npz'); P,N,T,UV=d['P'],d['N'],d['T'],d['UV']
 H=1.3
@@ -100,6 +100,22 @@ for v in views:
     col+=sample(v['img'],c,r)*w[:,None]; wt+=w
     print(v['name'],'used',(w>0.05).mean(),flush=True)
 col/=wt[:,None]
+# Texels no concept view saw well (top of the head, inner legs, armpits): take the colour of the nearest
+# well-seen texel in 3D instead of Hunyuan's blurry 256 px paint.
+from scipy.spatial import cKDTree
+good=wt>0.08
+if os.environ.get('FILL','1')=='1' and good.sum()>0:
+    tree=cKDTree(X[good]); bad=np.where(~good)[0]
+    dd,ii=tree.query(X[bad],k=6)
+    w6=1/(dd+1e-4); w6/=w6.sum(1,keepdims=True)
+    fill=(col[good][ii]*w6[...,None]).sum(1)
+    a=np.clip(wt[bad]/0.08,0,1)[:,None]
+    col[bad]=col[bad]*a+fill*(1-a)
+    # crown of the head: nobody saw it; paint it with the hair's own colour
+    crown=bad[(X[bad,2]>1.17)&(Nn[bad,2]>0.35)]
+    hairc=np.array([0.62,0.27,0.11])
+    col[crown]=col[crown]*0.3+hairc*0.7
+    print('filled',len(bad),'crown',len(crown),flush=True)
 out=np.zeros((R,R,3),np.float32); out[TX[:,0],TX[:,1]]=col; cov[TX[:,0],TX[:,1]]=True
 # dilate seams
 for _ in range(8):
