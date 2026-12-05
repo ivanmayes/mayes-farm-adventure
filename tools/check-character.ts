@@ -12,11 +12,16 @@ import { prepareWater, getWater, waterLevelAt } from '../src/world/water.ts'
 import { buildStaticColliders } from '../src/physics/colliders.ts'
 import { PlayerMotor, type MotorInput } from '../src/player/motor.ts'
 import { layout } from '../src/world/layout.ts'
+import { treeSpots } from '../src/scene/Trees.tsx'
+import { bluffRocks } from '../src/scene/Bluffs.tsx'
 
 await R.init()
 const meta = JSON.parse(readFileSync('public/terrain/meta.json', 'utf8'))
 const b = readFileSync('public/terrain/heights.bin')
 const hm = { meta, heights: decodeHeights(meta, new Uint16Array(b.buffer, b.byteOffset, b.length / 2)) }
+// Same order as App.tsx: scatter on the survey terrain, then carve the ponds.
+treeSpots(hm)
+bluffRocks(hm)
 prepareWater(hm)
 const world = new R.World({ x: 0, y: -9.81, z: 0 })
 let t0 = performance.now()

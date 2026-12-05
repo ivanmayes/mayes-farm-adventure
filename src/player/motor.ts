@@ -164,7 +164,12 @@ export class PlayerMotor {
     } else if (this.swimming) {
       // Float with head above water, bob gently; jump gives a kick to climb out at the edge.
       const bob = Math.sin(this.time * 2.2) * 0.04
-      const targetY = this.waterLevel - M.swimFloat + bob
+      let targetY = this.waterLevel - M.swimFloat + bob
+      // Near the shore the bottom comes up to meet you: let the feet ride up the bank so you can walk out.
+      if (mag > 0.05) {
+        const ahead = sampleHeight(this.hm, this.pos.x + dirX * 0.7, this.pos.z + dirZ * 0.7)
+        targetY = Math.max(targetY, ahead + 0.05)
+      }
       this.vel.y = THREE.MathUtils.clamp((targetY - this.pos.y) * 3, -3, 3)
       if (inp.jump) this.vel.y = 4.5
     } else {

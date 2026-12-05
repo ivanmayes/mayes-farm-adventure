@@ -4,7 +4,7 @@ import { openGame, advance, state, hold } from './game'
 test('world loads and reports its state', async ({ page }) => {
   await openGame(page, [30, 45, -420, 50, -10])
   const s = await state(page)
-  expect(s.mode).toBe('fly')
+  expect(s.mode).toBe('free')
   expect(s.camera.aboveGround).toBeGreaterThan(40)
   // The farm sits roughly 300-450 m above sea level in the Ozarks.
   expect(s.camera.groundElevation).toBeGreaterThan(250)

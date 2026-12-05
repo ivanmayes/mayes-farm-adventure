@@ -7,9 +7,10 @@ import { useWorld } from './world/store'
 import { Terrain } from './scene/Terrain'
 import { Forest } from './scene/Forest'
 import { Understory } from './scene/Understory'
+import { treeSpots } from './scene/Trees'
 import { Water } from './scene/Water'
 import { Paths } from './scene/Paths'
-import { Bluffs } from './scene/Bluffs'
+import { Bluffs, bluffRocks } from './scene/Bluffs'
 import { Buildings } from './scene/Buildings'
 import { Fields } from './scene/Fields'
 import { Atmosphere } from './scene/Atmosphere'
@@ -78,7 +79,11 @@ export default function App() {
 
   useEffect(() => {
     loadHeightmap().then((hm) => {
-      prepareWater(hm) // carves the pond bowls, so it must run before anything reads the heights
+      // Scatter trees and bluff rocks on the survey terrain first (both are cached), so carving
+      // the pond bowls doesn't re-roll the forest. Then carve, before anything else reads heights.
+      treeSpots(hm)
+      bluffRocks(hm)
+      prepareWater(hm)
       setHeightmap(hm)
     }, (e) => setError(String(e)))
   }, [setHeightmap])

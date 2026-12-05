@@ -11,6 +11,7 @@ import { frameInput } from '../controls/frameInput'
 import { buildStaticColliders } from '../physics/colliders'
 import { CAPSULE, PlayerMotor, player } from './motor'
 import { DebugColliders } from './DebugColliders'
+import { registerGameState } from '../debug/testHooks'
 
 const MODEL_URL = `${import.meta.env.BASE_URL}models/mannequin.glb`
 useGLTF.preload(MODEL_URL)
@@ -104,8 +105,25 @@ export function Player({ hm }: { hm: Heightmap }) {
   }, [rapier, physics, hm])
   useEffect(() => {
     player.motor = motor
-    return () => { player.motor = null }
-  }, [motor])
+    const r2 = (n: number) => Math.round(n * 100) / 100
+    const unregister = registerGameState('player', () => ({
+      position: [r2(motor.pos.x), r2(motor.pos.y), r2(motor.pos.z)],
+      aboveGround: r2(motor.pos.y - sampleHeight(hm, motor.pos.x, motor.pos.z)),
+      speed: r2(Math.hypot(motor.actualVel.x, motor.actualVel.z)),
+      grounded: motor.grounded,
+      swimming: motor.swimming,
+      flying: motor.flying,
+      crouching: motor.crouching,
+      onSteep: motor.onSteep,
+      waterDepth: r2(motor.waterDepth),
+      status: world().status,
+      animation: st.current.current,
+    }))
+    return () => {
+      player.motor = null
+      unregister()
+    }
+  }, [motor, hm])
 
   const group = useRef<THREE.Group>(null)
   const st = useRef({

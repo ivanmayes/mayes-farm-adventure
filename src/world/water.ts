@@ -49,7 +49,9 @@ export function prepareWater(hm: Heightmap) {
     }
     level = Math.min(level, sampleHeight(hm, p.center[0], p.center[1])) + 0.35
     // Farm ponds in the Ozarks are typically 2-4 m deep in the middle.
-    const depth = Math.min(4, 1.8 + Math.min(p.radius[0], p.radius[1]) * 0.12)
+    // Capped by size so the banks stay walkable (under ~30°) and you can wade back out.
+    const rMin = Math.min(p.radius[0], p.radius[1])
+    const depth = Math.min(4, 1.8 + rMin * 0.12, rMin * 0.3)
     return { ...p, level, depth }
   })
 
@@ -98,7 +100,7 @@ export function prepareWater(hm: Heightmap) {
   }
 }
 
-/** Smooth bowl under each pond, from the shoreline down to `depth` in the middle. */
+/** Smooth bowl under each pond, from the shoreline down to `depth` in the middle, with walkable banks. */
 function carvePonds(hm: Heightmap, ponds: PondWater[]) {
   const { width, depth: rows, sizeX, sizeZ } = hm.meta
   const dx = sizeX / (width - 1)
@@ -120,8 +122,9 @@ function carvePonds(hm: Heightmap, ponds: PondWater[]) {
         const lz = x * sin + z * cos
         const e = Math.hypot(lx / p.radius[0], lz / p.radius[1])
         if (e >= 1.05) continue
+        // (1 - e²)²: flat in the middle, gentle at the shore.
         const t = Math.max(0, 1 - e * e)
-        const bottom = p.level - 0.2 - p.depth * Math.sqrt(t)
+        const bottom = p.level - 0.2 - p.depth * t * t
         const i = r * width + c
         hm.heights[i] = Math.min(hm.heights[i], bottom)
       }
