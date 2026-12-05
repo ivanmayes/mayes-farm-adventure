@@ -192,7 +192,8 @@ export function Player({ hm }: { hm: Heightmap }) {
     // ---- Camera-relative movement intent ----
     if (active) {
       s.camYaw -= inp.lookX
-      s.camPitch = THREE.MathUtils.clamp(s.camPitch - inp.lookY, -1.35, 0.95)
+      // Up to ~20° below the head: further and the camera ends up in the ground looking up.
+      s.camPitch = THREE.MathUtils.clamp(s.camPitch - inp.lookY, -1.35, 0.35)
       s.camDist = THREE.MathUtils.clamp(s.camDist * Math.pow(1.15, inp.zoom), 1.6, 18)
     }
     tmp.fwd.set(-Math.sin(s.camYaw), 0, -Math.cos(s.camYaw))
@@ -266,7 +267,8 @@ export function Player({ hm }: { hm: Heightmap }) {
       d = Math.atan2(Math.sin(d), Math.cos(d))
       g.rotation.y = s.snapCamera ? s.facing : cur + d * (1 - Math.exp(-dt * 12))
       // Swimming: the swim clips lie flat at the rig origin, so lift the body to the surface.
-      const targetY = motor.swimming ? motor.waterLevel - 0.18 : motor.pos.y
+      // Front crawl lies flat at the rig origin, so it rides at the surface; treading water sits deeper.
+      const targetY = motor.swimming ? motor.waterLevel - (hv > 0.35 ? 0.02 : 0.15) : motor.pos.y
       s.visualY = s.snapCamera ? targetY : THREE.MathUtils.lerp(s.visualY, targetY, 1 - Math.exp(-dt * (motor.swimming ? 6 : 30)))
       if (!motor.swimming && Math.abs(s.visualY - motor.pos.y) > 0.6) s.visualY = motor.pos.y
       g.position.set(motor.pos.x, s.visualY, motor.pos.z)
@@ -288,12 +290,17 @@ export function Player({ hm }: { hm: Heightmap }) {
       const cp = Math.cos(s.camPitch)
       const off = new THREE.Vector3(Math.sin(s.camYaw) * cp, -Math.sin(s.camPitch), Math.cos(s.camYaw) * cp)
       let dist = s.camDist
-      // Pull the camera in front of anything between it and the character.
+      // Pull the camera in front of objects (walls, trunks, rocks) between it and the character.
+      // The terrain is handled below by lifting the camera instead: pulling in against a
+      // hillside leaves it at the character's feet looking up.
       const ray = new rapier.Ray(s.camTarget, off)
-      const hit = physics.castRay(ray, dist + 0.3, true, undefined, undefined, motor.collider)
+      const T = rapier.ShapeType
+      const hit = physics.castRay(ray, dist + 0.3, true, undefined, undefined, motor.collider, undefined, (c) => c.shapeType() !== T.HeightField)
       if (hit) dist = Math.max(0.6, hit.timeOfImpact - 0.3)
       const want = s.camTarget.clone().addScaledVector(off, dist)
-      const ground = sampleHeight(hm, want.x, want.z) + 0.35
+      // Stay above the ground under the camera and halfway back to the character (hill crests).
+      const mid = s.camTarget.clone().lerp(want, 0.5)
+      const ground = Math.max(sampleHeight(hm, want.x, want.z) + 0.6, sampleHeight(hm, mid.x, mid.z) + 0.4)
       if (want.y < ground) want.y = ground
       if (motor.waterLevel > -Infinity && Math.hypot(want.x - motor.pos.x, want.z - motor.pos.z) < 30) want.y = Math.max(want.y, motor.waterLevel + 0.25)
       if (s.snapCamera) s.camPos.copy(want)

@@ -43,7 +43,9 @@ test('a building wall stops you', async ({ page }) => {
   await hold(page, 'KeyW', 10_000)
   const p = await playerState(page)
   // The barn is about 26 m long across this side; we stop at its wall, not inside.
+  // Ran west and stopped at the barn's east wall (centre x = 141, half length 13, capsule 0.3).
   expect(p.position[0]).toBeGreaterThan(141 + 12)
+  expect(p.position[0]).toBeLessThan(141 + 16)
   expect(p.grounded).toBe(true)
 })
 
@@ -59,6 +61,11 @@ test('a bluff face stops you, even jumping', async ({ page }) => {
   }
   await page.keyboard.up('KeyW')
   const end = await playerState(page)
+  // It did run up to the face (uphill is roughly south-west here)...
+  const moved = Math.hypot(end.position[0] - start.position[0], end.position[2] - start.position[2])
+  expect(moved).toBeGreaterThan(8)
+  expect(end.position[0]).toBeLessThan(start.position[0])
+  // ...but got nowhere near the 14 m top.
   expect(end.position[1] - start.position[1]).toBeLessThan(8)
 })
 

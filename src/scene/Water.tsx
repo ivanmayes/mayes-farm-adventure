@@ -5,14 +5,14 @@ import type { Heightmap } from '../terrain/heightmap'
 import { getWater, type CreekWater } from '../world/water'
 
 /** Shared water material with a slow ripple so it doesn't look like glass. */
-function useWaterMaterial(color: string) {
+function useWaterMaterial(color: string, opacity = 0.85) {
   return useMemo(() => {
     const mat = new THREE.MeshStandardMaterial({
       color,
       roughness: 0.12,
       metalness: 0.35,
       transparent: true,
-      opacity: 0.85,
+      opacity,
       polygonOffset: true,
       polygonOffsetFactor: -4,
       polygonOffsetUnits: -4,
@@ -35,7 +35,7 @@ function useWaterMaterial(color: string) {
         )
     }
     return { mat, uniforms }
-  }, [color])
+  }, [color, opacity])
 }
 
 /** A ribbon of water following one creek (levels come from world/water.ts). */
@@ -70,7 +70,8 @@ function creekGeometry(creek: CreekWater) {
 
 export function Water({ hm }: { hm: Heightmap }) {
   const creekWater = useWaterMaterial('#4d6b5e')
-  const pondWater = useWaterMaterial('#3e5f66')
+  // Ponds are deep now (see world/water.ts): a bit clearer so a swimmer stays visible.
+  const pondWater = useWaterMaterial('#46707a', 0.7)
 
   // hm is only a dependency: water.ts has already computed levels from it.
   const creeks = useMemo(() => (hm ? getWater().creeks.map(creekGeometry) : []), [hm])
