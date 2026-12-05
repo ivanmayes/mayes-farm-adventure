@@ -42,7 +42,8 @@ for l in body.data.loops: vuv[l.vertex_index] = uvl[l.index].uv
 px = A[np.clip((vuv[:, 1] * img.size[1]).astype(int), 0, img.size[1] - 1), np.clip((vuv[:, 0] * img.size[0]).astype(int), 0, img.size[0] - 1), :3]
 mx, mn = px.max(1), px.min(1)
 sat = (mx - mn) / (mx + 1e-6)
-hair = (sat > 0.5) & (px[:, 0] > px[:, 1] * 1.3) & (mx > 0.12)
+hair = (sat > 0.62) & (px[:, 0] > px[:, 1] * 1.65) & (mx > 0.12)
+if os.environ.get('DUMP'): np.savez(os.environ['DUMP'], V=V, px=px); raise SystemExit
 # smooth the hair mask over the mesh (majority of neighbours, two passes)
 _e = np.array([tuple(e.vertices) for e in body.data.edges])
 for _ in range(3):
@@ -50,8 +51,68 @@ for _ in range(3):
     np.add.at(cnt, _e[:, 0], 1); np.add.at(cnt, _e[:, 1], 1)
     np.add.at(hs, _e[:, 0], hair[_e[:, 1]]); np.add.at(hs, _e[:, 1], hair[_e[:, 0]])
     hair = np.where(cnt > 0, (hs + hair) / (cnt + 1) > 0.5, hair)
+# vertices duplicated along UV seams must agree, or the seams tear when she moves
+_key = np.round(V / 1e-4).astype(np.int64)
+_, _inv = np.unique(_key, axis=0, return_inverse=True); _inv = _inv.ravel()
+_hsum = np.zeros(_inv.max() + 1); _hcnt = np.zeros(_inv.max() + 1)
+np.add.at(_hsum, _inv, hair); np.add.at(_hcnt, _inv, 1)
+hair = (_hsum / _hcnt)[_inv] >= 0.5
+# her hair never reaches below the waist (tanned legs can read as red)
+hair &= V[:, 2] > H * 0.55
 # long hair hangs inside the shoulder column, never on the arms themselves
-hair &= ~((np.abs(V[:, 0]) > 0.2) & (V[:, 2] < 0.95))
+hair &= ~((np.abs(V[:, 0]) > 0.34) & (V[:, 2] < 0.95))
+
+# --- face clean-up: image-to-3D leaves strand-like ridges across the forehead and cheeks. Smooth the skin of
+# the face a little, and shade it with normals from a much smoother copy so it reads as one clean surface.
+_hz = V[:, 2] > H * 0.80
+_hc = V[_hz].mean(0)
+facev = (~hair) & (V[:, 2] > H * 0.745) & (V[:, 1] < _hc[1] + 0.01) & (np.abs(V[:, 0]) < 0.105)
+_nb0 = np.concatenate([_e[:, 0], _e[:, 1]]); _nb1 = np.concatenate([_e[:, 1], _e[:, 0]])
+# smooth in welded space: UV-seam duplicates are one point, or the seams open into holes
+_we = np.unique(np.sort(_inv[_e], axis=1), axis=0); _we = _we[_we[:, 0] != _we[:, 1]]
+_w0 = np.concatenate([_we[:, 0], _we[:, 1]]); _w1 = np.concatenate([_we[:, 1], _we[:, 0]])
+_NW = int(_inv.max()) + 1
+def lap(Pp, mask, iters, lam):
+    Q = np.zeros((_NW, 3)); Q[_inv] = Pp
+    mk = np.zeros(_NW, bool); np.logical_or.at(mk, _inv, mask)
+    deg = np.zeros(_NW); np.add.at(deg, _w0, 1); deg = np.maximum(deg, 1)
+    for _ in range(iters):
+        acc = np.zeros_like(Q); np.add.at(acc, _w0, Q[_w1]); avg = acc / deg[:, None]
+        Q[mk] += lam * (avg[mk] - Q[mk])
+    return Q[_inv]
+# keep the eyes, nose tip and mouth crisp: smooth less in the central band
+_cx = np.abs(V[:, 0]) < 0.045
+_soft = facev & ~_cx; _mid = facev & _cx
+V2 = lap(V, _soft, int(os.environ.get('FACE_IT', '14')), 0.5)
+V2 = lap(V2, _mid, int(os.environ.get('FACE_IT_MID', '4')), 0.5)
+Vn = lap(V2, facev, 40, 0.5)
+for i in np.where(facev)[0]: body.data.vertices[int(i)].co = V2[i]
+body.data.update()
+# custom normals for the face from the smoother copy
+_tmp = body.data.copy()
+for i in np.where(facev)[0]: _tmp.vertices[int(i)].co = Vn[i]
+_tmp.update()
+_cn = np.array([tuple(v.normal) for v in _tmp.vertices]); _on = np.array([tuple(v.normal) for v in body.data.vertices])
+_w = facev.astype(float)
+for _ in range(3):  # feather the edge of the face region
+    a2 = np.zeros(len(V)); c2 = np.zeros(len(V)); np.add.at(a2, _nb0, _w[_nb1]); np.add.at(c2, _nb0, 1); _w = np.minimum(_w, a2 / np.maximum(c2, 1))
+def _wavg(A):
+    S = np.zeros((_NW, A.shape[1])); np.add.at(S, _inv, A); return S[_inv]
+_cn = _wavg(_cn); _w = np.maximum(_w, 0); _wm = np.zeros(_NW); np.maximum.at(_wm, _inv, _w); _w = _wm[_inv]
+_nn = _on * (1 - _w[:, None]) + _cn * _w[:, None]; _nn /= np.linalg.norm(_nn, axis=1, keepdims=True) + 1e-9
+body.data.normals_split_custom_set_from_vertices([tuple(x) for x in _nn])
+bpy.data.meshes.remove(_tmp)
+V = V2
+print('face verts smoothed', int(facev.sum()), flush=True)
+
+# --- where is her neck? Walk up the front centre line: the throat is the most recessed point under the chin.
+_zs = np.arange(H * 0.66, H * 0.80, 0.004); _fy = []
+for z0 in _zs:
+    m_ = (np.abs(V[:, 2] - z0) < 0.006) & (np.abs(V[:, 0]) < 0.03)
+    _fy.append(V[m_][:, 1].min() if m_.sum() > 3 else -9)
+ZC = float(_zs[int(np.argmax(_fy))])
+NECK_Y = float(max(_fy)) + 0.055
+print('neck at z', round(ZC, 3), 'front y', round(max(_fy), 3), 'y', round(NECK_Y, 3), flush=True)
 
 # --- scale the skeleton to her height (skeleton built for an MPFB child of height ~1.37)
 activate(src)
@@ -88,6 +149,14 @@ for side, sfx in ((1, 'l'), (-1, 'r')):
     for bn in ('foot_' + sfx, 'ball_' + sfx, 'ball_leaf_' + sfx):
         if bn in eb:
             e = eb[bn]; z = e.z_axis.copy(); e.head += dfoot; e.tail += dfoot; e.align_roll(z)
+def translate_bone(bn, new_head):
+    e = eb[bn]; dlt = Vector(new_head) - e.head; z = e.z_axis.copy(); e.use_connect = False
+    for c in e.children: c.use_connect = False
+    e.head += dlt; e.tail += dlt; e.align_roll(z)
+translate_bone('neck_01', (0, NECK_Y + 0.005, ZC - 0.04))
+_hd = Vector((0, NECK_Y, ZC + 0.005)) - eb['Head'].head
+for bn in [b for b in [e.name for e in eb] if b == 'Head' or (eb[b].parent and eb[b].parent.name == 'Head')]:
+    e = eb[bn]; z = e.z_axis.copy(); e.use_connect = False; e.head += _hd; e.tail += _hd; e.align_roll(z)
 eb_names = [e.name for e in eb]
 def subtree(bn):
     out = [bn]
@@ -106,12 +175,21 @@ def scale_subtree(root, piv, k):
 ARM = {}
 for side, sfx in ((1, 'l'), (-1, 'r')):
     sh = eb['upperarm_' + sfx].head.copy()
-    sel = (V[:, 0] * side > abs(sh.x) + 0.06) & (V[:, 2] > 0.45) & (V[:, 2] < sh.z + 0.05) & ~hair
+    ext = (V[~hair][:, 0] * side).max()
+    far = (V[:, 0] * side > abs(sh.x) + 0.35 * (ext - abs(sh.x))) & (V[:, 0] * side < abs(sh.x) + 0.8 * (ext - abs(sh.x))) & ~hair & (V[:, 2] > 0.4)
+    c = V[far].mean(0); _, _, vt = np.linalg.svd(V[far] - c); d = Vector(vt[0])
+    if d.x * side < 0: d = -d
+    d.normalize()
+    # put the shoulder on the arm's axis
+    t0 = (sh.x - c[0]) / d.x
+    sh_new = Vector(c) + d * t0
+    delta = sh_new - sh
+    for bn in subtree('upperarm_' + sfx):
+        e = eb[bn]; z = e.z_axis.copy(); e.use_connect = False; e.head += delta; e.tail += delta; e.align_roll(z)
+    e = eb['clavicle_' + sfx]; z = e.z_axis.copy(); e.tail = sh_new; e.align_roll(z)
+    sh = sh_new
+    sel = ((V - np.array(sh)) @ np.array(d) > 0.03) & (V[:, 0] * side > abs(sh.x)) & ~hair & (V[:, 2] > 0.4)
     P = V[sel]
-    tipi = np.argmax((P[:, 0] * side) * 1.0 - P[:, 2] * 0.3)
-    # arm axis: PCA of the arm verts
-    band = P[(P[:, 0] * side > 0.19) & (P[:, 0] * side < 0.27)]
-    d = (Vector(band.mean(0)) - sh).normalized()
     # project farthest point along d to get the fingertip distance from the shoulder
     proj = (P - np.array(sh)) @ np.array(d)
     D = float(proj.max())
@@ -127,8 +205,8 @@ for side, sfx in ((1, 'l'), (-1, 'r')):
     hsel = ((V - np.array(wr)) @ np.array(d)) > 0.01
     HP = V[hsel & (np.linalg.norm(V - np.array(wr), axis=1) < 0.16)]
     hc = HP.mean(0); _, _, hv = np.linalg.svd(HP - hc); n = Vector(hv[2])
-    if n.y > 0: n = -n
     nr = R @ Vector((0, 0, -1))
+    if n.dot(nr) < 0: n = -n
     def perp(a): return (a - d * a.dot(d)).normalized()
     a1, a2 = perp(nr), perp(n)
     th = math.atan2(a1.cross(a2).dot(d), a1.dot(a2))
@@ -171,6 +249,15 @@ for g in refbody.vertex_groups:
     if g.name not in [x.name for x in refo.vertex_groups]: refo.vertex_groups.new(name=g.name)
 _R = np.array([tuple(v.co) for v in rm_.vertices])
 print('ref posed verts', len(rm_.vertices), 'groups', len(refo.vertex_groups), 'ref bbox', _R.min(0).round(3), _R.max(0).round(3), 'scan bbox', V.min(0).round(3), V.max(0).round(3), flush=True)
+# anything standing well off her back is the hair mass, whatever colour the texture gave it
+from mathutils.bvhtree import BVHTree
+_bvh = BVHTree.FromPolygons([tuple(v.co) for v in rm_.vertices], [tuple(p.vertices) for p in rm_.polygons])
+_offb = np.zeros(len(V), bool)
+for i in np.where((V[:, 1] > 0.03) & (np.abs(V[:, 0]) < 0.24) & (V[:, 2] > H * 0.42))[0]:
+    hit = _bvh.find_nearest(Vector(V[i]))
+    _offb[i] = hit[3] is not None and hit[3] > float(os.environ.get('HAIR_OFF', '0.045'))
+print('hair by distance from the back', int((_offb & ~hair).sum()), flush=True)
+hair = hair | _offb
 activate(body)
 for g in refo.vertex_groups:
     if g.name in DEFORM and g.name not in [x.name for x in body.vertex_groups]: body.vertex_groups.new(name=g.name)
@@ -180,48 +267,93 @@ dt.layers_vgroup_select_src = 'ALL'; dt.layers_vgroup_select_dst = 'NAME'
 bpy.ops.object.modifier_apply(modifier=dt.name)
 bpy.data.objects.remove(refo); bpy.data.objects.remove(refbody); bpy.data.objects.remove(ref)
 for b in src.data.bones: b.use_deform = b.name in DEFORM
-# hair follows the head and upper back, never the arms
-neck_z = src.data.bones['neck_01'].head_local.z
-sp3_z = src.data.bones['spine_03'].head_local.z
+# --- head and hair. Everything above the neck is the head. Hair hanging below follows the body under it and
+# blends into the head over 12 cm so it never tears.
 G = {g.name: g for g in body.vertex_groups}
-for nm in ('Head', 'neck_01', 'spine_03', 'spine_02'):
+def grp(nm):
     if nm not in G: G[nm] = body.vertex_groups.new(name=nm)
-hv = np.where(hair & (V[:, 2] > sp3_z - 0.05))[0]
-# hair lying on the shoulders and back moves with the body surface under it: copy the weights of the nearest
-# non-hair torso vertex (minus any arm bones), so the shirt never pokes through
-from mathutils.kdtree import KDTree
-_skin = np.where(~hair & (np.abs(V[:, 0]) < 0.2) & (V[:, 2] > sp3_z - 0.15))[0]
-_kd = KDTree(len(_skin))
-for j, i in enumerate(_skin): _kd.insert(Vector(V[i]), j)
-_kd.balance()
+    return G[nm]
 _gn = {g.index: g.name for g in body.vertex_groups}
-_skinw = {}
-for i in _skin:
-    _skinw[int(i)] = {_gn[g.group]: g.weight for g in body.data.vertices[int(i)].groups}
-low = []
-for i in hv:
-    z = V[i, 2]
-    for g in list(body.data.vertices[i].groups):
-        body.vertex_groups[g.group].remove([int(i)])
-    if z > neck_z + 0.02:
-        G['Head'].add([int(i)], 1.0, 'REPLACE')
-    elif z > neck_z - 0.08:
-        t = (z - (neck_z - 0.08)) / 0.1
-        G['Head'].add([int(i)], t, 'REPLACE'); G['neck_01'].add([int(i)], 1 - t, 'REPLACE')
-    else:
-        low.append(int(i))
+def get_w(i): return {_gn.get(g.group, body.vertex_groups[g.group].name): g.weight for g in body.data.vertices[i].groups}
+def set_w(i, wd):
+    for g in list(body.data.vertices[i].groups): body.vertex_groups[g.group].remove([i])
+    tot = sum(wd.values()) or 1
+    for nm, w in wd.items():
+        if w > 1e-4: grp(nm).add([i], w / tot, 'REPLACE')
 ARMB = ('upperarm', 'lowerarm', 'hand', 'thumb', 'index', 'middle', 'ring', 'pinky')
-for i in low:
-    acc = {}
-    for co, j, dist in _kd.find_n(Vector(V[i]), 4):
-        for nm, w in _skinw[int(_skin[j])].items():
-            if nm.startswith(ARMB): continue
-            acc[nm] = acc.get(nm, 0) + w
-    tot = sum(acc.values()) or 1
-    for nm, w in acc.items():
-        if nm not in G: G[nm] = body.vertex_groups.new(name=nm)
-        G[nm].add([i], w / tot, 'REPLACE')
-print('hair verts reweighted', len(hv), 'from body', len(low), flush=True)
+skin_idx = np.where(~hair)[0]
+from mathutils.kdtree import KDTree
+# body weights for hanging hair come from the torso skin beside it
+_torso = np.where(~hair & (np.abs(V[:, 0]) < 0.2) & (V[:, 2] < ZC) & (V[:, 2] > H * 0.4))[0]
+_kd = KDTree(len(_torso))
+for j, i in enumerate(_torso): _kd.insert(Vector(V[i]), j)
+_kd.balance()
+_tw = {int(i): get_w(int(i)) for i in _torso}
+hv = np.where(hair)[0]
+# hanging hair follows the spine only, by height: no shoulders, hips or legs, so it sways as one sheet
+def _ss(a_, b_, x): t = min(1.0, max(0.0, (x - a_) / (b_ - a_))); return t * t * (3 - 2 * t)
+_z3 = src.data.bones['spine_03'].head_local.z; _z2 = src.data.bones['spine_02'].head_local.z
+for i in hv:
+    i = int(i); t = _ss(_z2, _z3, V[i, 2])
+    set_w(i, {'spine_03': t, 'spine_02': 1 - t})
+# the head is one rigid piece: skin from the throat up, hair from a little lower so the braid bends smoothly
+for i in range(len(V)):
+    z = V[i, 2]
+    if abs(V[i, 0]) > 0.2 and z < ZC + 0.02: continue
+    lo, hi = (ZC - 0.10, ZC + 0.02) if hair[i] else (ZC - 0.02, ZC + 0.015)
+    if z <= lo: continue
+    t = min(1.0, (z - lo) / (hi - lo)); t = t * t * (3 - 2 * t)
+    wd = {k: w * (1 - t) for k, w in get_w(i).items() if k != 'Head'}
+    if t < 1 and not wd: wd = {'neck_01': 1 - t}
+    wd['Head'] = t
+    set_w(i, wd)
+# seam duplicates share one set of weights
+_first = {}
+for i in range(len(V)):
+    k = int(_inv[i])
+    if k in _first: set_w(i, get_w(_first[k]))
+    else: _first[k] = i
+print('head/hair weights: skin', len(skin_idx), 'hair', len(hv), flush=True)
+# only what is really inside an arm may follow it: the hair mass on her back sits near the T-posed arms and
+# picks up their weights by proximity
+def _segd(P_, a_, b_):
+    ab = b_ - a_; t_ = np.clip((P_ - a_) @ ab / (ab @ ab), 0, 1)
+    return np.linalg.norm(P_ - (a_ + np.outer(t_, ab)), axis=1)
+_inarm = np.zeros(len(V), bool)
+for sfx in ('l', 'r'):
+    p0, p1, p2 = (np.array(src.data.bones[n + sfx].head_local) for n in ('upperarm_', 'lowerarm_', 'hand_'))
+    p3 = p2 + (p2 - p1) / np.linalg.norm(p2 - p1) * 0.16
+    _inarm |= (_segd(V, p0, p1) < 0.085) | (_segd(V, p1, p2) < 0.07) | (_segd(V, p2, p3) < 0.10)
+_nstrip = 0
+for i in range(len(V)):
+    if _inarm[i]: continue
+    wd = get_w(i)
+    if not any(k.startswith(ARMB) for k in wd): continue
+    wd = {k: w for k, w in wd.items() if not k.startswith(ARMB)}
+    if sum(wd.values()) < 0.2:
+        wd = {}
+        for co, j, dist in _kd.find_n(Vector(V[i]), 4):
+            for nm, w in _tw[int(_torso[j])].items():
+                if not nm.startswith(ARMB): wd[nm] = wd.get(nm, 0) + w
+    set_w(i, wd or {'spine_03': 1.0}); _nstrip += 1
+print('arm weights stripped outside the arms', _nstrip, flush=True)
+# the scan fuses hanging hair to the shoulders and sleeves. Cut those bridges, or they stretch into shards
+# when the arms come down from the T-pose.
+_armw = np.zeros(len(V))
+for i in range(len(V)):
+    _armw[i] = sum(w for k, w in get_w(i).items() if k.startswith(ARMB))
+_bm = bmesh.new(); _bm.from_mesh(body.data); _bm.verts.ensure_lookup_table()
+_cut = [f for f in _bm.faces if any(hair[v.index] for v in f.verts) and any((not hair[v.index]) and _armw[v.index] > 0.3 for v in f.verts)]
+bmesh.ops.delete(_bm, geom=_cut, context='FACES_ONLY')
+_bm.to_mesh(body.data); _bm.free()
+print('hair/arm bridge faces cut', len(_cut), flush=True)
+if os.environ.get('HAIRDUMP'):
+    _hm = _offb | (hair & ((V[:, 2] < ZC - 0.03) | (V[:, 1] > 0.0)))
+    _uvl = body.data.uv_layers.active.data
+    _tu = []; 
+    for p in body.data.polygons:
+        if all(_hm[v] for v in p.vertices): _tu.append([tuple(_uvl[l].uv) for l in list(p.loop_indices)[:3]])
+    np.save(os.environ['HAIRDUMP'], np.array(_tu)); print('hair tris dumped', len(_tu), flush=True)
 # limit to 4 influences, normalize
 activate(body)
 bpy.ops.object.vertex_group_limit_total(group_select_mode='ALL', limit=4)
