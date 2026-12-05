@@ -6,6 +6,7 @@ import { TRAMPOLINES, matDip, matTop, trampolineFx, type Trampoline as Tramp } f
 import { player } from '../player/motor'
 import { ASSIST } from '../games/trampoline/tricks'
 import { assistLevel } from '../games/trampoline/assist'
+import { skyStars, STAR_HEIGHTS } from '../games/trampoline/skyStars'
 
 /**
  * A round backyard trampoline, modelled in code in the chunky flat-shaded
@@ -142,9 +143,37 @@ function TrampolineModel({ hm, t }: { hm: Heightmap; t: Tramp }) {
   )
 }
 
+const starMat = new THREE.MeshStandardMaterial({ color: '#ffd23f', emissive: '#ffb000', emissiveIntensity: 0.6, flatShading: true })
+
+/** The Sky stars game's stars, spinning over the mat while the game runs; caught ones vanish. */
+function SkyStars() {
+  const meshes = useRef<(THREE.Mesh | null)[]>([])
+  useFrame((_, dt) => {
+    const list = skyStars.list
+    meshes.current.forEach((m, i) => {
+      if (!m) return
+      const s = list[i]
+      m.visible = !!s && !s.got
+      if (!s) return
+      m.position.set(s.x, s.y, s.z)
+      m.rotation.y += dt * 2
+    })
+  })
+  return (
+    <>
+      {STAR_HEIGHTS.map((_, i) => (
+        <mesh key={i} ref={(m) => { meshes.current[i] = m }} material={starMat} visible={false} scale={0.28}>
+          <octahedronGeometry args={[1, 0]} />
+        </mesh>
+      ))}
+    </>
+  )
+}
+
 export function Trampolines({ hm }: { hm: Heightmap }) {
   return (
     <>
+      <SkyStars />
       {TRAMPOLINES.map((t) => (
         <TrampolineModel key={t.id} hm={hm} t={t} />
       ))}

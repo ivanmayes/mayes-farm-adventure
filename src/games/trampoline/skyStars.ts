@@ -1,0 +1,62 @@
+/**
+ * Sky stars on Amirah's trampoline: ten stars hang over the mat, from 1 m up to
+ * 5.4 m. Bounce through them all in 60 seconds; the high ones need several good
+ * pumps in a row. The scene draws `skyStars.list` (src/scene/Trampoline.tsx).
+ */
+import type { Heightmap } from '../../terrain/heightmap'
+import { registerActivity, addPoints, finishActivity } from '../activities'
+import { TRAMPOLINES, matTop } from '../../world/trampolines'
+import { player } from '../../player/motor'
+import { sfx } from '../../audio/sfx'
+
+/** Heights above the mat, metres. */
+export const STAR_HEIGHTS = [1, 1.6, 2.2, 2.8, 3.3, 3.8, 4.3, 4.7, 5.1, 5.4]
+/** The hips are this far above the feet; a star counts when they pass within reach of it. */
+const HIPS = 0.9
+const REACH = { across: 0.9, up: 0.5 }
+
+export interface Star { x: number; y: number; z: number; got: boolean }
+export const skyStars: { list: Star[] } = { list: [] }
+
+/** Collect any stars the hips are passing through. Returns how many were caught. */
+export function catchStars(x: number, feetY: number, z: number): number {
+  let n = 0
+  for (const s of skyStars.list) {
+    if (s.got || Math.hypot(x - s.x, z - s.z) > REACH.across || Math.abs(feetY + HIPS - s.y) > REACH.up) continue
+    s.got = true
+    n++
+  }
+  return n
+}
+
+export function registerSkyStars(hm: Heightmap): () => void {
+  const t = TRAMPOLINES[0]
+  return registerActivity({
+    id: 'sky-stars',
+    name: 'Sky stars',
+    blurb: 'Bounce up through all ten stars in 60 seconds. Jump just before you land to go higher.',
+    place: 'trampoline',
+    start: { x: t.x - 0.5, z: t.z + 5.5, radius: 1.6 },
+    scoring: 'points',
+    units: 'stars',
+    duration: 60,
+    leaveRadius: 25,
+    onStart: () => {
+      const top = matTop(hm, t)
+      skyStars.list = STAR_HEIGHTS.map((h) => ({ x: t.x, y: top + h, z: t.z, got: false }))
+    },
+    onTick: () => {
+      const m = player.motor
+      if (!m) return
+      const n = catchStars(m.pos.x, m.pos.y, m.pos.z)
+      if (!n) return
+      sfx.pickup()
+      const left = skyStars.list.filter((s) => !s.got).length
+      addPoints(n, left ? `Star! ${left} to go` : 'All the stars!')
+      if (!left) finishActivity()
+    },
+    onEnd: () => {
+      skyStars.list = []
+    },
+  })
+}
