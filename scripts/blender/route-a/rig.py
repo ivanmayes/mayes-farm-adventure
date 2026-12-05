@@ -66,7 +66,34 @@ hair &= ~((np.abs(V[:, 0]) > 0.34) & (V[:, 2] < 0.95))
 # the face a little, and shade it with normals from a much smoother copy so it reads as one clean surface.
 _hz = V[:, 2] > H * 0.80
 _hc = V[_hz].mean(0)
-facev = (~hair) & (V[:, 2] > H * 0.745) & (V[:, 1] < _hc[1] + 0.01) & (np.abs(V[:, 0]) < 0.105)
+# (painted brows and lips are hair-coloured: the inner face oval counts as face whatever its colour)
+_inface = ((V[:, 0] - 0.004) / 0.066) ** 2 + ((V[:, 2] - 1.09 * H / 1.3) / 0.088) ** 2 < 1
+facev = ((~hair) | _inface) & (V[:, 2] > H * 0.745) & (V[:, 1] < _hc[1] + 0.01) & (np.abs(V[:, 0]) < 0.105)
+hair &= ~(_inface & (V[:, 1] < _hc[1]))
+# the face stops at the hairline and jaw: never the headband or neck
+facev &= ((V[:, 0] - 0.004) / 0.100) ** 2 + ((V[:, 2] - 1.10 * H / 1.3) / 0.118) ** 2 < 1
+# the scan has stray inner surfaces behind the face; only the front skin counts (within 2 cm of the front-most
+# point nearby), or smoothing drags inner triangles up through the cheeks
+from mathutils.kdtree import KDTree as _KD0
+_fi = np.where(facev)[0]
+_k0 = _KD0(len(_fi))
+for j, i in enumerate(_fi): _k0.insert((V[i, 0], 0.0, V[i, 2]), j)
+_k0.balance()
+for i in _fi:
+    nb = _k0.find_range((V[i, 0], 0.0, V[i, 2]), 0.012)
+    if V[i, 1] > min(V[_fi[j], 1] for _, j, _ in nb) + 0.02: facev[i] = False
+_behind = np.zeros(len(V), bool); _behind[_fi] = True; _behind &= ~facev
+_bm = bmesh.new(); _bm.from_mesh(body.data); _bm.verts.ensure_lookup_table()
+_del = [f for f in _bm.faces if all(_behind[v.index] for v in f.verts)]
+bmesh.ops.delete(_bm, geom=_del, context='FACES_ONLY'); _bm.to_mesh(body.data); _bm.free(); body.data.update()
+print('inner faces behind the face removed', len(_del), flush=True)
+_e = np.array([tuple(e.vertices) for e in body.data.edges])
+print('face verts on the front surface', int(facev.sum()), 'of', len(_fi), flush=True)
+if os.environ.get('FDBG'):
+    _r = np.sqrt(((V[:, 0] - 0.004) / 0.092) ** 2 + ((V[:, 2] - 1.10) / 0.112) ** 2)
+    _in = (_r < 0.8) & (V[:, 1] < _hc[1] + 0.01)
+    print('FDBG in', int(_in.sum()), 'facev', int((_in & facev).sum()), 'hair', int((_in & hair).sum()), 'x', int((_in & (np.abs(V[:, 0]) >= 0.105)).sum()), 'hc', _hc.round(3), 'y range of in', V[_in][:, 1].min().round(3), V[_in][:, 1].max().round(3), flush=True)
+    _in2 = (_r < 0.8) & ~_in; print('FDBG behind', int(_in2.sum()), 'y pct', np.percentile(V[_in2][:, 1], [0, 10, 50]).round(3), flush=True)
 _nb0 = np.concatenate([_e[:, 0], _e[:, 1]]); _nb1 = np.concatenate([_e[:, 1], _e[:, 0]])
 # smooth in welded space: UV-seam duplicates are one point, or the seams open into holes
 _we = np.unique(np.sort(_inv[_e], axis=1), axis=0); _we = _we[_we[:, 0] != _we[:, 1]]
@@ -78,13 +105,35 @@ def lap(Pp, mask, iters, lam):
     deg = np.zeros(_NW); np.add.at(deg, _w0, 1); deg = np.maximum(deg, 1)
     for _ in range(iters):
         acc = np.zeros_like(Q); np.add.at(acc, _w0, Q[_w1]); avg = acc / deg[:, None]
-        Q[mk] += lam * (avg[mk] - Q[mk])
+        # depth only: sliding vertices sideways would drag the painted face with them
+        Q[mk, 1] += lam * (avg[mk, 1] - Q[mk, 1])
     return Q[_inv]
 # keep the eyes, nose tip and mouth crisp: smooth less in the central band
 _cx = np.abs(V[:, 0]) < 0.045
 _soft = facev & ~_cx; _mid = facev & _cx
 V2 = lap(V, _soft, int(os.environ.get('FACE_IT', '14')), 0.5)
 V2 = lap(V2, _mid, int(os.environ.get('FACE_IT_MID', '4')), 0.5)
+# cartoon face: replace the face's depth with a blurred copy of itself (gaussian in the x/z plane), so brow ridges,
+# the sculpted mouth and scan lumps melt into one smooth surface; the nose and cheeks survive as soft shapes
+_SIG = float(os.environ.get('FACE_SIG', '0.007'))
+if _SIG > 0:
+    from mathutils.kdtree import KDTree as _KD
+    _vn0 = np.array([tuple(v.normal) for v in body.data.vertices])
+    _srcv = np.where(facev & (_vn0[:, 1] < -0.2))[0]
+    _k2 = _KD(len(_srcv))
+    for j, i in enumerate(_srcv): _k2.insert((V2[i, 0], 0.0, V2[i, 2]), j)
+    _k2.balance()
+    _er = np.sqrt(((V[:, 0] - 0.004) / 0.092) ** 2 + ((V[:, 2] - 1.10 * H / 1.3) / 0.112) ** 2)
+    _fw = 1 - np.clip((_er - 0.72) / 0.28, 0, 1); _fw = _fw * _fw * (3 - 2 * _fw)
+    _ynew = V2[:, 1].copy()
+    for i in np.where(facev & (_fw > 0))[0]:
+        nb = _k2.find_range((V2[i, 0], 0.0, V2[i, 2]), 2.5 * _SIG)
+        if len(nb) < 4: continue
+        ww = np.array([math.exp(-0.5 * (d_ / _SIG) ** 2) for _, _, d_ in nb]); yy = np.array([V2[_srcv[j], 1] for _, j, _ in nb])
+        _ynew[i] = V2[i, 1] + _fw[i] * ((ww * yy).sum() / ww.sum() - V2[i, 1])
+    # seam duplicates must land together
+    _ys = np.zeros(_NW); _yc = np.zeros(_NW); np.add.at(_ys, _inv, _ynew); np.add.at(_yc, _inv, 1)
+    V2[:, 1] = (_ys / _yc)[_inv]
 Vn = lap(V2, facev, 40, 0.5)
 for i in np.where(facev)[0]: body.data.vertices[int(i)].co = V2[i]
 body.data.update()
@@ -93,6 +142,22 @@ _tmp = body.data.copy()
 for i in np.where(facev)[0]: _tmp.vertices[int(i)].co = Vn[i]
 _tmp.update()
 _cn = np.array([tuple(v.normal) for v in _tmp.vertices]); _on = np.array([tuple(v.normal) for v in body.data.vertices])
+# The scan's triangles on the face are not consistently wound, so normals taken from the mesh shade it in patches.
+# Take them from the smooth depth field instead: always a clean, outward-facing cartoon surface.
+if _SIG > 0:
+    _k3 = _KD(len(_srcv))
+    for j, i in enumerate(_srcv): _k3.insert((V2[i, 0], 0.0, V2[i, 2]), j)
+    _k3.balance()
+    _NS = max(_SIG, 0.010)
+    def _ysm(px_, pz_):
+        nb = _k3.find_range((px_, 0.0, pz_), 2.5 * _NS)
+        if len(nb) < 3: return None
+        ww = np.array([math.exp(-0.5 * (d_ / _NS) ** 2) for _, _, d_ in nb]); yy = np.array([V2[_srcv[j], 1] for _, j, _ in nb])
+        return (ww * yy).sum() / ww.sum()
+    for i in np.where(facev)[0]:
+        a_ = _ysm(V2[i, 0] - 0.003, V2[i, 2]); b_ = _ysm(V2[i, 0] + 0.003, V2[i, 2]); c_ = _ysm(V2[i, 0], V2[i, 2] - 0.003); d_ = _ysm(V2[i, 0], V2[i, 2] + 0.003)
+        if None in (a_, b_, c_, d_): continue
+        n_ = np.array([(b_ - a_) / 0.006, -1.0, (d_ - c_) / 0.006]); _cn[i] = n_ / np.linalg.norm(n_)
 _w = facev.astype(float)
 for _ in range(3):  # feather the edge of the face region
     a2 = np.zeros(len(V)); c2 = np.zeros(len(V)); np.add.at(a2, _nb0, _w[_nb1]); np.add.at(c2, _nb0, 1); _w = np.minimum(_w, a2 / np.maximum(c2, 1))
@@ -344,15 +409,65 @@ for i in range(len(V)):
     _armw[i] = sum(w for k, w in get_w(i).items() if k.startswith(ARMB))
 _bm = bmesh.new(); _bm.from_mesh(body.data); _bm.verts.ensure_lookup_table()
 _cut = [f for f in _bm.faces if any(hair[v.index] for v in f.verts) and any((not hair[v.index]) and _armw[v.index] > 0.3 for v in f.verts)]
+# Don't leave holes: each bridge face becomes two. One stays with the hair (its arm corners get copies that move
+# with the hair), one stays with the arm (its hair corners get copies that move with the arm, painted flat with the
+# arm's own colour). They coincide in the T-pose and part cleanly when the arm comes down.
+_uvL = _bm.loops.layers.uv.active
+_dA = {}; _dB = {}
+for f in _cut:
+    vs = list(f.verts); uvs = [l[_uvL].uv.copy() for l in f.loops]
+    isarm = [(not hair[v.index]) and _armw[v.index] > 0.3 if v.index >= 0 and v.index < len(hair) else False for v in vs]
+    ish = [hair[v.index] for v in vs]
+    hv_ = [v for v, h in zip(vs, ish) if h][0]; ai = [k for k, a_ in enumerate(isarm) if a_][0]; av_ = vs[ai]
+    va = []; vb = []
+    for v, a_, h in zip(vs, isarm, ish):
+        if a_:
+            if v not in _dA: _dA[v] = _bm.verts.new(v.co, hv_)
+            va.append(_dA[v])
+        else: va.append(v)
+        if h:
+            if v not in _dB: _dB[v] = _bm.verts.new(v.co, av_)
+            vb.append(_dB[v])
+        else: vb.append(v)
+    try:
+        fa = _bm.faces.new(va, f)
+        for l, uv in zip(fa.loops, uvs): l[_uvL].uv = uv
+    except ValueError: pass
+    try:
+        fb = _bm.faces.new(vb, f)
+        for l in fb.loops: l[_uvL].uv = uvs[ai]
+    except ValueError: pass
 bmesh.ops.delete(_bm, geom=_cut, context='FACES_ONLY')
 _bm.to_mesh(body.data); _bm.free()
 print('hair/arm bridge faces cut', len(_cut), flush=True)
+if os.environ.get('SKINDUMP'):
+    # small non-skin islands on bare arms and legs are projection mistakes (white or hair-coloured blotches)
+    _reg = (_inarm | ((V[:, 2] < 0.6) & (np.abs(V[:, 0]) < 0.25))) & ~hair & ~_offb
+    _ns = ((sat < 0.27) | ((sat > 0.62) & (px[:, 0] > px[:, 1] * 1.65)) | (mx < 0.35)) & _reg
+    _nsw = np.zeros(_NW, bool); np.logical_or.at(_nsw, _inv, _ns)
+    _adj = [[] for _ in range(_NW)]
+    for a_, b_ in _we:
+        if _nsw[a_] and _nsw[b_]: _adj[a_].append(b_); _adj[b_].append(a_)
+    _seen = np.zeros(_NW, bool); _bl = np.zeros(_NW, bool)
+    for s0 in np.where(_nsw)[0]:
+        if _seen[s0]: continue
+        st = [int(s0)]; _seen[s0] = True; comp = []
+        while st:
+            x = st.pop(); comp.append(x)
+            for y in _adj[x]:
+                if not _seen[y]: _seen[y] = True; st.append(int(y))
+        if len(comp) < int(os.environ.get('BLOTCH', '120')): _bl[comp] = True
+    _blv = _bl[_inv]
+    _uvl = body.data.uv_layers.active.data; _tu = []
+    for p in body.data.polygons:
+        if max(p.vertices) < len(V) and any(_blv[v] for v in p.vertices) and all(_reg[v] for v in p.vertices): _tu.append([tuple(_uvl[l].uv) for l in list(p.loop_indices)[:3]])
+    np.save(os.environ['SKINDUMP'], np.array(_tu)); print('skin blotch tris dumped', len(_tu), flush=True)
 if os.environ.get('HAIRDUMP'):
     _hm = _offb | (hair & ((V[:, 2] < ZC - 0.03) | (V[:, 1] > 0.0)))
     _uvl = body.data.uv_layers.active.data
     _tu = []; 
     for p in body.data.polygons:
-        if all(_hm[v] for v in p.vertices): _tu.append([tuple(_uvl[l].uv) for l in list(p.loop_indices)[:3]])
+        if max(p.vertices) < len(V) and all(_hm[v] for v in p.vertices): _tu.append([tuple(_uvl[l].uv) for l in list(p.loop_indices)[:3]])
     np.save(os.environ['HAIRDUMP'], np.array(_tu)); print('hair tris dumped', len(_tu), flush=True)
 # limit to 4 influences, normalize
 activate(body)

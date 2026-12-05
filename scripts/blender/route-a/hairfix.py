@@ -1,4 +1,4 @@
-# usage: hairfix.py tris.npy albedo_in.png albedo_out.png
+# usage: hairfix.py tris.npy albedo_in.png albedo_out.png [skin]
 # Texels on the hair mass that the projection left white or shirt-coloured get hair colour, keeping their shading.
 import sys, numpy as np
 from PIL import Image, ImageDraw, ImageFilter
@@ -9,6 +9,8 @@ m = np.asarray(m.filter(ImageFilter.MaxFilter(3))) > 0
 a = np.asarray(im).astype(np.float32) / 255
 mx = a.max(2); mn = a.min(2); sat = (mx - mn) / (mx + 1e-6)
 ishair = (sat > 0.6) & (a[..., 0] > a[..., 1] * 1.6)
+if len(sys.argv) > 4:  # skin mode: keep skin-coloured texels, repaint the rest as skin
+    ishair = (sat > 0.27) & (sat < 0.62) & (mx > 0.4)
 ref = a[m & ishair]; mean = ref.mean(0); lref = np.median(ref @ [0.3, 0.6, 0.1])
 bad = m & ~ishair
 lum = a @ np.array([0.3, 0.6, 0.1], np.float32)
