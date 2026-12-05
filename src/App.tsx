@@ -21,6 +21,7 @@ import { FallingLeaves } from './scene/FallingLeaves'
 import { Ambience } from './audio/Ambience'
 import { Bluffs, bluffRocks } from './scene/Bluffs'
 import { Buildings } from './scene/Buildings'
+import { Trampolines } from './scene/Trampoline'
 import { Fields } from './scene/Fields'
 import { Atmosphere } from './scene/Atmosphere'
 import { Physics } from '@react-three/rapier'
@@ -83,6 +84,7 @@ function World({ hm }: { hm: Heightmap }) {
       <Mist hm={hm} />
       <Fireflies hm={hm} />
       <Buildings hm={hm} />
+      <Trampolines hm={hm} />
       <InputPump />
       <Physics gravity={[0, -9.81, 0]}>
         <Player hm={hm} />

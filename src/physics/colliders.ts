@@ -6,6 +6,7 @@
 import * as THREE from 'three'
 import type RAPIER from '@dimforge/rapier3d-compat'
 import type { Heightmap } from '../terrain/heightmap'
+import { sampleHeight } from '../terrain/heightmap'
 import { layout, type BuildingKind } from '../world/layout'
 import { footprint, groundUnder } from '../scene/Buildings'
 import { treeSpots } from '../scene/Trees'
@@ -13,6 +14,7 @@ import { placeTrees } from '../scene/Forest'
 import { bluffRocks } from '../scene/Bluffs'
 import { baleTransforms } from '../scene/Fields'
 import { propPlacements } from '../scene/Props'
+import { TRAMPOLINES, matTop } from '../world/trampolines'
 
 type Rapier = typeof RAPIER
 
@@ -120,6 +122,15 @@ export function buildStaticColliders(R: Rapier, world: RAPIER.World, hm: Heightm
       rq.setFromEuler(ax.set(0, p.rot, Math.PI / 2, 'YXZ'))
       add('prop', R.ColliderDesc.cylinder(0.625, 0.75).setTranslation(p.x, p.y, p.z).setRotation(rq))
     }
+  }
+
+  // Trampolines: a solid drum up to the mat, so you jump on and can't walk underneath.
+  // The bounce itself is in the character motor (src/player/motor.ts).
+  for (const t of TRAMPOLINES) {
+    const top = matTop(hm, t)
+    const bottom = Math.min(...[0, 1, 2, 3].map((i) => sampleHeight(hm, t.x + Math.cos(i * 1.57) * t.radius, t.z + Math.sin(i * 1.57) * t.radius))) - 0.2
+    const hh = (top - bottom) / 2
+    add('trampoline', R.ColliderDesc.cylinder(hh, t.radius + 0.25).setTranslation(t.x, bottom + hh, t.z))
   }
 
   return { body, counts }

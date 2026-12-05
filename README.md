@@ -54,6 +54,15 @@ e.g. `#cam=-60,50,330,95,-12` looks at the west bluff line. Start the character 
 - `npm run check:character` runs the controller headless against the real farm data
   (speed, jump height, swimming, barn wall, bluff, flying, forest).
 
+### Trampoline
+
+Amirah's trampoline is on the lawn north-west of the farmhouse, in front of the parked vehicles (`src/world/trampolines.ts`; the
+spot is a placeholder until we know where the real one stands). Jump on with Space and you
+bounce on your own. Press Space just before you land to go higher (up to about 5.5 m), press
+Space on the way up to flip (pull back for a backflip), and C to stop on the next landing.
+Double taps near it don't switch on flying (F still does). The HUD shows the height, your best
+and your flips. `npm run check:trampoline` checks the bounce headless.
+
 ### Vehicles
 
 Three vehicles to drive: a four-wheeler in the yard by the house, and an old farm truck and a

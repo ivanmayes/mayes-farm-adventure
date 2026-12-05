@@ -15,6 +15,8 @@ import { createFlyPose } from './flyPose'
 import { registerGameState } from '../debug/testHooks'
 import { garage, isStranded, strandedNear, vehicleWithinReach } from '../vehicles/garage'
 import type { VehicleSim } from '../vehicles/sim'
+import { TRAMPOLINES, matTop, trampolineFx } from '../world/trampolines'
+import { boing } from '../audio/sfx'
 
 const MODEL_URL = `${import.meta.env.BASE_URL}models/mannequin.glb`
 useGLTF.preload(MODEL_URL)
@@ -50,6 +52,10 @@ const NOMINAL: Partial<Record<string, number>> = {
 // x, z, camera yaw: on the grass ~7 m off the farmhouse's north-west corner, looking
 // west-southwest along the parked vehicles with the house wall at the left. Yaw 0 looks north (-z).
 const SPAWN: [number, number, number] = [-137, -534, (2 * Math.PI) / 3]
+/** Height of the hips: flips turn the body about this point. */
+const FLIP_PIVOT = 0.95
+const easeInOut = (t: number) => (t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2)
+
 /** Model yaw for a camera yaw: the mannequin faces +z, the camera looks down -z. */
 const faceAway = (camYaw: number) => camYaw + Math.PI
 /** Swings the third-person camera around the character without turning them (tests, photos). */
@@ -128,6 +134,15 @@ export function Player({ hm }: { hm: Heightmap }) {
       animation: st.current.current,
       driving: garage.driving?.spec.kind ?? null,
       flyPose: flyPose.state,
+      trampoline: {
+        bouncing: motor.bouncing,
+        bounces: trampolineFx.count,
+        lastBounceSpeed: r2(motor.bounceSpeed),
+        height: r2(st.current.bounceHeight),
+        best: r2(st.current.bestBounce),
+        flipping: st.current.flipDir !== 0,
+        flips: st.current.flips,
+      },
     }))
     return () => {
       player.motor = null
@@ -149,7 +164,17 @@ export function Player({ hm }: { hm: Heightmap }) {
     prompt: '',
     visualY: 0,
     snapCamera: true,
+    // Trampoline
+    flipDir: 0 as -1 | 0 | 1,
+    flipT: 0,
+    flipDur: 0.6,
+    flipAngle: 0,
+    flips: 0,
+    bounceHeight: 0,
+    bestBounce: 0,
+    seenBounces: 0,
   })
+  const pivot = useRef<THREE.Group>(null)
 
   // Reset: back to the spawn point.
   useEffect(() => {
@@ -292,6 +317,15 @@ export function Player({ hm }: { hm: Heightmap }) {
       return
     }
     if (a.has('toggleWalk')) motor.walkMode = !motor.walkMode
+    // On a trampoline, quick double jumps are pumping, not "start flying" (F still flies).
+    const trampolineDist = Math.min(...TRAMPOLINES.map((t) => Math.hypot(motor.pos.x - t.x, motor.pos.z - t.z) - t.radius))
+    const nearTrampoline = trampolineDist < 2
+    if (a.has('doubleTap') && (motor.bouncing || nearTrampoline)) a.delete('toggleFly')
+    // C while bouncing: stop on the next landing.
+    if (a.has('toggleCrouch') && motor.bouncing) {
+      motor.stopBounce = true
+      a.delete('toggleCrouch')
+    }
     if (a.has('toggleCrouch') && !motor.flying && !motor.swimming) motor.crouching = !motor.crouching
     for (const act of a) {
       const n = act.match(/^emote(\d)$/)
@@ -310,6 +344,42 @@ export function Player({ hm }: { hm: Heightmap }) {
     })
     if (motor.flying || (motor.grounded === false && motor.airTime > 0.2)) motor.crouching = false
 
+    // ---- Trampoline: height, flips, sound ----
+    if (trampolineFx.count !== s.seenBounces) {
+      // Just bounced: finish any flip that hadn't come round (no failing), play the boing.
+      s.seenBounces = trampolineFx.count
+      if (s.flipDir !== 0) {
+        if (s.flipT / s.flipDur > 0.6) s.flips++
+        s.flipDir = 0
+      }
+      boing(trampolineFx.impact)
+    }
+    if (motor.bouncing) {
+      const t = TRAMPOLINES.find((t) => t.id === trampolineFx.id)
+      if (t) {
+        const h = motor.pos.y - matTop(hm, t)
+        if (motor.time - motor.lastBounceAt < 0.05) s.bounceHeight = 0
+        s.bounceHeight = Math.max(s.bounceHeight, h)
+        s.bestBounce = Math.max(s.bestBounce, s.bounceHeight)
+      }
+      // Jump on the way up starts a flip (pull back for a backflip), if there's time to come round.
+      if (a.has('jump') && s.flipDir === 0 && motor.vel.y > 2 && motor.bounceSpeed >= 6.5) {
+        s.flipDir = my < -0.3 ? -1 : 1
+        s.flipT = 0
+        s.flipDur = THREE.MathUtils.clamp(((2 * motor.vel.y) / 22) * 0.75, 0.42, 0.9)
+      }
+    } else if (s.flipDir !== 0) {
+      s.flipDir = 0
+    }
+    if (s.flipDir !== 0) {
+      s.flipT += dt
+      if (s.flipT >= s.flipDur) {
+        s.flips++
+        s.flipDir = 0
+      }
+    }
+    s.flipAngle = s.flipDir === 0 ? 0 : s.flipDir * Math.PI * 2 * easeInOut(Math.min(1, s.flipT / s.flipDur))
+
     // ---- Animation ----
     const hv = Math.hypot(motor.actualVel.x, motor.actualVel.z)
     const moving = Math.hypot(mx, my) > 0.05
@@ -325,6 +395,12 @@ export function Player({ hm }: { hm: Heightmap }) {
       if (hv > 0.35) play(CLIP.swimMove, 0.3, THREE.MathUtils.clamp(hv / NOMINAL[CLIP.swimMove]!, 0.6, 1.8))
       else play(CLIP.swimIdle, 0.4)
       status = 'swimming'
+    } else if (s.flipDir !== 0) {
+      play(CLIP.crouchIdle, 0.08) // tucked
+      status = motor.vel.y > 0 ? 'jumping' : 'falling'
+    } else if (motor.bouncing && !motor.grounded) {
+      play(CLIP.jumpLoop, 0.15)
+      status = motor.vel.y > 0 ? 'jumping' : 'falling'
     } else if (!motor.grounded && motor.airTime > 0.12) {
       const sinceJump = motor.time - motor.jumpedAt
       if (sinceJump < 0.3) play(CLIP.jumpStart, 0.08, 1.6)
@@ -371,11 +447,18 @@ export function Player({ hm }: { hm: Heightmap }) {
       const lv = tmp.fwd.copy(motor.actualVel).applyAxisAngle(THREE.Object3D.DEFAULT_UP, -g.rotation.y)
       g.updateMatrixWorld(true)
       flyPose.update(dt, { flying: motor.flying, local: lv, yawRate })
+      if (pivot.current) pivot.current.rotation.x = s.flipAngle
     }
 
     // ---- Third-person camera ----
     if (active) {
-      const headY = motor.swimming ? motor.waterLevel + 0.35 : motor.pos.y + (motor.crouching ? 1.1 : 1.55)
+      let headY = motor.swimming ? motor.waterLevel + 0.35 : motor.pos.y + (motor.crouching ? 1.1 : 1.55)
+      // Bouncing: follow only part of the way up, so the trampoline stays in the picture.
+      const bouncingOn = motor.bouncing ? TRAMPOLINES.find((t) => t.id === trampolineFx.id) : undefined
+      if (bouncingOn) {
+        const mt = matTop(hm, bouncingOn)
+        headY = mt + 1.55 + (motor.pos.y - mt) * 0.45
+      }
       const target = tmp.dir.set(motor.pos.x, headY, motor.pos.z)
       if (s.snapCamera) s.camTarget.copy(target)
       else s.camTarget.lerp(target, 1 - Math.exp(-dt * 14))
@@ -383,13 +466,14 @@ export function Player({ hm }: { hm: Heightmap }) {
       const cp = Math.cos(s.camPitch)
       const oy = s.camYaw + playerCamera.orbit
       const off = new THREE.Vector3(Math.sin(oy) * cp, -Math.sin(s.camPitch), Math.cos(oy) * cp)
-      let dist = s.camDist
+      let dist = bouncingOn ? Math.max(s.camDist, 7) : s.camDist
       // Pull the camera in front of objects (walls, trunks, rocks) between it and the character.
       // The terrain is handled below by lifting the camera instead: pulling in against a
       // hillside leaves it at the character's feet looking up.
       const ray = new rapier.Ray(s.camTarget, off)
       const T = rapier.ShapeType
-      const hit = physics.castRay(ray, dist + 0.3, true, undefined, undefined, motor.collider, undefined, (c) => c.shapeType() !== T.HeightField)
+      // (Not while bouncing: the ray would hit the trampoline and drop the camera onto the mat.)
+      const hit = bouncingOn ? null : physics.castRay(ray, dist + 0.3, true, undefined, undefined, motor.collider, undefined, (c) => c.shapeType() !== T.HeightField)
       if (hit) dist = Math.max(0.6, hit.timeOfImpact - 0.3)
       const want = s.camTarget.clone().addScaledVector(off, dist)
       // Stay above the ground under the camera and halfway back to the character (hill crests).
@@ -411,10 +495,18 @@ export function Player({ hm }: { hm: Heightmap }) {
       const w = world()
       if (w.status !== status || w.flying !== motor.flying) useWorld.setState({ status, flying: motor.flying })
       const key = inp.gamepad ? 'Y' : 'E'
+      const jumpKey = inp.gamepad ? 'A' : 'Space'
       const near = active && !motor.flying ? vehicleWithinReach(motor.pos.x, motor.pos.z, motor.pos.y) : null
       const stuck = active && !motor.flying ? strandedNear(motor.pos.x, motor.pos.z) : null
       const prompt = stuck && (!near || isStranded(near)) ? `${key} · tow the ${stuck.spec.name.toLowerCase()} out`
-        : near ? `${key} · drive the ${near.spec.name.toLowerCase()}` : ''
+        : near ? `${key} · drive the ${near.spec.name.toLowerCase()}`
+        : motor.bouncing
+          ? `${s.bounceHeight.toFixed(1)} m · best ${s.bestBounce.toFixed(1)} m${s.flips ? ` · ${s.flips} flip${s.flips > 1 ? 's' : ''}` : ''}` +
+            // The how-to, until they've got the hang of it.
+            (s.flips < 2 || s.bestBounce < 3 ? `  ·  ${jumpKey} on landing: higher · ${jumpKey} going up: flip · C: stop` : '')
+          : trampolineDist < 5 && active && !motor.flying
+            ? `${TRAMPOLINES[0].name} · ${jumpKey} to jump on`
+            : ''
       if (prompt !== w.prompt) useWorld.setState({ prompt })
     }
   })
@@ -422,7 +514,11 @@ export function Player({ hm }: { hm: Heightmap }) {
   return (
     <>
       <group ref={group}>
-        <primitive object={model} />
+        <group ref={pivot} position-y={FLIP_PIVOT}>
+          <group position-y={-FLIP_PIVOT}>
+            <primitive object={model} />
+          </group>
+        </group>
         {debug && (
           <mesh position={[0, CAPSULE.radius + CAPSULE.halfHeight, 0]}>
             <capsuleGeometry args={[CAPSULE.radius, CAPSULE.halfHeight * 2, 4, 12]} />

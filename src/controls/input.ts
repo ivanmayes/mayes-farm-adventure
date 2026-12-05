@@ -8,6 +8,7 @@ import { world } from '../world/store'
 export type Action =
   | 'jump' // also "fly up" tap; double-tap toggles flying
   | 'toggleFly'
+  | 'doubleTap' // the jump double-tap that toggled flying (F and pad Y don't send it)
   | 'toggleWalk'
   | 'toggleCrouch'
   | 'reset'
@@ -59,6 +60,7 @@ function tapJump(now: number) {
   pending.add('jump')
   if (now - lastSpace < DOUBLE_TAP_MS) {
     pending.add('toggleFly')
+    pending.add('doubleTap')
     lastSpace = 0
   } else {
     lastSpace = now
@@ -269,6 +271,7 @@ function tapJumpInto(f: InputFrame) {
   f.actions.add('jump')
   if (now - lastSpace < DOUBLE_TAP_MS) {
     f.actions.add('toggleFly')
+    f.actions.add('doubleTap')
     lastSpace = 0
   } else {
     lastSpace = now
