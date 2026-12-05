@@ -115,11 +115,29 @@ function atv(spec: VehicleSpec): VehicleModel {
   return { root, wheels: ws, lights, lamps, brakeLamps }
 }
 
-function truck(spec: VehicleSpec): VehicleModel {
-  const root = new THREE.Group()
+interface TruckStyle {
+  paint: string
+  roof: string
+  rough: number
+  rust: boolean
+  bed: 'pickup' | 'flatbed'
+  rims: string
+  load: 'posts' | 'toolbox' | 'bale'
+}
+
+const TRUCK_STYLES: Record<'truck' | 'pickup' | 'flatbed', TruckStyle> = {
   // An old farm truck: sun-faded green paint, white roof, rust coming through.
-  const paint = mat('#6f8a6e', 0.8, 0.05)
-  const white = mat('#ddd6c4', 0.75, 0.05)
+  truck: { paint: '#6f8a6e', roof: '#ddd6c4', rough: 0.8, rust: true, bed: 'pickup', rims: '#d9d6cf', load: 'posts' },
+  // A newer red pickup, shiny, with a toolbox across the bed.
+  pickup: { paint: '#a3271f', roof: '#a3271f', rough: 0.35, rust: false, bed: 'pickup', rims: '#bfc3c7', load: 'toolbox' },
+  // A flatbed farm truck with stake posts, hauling a round bale.
+  flatbed: { paint: '#e3ddcf', roof: '#e3ddcf', rough: 0.7, rust: true, bed: 'flatbed', rims: '#8f2a1f', load: 'bale' },
+}
+
+function truck(spec: VehicleSpec, style: TruckStyle): VehicleModel {
+  const root = new THREE.Group()
+  const paint = mat(style.paint, style.rough, 0.05)
+  const white = mat(style.roof, style.rough, 0.05)
   const rust = mat('#7a4a2a', 0.95)
   const { lamps, brakeLamps } = lampMats()
   // Frame.
@@ -140,28 +158,45 @@ function truck(spec: VehicleSpec): VehicleModel {
   for (const x of [-0.88, 0.88]) for (const z of [0.94, -0.36]) root.add(mesh(box(0.06, 0.6, 0.08), white, x, 1.84, z))
   // Mirrors.
   for (const x of [-1.02, 1.02]) root.add(mesh(box(0.06, 0.18, 0.12), DARK, x, 1.72, 0.95))
-  // Bed.
-  root.add(mesh(box(1.86, 0.12, 2.15), DARK, 0, 1.0, -1.55))
-  for (const x of [-0.9, 0.9]) root.add(mesh(box(0.08, 0.48, 2.15), paint, x, 1.28, -1.55))
-  root.add(mesh(box(1.86, 0.48, 0.08), paint, 0, 1.28, -2.6))
-  root.add(mesh(box(1.86, 0.48, 0.08), paint, 0, 1.28, -0.5))
-  // Rear fender flares.
-  for (const x of [-0.95, 0.95]) root.add(mesh(box(0.08, 0.14, 1.0), paint, x, 1.08, -1.62))
+  if (style.bed === 'pickup') {
+    // Bed.
+    root.add(mesh(box(1.86, 0.12, 2.15), DARK, 0, 1.0, -1.55))
+    for (const x of [-0.9, 0.9]) root.add(mesh(box(0.08, 0.48, 2.15), paint, x, 1.28, -1.55))
+    root.add(mesh(box(1.86, 0.48, 0.08), paint, 0, 1.28, -2.6))
+    root.add(mesh(box(1.86, 0.48, 0.08), paint, 0, 1.28, -0.5))
+    // Rear fender flares.
+    for (const x of [-0.95, 0.95]) root.add(mesh(box(0.08, 0.14, 1.0), paint, x, 1.08, -1.62))
+  } else {
+    // Wooden flat deck with stake posts down each side and a headache rack behind the cab.
+    const wood = mat('#8a6a43', 0.9)
+    root.add(mesh(box(2.1, 0.12, 2.3), wood, 0, 1.12, -1.55))
+    root.add(mesh(box(2.12, 0.1, 2.32), DARK, 0, 1.02, -1.55))
+    for (const x of [-1.0, 1.0]) for (const z of [-0.6, -1.55, -2.55]) root.add(mesh(box(0.08, 0.6, 0.08), DARK, x, 1.48, z))
+    root.add(mesh(box(2.0, 0.9, 0.06), DARK, 0, 1.62, -0.45))
+    for (const x of [-0.95, 0.95]) root.add(mesh(box(0.25, 0.08, 1.0), DARK, x, 0.98, -1.62))
+  }
   // Rust on the rocker panels, wheel arches and tailgate.
-  for (const x of [-0.94, 0.94]) {
+  if (style.rust) for (const x of [-0.94, 0.94]) {
     root.add(mesh(box(0.03, 0.16, 0.9), rust, x * 1.0, 1.0, 0.3))
     root.add(mesh(box(0.03, 0.12, 0.35), rust, x * 1.01, 1.18, -1.15))
     root.add(mesh(box(0.03, 0.14, 0.3), rust, x * 1.0, 1.12, 1.45))
   }
-  root.add(mesh(box(0.5, 0.14, 0.03), rust, 0.45, 1.16, -2.65))
-  // A couple of fence posts and a feed sack in the bed, because it's a farm truck.
-  root.add(mesh(cyl(0.05, 0.05, 1.8, 6), mat('#8a6a43', 0.9), 0.3, 1.15, -1.5, Math.PI / 2))
-  root.add(mesh(cyl(0.05, 0.05, 1.8, 6), mat('#8a6a43', 0.9), 0.42, 1.15, -1.45, Math.PI / 2))
-  root.add(mesh(box(0.5, 0.25, 0.7), mat('#d8cfb3', 0.95), -0.45, 1.19, -1.9, 0, 0.3))
+  if (style.rust && style.bed === 'pickup') root.add(mesh(box(0.5, 0.14, 0.03), rust, 0.45, 1.16, -2.65))
+  if (style.load === 'posts') {
+    // A couple of fence posts and a feed sack in the bed, because it's a farm truck.
+    root.add(mesh(cyl(0.05, 0.05, 1.8, 6), mat('#8a6a43', 0.9), 0.3, 1.15, -1.5, Math.PI / 2))
+    root.add(mesh(cyl(0.05, 0.05, 1.8, 6), mat('#8a6a43', 0.9), 0.42, 1.15, -1.45, Math.PI / 2))
+    root.add(mesh(box(0.5, 0.25, 0.7), mat('#d8cfb3', 0.95), -0.45, 1.19, -1.9, 0, 0.3))
+  } else if (style.load === 'toolbox') {
+    root.add(mesh(box(1.8, 0.4, 0.5), mat('#c9ccd0', 0.3, 0.7), 0, 1.44, -0.8))
+  } else {
+    // A round bale lying on the deck.
+    root.add(mesh(cyl(0.75, 0.75, 1.25, 16), mat('#c9a95a', 0.95), 0, 1.93, -1.6, 0, 0, Math.PI / 2))
+  }
   const lights = new THREE.Object3D()
   lights.position.set(0, 1.2, 2.8)
   root.add(lights)
-  const ws = wheels(spec, '#d9d6cf')
+  const ws = wheels(spec, style.rims)
   for (const w of ws) root.add(w)
   return { root, wheels: ws, lights, lamps, brakeLamps }
 }
@@ -216,5 +251,5 @@ function tractor(spec: VehicleSpec): VehicleModel {
 }
 
 export function buildVehicleModel(kind: VehicleKind, spec: VehicleSpec): VehicleModel {
-  return kind === 'atv' ? atv(spec) : kind === 'truck' ? truck(spec) : tractor(spec)
+  return kind === 'atv' ? atv(spec) : kind === 'tractor' ? tractor(spec) : truck(spec, TRUCK_STYLES[kind])
 }

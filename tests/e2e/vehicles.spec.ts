@@ -30,8 +30,8 @@ async function vehicles(page: Page) {
 const dist = (a: number[], b: number[]) => Math.hypot(a[0] - b[0], a[2] - b[2])
 
 test('get on the four-wheeler, ride it across the yard and get off', async ({ page }) => {
-  // Standing next to the four-wheeler, west of the house.
-  await openAt(page, -234, -586, -60)
+  // Standing next to the four-wheeler, parked west of the house.
+  await openAt(page, -144, -536, 0)
   await advance(page, 500)
   await expect(page.locator('.prompt')).toContainText('four-wheeler')
   const parked = (await vehicles(page)).find('atv')
@@ -67,7 +67,7 @@ test('get on the four-wheeler, ride it across the yard and get off', async ({ pa
 })
 
 test('the tractor is slow, and slower again in low range', async ({ page }) => {
-  await openAt(page, 101, -558, -90)
+  await openAt(page, -177, -536, 0)
   await advance(page, 500)
   await page.keyboard.press('KeyE')
   await advance(page, 300)
@@ -90,4 +90,35 @@ test('the tractor is slow, and slower again in low range', async ({ page }) => {
   expect(low.fourWD).toBe(true)
   expect(low.speed).toBeGreaterThan(2)
   expect(low.speed).toBeLessThan(4.2)
+})
+
+test('a four-wheeler sunk in the pond can be towed out from the bank', async ({ page }) => {
+  // The four-wheeler in the middle of the house pond; you on the east bank, facing it.
+  await page.goto('/?test#at=-279,-628,90&veh=atv,-294,-628,90')
+  await expect(page.locator('canvas[data-ready="1"]')).toBeVisible({ timeout: 60_000 })
+  await advance(page, 2000)
+  let atv = (await vehicles(page)).find('atv')
+  expect(atv.flooded).toBe(true)
+  expect(atv.stuck).toBe('flooded')
+  await expect(page.locator('.prompt')).toContainText('tow the four-wheeler out')
+
+  await page.keyboard.press('KeyE')
+  await advance(page, 1500)
+  atv = (await vehicles(page)).find('atv')
+  expect(atv.flooded).toBe(false)
+  expect(atv.waterDepth).toBe(0)
+  expect(atv.upright).toBeGreaterThan(0.95)
+  expect(atv.wheelsOnGround).toBe(4)
+  expect(Math.hypot(atv.position[0] + 294, atv.position[2] + 628)).toBeLessThan(40) // the nearest dry bank, not far off
+})
+
+test('swimming out to a sunk four-wheeler, you can have it towed out too', async ({ page }) => {
+  await page.goto('/?test#at=-289,-628,90&veh=atv,-294,-628,90')
+  await expect(page.locator('canvas[data-ready="1"]')).toBeVisible({ timeout: 60_000 })
+  await advance(page, 2000)
+  expect((await playerState(page)).swimming).toBe(true)
+  await expect(page.locator('.prompt')).toContainText('tow the four-wheeler out')
+  await page.keyboard.press('KeyE')
+  await advance(page, 1000)
+  expect((await vehicles(page)).find('atv').waterDepth).toBe(0)
 })

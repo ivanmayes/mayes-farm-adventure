@@ -233,13 +233,39 @@ export class VehicleSim {
       const c = this.crumbs[i]
       if (Math.hypot(c.x - this.pos.x, c.z - this.pos.z) > 6) { crumb = c; break }
     }
-    if (crumb) {
+    if (crumb && this.clearAt(crumb.x, crumb.z, crumb.heading)) {
       this.place(crumb.x, crumb.z, crumb.heading)
       this.crumbs = this.crumbs.filter((c) => c.t <= crumb!.t)
     } else {
-      this.place(this.pos.x, this.pos.z, this.heading)
+      // Nowhere remembered (it was parked in the water, say): the nearest dry, gentle, open ground.
+      const [x, z] = this.nearestDry(this.pos.x, this.pos.z, this.heading)
+      // Face away from the water, so driving off doesn't put you straight back in.
+      this.place(x, z, Math.atan2(-(x - this.pos.x), -(z - this.pos.z)))
     }
     return 'towed'
+  }
+
+  /** Room for the vehicle at (x, z): dry, not mud, not steep, no tree, rock or building in the way. */
+  private clearAt(x: number, z: number, heading: number) {
+    const gy = sampleHeight(this.hm, x, z)
+    if (waterLevelAt(x, z) > -Infinity || surfaceAt(x, z, gy) === 'mud' || slopeDegrees(this.hm, x, z, 2) > 18) return false
+    const half = Math.max(...this.spec.boxes.map(([, , cz, hx, , hz]) => Math.max(hx, Math.abs(cz) + hz)))
+    const q = new THREE.Quaternion().setFromAxisAngle(UP, heading + Math.PI)
+    const hit = this.world.intersectionWithShape({ x, y: gy + 1.2, z }, q, new this.R.Cuboid(half, 0.9, half),
+      undefined, undefined, undefined, this.body, (c) => c !== this.ignore && c.shapeType() !== this.R.ShapeType.HeightField)
+    return !hit
+  }
+
+  private nearestDry(x: number, z: number, heading: number): [number, number] {
+    for (let r = 4; r <= 80; r += 3) {
+      const n = Math.ceil((2 * Math.PI * r) / 3)
+      for (let i = 0; i < n; i++) {
+        const a = (i / n) * Math.PI * 2
+        const px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r
+        if (this.clearAt(px, pz, heading)) return [px, pz]
+      }
+    }
+    return [x, z]
   }
 
   toggle4wd() {

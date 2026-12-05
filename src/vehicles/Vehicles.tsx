@@ -23,8 +23,11 @@ export function Vehicles({ hm }: { hm: Heightmap }) {
 
   const sims = useMemo(
     () => PARKED.map((p) => {
-      const v = new VehicleSim(rapier, physics, hm, SPECS[p.kind], p.x, p.z, p.heading)
-      v.rememberHere()
+      // #veh=kind,x,z,yawDeg parks one somewhere else (handy for tests and sharing a spot).
+      const m = typeof location === 'undefined' ? null : location.hash.match(new RegExp(`veh=${p.kind},([-\\d.]+),([-\\d.]+),?([-\\d.]*)`))
+      const [x, z, h] = m ? [Number(m[1]), Number(m[2]), THREE.MathUtils.degToRad(Number(m[3]) || 0)] : [p.x, p.z, p.heading]
+      const v = new VehicleSim(rapier, physics, hm, SPECS[p.kind], x, z, h)
+      if (!m) v.rememberHere()
       return v
     }),
     [rapier, physics, hm],

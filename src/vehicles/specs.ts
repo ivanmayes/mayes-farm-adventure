@@ -5,7 +5,7 @@
  * then tuned by feel with `npm run check:vehicles`.
  */
 
-export type VehicleKind = 'atv' | 'truck' | 'tractor'
+export type VehicleKind = 'atv' | 'truck' | 'pickup' | 'flatbed' | 'tractor'
 
 export interface WheelSpec {
   /** Where the suspension is mounted on the chassis (the wheel centre at full droop is `rest` below). */
@@ -73,7 +73,7 @@ export interface VehicleSpec {
   reach: number
 }
 
-export const SPECS: Record<VehicleKind, VehicleSpec> = {
+const BASE_SPECS: Record<Exclude<VehicleKind, 'pickup' | 'flatbed'>, VehicleSpec> = {
   atv: {
     kind: 'atv',
     name: 'Four-wheeler',
@@ -181,14 +181,49 @@ export const SPECS: Record<VehicleKind, VehicleSpec> = {
   },
 }
 
-const THREE_DEG = Math.PI / 180
+const TRUCK = BASE_SPECS.truck
 
-/** Where each one is parked when the farm loads: x, z, heading in radians (0 = facing north, -z). */
+export const SPECS: Record<VehicleKind, VehicleSpec> = {
+  ...BASE_SPECS,
+  // Newer pickup: same frame as the old truck, more power, a little more grip.
+  pickup: {
+    ...TRUCK,
+    kind: 'pickup',
+    name: 'Red pickup',
+    mass: 2500,
+    engine: { ...TRUCK.engine, maxForce: 15_000, power: 210_000, topSpeed: 34 },
+    grip: 1.05,
+  },
+  // Flatbed farm truck with a bale on the deck: heavy, slow to get going, high centre of mass.
+  flatbed: {
+    ...TRUCK,
+    kind: 'flatbed',
+    name: 'Flatbed truck',
+    mass: 3300,
+    com: [0, 0.85, 0.05],
+    inertia: [4200, 4500, 1400],
+    boxes: [
+      ...TRUCK.boxes.slice(0, 3), // frame, cab, hood
+      [0, 1.12, -1.55, 1.05, 0.08, 1.15], // deck
+      [0, 1.62, -0.45, 1.0, 0.45, 0.04], // headache rack
+      [0, 1.93, -1.6, 0.62, 0.72, 0.72], // the bale
+    ],
+    engine: { ...TRUCK.engine, maxForce: 15_000, power: 120_000, topSpeed: 25, coastBrake: 2400 },
+    brakeForce: 24000,
+    wadeDepth: 0.85,
+  },
+}
+
+
+/**
+ * Where each one is parked when the farm loads: x, z, heading in radians (0 = facing north, -z).
+ * All in a row on the open grass west of the house, by the end of the driveway, facing north
+ * with a clear run ahead (checked by `npm run check:vehicles -- park`).
+ */
 export const PARKED: { kind: VehicleKind; x: number; z: number; heading: number }[] = [
-  // In the yard west of the house, facing the open lawn: closest to where you start.
-  { kind: 'atv', x: -236, z: -588, heading: Math.PI * 0.62 },
-  // On the gravel pad west of the machine shed, pointed down the dirt spur toward the county road (clear of the feed bin and the big oak by it)
-  // (spots agreed with the environment thread, from the aerial photo).
-  { kind: 'truck', x: 112, z: -572, heading: THREE_DEG * 165 },
-  { kind: 'tractor', x: 104, z: -560, heading: THREE_DEG * 182 },
+  { kind: 'atv', x: -146, z: -538, heading: 0 },
+  { kind: 'pickup', x: -153, z: -538, heading: 0 },
+  { kind: 'truck', x: -160, z: -538, heading: 0 },
+  { kind: 'flatbed', x: -167, z: -538, heading: 0 },
+  { kind: 'tractor', x: -174, z: -538, heading: 0 },
 ]

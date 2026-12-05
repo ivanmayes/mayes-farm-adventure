@@ -12,7 +12,7 @@ import { buildStaticColliders } from '../physics/colliders'
 import { CAPSULE, PlayerMotor, player } from './motor'
 import { DebugColliders } from './DebugColliders'
 import { registerGameState } from '../debug/testHooks'
-import { garage, vehicleWithinReach } from '../vehicles/garage'
+import { garage, isStranded, strandedNear, vehicleWithinReach } from '../vehicles/garage'
 import type { VehicleSim } from '../vehicles/sim'
 
 const MODEL_URL = `${import.meta.env.BASE_URL}models/mannequin.glb`
@@ -250,9 +250,13 @@ export function Player({ hm }: { hm: Heightmap }) {
       if (garage.driving) {
         exit(garage.driving)
         a.delete('toggleFly')
-      } else if (!motor.flying && !motor.swimming) {
-        const v = vehicleWithinReach(motor.pos.x, motor.pos.z)
-        if (v) { enter(v); a.delete('toggleFly') }
+      } else if (!motor.flying) {
+        // Sunk or rolled over: have it towed out (from the bank, or swimming next to it).
+        // Otherwise climb in, even swimming: you can swim out to one in the pond.
+        const stuck = strandedNear(motor.pos.x, motor.pos.z)
+        const v = vehicleWithinReach(motor.pos.x, motor.pos.z, motor.pos.y)
+        if (stuck && (!v || isStranded(v))) { stuck.recover(); a.delete('toggleFly') }
+        else if (v) { enter(v); a.delete('toggleFly') }
       }
     }
     const driving = garage.driving
@@ -396,8 +400,11 @@ export function Player({ hm }: { hm: Heightmap }) {
       s.hudTimer = 0
       const w = world()
       if (w.status !== status || w.flying !== motor.flying) useWorld.setState({ status, flying: motor.flying })
-      const near = active && !motor.flying && !motor.swimming ? vehicleWithinReach(motor.pos.x, motor.pos.z) : null
-      const prompt = near ? `${inp.gamepad ? 'Y' : 'E'} · drive the ${near.spec.name.toLowerCase()}` : ''
+      const key = inp.gamepad ? 'Y' : 'E'
+      const near = active && !motor.flying ? vehicleWithinReach(motor.pos.x, motor.pos.z, motor.pos.y) : null
+      const stuck = active && !motor.flying ? strandedNear(motor.pos.x, motor.pos.z) : null
+      const prompt = stuck && (!near || isStranded(near)) ? `${key} · tow the ${stuck.spec.name.toLowerCase()} out`
+        : near ? `${key} · drive the ${near.spec.name.toLowerCase()}` : ''
       if (prompt !== w.prompt) useWorld.setState({ prompt })
     }
   })
