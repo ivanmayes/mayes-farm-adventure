@@ -16,7 +16,8 @@
     "models:animals": "tsx scripts/build-animals.ts",
     "test:e2e": "playwright test",
     "test:e2e:update": "playwright test --update-snapshots",
-    "check:character": "node tools/run-in-vite.mjs tools/check-character.ts"
+    "check:character": "node tools/run-in-vite.mjs tools/check-character.ts",
+    "perf": "node tools/perf.mjs"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "0.19.2",

@@ -25,7 +25,7 @@ import { Player } from './player/Player'
 import { player } from './player/motor'
 import { prepareWater } from './world/water'
 import { Hud, hudReadout } from './ui/Hud'
-import { TestHooks, TEST_MODE } from './debug/testHooks'
+import { TestHooks, TEST_MODE, PERF_MODE } from './debug/testHooks'
 
 /** Writes position/altitude into the HUD a few times a second, without React re-renders. */
 function Readout({ hm }: { hm: Heightmap }) {
@@ -108,8 +108,8 @@ export default function App() {
         camera={{ fov: 60, near: 0.5, far: 4000 }}
         gl={{ antialias: true, toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: 0.95 }}
       >
-        {!TEST_MODE && <PerformanceMonitor onDecline={() => setDpr(1)} onIncline={() => setDpr(1.5)} />}
-        {!TEST_MODE && <AdaptiveDpr pixelated={false} />}
+        {!TEST_MODE && !PERF_MODE && <PerformanceMonitor onDecline={() => setDpr(1)} onIncline={() => setDpr(1.5)} />}
+        {!TEST_MODE && !PERF_MODE && <AdaptiveDpr pixelated={false} />}
         <Suspense fallback={null}>
           <World hm={hm} />
         </Suspense>
