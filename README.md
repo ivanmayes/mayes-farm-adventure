@@ -58,10 +58,29 @@ e.g. `#cam=-60,50,330,95,-12` looks at the west bluff line. Start the character 
 
 Amirah's trampoline is on the porch-side lawn east of the farmhouse (`src/world/trampolines.ts`; the
 spot is a placeholder until we know where the real one stands). Jump on with Space and you
-bounce on your own. Press Space just before you land to go higher (up to about 5.5 m), press
-Space on the way up to flip (pull back for a backflip), and C to stop on the next landing.
-Double taps near it don't switch on flying (F still does). The HUD shows the height, your best
-and your flips. `npm run check:trampoline` checks the bounce headless.
+bounce on your own. Press Space just before you land to go higher (up to about 5.5 m; the shadow
+ring under you turns green when a press will pump), and C to stop on the next landing. Double
+taps near it don't switch on flying (F still does). An invisible soft net keeps you over the mat.
+
+Tricks (`src/games/trampoline/tricks.ts`, pure maths): press Space on the way up to flip (pull
+back for a backflip). Hold Space to stay tucked and spin fast, let go to open out and slow down;
+an open body stops at the next upright. Sideways on the stick (A / D) in the air twists. Q (pad B)
+is a seat drop. Each landing is graded by how far from upright you are: clean, wobbly (a smaller
+next bounce and arms out) or a flop (sit-down landing, small bounce). The sign west of the mat
+picks who's bouncing (saved in the browser):
+
+| Level | Pump window | Clean / wobbly | Notes |
+| --- | --- | --- | --- |
+| Little bouncer | 0.45 s | always clean | flips finish themselves (the old behaviour) |
+| Normal (default) | 0.30 s | within 30° / 70° | |
+| Pro | 0.20 s | within 18° / 60° | no pump ring |
+
+Games around the mat: **Trick streak** (60 s; clean landings grow a multiplier to x3, repeats
+score half then nothing, a wobble or flop ends the streak), **Sky stars** (bounce through ten stars
+from 1 m to 5.4 m in 60 s), **Copy me** (land the called tricks in order, one more each round;
+misses spell T-R-A-M-P) and the 30-second **flip challenge**. Every landing emits
+`trampoline:trick`. `npm run check:trampoline` checks the bounce and tricks headless,
+`npm run check:games` the games.
 
 ### Mini games (src/games)
 
@@ -77,7 +96,7 @@ card follow. R quits a game. The first game on it is the trampoline's 30-second 
 | `projectiles.ts` | `launch()` stones, pellets, darts, balls, lures; gravity, bounces, stone skipping on ponds and creeks, splashes; `hitscan()` |
 | `targets.ts` | `registerTarget()` cans, bullseyes, balloons, moles, bottles; hit tests, knock-down and reset |
 | `course.ts` | gates and rings in order, laps, for races and drone runs (`showCourse()` draws them) |
-| `events.ts` | typed events: `trampoline:flip`, `target:hit`, `projectile:water`, `course:gate`, `activity:start/end` |
+| `events.ts` | typed events: `trampoline:flip`, `trampoline:trick`, `target:hit`, `projectile:water`, `course:gate`, `activity:start/end` |
 | `playerApi.ts` | `playClip('OverhandThrow')`, `freezePlayer()` |
 | `fx.ts`, `src/audio/sfx.ts` | splashes, puffs, pops; tick, go, ding, fanfare, fail, whoosh, splash, plip, clank, pop sounds |
 
