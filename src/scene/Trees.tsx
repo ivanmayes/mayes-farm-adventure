@@ -14,7 +14,9 @@ export interface TreeSpot {
 }
 
 /** Grid spacing for forest scatter, meters. */
-const SPACING = 7.5
+const SPACING = 6
+/** Minimum distance between tree centres, meters: trunks are up to ~1 m in radius. */
+const MIN_GAP = 4
 
 /**
  * Where every tree goes. With the aerial photo, trees follow the real canopy
@@ -43,8 +45,22 @@ function scatterTrees(hm: Heightmap): TreeSpot[] {
     if (nearCreek(p, 5)) return true // keep the channel itself open
     return false
   }
+  // Keep trunks at least MIN_GAP apart (centre to centre), so there is always room to walk between them.
+  const taken = new Map<string, Vec2[]>()
+  const cellKey = (cx: number, cz: number) => `${cx},${cz}`
+  const crowded = (x: number, z: number) => {
+    const cx = Math.floor(x / MIN_GAP), cz = Math.floor(z / MIN_GAP)
+    for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
+      for (const [tx, tz] of taken.get(cellKey(cx + dx, cz + dz)) ?? []) if (Math.hypot(tx - x, tz - z) < MIN_GAP) return true
+    }
+    return false
+  }
   const add = (x: number, z: number, conifer: boolean, scale: number) => {
-    spots.push({ x, z, y: sampleHeight(hm, x, z), scale, conifer, tint: rand() })
+    const tint = rand()
+    if (crowded(x, z)) return
+    const k = cellKey(Math.floor(x / MIN_GAP), Math.floor(z / MIN_GAP))
+    taken.set(k, [...(taken.get(k) ?? []), [x, z]])
+    spots.push({ x, z, y: sampleHeight(hm, x, z), scale, conifer, tint })
   }
 
   for (let gz = -sizeZ / 2; gz < sizeZ / 2; gz += SPACING) {

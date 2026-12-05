@@ -23,7 +23,7 @@ const MODELS = [
   'CommonTree_1', 'CommonTree_2', 'CommonTree_3', 'CommonTree_4', 'CommonTree_5',
   'Pine_1', 'Pine_2', 'Pine_3',
   'DeadTree_1', 'DeadTree_2', 'DeadTree_3',
-  'Bush_Common',
+  'Bush_Common', 'Bush_Common_Flowers', 'Fern_1',
   'Rock_Medium_1', 'Rock_Medium_2', 'Rock_Medium_3',
   'Grass_Common_Tall', 'Grass_Wispy_Tall',
 ]
@@ -55,7 +55,7 @@ const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies(
 const doc = await io.read(join(tmp, 'd.glb'))
 await doc.transform(weld())
 
-const isLeaf = (p: Primitive) => /leaves|leaf|grass/i.test(p.getMaterial()?.getName() ?? '')
+const isLeaf = (p: Primitive) => /leaves|leaf|grass|flower/i.test(p.getMaterial()?.getName() ?? '')
 
 /** Clone a primitive with its own copies of every accessor. */
 function clonePrim(d: Document, p: Primitive) {

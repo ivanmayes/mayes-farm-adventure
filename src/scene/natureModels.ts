@@ -69,7 +69,7 @@ function partsOf(obj: THREE.Object3D): ModelPart[] {
     geo.computeBoundingSphere()
     geo.computeBoundingBox()
     const src = mesh.material as THREE.Material
-    const leaf = /leaves|leaf|grass/i.test(src.name)
+    const leaf = /leaves|leaf|grass|flower/i.test(src.name)
     parts.push({ geometry: geo, material: prepMaterial(src, leaf), leaf })
   })
   return parts

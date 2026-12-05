@@ -19,8 +19,8 @@ import { NATURE_URL, extractModels, type ModelLods } from './natureModels'
  * (in the vertex shader) inside the mid radius.
  */
 
-const NEAR = 70
-const MID = 190
+const NEAR = 40
+const MID = 160
 const REBUILD_MOVE = 8
 const GRID = 50
 
