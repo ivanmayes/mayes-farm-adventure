@@ -274,7 +274,8 @@ export function Player({ hm }: { hm: Heightmap }) {
         const seat = driving.toWorld(driving.spec.seat)
         g.quaternion.copy(driving.quat)
         g.position.copy(seat)
-        model.rotation.x = 0
+        model.quaternion.identity()
+        model.position.set(0, 0, 0)
         // Put the hips on the seat, whatever height the clip sits at.
         if (pelvis) {
           g.updateMatrixWorld(true)
