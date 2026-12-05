@@ -111,6 +111,29 @@ function prepMaterial(src: THREE.Material, leaf: boolean) {
   return m
 }
 
+/**
+ * Seasonal colour for the small plants (grass tufts, ferns, bushes, clover):
+ * multiplies on top of each material's base tint. Tree crowns are tinted per
+ * instance in Forest.tsx instead.
+ */
+const SEASON_TINT: Record<string, Record<string, [number, number, number]>> = {
+  summer: {},
+  fall: { grass: [1.1, 0.98, 0.78], leaves: [1.25, 1.0, 0.65] },
+  winter: { grass: [1.15, 0.92, 0.66], leaves: [1.2, 0.85, 0.55] },
+}
+const baseColors = new Map<THREE.Material, THREE.Color>()
+export function applySeasonToPlants(season: string) {
+  for (const [src, m] of materialCache) {
+    const name = src.name.toLowerCase()
+    const key = /grass/.test(name) ? 'grass' : /^leaves$|leaves_twistedtree/.test(name) ? 'leaves' : null
+    if (!key) continue
+    const mat = m as THREE.MeshStandardMaterial
+    if (!baseColors.has(mat)) baseColors.set(mat, mat.color.clone())
+    const t = SEASON_TINT[season]?.[key] ?? [1, 1, 1]
+    mat.color.copy(baseColors.get(mat)!).multiply(new THREE.Color(...t))
+  }
+}
+
 function partsOf(obj: THREE.Object3D): ModelPart[] {
   const parts: ModelPart[] = []
   obj.updateMatrixWorld(true)

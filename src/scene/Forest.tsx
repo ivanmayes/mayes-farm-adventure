@@ -4,7 +4,7 @@ import { useGLTF } from '@react-three/drei'
 import * as THREE from 'three'
 import type { Heightmap } from '../terrain/heightmap'
 import { treeSpots, type TreeSpot } from './Trees'
-import { NATURE_URL, WIND, extractModels, type ModelLods, type ModelPart } from './natureModels'
+import { NATURE_URL, WIND, applySeasonToPlants, extractModels, type ModelLods, type ModelPart } from './natureModels'
 import { lightingAt, useTime, type Season } from '../world/time'
 import { registerGameState } from '../debug/testHooks'
 
@@ -21,7 +21,7 @@ import { registerGameState } from '../debug/testHooks'
  * (in the vertex shader) inside the mid radius.
  */
 
-const NEAR = 55
+const NEAR = 45
 const MID = 160
 const REBUILD_MOVE = 8
 const GRID = 50
@@ -76,8 +76,19 @@ export interface PlacedTree {
   fallTint: THREE.Color
 }
 
-/** Leaf tint for a tree in a season (winter woods are bare, so only cedars show it). */
+/** Leaf tint for a tree in a season. */
 const tintFor = (t: PlacedTree, season: Season) => (season === 'fall' ? t.fallTint : t.tint)
+
+/**
+ * What a tree looks like in a season. In winter the leafy hardwoods are drawn
+ * with the kit's bare-tree models (the kit oaks without leaves are just a
+ * stubby trunk at lower detail), so the winter woods are a grey lace of limbs.
+ */
+function inSeason(t: PlacedTree, season: Season) {
+  if (season !== 'winter' || !DECIDUOUS.has(t.model)) return { model: t.model, scale: t.scale, spread: t.spread, tint: tintFor(t, season) }
+  const bare = BARE[Math.floor(hash(t.spot.x, t.spot.z, 5) * BARE.length)]
+  return { model: TREE_MODELS.indexOf(bare), scale: t.spot.scale * familyScale(bare) * (TREE_MODELS[t.model] === SYCAMORE ? 1.2 : 1), spread: 1, tint: WHITE }
+}
 
 /** Which model, size and tint each tree spot gets. Deterministic. */
 export function placeTrees(spots: TreeSpot[]): PlacedTree[] {
@@ -121,8 +132,8 @@ interface Atlas {
   frames: { w: number; h: number; y0: number }[]
 }
 
-/** Paints a side view of each tree's mid model into one texture (`bare`: deciduous trees without leaves). */
-function bakeAtlas(gl: THREE.WebGLRenderer, models: ModelLods[], bare = false): Atlas {
+/** Paints a side view of each tree's mid model into one texture. */
+function bakeAtlas(gl: THREE.WebGLRenderer, models: ModelLods[]): Atlas {
   const rows = Math.ceil(models.length / ATLAS_COLS)
   const target = new THREE.WebGLRenderTarget(CELL * ATLAS_COLS, CELL * rows, {
     colorSpace: THREE.SRGBColorSpace,
@@ -145,7 +156,7 @@ function bakeAtlas(gl: THREE.WebGLRenderer, models: ModelLods[], bare = false): 
   gl.toneMapping = THREE.NoToneMapping
   models.forEach((m, i) => {
     const group = new THREE.Group()
-    for (const p of m.mid) if (!(bare && p.leaf && DECIDUOUS.has(i))) group.add(new THREE.Mesh(p.geometry, p.material))
+    for (const p of m.mid) group.add(new THREE.Mesh(p.geometry, p.material))
     scene.add(group)
     const size = m.box.getSize(new THREE.Vector3())
     const w = Math.max(size.x, size.z) * 1.05
@@ -229,12 +240,12 @@ function FarCards({ trees, atlas, center, season }: { trees: PlacedTree[]; atlas
     const n = trees.length
     const pos = new Float32Array(n * 3), size = new Float32Array(n * 3), tint = new Float32Array(n * 3), cell = new Float32Array(n)
     trees.forEach((t, i) => {
-      const f = atlas.frames[t.model]
+      const v = inSeason(t, season)
+      const f = atlas.frames[v.model]
       pos.set([t.spot.x, t.spot.y, t.spot.z], i * 3)
-      size.set([f.w * t.scale * t.spread, f.h * t.scale, f.y0 * t.scale], i * 3)
-      const tc = tintFor(t, season)
-      tint.set([tc.r, tc.g, tc.b], i * 3)
-      cell[i] = t.model
+      size.set([f.w * v.scale * v.spread, f.h * v.scale, f.y0 * v.scale], i * 3)
+      tint.set([v.tint.r, v.tint.g, v.tint.b], i * 3)
+      cell[i] = v.model
     })
     geo.setAttribute('iPos', new THREE.InstancedBufferAttribute(pos, 3))
     geo.setAttribute('iSize', new THREE.InstancedBufferAttribute(size, 3))
@@ -318,31 +329,27 @@ export function Forest({ hm }: { hm: Heightmap }) {
   }, [scene])
   const trees = useMemo(() => placeTrees(treeSpots(hm)), [hm])
   const season = useTime((s) => s.season)
-  // Winter swaps in a second atlas painted without the deciduous leaves (made on first use).
-  const atlases = useMemo(() => new Map<string, Atlas>(), [])
-  const atlas = useMemo(() => {
-    const key = season === 'winter' ? 'bare' : 'leafy'
-    let a = atlases.get(key)
-    if (!a) atlases.set(key, (a = bakeAtlas(gl, models, key === 'bare')))
-    return a
-  }, [gl, models, season, atlases])
-  useEffect(() => () => atlases.forEach((a) => a.texture.dispose()), [atlases])
+  const atlas = useMemo(() => bakeAtlas(gl, models), [gl, models])
+  useEffect(() => () => atlas.texture.dispose(), [atlas])
   const center = useMemo(() => new THREE.Vector3(1e9, 0, 1e9), [])
 
   const { grid, near, mid } = useMemo(() => {
     const grid = new Map<string, PlacedTree[]>()
     const perModel = new Array(models.length).fill(0)
+    const perModelWinter = new Array(models.length).fill(0)
     for (const t of trees) {
       const k = `${Math.floor(t.spot.x / GRID)},${Math.floor(t.spot.z / GRID)}`
       let cell = grid.get(k)
       if (!cell) grid.set(k, (cell = []))
       cell.push(t)
       perModel[t.model]++
+      perModelWinter[inSeason(t, 'winter').model]++
     }
     // Capacity: the densest the forest gets inside each radius, per model.
     const total = trees.length || 1
     const area = hm.meta.sizeX * hm.meta.sizeZ
-    const cap = (r: number) => perModel.map((c) => Math.min(c, Math.ceil(((c / total) * total * Math.PI * r * r) / area * 3 + 50)))
+    // Size for whichever season needs more of each model (winter turns hardwoods into bare trees).
+    const cap = (r: number) => perModel.map((c0, i) => Math.max(c0, perModelWinter[i])).map((c) => Math.min(c, Math.ceil(((c / total) * total * Math.PI * r * r) / area * 3 + 50)))
     return { grid, near: makeBuckets(models, 'near', cap(NEAR), true), mid: makeBuckets(models, 'mid', cap(MID), false) }
   }, [trees, models, hm])
 
@@ -358,7 +365,10 @@ export function Forest({ hm }: { hm: Heightmap }) {
     }
   }, [near, mid, center])
 
-  useEffect(() => { center.set(1e9, 0, 1e9) }, [season, center])
+  useEffect(() => {
+    center.set(1e9, 0, 1e9)
+    applySeasonToPlants(season)
+  }, [season, center])
   // Trees inside the near/mid radius that didn't fit the instance buffers (should stay 0).
   const stats = useMemo(() => ({ dropped: 0 }), [])
   useEffect(
@@ -392,25 +402,21 @@ export function Forest({ hm }: { hm: Heightmap }) {
           tmp.p.set(t.spot.x, t.spot.y, t.spot.z)
           const d = tmp.p.distanceTo(center)
           if (d >= MID) continue
-          const b = (d < NEAR ? near : mid)[t.model]
+          const v = inSeason(t, season)
+          const b = (d < NEAR ? near : mid)[v.model]
           const i = b.count
           if (i >= b.meshes[0].instanceMatrix.count) { stats.dropped++; continue }
           tmp.q.setFromAxisAngle(tmp.up, t.rot)
-          tmp.m.compose(tmp.p, tmp.q, tmp.s.set(t.scale * t.spread, t.scale, t.scale * t.spread))
-          const tint = tintFor(t, season)
+          tmp.m.compose(tmp.p, tmp.q, tmp.s.set(v.scale * v.spread, v.scale, v.scale * v.spread))
           for (const mesh of b.meshes) {
             mesh.setMatrixAt(i, tmp.m)
-            if (mesh.instanceColor) mesh.setColorAt(i, tint)
+            if (mesh.instanceColor) mesh.setColorAt(i, v.tint)
           }
           b.count++
         }
       }
     }
-    for (const [mi, b] of [...near.entries(), ...mid.entries()]) {
-      const leafless = season === 'winter' && DECIDUOUS.has(mi)
-      b.meshes.forEach((mesh, pi) => {
-        mesh.visible = !(leafless && models[mi][near.includes(b) ? 'near' : 'mid'][pi].leaf)
-      })
+    for (const b of [...near, ...mid]) {
       for (const mesh of b.meshes) {
         mesh.count = b.count
         mesh.instanceMatrix.needsUpdate = true

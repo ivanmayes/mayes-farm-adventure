@@ -141,13 +141,8 @@ export const layout: FarmLayout = {
 
   creeks: creeksJson as Creek[],
 
-  treeLines: [
-    { id: 'hedgerow-1', points: [[143, 171], [476, 318]], spacing: 7 },
-    { id: 'hedgerow-2', points: [[170, 298], [281, 366]], spacing: 7 },
-    { id: 'hedgerow-3', points: [[310, 90], [494, 328]], spacing: 7 },
-    { id: 'hedgerow-4', points: [[189, 226], [429, 382]], spacing: 7 },
-    { id: 'yard-trees', points: [[-220, -620], [-200, -560], [-150, -640]], spacing: 18 },
-  ],
+  // Hedgerows and yard trees now come from the aerial photo's tree cover (trees.bin).
+  treeLines: [],
 
   // Cross fences splitting the valley into hay ground and pastures (placeholders until we walk them).
   // Each is clipped to the property line; gaps for roads, gates and creeks are cut in world/fences.ts.

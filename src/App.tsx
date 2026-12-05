@@ -16,6 +16,9 @@ import { Water } from './scene/Water'
 import { Paths } from './scene/Paths'
 import { Fences } from './scene/Fences'
 import { CreekDetails } from './scene/CreekDetails'
+import { WoodsFloor } from './scene/WoodsFloor'
+import { FallingLeaves } from './scene/FallingLeaves'
+import { Ambience } from './audio/Ambience'
 import { Bluffs, bluffRocks } from './scene/Bluffs'
 import { Buildings } from './scene/Buildings'
 import { Fields } from './scene/Fields'
@@ -71,6 +74,9 @@ function World({ hm }: { hm: Heightmap }) {
       <Fields hm={hm} />
       <Forest hm={hm} />
       <Understory hm={hm} />
+      <WoodsFloor hm={hm} />
+      <FallingLeaves hm={hm} />
+      <Ambience hm={hm} />
       <Animals hm={hm} />
       <Props hm={hm} />
       <Mist hm={hm} />

@@ -67,7 +67,8 @@ export function Fireflies({ hm }: { hm: Heightmap }) {
 
   useFrame(({ camera }, dt) => {
     const L = lightingAt(useTime.getState().hour)
-    const on = L.fireflies > 0.01
+    // Fireflies are a summer thing.
+    const on = L.fireflies > 0.01 && useTime.getState().season === 'summer'
     if (points.current) points.current.visible = on
     if (!on) return
     const t = (material.uniforms.uTime.value += Math.min(dt, 0.1))

@@ -84,6 +84,8 @@ const WALK_KEYS: [string, string][] = [
   ['G', 'debug view: skeleton + colliders'],
   ['E', 'get in / out of a vehicle'],
   ['V', 'free camera · T tour · R respawn'],
+  ['[ ]  ·  Y', 'time of day · season'],
+  ['M  ·  `', 'sound on/off · performance readout'],
 ]
 
 const PAD_KEYS: [string, string][] = [
@@ -161,6 +163,8 @@ const FREE_KEYS: [string, string][] = [
   ['Scroll', 'change speed'],
   ['V', 'back to the character'],
   ['T', 'start or stop the tour'],
+  ['[ ]  ·  Y', 'time of day · season'],
+  ['M  ·  `', 'sound on/off · performance readout'],
 ]
 
 export function Hud() {

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
+import { useTime } from '../world/time'
 import type { Heightmap } from '../terrain/heightmap'
 import { computeTerrainColors } from '../terrain/terrainColors'
 
@@ -342,6 +343,13 @@ export function Terrain({ hm }: { hm: Heightmap }) {
     patchMaterial(material, hm, aerial, ground)
     return { hm, ...computeTerrainColors(hm), material }
   }, [hm, aerial, ground])
+
+  // Seasons: dormant fescue in winter, a touch of straw in the fall (a plain material tint).
+  const season = useTime((s) => s.season)
+  useEffect(() => {
+    const [r, g, b] = { summer: [1, 1, 1], fall: [1.07, 0.98, 0.8], winter: [1.18, 0.92, 0.6] }[season]
+    shared.material.color.setRGB(r, g, b)
+  }, [season, shared])
 
   const chunks = useMemo(() => {
     const out: [number, number][] = []

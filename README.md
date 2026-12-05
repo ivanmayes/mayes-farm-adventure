@@ -127,13 +127,24 @@ Re-run them whenever the source data changes.
 - **Bluffs** are any terrain steeper than 28°. They're drawn as limestone with
   bedding bands, given outcrop slabs and talus boulders, and kept clear of
   trees. They're the natural barriers, and later the climbing routes.
-- **Forest and pasture**: until the aerial photo is added, everything outside
-  the property line is forest, and the farm gets trees along creeks,
-  hedgerows and scattered clumps. With `trees.bin` present, trees follow the
-  real canopy instead.
+- **Forest and pasture**: trees follow the real canopy in `trees.bin`, made from
+  the USGS aerial photo (`npm run aerial`). The photo itself isn't draped on the
+  ground (stylized look; `DRAPE_AERIAL` in Terrain.tsx turns it on). Creek-side
+  trees inside the farm are partly white-barked sycamores; dry south- and
+  west-facing ridge shoulders are cedar glades.
 - **Buildings, roads and ponds** are placed by hand in `src/world/layout.ts`
-  from the Google Earth view, accurate to about 10 m. The building models are
+  from the aerial photo, accurate to a few metres. Each building gets a
+  levelled pad at load (`src/world/pads.ts`). The building models are
   placeholders until we model the real ones from photos.
+- **Fences**: T-posts and barbed wire on the property line and the cross fences,
+  with H-braced corners, pipe gates where tracks cross and cattle guards where
+  the gravel road does (`src/world/fences.ts`).
+- **Creeks**: concrete low-water crossings where roads ford running water,
+  stepping stones, gravel bars on the inside of bends, cattails round the ponds
+  (`src/world/creekFeatures.ts`).
+- **Woods floor**: mossy logs, stumps, shelf fungus, mushrooms, rock piles,
+  old dry-stone walls just outside the property line, wildflower drifts in the
+  pastures and vines on bluff faces (`src/scene/WoodsFloor.tsx`).
 
 ## Art
 
@@ -151,6 +162,12 @@ Stylized, with real ground. All assets are CC0 (free for any use, no credit requ
 - **Farm props** (stock tanks, feed bin, wrapped bales, mailbox) are modelled in code in `src/scene/Props.tsx`.
 - **Time of day**: `[` and `]` move the clock half an hour; `#time=18.5` in the URL sets it.
   Dawn brings mist to the creek bottoms, dusk brings fireflies. December sun: up about 7:10, down about 5:00.
+- **Seasons**: `Y` cycles summer, fall and winter; `#season=fall` sets it. Fall tints the crowns
+  and drops leaves; winter draws the hardwoods as bare trees (cedars stay green) and browns the grass.
+- **Sound**: made in the browser with Web Audio, no files: creek water near running creeks,
+  birdsong by day, crickets on summer and fall nights, wind. Starts on the first click; `M` mutes.
+- **Performance**: `` ` `` (backquote) or `?perf` shows fps, draw calls and triangles per frame.
+  Rough budget on a recent Mac: under ~4.5M triangles and ~500 draw calls.
 - **Ground**: scanned textures from [ambientCG](https://ambientcg.com)
   (Grass004, Ground078 leaf litter, Rock063 limestone, Gravel023 creek gravel),
   in `public/textures/`. The terrain shader blends them by slope, tree cover and
