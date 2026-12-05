@@ -31,5 +31,9 @@ hair off the arms in the concept. For v2 the old turnaround views are switched o
 view only) and build.sh sets BRAID_ONLY=1 (below the jaw only the front braid is hair), HAIR_OFF=9 (no hair mass on
 the back) and the FACE_* feature positions measured for this scan.
 
+Long hair (LONGHAIR=1): `longhair.py` builds it as its own mesh inside rig.py - three layers of wavy tapering locks
+that follow the back of the head and the back, with a small generated strand texture, skinned to Head and the spine.
+Do this for any long hair instead of scanning it.
+
 Run the Blender scripts with the venv from scripts/build-characters.sh (`.cache/characters/venv/bin/python`); bake.py
 needs numpy and Pillow (system python).

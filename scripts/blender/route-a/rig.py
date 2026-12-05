@@ -559,8 +559,11 @@ am = body.modifiers.new('Armature', 'ARMATURE'); am.object = src
 bone_names = {b.name for b in src.data.bones}
 for g in list(body.vertex_groups):
     if g.name not in bone_names: body.vertex_groups.remove(g)
+EXTRA = []
+if os.environ.get('LONGHAIR'): exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'longhair.py')).read())
 for x in bpy.context.selected_objects: x.select_set(False)
 src.select_set(True); body.select_set(True)
+for x in EXTRA: x.select_set(True)
 bpy.ops.export_scene.gltf(filepath=OUT, use_selection=True, export_format='GLB', export_animations=False,
                           export_skins=True, export_def_bones=False, export_yup=True, export_apply=False)
 if os.environ.get('SAVE_BLEND'): bpy.ops.wm.save_as_mainfile(filepath=os.environ['SAVE_BLEND'])

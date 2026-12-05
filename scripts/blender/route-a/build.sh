@@ -1,7 +1,7 @@
 #!/bin/bash
 # full rig build of the T-pose Cora: two passes (dump masks, fix texture, final rig)
 set -e
-export BRAID_ONLY=1 HAIR_OFF=9 FACE_CX=0.0 FACE_EYE_DX=0.0425 FACE_EYE_Z=1.121 FACE_BROW_Z=1.154 FACE_NOSE_Z=1.083 FACE_MOUTH_Z=1.058
+export LONGHAIR=1 BRAID_ONLY=1 HAIR_OFF=9 FACE_CX=0.0 FACE_EYE_DX=0.0425 FACE_EYE_Z=1.121 FACE_BROW_Z=1.154 FACE_NOSE_Z=1.083 FACE_MOUTH_Z=1.058
 export FACE_IT=${FACE_IT:-30} FACE_IT_MID=${FACE_IT_MID:-12}
 cd ~/w/r2; PY=~/w/fa/.cache/characters/venv/bin/python
 python3 face.py albedo.png /tmp/a0.png
