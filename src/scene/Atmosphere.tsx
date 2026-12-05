@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import { Sky } from '@react-three/drei'
 import * as THREE from 'three'
-import { lightingAt, useTime } from '../world/time'
+import { SEASONS, lightingAt, useTime } from '../world/time'
 
 /**
  * Sky, haze and lights. The shadow camera follows the viewer so nearby trees
@@ -55,13 +55,17 @@ export function Atmosphere() {
   )
 }
 
-/** [ and ] move the clock half an hour back or forward. */
+/** [ and ] move the clock half an hour back or forward; Y steps to the next season. */
 function TimeKeys() {
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
       const { hour, setHour } = useTime.getState()
       if (e.code === 'BracketLeft') setHour(hour - 0.5)
       if (e.code === 'BracketRight') setHour(hour + 0.5)
+      if (e.code === 'KeyY' && !e.repeat) {
+        const { season, setSeason } = useTime.getState()
+        setSeason(SEASONS[(SEASONS.indexOf(season) + 1) % SEASONS.length])
+      }
     }
     window.addEventListener('keydown', down)
     return () => window.removeEventListener('keydown', down)

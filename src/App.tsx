@@ -14,6 +14,8 @@ import { Props } from './scene/Props'
 import { Fireflies } from './scene/Fireflies'
 import { Water } from './scene/Water'
 import { Paths } from './scene/Paths'
+import { Fences } from './scene/Fences'
+import { CreekDetails } from './scene/CreekDetails'
 import { Bluffs, bluffRocks } from './scene/Bluffs'
 import { Buildings } from './scene/Buildings'
 import { Fields } from './scene/Fields'
@@ -24,8 +26,10 @@ import { InputPump } from './controls/frameInput'
 import { Player } from './player/Player'
 import { player } from './player/motor'
 import { prepareWater } from './world/water'
+import { levelBuildingPads } from './world/pads'
 import { Hud, hudReadout } from './ui/Hud'
 import { TestHooks, TEST_MODE, PERF_MODE } from './debug/testHooks'
+import { PerfOverlay } from './debug/PerfOverlay'
 
 /** Writes position/altitude into the HUD a few times a second, without React re-renders. */
 function Readout({ hm }: { hm: Heightmap }) {
@@ -59,6 +63,8 @@ function World({ hm }: { hm: Heightmap }) {
       <Bluffs hm={hm} />
       <Water hm={hm} />
       <Paths hm={hm} />
+      <Fences hm={hm} />
+      <CreekDetails hm={hm} />
       <Fields hm={hm} />
       <Forest hm={hm} />
       <Understory hm={hm} />
@@ -74,6 +80,7 @@ function World({ hm }: { hm: Heightmap }) {
       <CameraRig hm={hm} />
       <Readout hm={hm} />
       <TestHooks hm={hm} />
+      <PerfOverlay />
     </>
   )
 }
@@ -92,6 +99,7 @@ export default function App() {
       treeSpots(hm)
       bluffRocks(hm)
       prepareWater(hm)
+      levelBuildingPads(hm)
       setHeightmap(hm)
     }, (e) => setError(String(e)))
   }, [setHeightmap])

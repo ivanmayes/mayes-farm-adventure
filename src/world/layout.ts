@@ -54,7 +54,7 @@ export interface Path {
   id: string
   points: Vec2[]
   width: number
-  kind: 'gravel' | 'dirt' | 'paved'
+  kind: 'gravel' | 'dirt' | 'paved' | 'track'
   fenced?: boolean
 }
 
@@ -97,11 +97,16 @@ export const layout: FarmLayout = {
     { id: 'southwest-pasture', center: [-160, 560], size: [260, 140], rotation: 0.1, crop: 'pasture', surface: false, bales: 5 },
   ],
 
+  // Positions traced from the USGS aerial (data/usgs-aerial-*.jpg), ~2 m accuracy.
+  // Which building is which is our best reading of the photo (A-F on
+  // farmstead-buildings.png); shapes are still placeholders.
   buildings: [
-    { id: 'house', kind: 'farmhouse', position: [-165, -594], rotation: 0.15 },
-    { id: 'garage', kind: 'shed', position: [-128, -518], rotation: 0.15, scale: 0.45 },
-    { id: 'workshop', kind: 'coop', position: [-82, -532], rotation: 0.15, scale: 2.2 },
-    { id: 'barn', kind: 'barn', position: [141, -576], rotation: Math.PI / 2 - 0.15 },
+    { id: 'barn', kind: 'barn', position: [-164, -599], rotation: Math.PI / 2 - 0.15, scale: 0.75 }, // A: grey roof, gravel pad
+    { id: 'house', kind: 'farmhouse', position: [-129, -521], rotation: 0.15 }, // B: in the yard trees
+    { id: 'shop', kind: 'shed', position: [-74, -537], rotation: 0.3, scale: 0.55 }, // C
+    { id: 'shed', kind: 'coop', position: [-189, -546], rotation: 0.15, scale: 2.4 }, // D
+    { id: 'machine-shed', kind: 'shed', position: [145, -581], rotation: 1.92, scale: 1.05 }, // E: white metal roof
+    { id: 'hay-shed', kind: 'coop', position: [207, -626], rotation: 0.35, scale: 2.4 }, // F
   ],
 
   ponds: [
@@ -125,7 +130,13 @@ export const layout: FarmLayout = {
       kind: 'gravel',
     },
     { id: 'driveway', points: [[-341, -588], [-257, -577], [-174, -563], [-128, -536]], width: 3.5, kind: 'gravel' },
-    { id: 'barn-lane', points: [[-82, -539], [21, -553], [141, -570], [281, -615]], width: 3.5, kind: 'dirt' },
+    // Grass lane from the shop up the clearing to the machine shed, and the shed's spur down to the road.
+    { id: 'barn-lane', points: [[-74, -547], [-35, -562], [20, -576], [80, -588], [128, -590]], width: 3.5, kind: 'dirt' },
+    { id: 'shed-spur', points: [[118, -574], [108, -552], [101, -530]], width: 3.5, kind: 'dirt' },
+    // Track from the yard up to the north pasture.
+    { id: 'pasture-lane', points: [[-150, -572], [-120, -602], [-85, -632], [-45, -662]], width: 3, kind: 'track' },
+    // Hay roads: two tyre ruts worn into the grass, from the barn down the valley.
+    { id: 'hay-track', points: [[30, -578], [40, -545], [52, -505], [84, -425], [104, -350], [112, -320], [126, -240], [134, -160], [150, -90], [214, 0], [262, 80], [292, 160], [300, 232]], width: 3.4, kind: 'track' },
   ],
 
   creeks: creeksJson as Creek[],
@@ -138,7 +149,12 @@ export const layout: FarmLayout = {
     { id: 'yard-trees', points: [[-220, -620], [-200, -560], [-150, -640]], spacing: 18 },
   ],
 
-  fences: [],
+  // Cross fences splitting the valley into hay ground and pastures (placeholders until we walk them).
+  // Each is clipped to the property line; gaps for roads, gates and creeks are cut in world/fences.ts.
+  fences: [
+    { id: 'north-cross', points: [[-620, -372], [300, -372]] },
+    { id: 'south-cross', points: [[-140, 58], [460, 58]] },
+  ],
 
   clearings: [],
 }

@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef } from 'react'
+import { useMemo } from 'react'
 import * as THREE from 'three'
 import type { Heightmap } from '../terrain/heightmap'
 import { sampleHeight } from '../terrain/heightmap'
@@ -60,6 +60,8 @@ function PathMesh({ hm, path }: { hm: Heightmap; path: Path }) {
       material: new THREE.MeshStandardMaterial({
         map,
         roughness: 1,
+        // Tracks are only the ruts: the grass between shows through.
+        ...(path.kind === 'track' ? { transparent: true, depthWrite: false } : {}),
         // The strip's winding depends on travel direction; draw both sides.
         side: THREE.DoubleSide,
         polygonOffset: true,
@@ -71,71 +73,11 @@ function PathMesh({ hm, path }: { hm: Heightmap; path: Path }) {
   return <mesh geometry={geometry} material={material} receiveShadow />
 }
 
-/**
- * A simple wooden-post, wire fence along a polyline. Used for the property
- * line so you can see where the farm ends when flying around.
- */
-function Fence({ hm, points, spacing = 4 }: { hm: Heightmap; points: Vec2[]; spacing?: number }) {
-  const postRef = useRef<THREE.InstancedMesh>(null)
-  const wireRef = useRef<THREE.InstancedMesh>(null)
-  const { posts, wires } = useMemo(() => {
-    const pts = resample(points, spacing)
-    const posts: THREE.Matrix4[] = []
-    const wires: THREE.Matrix4[] = []
-    const m = new THREE.Matrix4()
-    const tops = pts.map(([x, z]) => new THREE.Vector3(x, sampleHeight(hm, x, z), z))
-    for (const t of tops) posts.push(m.compose(t.clone().setY(t.y + 0.6), new THREE.Quaternion(), new THREE.Vector3(1, 1, 1)).clone())
-    for (let i = 0; i < tops.length - 1; i++) {
-      const a = tops[i], b = tops[i + 1]
-      const dir = b.clone().sub(a)
-      const len = dir.length()
-      const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), dir.normalize())
-      for (const h of [0.55, 0.85, 1.12]) {
-        const mid = a.clone().add(b).multiplyScalar(0.5).setY((a.y + b.y) / 2 + h)
-        wires.push(m.compose(mid, q, new THREE.Vector3(1, 1, len)).clone())
-      }
-    }
-    return { posts, wires }
-  }, [hm, points, spacing])
-
-  useLayoutEffect(() => {
-    for (const [ref, mats] of [[postRef, posts], [wireRef, wires]] as const) {
-      const mesh = ref.current
-      if (!mesh) continue
-      mats.forEach((mm, i) => mesh.setMatrixAt(i, mm))
-      mesh.instanceMatrix.needsUpdate = true
-      mesh.computeBoundingSphere()
-    }
-  }, [posts, wires])
-
-  return (
-    <group>
-      <instancedMesh ref={postRef} args={[undefined, undefined, posts.length]} castShadow>
-        <boxGeometry args={[0.12, 1.3, 0.12]} />
-        <meshStandardMaterial color="#6b5a45" roughness={1} />
-      </instancedMesh>
-      <instancedMesh ref={wireRef} args={[undefined, undefined, wires.length]}>
-        <boxGeometry args={[0.025, 0.025, 1]} />
-        <meshStandardMaterial color="#8d8f91" roughness={0.5} metalness={0.6} />
-      </instancedMesh>
-    </group>
-  )
-}
-
 export function Paths({ hm }: { hm: Heightmap }) {
-  const boundaryLoop = useMemo(() => {
-    const b = layout.boundary
-    const first = b[0], last = b[b.length - 1]
-    return first[0] === last[0] && first[1] === last[1] ? b : [...b, first]
-  }, [])
   return (
     <group>
       {layout.paths.map((p) => (
         <PathMesh key={p.id} hm={hm} path={p} />
-      ))}
-      <Fence hm={hm} points={boundaryLoop} />
-      {layout.fences.map((f) => (
-        <Fence key={f.id} hm={hm} points={f.points} />
       ))}
     </group>
   )

@@ -26,6 +26,10 @@ const MODELS = [
   'Bush_Common', 'Bush_Common_Flowers', 'Fern_1',
   'Rock_Medium_1', 'Rock_Medium_2', 'Rock_Medium_3',
   'Grass_Common_Tall', 'Grass_Wispy_Tall',
+  // Forest floor, meadows, creek gravel.
+  'Mushroom_Common', 'Mushroom_Laetiporus', 'Clover_1', 'Plant_1', 'Plant_7',
+  'Flower_3_Group', 'Flower_4_Group',
+  'Pebble_Round_1', 'Pebble_Round_2', 'Pebble_Round_3', 'Pebble_Square_1', 'Pebble_Square_2',
 ]
 
 const args = process.argv.slice(2)

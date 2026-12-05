@@ -322,9 +322,13 @@ function patchMaterial(
   mat.needsUpdate = true
 }
 
+/** Drape the aerial photo over the ground (photographic look). Its tree cover is used either way. */
+const DRAPE_AERIAL = false
+
 export function Terrain({ hm }: { hm: Heightmap }) {
   const aerial = useMemo(() => {
-    if (!hm.aerialUrl) return null
+    // Off in the stylized look (see terrainColors.ts); flip to drape the photo again.
+    if (!hm.aerialUrl || !DRAPE_AERIAL) return null
     const tex = new THREE.TextureLoader().load(hm.aerialUrl)
     tex.colorSpace = THREE.SRGBColorSpace
     tex.anisotropy = 8

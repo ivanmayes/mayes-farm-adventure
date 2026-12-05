@@ -71,7 +71,8 @@ export function computeTerrainColors(hm: Heightmap): { colors: Uint8Array; surfa
   const surface = new Uint8Array(W * D * 3)
   const noise = createNoise2D(mulberry32(42))
   const creeks = creekDistanceField(hm)
-  const hasAerial = !!hm.aerialUrl
+  // Stylized look: the aerial photo only drives tree cover (trees.bin), not the ground colour.
+  const hasAerial = false
   const h = hm.heights
   let minH = Infinity, maxH = -Infinity
   for (const v of h) { minH = Math.min(minH, v); maxH = Math.max(maxH, v) }

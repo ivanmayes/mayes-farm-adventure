@@ -16,14 +16,29 @@ const fromHash = () => {
   return m ? Number(m[1]) % 24 : null
 }
 
+/**
+ * Season: summer green, fall colour, or bare winter woods (cedars stay green).
+ * Y cycles through them; #season=fall opens on one.
+ */
+export type Season = 'summer' | 'fall' | 'winter'
+export const SEASONS: Season[] = ['summer', 'fall', 'winter']
+const seasonFromHash = (): Season | null => {
+  const m = location.hash.match(/season=(summer|fall|winter)/)
+  return m ? (m[1] as Season) : null
+}
+
 interface TimeState {
   hour: number
   setHour: (h: number) => void
+  season: Season
+  setSeason: (s: Season) => void
 }
 
 export const useTime = create<TimeState>((set) => ({
   hour: fromHash() ?? 10.5,
   setHour: (h) => set({ hour: ((h % 24) + 24) % 24 }),
+  season: seasonFromHash() ?? 'summer',
+  setSeason: (season) => set({ season }),
 }))
 
 const c = (hex: string) => new THREE.Color(hex)

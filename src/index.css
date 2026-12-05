@@ -14,3 +14,21 @@ canvas {
   display: block;
   touch-action: none;
 }
+
+/* Performance readout (P). */
+.perf {
+  position: fixed;
+  top: 64px;
+  right: 12px;
+  padding: 6px 9px;
+  font: 12px/1.45 ui-monospace, 'SF Mono', Menlo, monospace;
+  color: #e9f0e4;
+  background: rgb(20 24 18 / 0.72);
+  border-radius: 6px;
+  pointer-events: none;
+  z-index: 20;
+}
+.perf b {
+  color: #f2b84b;
+  font-weight: 600;
+}
