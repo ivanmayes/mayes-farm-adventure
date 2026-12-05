@@ -58,12 +58,14 @@ e.g. `#cam=-60,50,330,95,-12` looks at the west bluff line. Start the character 
 
 - Pick who you play with the **Player** menu at the top, or press **P** to cycle. The choice is
   remembered; `#char=cora` in the URL picks one too.
-- Each character is the mannequin repainted and dressed up by `npm run models:characters`
-  (`scripts/build-characters.ts`). Their looks (skin, hair style and colour, outfit colours,
-  hem and sleeve lengths, headband) are plain data in `src/player/characters/specs.ts`, and the
-  list the game offers is `src/player/characters/index.ts`. Free and offline: no AI or paid service.
-- They share the mannequin's skeleton, so every animation works on every character. A child
-  is drawn at about 0.78 scale; the physics capsule stays the same.
+- Each character is built by `npm run models:characters` (`scripts/build-characters.sh`), which runs
+  Blender headless as a Python module with MPFB 2 (MakeHuman for Blender) to make a seamless child
+  body, then adds clothes, hair, braid, headband, eyes and brows (`scripts/blender/build_character.py`).
+  First run downloads about 450 MB into `.cache/` and needs Python 3.13. Free and offline after that:
+  no AI or paid service. MPFB's bodies are CC0.
+- Each gets a copy of the mannequin's skeleton with its own bone lengths, so every animation works on
+  every character (`src/player/characters/retarget.ts` keeps the clips' rotations and scales the hips'
+  movement). The physics capsule stays the same.
 - Look at them side by side with `?characters` (add `&clip=Walk_Loop` or `&t=0.5` to pick a pose).
 
 ## Tests

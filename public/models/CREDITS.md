@@ -12,6 +12,6 @@ same skeleton (Quaternius "Universal Base Characters", Unreal, Mixamo after reta
 these animations.
 
 `characters/*.glb`: family characters built by `npm run models:characters`
-(`scripts/build-characters.ts`, looks in `src/player/characters/specs.ts`) from the mannequin above:
-repainted body, child proportions, and hair, face and headband made from simple shapes.
-Same rig, so they play the mannequin's clips. Same CC0 basis; nothing else is downloaded.
+(`scripts/blender/build_character.py`) from an MPFB 2 / MakeHuman body
+(https://github.com/makehumancommunity/mpfb2, assets CC0 1.0) with hair, clothes and face added by the
+script, on a copy of the mannequin's skeleton above.

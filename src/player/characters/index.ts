@@ -1,17 +1,20 @@
 /**
- * Playable characters. Every one is skinned to the same Quaternius mannequin rig, so they all
- * use the mannequin's animations (public/models/mannequin.glb). Add a family member by adding a
- * spec in specs.ts, running `npm run models:characters`, and listing them here.
+ * Playable characters. Family members are built in headless Blender from MPFB 2 bodies
+ * (scripts/blender/build_character.py, `npm run models:characters`) on a copy of the Quaternius
+ * mannequin's skeleton: same bone names and orientations, their own bone lengths. So they all play
+ * the mannequin's animations (public/models/mannequin.glb) through retargetClips().
  */
 export interface CharacterDef {
   id: string
   name: string
   /** GLB with the mesh and skeleton. */
   url: string
-  /** Visual scale of the model (the physics capsule stays the same). */
+  /** Visual scale of the model (the physics capsule stays the same). Built characters are life size: 1. */
   scale: number
   /** Tint the plain mannequin's materials (only for the mannequin itself). */
   tintMannequin?: boolean
+  /** Has its own bone lengths (built in Blender): play the clips through retargetClips(). */
+  ownSkeleton?: boolean
 }
 
 const base = import.meta.env.BASE_URL
@@ -19,7 +22,7 @@ export const MANNEQUIN_URL = `${base}models/mannequin.glb`
 
 export const CHARACTERS: CharacterDef[] = [
   { id: 'explorer', name: 'Explorer', url: MANNEQUIN_URL, scale: 1, tintMannequin: true },
-  { id: 'cora', name: 'Cora', url: `${base}models/characters/cora.glb`, scale: 0.78 },
+  { id: 'cora', name: 'Cora', url: `${base}models/characters/cora.glb`, scale: 1, ownSkeleton: true },
 ]
 
 export const characterById = (id: string) => CHARACTERS.find((c) => c.id === id) ?? CHARACTERS[0]

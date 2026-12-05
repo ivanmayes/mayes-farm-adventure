@@ -14,6 +14,7 @@ import { DebugColliders } from './DebugColliders'
 import { registerGameState } from '../debug/testHooks'
 
 import { CHARACTERS, MANNEQUIN_URL, characterById } from './characters'
+import { clipsFor } from './characters/retarget'
 
 // Every character is small, so load them all up front: switching is then instant.
 for (const c of CHARACTERS) useGLTF.preload(c.url)
@@ -59,7 +60,7 @@ export function Player({ hm }: { hm: Heightmap }) {
   const character = characterById(useWorld((s) => s.character))
 
   // Skins share the mannequin's rig, so the mannequin's clips drive all of them.
-  const animations = useGLTF(MANNEQUIN_URL).animations
+  const mannequin = useGLTF(MANNEQUIN_URL)
   const gltf = useGLTF(character.url)
   const model = useMemo(() => {
     const m = cloneSkinned(gltf.scene)
@@ -91,6 +92,7 @@ export function Player({ hm }: { hm: Heightmap }) {
     })
   }, [model, character.tintMannequin])
 
+  const animations = useMemo(() => clipsFor(character.ownSkeleton, mannequin, model), [character.ownSkeleton, mannequin, model])
   const mixer = useMemo(() => new THREE.AnimationMixer(model), [model])
   const actions = useMemo(() => {
     const map = new Map<string, THREE.AnimationAction>()

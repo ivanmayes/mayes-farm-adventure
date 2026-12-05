@@ -4,6 +4,7 @@ import { Suspense, useEffect, useMemo } from 'react'
 import * as THREE from 'three'
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js'
 import { CHARACTERS, MANNEQUIN_URL, type CharacterDef } from '../player/characters'
+import { clipsFor } from '../player/characters/retarget'
 
 /**
  * All playable characters side by side, playing one mannequin clip. Open with ?characters.
@@ -13,8 +14,9 @@ import { CHARACTERS, MANNEQUIN_URL, type CharacterDef } from '../player/characte
  */
 function Character({ def, x, clip, t }: { def: CharacterDef; x: number; clip: string; t: number | null }) {
   const { scene } = useGLTF(def.url)
-  const { animations } = useGLTF(MANNEQUIN_URL)
+  const mannequin = useGLTF(MANNEQUIN_URL)
   const model = useMemo(() => cloneSkinned(scene), [scene])
+  const animations = useMemo(() => clipsFor(def.ownSkeleton, mannequin, model), [def.ownSkeleton, mannequin, model])
   const mixer = useMemo(() => new THREE.AnimationMixer(model), [model])
   useEffect(() => {
     model.traverse((o) => {
@@ -23,8 +25,8 @@ function Character({ def, x, clip, t }: { def: CharacterDef; x: number; clip: st
         o.frustumCulled = false
       }
     })
-    const a = animations.find((c) => c.name === clip) ?? animations[0]
-    mixer.clipAction(a).play()
+    const a = animations.find((c) => c.name === clip)
+    if (a) mixer.clipAction(a).play()
     mixer.setTime(t ?? 0)
     const bones: THREE.Bone[] = []
     model.traverse((o) => (o as THREE.Bone).isBone && bones.push(o as THREE.Bone))
@@ -50,7 +52,7 @@ export function CharacterViewer() {
     <Canvas shadows camera={{ position: cam as [number, number, number], fov: 40 }} gl={{ toneMapping: THREE.ACESFilmicToneMapping, preserveDrawingBuffer: true }}>
       <color attach="background" args={['#c9d6dc']} />
       <hemisphereLight args={['#dfe9f2', '#5a5040', 1.3]} />
-      <directionalLight position={[3, 6, 5]} intensity={2.4} castShadow />
+      <directionalLight position={[3, 6, 5]} intensity={2.4} castShadow shadow-bias={-0.0004} shadow-normalBias={0.02} shadow-mapSize={[2048, 2048]} />
       <mesh rotation-x={-Math.PI / 2} receiveShadow>
         <planeGeometry args={[40, 40]} />
         <meshStandardMaterial color="#7f8a45" />
