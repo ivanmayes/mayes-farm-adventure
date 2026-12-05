@@ -8,3 +8,6 @@ import { ModelGallery } from './dev/ModelGallery'
 createRoot(document.getElementById('root')!).render(
   new URLSearchParams(location.search).has('gallery') ? <ModelGallery /> : <App />,
 )
+
+// Physics (Rapier) state can't be hot-swapped: any code change mid-play reloads the page instead.
+if (import.meta.hot) import.meta.hot.on('vite:beforeUpdate', () => location.reload())
