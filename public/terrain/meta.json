@@ -1,0 +1,18 @@
+{
+  "width": 769,
+  "depth": 769,
+  "sizeX": 2400,
+  "sizeZ": 2400,
+  "minHeight": 410.46405029296875,
+  "maxHeight": 551.4227905273438,
+  "baseHeight": 410.46405029296875,
+  "source": "DEM data/usgs-3dep-dem.tif",
+  "origin": {
+    "lat": 36.071185,
+    "lon": -93.645745,
+    "crs": "EPSG:26915",
+    "utmZone": 15,
+    "easting": 441852.50645061233,
+    "northing": 3992036.892053377
+  }
+}
