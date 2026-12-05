@@ -71,3 +71,6 @@ if (found) {
 // 6. trees: walk through a forest outside boundary
 m.teleport(new THREE.Vector3(-1000, 0, 0)); run(m, 0.3, {}); const f0 = m.pos.clone()
 run(m, 20, { wishX: 1 }); console.log('forest 20s east moved', m.pos.distanceTo(f0).toFixed(1), 'of 84 expected (trees deflect)')
+// 7. farm props: run west into the feed bin (r 1.6 at 118, -548)
+m.teleport(new THREE.Vector3(130, 0, -548)); run(m, 0.3, {})
+run(m, 4, { wishX: -1 }); console.log('feed bin: stopped at', m.pos.x.toFixed(2), m.pos.z.toFixed(2), 'distance from bin centre', Math.hypot(m.pos.x - 118, m.pos.z + 548).toFixed(2), '(should be >= 1.9)')

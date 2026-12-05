@@ -12,6 +12,7 @@ import { treeSpots } from '../scene/Trees'
 import { placeTrees } from '../scene/Forest'
 import { bluffRocks } from '../scene/Bluffs'
 import { baleTransforms } from '../scene/Fields'
+import { propPlacements } from '../scene/Props'
 
 type Rapier = typeof RAPIER
 
@@ -105,6 +106,18 @@ export function buildStaticColliders(R: Rapier, world: RAPIER.World, hm: Heightm
     for (const m of baleTransforms(hm, f)) {
       m.decompose(pos, rq, scl)
       add('bale', R.ColliderDesc.cylinder(0.75, 0.8).setTranslation(pos.x, pos.y, pos.z).setRotation(rq))
+    }
+  }
+
+  // Farm props: stock tanks, the feed bin and the row of wrapped bales (the mailbox post is too thin to matter).
+  const ax = new THREE.Euler()
+  for (const p of propPlacements(hm)) {
+    if (p.kind === 'tank') add('prop', R.ColliderDesc.cylinder(0.325, 1.4).setTranslation(p.x, p.y + 0.325, p.z))
+    else if (p.kind === 'feedBin') add('prop', R.ColliderDesc.cylinder(2.6, 1.6).setTranslation(p.x, p.y + 2.6, p.z))
+    else if (p.kind === 'baleRow') {
+      // Lying along x, turned by the row's rotation: cylinder axis y -> x, then about y.
+      rq.setFromEuler(ax.set(0, p.rot, Math.PI / 2, 'YXZ'))
+      add('prop', R.ColliderDesc.cylinder(0.625, 0.75).setTranslation(p.x, p.y, p.z).setRotation(rq))
     }
   }
 

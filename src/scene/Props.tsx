@@ -114,22 +114,23 @@ function Mailbox() {
   )
 }
 
+/** Where each prop sits (bale rows expanded into single bales). Physics uses it for colliders. */
+export function propPlacements(hm: Heightmap) {
+  return PROPS.flatMap((p) => {
+    const rot = p.rotation ?? 0
+    if (p.kind === 'baleRow') {
+      // A row of bales lying end to end along the rotation direction.
+      return Array.from({ length: p.count ?? 5 }, (_, i) => {
+        const x = p.at[0] + Math.cos(rot) * i * 1.35, z = p.at[1] - Math.sin(rot) * i * 1.35
+        return { kind: p.kind, x, z, y: sampleHeight(hm, x, z) + 0.72, rot }
+      })
+    }
+    return [{ kind: p.kind, x: p.at[0], z: p.at[1], y: sampleHeight(hm, p.at[0], p.at[1]) - 0.03, rot }]
+  })
+}
+
 export function Props({ hm }: { hm: Heightmap }) {
-  const items = useMemo(
-    () =>
-      PROPS.flatMap((p) => {
-        const rot = p.rotation ?? 0
-        if (p.kind === 'baleRow') {
-          // A row of bales lying end to end along the rotation direction.
-          return Array.from({ length: p.count ?? 5 }, (_, i) => {
-            const x = p.at[0] + Math.cos(rot) * i * 1.35, z = p.at[1] - Math.sin(rot) * i * 1.35
-            return { kind: p.kind, x, z, y: sampleHeight(hm, x, z) + 0.72, rot }
-          })
-        }
-        return [{ kind: p.kind, x: p.at[0], z: p.at[1], y: sampleHeight(hm, p.at[0], p.at[1]) - 0.03, rot }]
-      }),
-    [hm],
-  )
+  const items = useMemo(() => propPlacements(hm), [hm])
   return (
     <group>
       {items.map((it, i) => (
