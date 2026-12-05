@@ -13,8 +13,10 @@ import { CAPSULE, PlayerMotor, player } from './motor'
 import { DebugColliders } from './DebugColliders'
 import { registerGameState } from '../debug/testHooks'
 
-const MODEL_URL = `${import.meta.env.BASE_URL}models/mannequin.glb`
-useGLTF.preload(MODEL_URL)
+import { CHARACTERS, MANNEQUIN_URL, characterById } from './characters'
+
+// Every character is small, so load them all up front: switching is then instant.
+for (const c of CHARACTERS) useGLTF.preload(c.url)
 
 /** Clip names in the Quaternius Universal Animation Library. */
 const CLIP = {
@@ -54,8 +56,11 @@ export function Player({ hm }: { hm: Heightmap }) {
   const mode = useWorld((s) => s.mode)
   const resetToken = useWorld((s) => s.resetToken)
   const debug = useWorld((s) => s.debug)
+  const character = characterById(useWorld((s) => s.character))
 
-  const gltf = useGLTF(MODEL_URL)
+  // Skins share the mannequin's rig, so the mannequin's clips drive all of them.
+  const animations = useGLTF(MANNEQUIN_URL).animations
+  const gltf = useGLTF(character.url)
   const model = useMemo(() => {
     const m = cloneSkinned(gltf.scene)
     m.traverse((o) => {
@@ -69,7 +74,9 @@ export function Player({ hm }: { hm: Heightmap }) {
   }, [gltf.scene])
 
   // Tint the grey mannequin so it reads against the pasture: denim body, tan joints.
+  // Family characters bring their own colours.
   useEffect(() => {
+    if (!character.tintMannequin) return
     model.traverse((o) => {
       const mesh = o as THREE.Mesh
       if (!mesh.isMesh) return
@@ -82,18 +89,18 @@ export function Player({ hm }: { hm: Heightmap }) {
       }) as unknown as THREE.Material
       if (mats.length === 1) mesh.material = (mesh.material as unknown as THREE.Material[])[0]
     })
-  }, [model])
+  }, [model, character.tintMannequin])
 
   const mixer = useMemo(() => new THREE.AnimationMixer(model), [model])
   const actions = useMemo(() => {
     const map = new Map<string, THREE.AnimationAction>()
-    for (const clip of gltf.animations) map.set(clip.name, mixer.clipAction(clip))
+    for (const clip of animations) map.set(clip.name, mixer.clipAction(clip))
     for (const name of [CLIP.jumpStart, CLIP.land, 'Roll', 'Interact', 'PickUp_Table', 'Death01']) {
       const a = map.get(name)
       if (a) { a.setLoop(THREE.LoopOnce, 1); a.clampWhenFinished = true }
     }
     return map
-  }, [gltf.animations, mixer])
+  }, [animations, mixer])
 
   const motor = useMemo(() => {
     // Static colliders for the whole farm are built once, together with the character.
@@ -118,6 +125,7 @@ export function Player({ hm }: { hm: Heightmap }) {
       waterDepth: r2(motor.waterDepth),
       status: world().status,
       animation: st.current.current,
+      character: world().character,
     }))
     return () => {
       player.motor = null
@@ -140,6 +148,12 @@ export function Player({ hm }: { hm: Heightmap }) {
     tilt: 0,
     snapCamera: true,
   })
+
+  // A new character has a new mixer: start its clip from scratch.
+  useEffect(() => {
+    st.current.current = ''
+    st.current.emote = ''
+  }, [actions])
 
   // Reset: back to the spawn point.
   useEffect(() => {
@@ -282,7 +296,7 @@ export function Player({ hm }: { hm: Heightmap }) {
 
     // ---- Third-person camera ----
     if (active) {
-      const headY = motor.swimming ? motor.waterLevel + 0.35 : motor.pos.y + (motor.crouching ? 1.1 : 1.55)
+      const headY = motor.swimming ? motor.waterLevel + 0.35 : motor.pos.y + (motor.crouching ? 1.1 : 1.55) * character.scale
       const target = tmp.dir.set(motor.pos.x, headY, motor.pos.z)
       if (s.snapCamera) s.camTarget.copy(target)
       else s.camTarget.lerp(target, 1 - Math.exp(-dt * 14))
@@ -322,7 +336,7 @@ export function Player({ hm }: { hm: Heightmap }) {
   return (
     <>
       <group ref={group}>
-        <primitive object={model} />
+        <primitive object={model} scale={character.scale} />
         {debug && (
           <mesh position={[0, CAPSULE.radius + CAPSULE.halfHeight, 0]}>
             <capsuleGeometry args={[CAPSULE.radius, CAPSULE.halfHeight * 2, 4, 12]} />

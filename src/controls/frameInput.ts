@@ -25,6 +25,7 @@ export function InputPump() {
     if (a.has('tour')) s.setMode(s.mode === 'tour' ? 'walk' : 'tour')
     if (a.has('freeCam')) s.setMode(s.mode === 'free' ? 'walk' : 'free')
     if (a.has('debug')) s.toggleDebug()
+    if (a.has('nextCharacter')) s.nextCharacter()
     // Any movement during the tour hands control back to the character.
     if (s.mode === 'tour' && (frameInput.moveX || frameInput.moveY || a.has('jump'))) s.setMode('walk')
     padCheck.current += dt

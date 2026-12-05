@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import type { Heightmap } from '../terrain/heightmap'
+import { CHARACTERS, characterById } from '../player/characters'
 
 /**
  * walk: you control the character (on foot, swimming or flying).
@@ -37,6 +38,30 @@ interface WorldState {
   debug: boolean
   toggleDebug: () => void
   gamepad: string
+
+  /** Which playable character (id from src/player/characters). Remembered between visits; #char=<id> picks one. */
+  character: string
+  setCharacter: (id: string) => void
+  nextCharacter: () => void
+}
+
+const CHARACTER_KEY = 'farm-adventure.character'
+function initialCharacter() {
+  const fromHash = location.hash.match(/char=([\w-]+)/)?.[1]
+  let saved: string | null = null
+  try {
+    saved = localStorage.getItem(CHARACTER_KEY)
+  } catch {
+    /* storage blocked */
+  }
+  return characterById(fromHash ?? saved ?? '').id
+}
+function saveCharacter(id: string) {
+  try {
+    localStorage.setItem(CHARACTER_KEY, id)
+  } catch {
+    /* storage blocked */
+  }
 }
 
 export const useWorld = create<WorldState>((set) => ({
@@ -55,6 +80,19 @@ export const useWorld = create<WorldState>((set) => ({
   debug: false,
   toggleDebug: () => set((s) => ({ debug: !s.debug })),
   gamepad: '',
+  character: initialCharacter(),
+  setCharacter: (id) => {
+    const character = characterById(id).id
+    saveCharacter(character)
+    set({ character })
+  },
+  nextCharacter: () =>
+    set((s) => {
+      const i = CHARACTERS.findIndex((c) => c.id === s.character)
+      const character = CHARACTERS[(i + 1) % CHARACTERS.length].id
+      saveCharacter(character)
+      return { character }
+    }),
 }))
 
 /** Non-reactive access for per-frame code. */

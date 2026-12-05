@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useRef, useState } from 'react'
 import { useWorld, type PlayerStatus } from '../world/store'
 import { pushAction } from '../controls/input'
+import { CHARACTERS } from '../player/characters'
 import './hud.css'
 
 /** Position/altitude readout, updated from the render loop via a DOM ref. */
@@ -79,6 +80,7 @@ const WALK_KEYS: [string, string][] = [
   ['Flying', 'Space/E up · Q/C down · Shift fast'],
   ['Scroll', 'camera distance'],
   ['1-9', 'animation tests (dance, roll, sit, ...)'],
+  ['P', 'switch character'],
   ['G', 'debug view: skeleton + colliders'],
   ['V', 'free camera · T tour · R respawn'],
 ]
@@ -116,6 +118,8 @@ export function Hud() {
   const debug = useWorld((s) => s.debug)
   const toggleDebug = useWorld((s) => s.toggleDebug)
   const gamepad = useWorld((s) => s.gamepad)
+  const character = useWorld((s) => s.character)
+  const setCharacter = useWorld((s) => s.setCharacter)
   const [help, setHelp] = useState(true)
   const [touch] = useState(() => matchMedia('(pointer: coarse)').matches)
 
@@ -138,6 +142,23 @@ export function Hud() {
           <button className={mode === 'tour' ? 'active' : ''} onClick={() => setMode('tour')}>
             Tour
           </button>
+          <label className="character-pick">
+            <span>Player</span>
+            <select
+              value={character}
+              onChange={(e) => {
+                setCharacter(e.target.value)
+                e.currentTarget.blur()
+              }}
+              aria-label="Character"
+            >
+              {CHARACTERS.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+          </label>
           <button onClick={reset}>Respawn</button>
           <button className={debug ? 'active' : ''} onClick={toggleDebug}>
             Debug

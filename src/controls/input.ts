@@ -14,6 +14,7 @@ export type Action =
   | 'tour'
   | 'freeCam'
   | 'debug'
+  | 'nextCharacter'
   | `emote${number}`
 
 export interface InputFrame {
@@ -76,6 +77,7 @@ export function attachInput(canvas: HTMLCanvasElement) {
       case 'KeyT': pending.add('tour'); break
       case 'KeyV': pending.add('freeCam'); break
       case 'KeyG': pending.add('debug'); break
+      case 'KeyP': pending.add('nextCharacter'); break
     }
     const digit = e.code.match(/^Digit([1-9])$/)
     if (digit) pending.add(`emote${Number(digit[1])}`)

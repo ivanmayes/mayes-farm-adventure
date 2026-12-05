@@ -8,6 +8,7 @@
 }
 
 .hud button,
+.hud select,
 .hud .joystick {
   pointer-events: auto;
 }
@@ -61,6 +62,31 @@
 
 .hud button:active {
   transform: scale(0.96);
+}
+
+.character-pick {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #2b2418;
+  background: rgb(246 241 228 / 0.88);
+  border-radius: 999px;
+  padding: 0 6px 0 14px;
+  text-shadow: none;
+  box-shadow: 0 2px 6px rgb(20 16 8 / 0.25);
+  pointer-events: auto;
+}
+
+.character-pick select {
+  font: inherit;
+  color: inherit;
+  background: #fff;
+  border: 0;
+  border-radius: 999px;
+  padding: 4px 8px;
+  cursor: pointer;
 }
 
 .hud button.active {

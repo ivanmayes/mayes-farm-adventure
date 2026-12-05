@@ -54,6 +54,18 @@ e.g. `#cam=-60,50,330,95,-12` looks at the west bluff line. Start the character 
 - `npm run check:character` runs the controller headless against the real farm data
   (speed, jump height, swimming, barn wall, bluff, flying, forest).
 
+### Family characters
+
+- Pick who you play with the **Player** menu at the top, or press **P** to cycle. The choice is
+  remembered; `#char=cora` in the URL picks one too.
+- Each character is the mannequin repainted and dressed up by `npm run models:characters`
+  (`scripts/build-characters.ts`). Their looks (skin, hair style and colour, outfit colours,
+  hem and sleeve lengths, headband) are plain data in `src/player/characters/specs.ts`, and the
+  list the game offers is `src/player/characters/index.ts`. Free and offline: no AI or paid service.
+- They share the mannequin's skeleton, so every animation works on every character. A child
+  is drawn at about 0.78 scale; the physics capsule stays the same.
+- Look at them side by side with `?characters` (add `&clip=Walk_Loop` or `&t=0.5` to pick a pose).
+
 ## Tests
 
 ```bash

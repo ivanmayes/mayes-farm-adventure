@@ -10,3 +10,8 @@ Original sha256: 69591853d817488edaa8fd9bf8fc1d821eaeaf789f8627b3cd23b41c4ed6799
 The rig is the Unreal-mannequin-style humanoid skeleton (65 bones), so any character model on the
 same skeleton (Quaternius "Universal Base Characters", Unreal, Mixamo after retargeting) can reuse
 these animations.
+
+`characters/*.glb`: family characters built by `npm run models:characters`
+(`scripts/build-characters.ts`, looks in `src/player/characters/specs.ts`) from the mannequin above:
+repainted body, child proportions, and hair, face and headband made from simple shapes.
+Same rig, so they play the mannequin's clips. Same CC0 basis; nothing else is downloaded.
