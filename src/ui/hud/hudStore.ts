@@ -105,9 +105,13 @@ if (!TEST && typeof localStorage !== 'undefined') {
 
 export const hud = () => useHud.getState()
 
+// The "H controls · Tab map" hint leaves on its own after a while.
+if (!TEST && typeof window !== 'undefined') setTimeout(() => useHud.setState({ helpSeen: true }), 25_000)
+
 /** Opens or closes the full map (Tab, pad Select, the minimap button). */
 export function toggleMap(open = !useHud.getState().mapOpen) {
   if (open && document.pointerLockElement) document.exitPointerLock()
   useHud.getState().setMapOpen(open)
+  if (open) useHud.setState({ helpSeen: true })
   useWorld.setState({ uiBlocking: open })
 }

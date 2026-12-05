@@ -4,7 +4,7 @@
   z-index: 50;
   display: grid;
   place-items: center;
-  font-family: ui-rounded, 'SF Pro Rounded', 'Nunito', system-ui, sans-serif;
+  font-family: 'Nunito', ui-rounded, system-ui, sans-serif;
   color: #3b2f22;
   transition: opacity 1s ease 0.1s, backdrop-filter 1s ease;
   -webkit-backdrop-filter: blur(14px) saturate(1.1);

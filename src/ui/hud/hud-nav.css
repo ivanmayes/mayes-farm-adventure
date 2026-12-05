@@ -52,7 +52,7 @@
   content: '';
   position: absolute;
   inset: 4px 0 30px;
-  background: rgb(34 29 20 / 0.32);
+  background: rgb(34 29 20 / 0.6);
   border-radius: 999px;
   -webkit-mask-image: linear-gradient(to right, transparent, #000 20%, #000 80%, transparent);
   mask-image: linear-gradient(to right, transparent, #000 20%, #000 80%, transparent);
@@ -135,8 +135,9 @@
   grid-template-columns: auto 1fr auto;
   align-items: center;
   gap: 10px;
-  width: 264px;
-  padding: 10px 12px;
+  width: max-content;
+  max-width: min(340px, calc(100vw - 32px));
+  padding: 9px 12px;
   border-radius: 14px;
   background: var(--umber-glass);
   -webkit-backdrop-filter: blur(6px);
@@ -161,17 +162,22 @@
   min-width: 0;
 }
 
-.goal-title {
-  font-size: 12px;
-  font-weight: 700;
-  color: var(--gold-bright);
-}
-
 .goal-line {
   font-size: 15px;
   font-weight: 800;
   line-height: 1.2;
-  text-wrap: balance;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 .goal-dist {
@@ -338,7 +344,8 @@
   position: fixed;
   inset: 0;
   z-index: 45;
-  background: var(--umber);
+  /* Fades through the map's pasture tint. */
+  background: rgb(170 186 112);
   opacity: 0;
   pointer-events: none;
   transition: opacity 300ms ease-in;
@@ -749,13 +756,23 @@
   margin-right: 4px;
 }
 
+@keyframes map-open-small {
+  from { clip-path: circle(66px at calc(100% - 82px) 82px); }
+  to { clip-path: circle(160vmax at calc(100% - 82px) 82px); }
+}
+
 @media (max-width: 760px) {
   .hud button.minimap { width: 132px; height: 132px; }
   .goal { width: 200px; }
   .map-panel { top: auto; left: 12px; right: 12px; width: auto; max-height: 40vh; }
   .map-card { left: 12px; right: 12px; bottom: calc(40vh + 24px); width: auto; }
   .map-keys { display: none; }
-  .area-banner { font-size: 22px; top: 84px; }
+  .nav-top { top: 12px; left: 12px; transform: none; width: calc(100vw - 132px - 44px); }
+  .map-screen { animation-name: map-open-small; }
+  .area-banner { font-size: 22px; top: 40%; }
+  .area-banner::before,
+  .area-banner::after { width: 24px; }
+  .toasts { top: auto; bottom: 200px; left: 16px; right: 120px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

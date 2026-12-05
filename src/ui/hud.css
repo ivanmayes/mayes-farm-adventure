@@ -1,9 +1,18 @@
+/* Nunito (SIL Open Font License), self-hosted variable font, Latin subset: the HUD's rounded face everywhere, not just on Macs. */
+@font-face {
+  font-family: 'Nunito';
+  font-style: normal;
+  font-weight: 200 1000;
+  font-display: swap;
+  src: url('./fonts/nunito-latin.woff2') format('woff2');
+}
+
 .hud {
   position: fixed;
   inset: 0;
   pointer-events: none;
   color: #f6f1e4;
-  font-family: ui-rounded, 'SF Pro Rounded', 'Nunito', system-ui, sans-serif;
+  font-family: 'Nunito', ui-rounded, system-ui, sans-serif;
   text-shadow: 0 1px 2px rgb(20 16 8 / 0.6);
 }
 
@@ -157,7 +166,7 @@
   place-items: center;
   background: #2c3a2a;
   color: #f6f1e4;
-  font-family: ui-rounded, 'SF Pro Rounded', 'Nunito', system-ui, sans-serif;
+  font-family: 'Nunito', ui-rounded, system-ui, sans-serif;
   font-size: 15px;
 }
 

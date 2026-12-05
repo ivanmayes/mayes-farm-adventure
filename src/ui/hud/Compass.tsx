@@ -9,7 +9,7 @@ const SPAN = 150
 /** Found places closer than this show on the strip. */
 const NEAR = 450
 const LETTERS: Record<number, string> = { 0: 'N', 45: 'NE', 90: 'E', 135: 'SE', 180: 'S', 225: 'SW', 270: 'W', 315: 'NW' }
-const FONT = 'ui-rounded, "SF Pro Rounded", Nunito, system-ui, sans-serif'
+const FONT = 'Nunito, ui-rounded, system-ui, sans-serif'
 
 /** Signed difference a - b in degrees, -180..180. */
 const angDiff = (a: number, b: number) => ((a - b + 540) % 360) - 180
@@ -48,8 +48,8 @@ export function Compass() {
         const letter = LETTERS[deg]
         if (letter) {
           const cardinal = deg % 90 === 0
-          ctx.font = `800 ${cardinal ? 15 : 12}px ${FONT}`
-          ctx.fillStyle = deg === 0 ? `rgba(240, 200, 106, ${a})` : `rgba(246, 241, 228, ${a * (cardinal ? 1 : 0.85)})`
+          ctx.font = `${deg === 0 ? 900 : 800} ${deg === 0 ? 17 : cardinal ? 15 : 12}px ${FONT}`
+          ctx.fillStyle = `rgba(246, 241, 228, ${a * (cardinal ? 1 : 0.85)})`
           ctx.shadowColor = `rgba(20, 16, 8, ${0.7 * a})`
           ctx.shadowBlur = 3
           ctx.shadowOffsetY = 1
@@ -110,8 +110,8 @@ export function Compass() {
         ctx.shadowColor = 'transparent'
       }
 
-      // Centre index: a small gold caret above the strip.
-      ctx.fillStyle = INK.gold
+      // Centre index: a small cream caret above the strip (gold is kept for the goal).
+      ctx.fillStyle = INK.cream
       ctx.beginPath()
       ctx.moveTo(W / 2, 6)
       ctx.lineTo(W / 2 - 5, 0)

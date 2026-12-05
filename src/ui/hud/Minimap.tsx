@@ -92,7 +92,10 @@ export function Minimap() {
       // Places.
       const h = hud()
       const tracked = h.tracked
+      const goalAt = trackedTarget()
       for (const p of PLACES) {
+        // The gold marker stands in for the pin it sits on.
+        if (goalAt && Math.hypot(goalAt[0] - p.at[0], goalAt[1] - p.at[1]) < 1) continue
         const [sx, sy] = toScreen(p.at[0], p.at[1])
         if (Math.hypot(sx - R, sy - R) > R - 10) continue
         const isTracked = tracked?.kind === 'place' && tracked.id === p.id
@@ -124,7 +127,7 @@ export function Minimap() {
       ctx.strokeStyle = INK.gold
       ctx.stroke()
       ctx.fillStyle = INK.goldBright
-      ctx.font = '800 11px ui-rounded, "SF Pro Rounded", Nunito, system-ui, sans-serif'
+      ctx.font = '800 11px Nunito, ui-rounded, system-ui, sans-serif'
       ctx.textAlign = 'center'
       ctx.textBaseline = 'middle'
       ctx.fillText('N', nx, ny + 0.5)
@@ -186,18 +189,18 @@ export function GoalTracker() {
   let title = goal.title
   let line = current?.text ?? 'All done. Nice exploring!'
   if (tracked.kind === 'place') {
-    title = PLACES.find((q) => q.id === tracked.id)?.name ?? ''
-    line = 'Follow the gold marker'
+    title = 'Marked place'
+    line = PLACES.find((q) => q.id === tracked.id)?.name ?? ''
   } else if (tracked.kind === 'pin') {
-    title = 'Your map pin'
-    line = 'Follow the gold marker'
+    title = 'Map pin'
+    line = 'Your map pin'
   }
   return (
     <div className="goal" role="status" aria-live="polite">
       <span className="goal-mark" aria-hidden><Icon name={tracked.kind === 'pin' ? 'map-pin' : 'star'} size={13} /></span>
       <div className="goal-text">
-        <span className="goal-title">{title}</span>
-        <span className="goal-line">{line}</span>
+        <span className="goal-line" title={title}>{line}</span>
+        <span className="sr-only">{title}</span>
       </div>
       <span className="goal-dist" ref={dist} />
     </div>

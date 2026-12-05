@@ -35,7 +35,7 @@ export function MapScreen() {
   const [selected, setSelected] = useState<string | null>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
   // View: world point at the canvas centre, and zoom in css px per metre.
-  const view = useRef({ x: nav.x, z: nav.z, zoom: 1.1 })
+  const view = useRef({ x: nav.x, z: nav.z, zoom: 2.2 })
   const drag = useRef<{ id: number; x: number; y: number; moved: boolean } | null>(null)
   const art = useMemo(() => (hm ? getMapArt(hm) : null), [hm])
   const [legend, setLegend] = useState(false)
@@ -89,27 +89,16 @@ export function MapScreen() {
       ctx.textAlign = 'center'
       ctx.textBaseline = 'top'
       const tr = h.tracked
+      const goalAt = trackedTarget()
+      const labels: [string, number, number, boolean][] = []
       for (const p of PLACES) {
         const [sx, sy] = toScreen(p.at[0], p.at[1], W, H)
         if (sx < -30 || sy < -30 || sx > W + 30 || sy > H + 30) continue
         const isFound = h.found.includes(p.id)
         const hi = p.id === selected || (tr?.kind === 'place' && tr.id === p.id)
+        if (goalAt && Math.hypot(goalAt[0] - p.at[0], goalAt[1] - p.at[1]) < 1 && !hi) continue
         drawPlacePin(ctx, p, sx, sy, PIN_R, isFound, hi)
-        if (isFound && (v.zoom > 1.6 || hi)) {
-          ctx.font = '800 12px ui-rounded, "SF Pro Rounded", Nunito, system-ui, sans-serif'
-          ctx.lineWidth = 3.5
-          ctx.strokeStyle = 'rgba(246, 241, 228, 0.92)'
-          ctx.lineJoin = 'round'
-          ctx.strokeText(p.name, sx, sy + PIN_R + 4)
-          ctx.fillStyle = INK.umber
-          ctx.fillText(p.name, sx, sy + PIN_R + 4)
-        }
-      }
-      // Tracked target.
-      const t = trackedTarget()
-      if (t) {
-        const [sx, sy] = toScreen(t[0], t[1], W, H)
-        drawGoalPin(ctx, sx, sy - (tr?.kind === 'place' ? PIN_R + 12 : 0), 11, tr?.kind === 'pin' ? 'map-pin' : 'star')
+        if (isFound && (v.zoom > 2.4 || hi)) labels.push([p.name, sx, sy + PIN_R + 5, hi])
       }
       // You.
       const [px, py] = toScreen(nav.x, nav.z, W, H)
@@ -118,6 +107,45 @@ export function MapScreen() {
       ctx.fillStyle = 'rgba(246, 241, 228, 0.22)'
       ctx.fill()
       drawPlayer(ctx, px, py, 11, (nav.bearing * Math.PI) / 180)
+
+      // Tracked target, over the player so it never hides; over a place it stands in for that pin.
+      if (goalAt) {
+        const [sx, sy] = toScreen(goalAt[0], goalAt[1], W, H)
+        drawGoalPin(ctx, sx, sy, 13, tr?.kind === 'pin' ? 'map-pin' : 'star')
+      }
+
+      // Scale bar, survey-sheet style, left of the side panel.
+      const nice = [25, 50, 100, 200, 250, 500, 1000].find((m) => m * v.zoom >= 90) ?? 1000
+      const len = nice * v.zoom
+      const bx = W > 760 ? W - 372 - len : 16, by = H - (W > 760 ? 34 : 16)
+      ctx.fillStyle = 'rgba(246, 241, 228, 0.9)'
+      ctx.beginPath()
+      ctx.roundRect(bx - 10, by - 22, len + 20, 32, 8)
+      ctx.fill()
+      ctx.fillStyle = INK.umber
+      ctx.fillRect(bx, by, len, 3)
+      ctx.fillRect(bx, by - 5, 2, 8)
+      ctx.fillRect(bx + len - 2, by - 5, 2, 8)
+      ctx.fillRect(bx + len / 2 - 1, by - 3, 2, 6)
+      ctx.font = '800 11px Nunito, ui-rounded, system-ui, sans-serif'
+      ctx.textAlign = 'right'
+      ctx.textBaseline = 'alphabetic'
+      ctx.fillText(nice >= 1000 ? '1 km' : `${nice} m`, bx + len, by - 8)
+      ctx.textAlign = 'center'
+
+      // Names last, on plates, so no pin covers them; the selected one on top.
+      labels.sort((a, b) => Number(a[3]) - Number(b[3]))
+      ctx.font = '800 12px Nunito, ui-rounded, system-ui, sans-serif'
+      ctx.textBaseline = 'middle'
+      for (const [name, lx, ly, hi] of labels) {
+        const w = ctx.measureText(name).width + 14
+        ctx.beginPath()
+        ctx.roundRect(lx - w / 2, ly, w, 20, 10)
+        ctx.fillStyle = hi ? INK.umber : 'rgba(246, 241, 228, 0.94)'
+        ctx.fill()
+        ctx.fillStyle = hi ? INK.cream : INK.umber
+        ctx.fillText(name, lx, ly + 10.5)
+      }
     }
     draw()
     return () => cancelAnimationFrame(raf)
@@ -280,8 +308,8 @@ export function MapScreen() {
                     <button className={`map-row ${selected === p.id ? 'on' : ''} ${f ? '' : 'locked'}`} onClick={() => select(p)}>
                       <span className="map-row-icon"><Icon name={f ? p.icon : 'lock'} size={16} /></span>
                       <span className="map-row-name">{p.name}</span>
-                      {!f && <span className="map-row-tag map-row-tag--find">find it</span>}
-                      {p.game?.status === 'soon' && f && <span className="map-row-tag">soon</span>}
+                      {p.game?.status === 'soon' ? <span className="map-row-tag">soon</span>
+                        : !f && <span className="map-row-tag map-row-tag--find">find it</span>}
                     </button>
                   </li>
                 )
