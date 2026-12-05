@@ -12,6 +12,7 @@ import { buildStaticColliders } from '../physics/colliders'
 import { CAPSULE, PlayerMotor, player } from './motor'
 import { DebugColliders } from './DebugColliders'
 import { createFlyPose } from './flyPose'
+import { createBouncePose } from './bouncePose'
 import { safeSpot } from '../ui/hud/nav'
 import { registerGameState } from '../debug/testHooks'
 import { garage, isStranded, strandedNear, vehicleWithinReach } from '../vehicles/garage'
@@ -105,6 +106,7 @@ export function Player({ hm }: { hm: Heightmap }) {
 
   const mixer = useMemo(() => new THREE.AnimationMixer(model), [model])
   const flyPose = useMemo(() => createFlyPose(model), [model])
+  const bouncePose = useMemo(() => createBouncePose(model), [model])
   const actions = useMemo(() => {
     const map = new Map<string, THREE.AnimationAction>()
     for (const clip of gltf.animations) map.set(clip.name, mixer.clipAction(clip))
@@ -143,6 +145,7 @@ export function Player({ hm }: { hm: Heightmap }) {
       animation: st.current.current,
       driving: garage.driving?.spec.kind ?? null,
       flyPose: flyPose.state,
+      bouncePose: bouncePose.state,
       trampoline: {
         bouncing: motor.bouncing,
         bounces: trampolineFx.count,
@@ -162,7 +165,7 @@ export function Player({ hm }: { hm: Heightmap }) {
       player.motor = null
       unregister()
     }
-  }, [motor, hm, flyPose])
+  }, [motor, hm, flyPose, bouncePose])
 
   const group = useRef<THREE.Group>(null)
   const st = useRef({
@@ -189,8 +192,9 @@ export function Player({ hm }: { hm: Heightmap }) {
     lastTrick: { name: '', grade: 'clean' as string, points: 0 },
     trickText: '',
     trickAt: -10,
-    /** Seconds left of the sit-down after a flop. */
+    /** Seconds left of the sit-down after a flop, and of windmilling arms after a wobble. */
     flopT: 0,
+    wobbleT: 0,
     bounceHeight: 0,
     bestBounce: 0,
     seenBounces: 0,
@@ -440,13 +444,14 @@ export function Player({ hm }: { hm: Heightmap }) {
       if (landed.grade === 'flop') {
         s.flopT = 0.45
         sfx.thunk(0.5)
-      }
+      } else if (landed.grade === 'wobbly') s.wobbleT = 0.7
       s.air = newAir()
       boing(trampolineFx.impact)
       emitGameEvent('trampoline:bounce', { id, speed: motor.bounceSpeed })
     }
     if (!motor.bouncing && (s.air.dir !== 0 || s.air.seat || s.air.twist > 0)) s.air = newAir()
     s.flopT = Math.max(0, s.flopT - dt)
+    s.wobbleT = Math.max(0, s.wobbleT - dt)
     if (motor.bouncing) {
       const t = TRAMPOLINES.find((t) => t.id === trampolineFx.id)
       if (t) {
@@ -486,9 +491,6 @@ export function Player({ hm }: { hm: Heightmap }) {
       status = 'swimming'
     } else if (s.air.seat || s.flopT > 0) {
       play('Sitting_Idle_Loop', 0.08) // seat drop, or sat down hard after a flop
-      status = motor.vel.y > 0 ? 'jumping' : 'falling'
-    } else if (s.air.dir !== 0 && s.air.tucked) {
-      play(CLIP.crouchIdle, 0.08) // tucked
       status = motor.vel.y > 0 ? 'jumping' : 'falling'
     } else if (motor.bouncing && !motor.grounded) {
       play(CLIP.jumpLoop, 0.15)
@@ -540,7 +542,12 @@ export function Player({ hm }: { hm: Heightmap }) {
       g.updateMatrixWorld(true)
       flyPose.update(dt, { flying: motor.flying, local: lv, yawRate })
       // Somersault about the hips, twist about the body's long axis.
-      if (pivot.current) pivot.current.rotation.set(s.air.dir * s.air.spin, s.air.twistDir * s.air.twist, 0)
+      if (pivot.current) {
+        pivot.current.rotation.set(s.air.dir * s.air.spin, s.air.twistDir * s.air.twist, 0)
+        pivot.current.updateMatrixWorld(true)
+      }
+      const flipping = s.air.dir !== 0 && motor.bouncing
+      bouncePose.update(dt, { tuck: flipping && s.air.tucked ? 1 : 0, open: flipping && !s.air.tucked ? 1 : 0, wobble: s.wobbleT > 0 ? 1 : 0 })
     }
 
     // ---- Third-person camera ----
