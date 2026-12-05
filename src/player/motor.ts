@@ -10,7 +10,7 @@ import type { Heightmap } from '../terrain/heightmap'
 import { sampleHeight, slopeDegrees } from '../terrain/heightmap'
 import { waterLevelAt } from '../world/water'
 import { GROUP_PLAYER, GROUP_VEHICLE, GROUP_WORLD, groups } from '../physics/colliders'
-import { BOUNCE, bounceSpeed as bounceOff, trampolineFx, trampolineUnder } from '../world/trampolines'
+import { BOUNCE, TRAMPOLINES, bounceSpeed as bounceOff, trampolineFx, trampolineUnder } from '../world/trampolines'
 
 type Rapier = typeof RAPIER
 
@@ -84,6 +84,13 @@ export class PlayerMotor {
   bounceSpeed = 0
   /** Set by C mid-bounce: the next landing on the mat sticks instead of bouncing. */
   stopBounce = false
+  /** How early before landing a jump press still pumps you higher (set from the trampoline assist level). */
+  pumpWindow = BOUNCE.window
+  /**
+   * How the next mat landing bounces, set each frame by whoever knows how the body will land
+   * (a clean trick bounces normally, a wobbly one lower, a flop at a fixed low speed).
+   */
+  landing: { scale: number; speed: number | null } = { scale: 1, speed: null }
   /** Standing still on a mat after stopping, until you jump or crouch-walk off. */
   private matRest = false
   private jumpPressedAt = -10
@@ -210,6 +217,7 @@ export class PlayerMotor {
     this.pos.x += mv.x
     this.pos.y += mv.y
     this.pos.z += mv.z
+    if (this.bouncing) this.keepOnMat()
 
     // Keep inside the terrain tile and never below the ground (safety net for fast falls).
     const { sizeX, sizeZ } = this.hm.meta
@@ -250,8 +258,10 @@ export class PlayerMotor {
         this.vel.x = this.vel.z = 0
       } else if (!this.matRest) {
         const fall = Math.max(0, -this.vel.y)
-        const pumped = this.time - this.jumpPressedAt < BOUNCE.window
-        this.vel.y = this.bounceSpeed = bounceOff(fall, pumped)
+        const pumped = this.time - this.jumpPressedAt < this.pumpWindow
+        const { scale, speed } = this.landing
+        this.vel.y = this.bounceSpeed = speed ?? Math.max(BOUNCE.min, bounceOff(fall, pumped) * scale)
+        this.landing = { scale: 1, speed: null }
         this.vel.x *= BOUNCE.carry
         this.vel.z *= BOUNCE.carry
         this.jumpPressedAt = -10
@@ -261,6 +271,8 @@ export class PlayerMotor {
         trampolineFx.id = t.id
         trampolineFx.at = this.time
         trampolineFx.impact = fall
+        trampolineFx.x = this.pos.x - t.x
+        trampolineFx.z = this.pos.z - t.z
         trampolineFx.count++
       }
     }
@@ -281,6 +293,20 @@ export class PlayerMotor {
     if (this.flying && inp.down && this.controller.computedGrounded()) this.flying = false
 
     this.actualVel.set(mv.x / dt, mv.y / dt, mv.z / dt)
+  }
+
+  /** Bouncing: an invisible wall just inside the mat's edge, so you can't bounce off. Stop (C) to walk off. */
+  private keepOnMat() {
+    const t = TRAMPOLINES.find((t) => t.id === trampolineFx.id)
+    if (!t) return
+    const dx = this.pos.x - t.x, dz = this.pos.z - t.z
+    const d = Math.hypot(dx, dz), r = t.radius - 0.15
+    if (d <= r) return
+    const nx = dx / d, nz = dz / d
+    this.pos.x = t.x + nx * r
+    this.pos.z = t.z + nz * r
+    const out = this.vel.x * nx + this.vel.z * nz
+    if (out > 0) { this.vel.x -= out * nx; this.vel.z -= out * nz }
   }
 }
 

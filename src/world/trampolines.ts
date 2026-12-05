@@ -58,7 +58,7 @@ export function bounceSpeed(fall: number, pumped: boolean): number {
 }
 
 /** The last bounce, for the mat's dip, the sound and the HUD. */
-export const trampolineFx = { id: '', at: -10, impact: 0, count: 0 }
+export const trampolineFx = { id: '', at: -10, impact: 0, count: 0, /** Where on the mat, from its centre. */ x: 0, z: 0 }
 
 /** How far the mat centre is pushed down `t` seconds after a landing at `impact` m/s: a quick damped wobble. */
 export function matDip(impact: number, t: number): number {

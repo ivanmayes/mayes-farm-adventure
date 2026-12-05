@@ -14,7 +14,7 @@ import { buildStaticColliders } from '../src/physics/colliders.ts'
 import { PlayerMotor, type MotorInput } from '../src/player/motor.ts'
 import { treeSpots } from '../src/scene/Trees.tsx'
 import { bluffRocks } from '../src/scene/Bluffs.tsx'
-import { TRAMPOLINES, BOUNCE, matTop } from '../src/world/trampolines.ts'
+import { TRAMPOLINES, BOUNCE, matTop, trampolineFx } from '../src/world/trampolines.ts'
 import { newAir, startFlip, startSeatDrop, stepTrick, landTrick, Streak, type AssistLevel, type TrickInput } from '../src/games/trampoline/tricks.ts'
 
 await R.init()
@@ -81,6 +81,35 @@ check(!m.bouncing && m.grounded && Math.abs(m.pos.y - top) < 0.1, `C stops you o
 m.step(dt, { ...none, jump: true }); world.step()
 a = bounce(m, 3)
 check(m.bouncing || a.length > 0, 'jumping again starts bouncing')
+
+// The next landing's outcome comes from how the body lands: a flop bounces low, a wobble lower than clean.
+a = bounce(m, 4, { pump: 0.1 })
+/** Height of the next bounce after the current one, metres above the mat. */
+function nextBounceHeight(mm: PlayerMotor) {
+  const n = trampolineFx.count
+  while (trampolineFx.count === n) { mm.step(dt, none); world.step() }
+  let peak = 0
+  while (mm.vel.y > 0) { mm.step(dt, none); world.step(); peak = Math.max(peak, mm.pos.y - top) }
+  return peak
+}
+m.landing = { scale: 1, speed: 4 }
+let hb = nextBounceHeight(m)
+check(Math.abs(hb - 16 / 44) < 0.1, `a flop bounces at 4 m/s (${hb.toFixed(2)} m)`)
+bounce(m, 4, { pump: 0.1 })
+const clean = nextBounceHeight(m)
+m.landing = { scale: 0.75, speed: null }
+hb = nextBounceHeight(m)
+check(hb < clean * 0.75, `a wobbly landing bounces lower (${hb.toFixed(2)} m after ${clean.toFixed(2)} m)`)
+// Holding the stick outward while bouncing: the soft wall keeps you on the mat.
+for (let i = 0; i < 4 / dt; i++) {
+  m.step(dt, { ...none, wishX: 1 }); world.step()
+}
+const out = Math.hypot(m.pos.x - t.x, m.pos.z - t.z)
+check(m.bouncing && out < t.radius, `can't bounce off the edge (${out.toFixed(2)} m from centre)`)
+m.stopBounce = true
+bounce(m, 3)
+for (let i = 0; i < 3 / dt; i++) { m.step(dt, { ...none, wishX: 1 }); world.step() }
+check(Math.hypot(m.pos.x - t.x, m.pos.z - t.z) > t.radius, 'after stopping, you can walk off')
 
 // Walking into the side: blocked by the frame, can't get under.
 m.collider.setEnabled(false)
