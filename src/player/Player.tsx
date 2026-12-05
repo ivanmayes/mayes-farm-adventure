@@ -46,8 +46,9 @@ const NOMINAL: Partial<Record<string, number>> = {
   [CLIP.swimMove]: 1.9,
 }
 
-// x, z, camera yaw: by the house, looking west at the pond. Yaw 0 looks north (-z).
-const SPAWN: [number, number, number] = [-230, -600, Math.PI / 2]
+// x, z, camera yaw: on the grass ~7 m off the farmhouse's north-west corner, looking
+// west-southwest along the parked vehicles with the house wall at the left. Yaw 0 looks north (-z).
+const SPAWN: [number, number, number] = [-137, -534, (2 * Math.PI) / 3]
 /** Model yaw for a camera yaw: the mannequin faces +z, the camera looks down -z. */
 const faceAway = (camYaw: number) => camYaw + Math.PI
 
