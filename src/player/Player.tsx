@@ -31,6 +31,7 @@ useGLTF.preload(MODEL_URL)
 
 /** Clip names in the Quaternius Universal Animation Library. */
 const CLIP = {
+  sit: 'Sitting_Idle_Loop',
   idle: 'Idle_Loop',
   walk: 'Walk_Loop',
   jog: 'Jog_Fwd_Loop',
@@ -490,7 +491,7 @@ export function Player({ hm }: { hm: Heightmap }) {
       else play(CLIP.swimIdle, 0.4)
       status = 'swimming'
     } else if (s.air.seat || s.flopT > 0) {
-      play('Sitting_Idle_Loop', 0.08) // seat drop, or sat down hard after a flop
+      play(CLIP.sit, 0.08) // seat drop, or sat down hard after a flop
       status = motor.vel.y > 0 ? 'jumping' : 'falling'
     } else if (motor.bouncing && !motor.grounded) {
       play(CLIP.jumpLoop, 0.15)
@@ -542,10 +543,7 @@ export function Player({ hm }: { hm: Heightmap }) {
       g.updateMatrixWorld(true)
       flyPose.update(dt, { flying: motor.flying, local: lv, yawRate })
       // Somersault about the hips, twist about the body's long axis.
-      if (pivot.current) {
-        pivot.current.rotation.set(s.air.dir * s.air.spin, s.air.twistDir * s.air.twist, 0)
-        pivot.current.updateMatrixWorld(true)
-      }
+      pivot.current?.rotation.set(s.air.dir * s.air.spin, s.air.twistDir * s.air.twist, 0)
       const flipping = s.air.dir !== 0 && motor.bouncing
       bouncePose.update(dt, { tuck: flipping && s.air.tucked ? 1 : 0, open: flipping && !s.air.tucked ? 1 : 0, wobble: s.wobbleT > 0 ? 1 : 0 })
     }

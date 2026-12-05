@@ -111,6 +111,25 @@ bounce(m, 3)
 for (let i = 0; i < 3 / dt; i++) { m.step(dt, { ...none, wishX: 1 }); world.step() }
 check(Math.hypot(m.pos.x - t.x, m.pos.z - t.z) > t.radius, 'after stopping, you can walk off')
 
+// Stopping with a flop pending forgets it: the next bounce from the mat is a normal one.
+{
+  const s = new PlayerMotor(R, world, hm, new THREE.Vector3(t.x, top + 0.5, t.z))
+  bounce(s, 3)
+  s.landing = { scale: 1, speed: 4 }
+  s.stopBounce = true
+  bounce(s, 3)
+  s.step(dt, { ...none, jump: true }); world.step()
+  const h = nextBounceHeight(s)
+  check(h > 16 / 44 + 0.1, `after stopping mid-flop, the next bounce is not a flop (${h.toFixed(2)} m)`)
+  // Respawning or fast travel while bouncing takes you there, not back to the mat.
+  bounce(s, 2)
+  const away = new THREE.Vector3(t.x + 30, sampleHeight(hm, t.x + 30, t.z) + 0.3, t.z)
+  s.teleport(away)
+  for (let i = 0; i < 30; i++) { s.step(dt, none); world.step() }
+  check(!s.bouncing && Math.abs(s.pos.x - away.x) < 0.5, `teleporting while bouncing lands you at the target (x ${(s.pos.x - t.x).toFixed(1)} m from the mat)`)
+  s.collider.setEnabled(false)
+}
+
 // Walking into the side: blocked by the frame, can't get under.
 m.collider.setEnabled(false)
 const w = new PlayerMotor(R, world, hm, new THREE.Vector3(t.x + 6, sampleHeight(hm, t.x + 6, t.z) + 0.3, t.z))

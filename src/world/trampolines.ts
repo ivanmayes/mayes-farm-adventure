@@ -25,7 +25,15 @@ export const TRAMPOLINES: Trampoline[] = [
   { id: 'amirah', name: "Amirah's trampoline", x: -111, z: -525, radius: 2.15, height: 0.9 },
 ]
 
-/** Bounce tuning, m/s. Gravity in the motor is 22 m/s², so height = v² / 44. */
+/** The motor's gravity (MOVE.gravity in src/player/motor.ts), m/s². */
+export const GRAVITY = 22
+
+/** Seconds until something at `h` m above the mat, moving up at `vy` m/s, lands on it. */
+export function timeToLand(vy: number, h: number) {
+  return (vy + Math.sqrt(vy * vy + 2 * GRAVITY * Math.max(0, h))) / GRAVITY
+}
+
+/** Bounce tuning, m/s. Height = v² / (2 × GRAVITY). */
 export const BOUNCE = {
   /** Every landing bounces at least this much (~0.7 m), even standing still. */
   min: 5.5,

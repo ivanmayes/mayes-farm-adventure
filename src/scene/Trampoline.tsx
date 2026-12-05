@@ -2,7 +2,7 @@ import { useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import type { Heightmap } from '../terrain/heightmap'
-import { TRAMPOLINES, matDip, matTop, trampolineFx, type Trampoline as Tramp } from '../world/trampolines'
+import { TRAMPOLINES, matDip, matTop, timeToLand, trampolineFx, type Trampoline as Tramp } from '../world/trampolines'
 import { player } from '../player/motor'
 import { ASSIST } from '../games/trampoline/tricks'
 import { assistLevel } from '../games/trampoline/assist'
@@ -69,7 +69,7 @@ function TrampolineModel({ hm, t }: { hm: Heightmap; t: Tramp }) {
       r.visible = on
       if (on && m) {
         const h = Math.max(0, m.pos.y - top)
-        const toLand = m.vel.y < 0 ? (m.vel.y + Math.sqrt(m.vel.y * m.vel.y + 44 * h)) / 22 : Infinity
+        const toLand = m.vel.y < 0 ? timeToLand(m.vel.y, h) : Infinity
         r.position.set(m.pos.x - t.x, top + 0.02, m.pos.z - t.z)
         r.scale.setScalar(THREE.MathUtils.clamp(1 - h / 7, 0.35, 1))
         mat.ring.color.copy(toLand < m.pumpWindow ? RING_NOW : RING_WAIT)

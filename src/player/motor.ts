@@ -10,7 +10,7 @@ import type { Heightmap } from '../terrain/heightmap'
 import { sampleHeight, slopeDegrees } from '../terrain/heightmap'
 import { waterLevelAt } from '../world/water'
 import { GROUP_PLAYER, GROUP_VEHICLE, GROUP_WORLD, groups } from '../physics/colliders'
-import { BOUNCE, TRAMPOLINES, bounceSpeed as bounceOff, trampolineFx, trampolineUnder } from '../world/trampolines'
+import { BOUNCE, GRAVITY, TRAMPOLINES, bounceSpeed as bounceOff, trampolineFx, trampolineUnder } from '../world/trampolines'
 
 type Rapier = typeof RAPIER
 
@@ -28,7 +28,7 @@ export const MOVE = {
   fly: 11,
   flyBoost: 32,
   flyVertical: 8,
-  gravity: 22,
+  gravity: GRAVITY,
   jump: 7.0,
   /** Water deeper than this (at the feet) slows you down. */
   wadeDepth: 0.45,
@@ -53,6 +53,9 @@ export interface MotorInput {
   /** Analog stick: small tilts walk. Keys always give full tilt. */
   analog: boolean
 }
+
+/** A normal mat bounce: no wobble or flop pending. */
+const PLAIN_LANDING: { readonly scale: number; readonly speed: number | null } = Object.freeze({ scale: 1, speed: null })
 
 export class PlayerMotor {
   readonly collider: RAPIER.Collider
@@ -90,7 +93,7 @@ export class PlayerMotor {
    * How the next mat landing bounces, set each frame by whoever knows how the body will land
    * (a clean trick bounces normally, a wobbly one lower, a flop at a fixed low speed).
    */
-  landing: { scale: number; speed: number | null } = { scale: 1, speed: null }
+  landing: { scale: number; speed: number | null } = PLAIN_LANDING
   /** Standing still on a mat after stopping, until you jump or crouch-walk off. */
   private matRest = false
   private jumpPressedAt = -10
@@ -120,7 +123,14 @@ export class PlayerMotor {
     this.vel.set(0, 0, 0)
     this.flying = false
     this.swimming = false
+    this.endBounce()
     this.syncCollider()
+  }
+
+  /** Off the trampoline for good (moved away, flying, or stood still on the mat): forget the bounce and any pending landing. */
+  private endBounce() {
+    this.bouncing = this.stopBounce = this.matRest = false
+    this.landing = PLAIN_LANDING
   }
 
   private syncCollider() {
@@ -245,7 +255,7 @@ export class PlayerMotor {
     }
     this.onSteep = steep
     this.grounded = !this.flying && !this.swimming && !this.onSteep && this.controller.computedGrounded()
-    if (this.flying || this.swimming) this.bouncing = false
+    if (this.bouncing && (this.flying || this.swimming)) this.endBounce()
 
     // Trampoline: landing on the mat throws you back up. Crouch (C) to stop.
     if (inp.jump) this.matRest = false
@@ -261,7 +271,7 @@ export class PlayerMotor {
         const pumped = this.time - this.jumpPressedAt < this.pumpWindow
         const { scale, speed } = this.landing
         this.vel.y = this.bounceSpeed = speed ?? Math.max(BOUNCE.min, bounceOff(fall, pumped) * scale)
-        this.landing = { scale: 1, speed: null }
+        this.landing = PLAIN_LANDING
         this.vel.x *= BOUNCE.carry
         this.vel.z *= BOUNCE.carry
         this.jumpPressedAt = -10
@@ -276,7 +286,12 @@ export class PlayerMotor {
         trampolineFx.count++
       }
     }
-    if (this.grounded && this.time - this.lastBounceAt > 0.15) this.bouncing = this.stopBounce = false
+    if (this.bouncing && this.grounded && this.time - this.lastBounceAt > 0.15) {
+      // Stopped on the mat (C) or stepped off: keep resting on the mat if stopped there.
+      const rest = this.matRest
+      this.endBounce()
+      this.matRest = rest
+    }
 
     if (this.grounded) {
       if (!wasGrounded && this.airTime > 0.35) this.sinceLanding = 0

@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { smooth } from './flyPose'
 
 /**
  * Procedural trampoline poses, layered on top of the jump clip after the mixer runs
@@ -65,7 +66,6 @@ export function createBouncePose(model: THREE.Object3D) {
 
   const st = { tuck: 0, open: 0, wobble: 0, t: 0 }
   const v = { a: new THREE.Vector3(), b: new THREE.Vector3(), cur: new THREE.Vector3(), want: new THREE.Vector3(), q: new THREE.Quaternion(), qw: new THREE.Quaternion(), qp: new THREE.Quaternion(), qm: new THREE.Quaternion() }
-  const smooth = (cur: number, target: number, rate: number, dt: number) => cur + (target - cur) * (1 - Math.exp(-dt * rate))
 
   return {
     get state() {
@@ -81,7 +81,7 @@ export function createBouncePose(model: THREE.Object3D) {
       if (weight < 0.01) return
       // Windmill: the arms circle in opposite directions.
       const w = Math.sin(st.t * 14)
-      model.updateMatrixWorld(true)
+      model.updateWorldMatrix(true, true) // parents too: the pivot has just turned
       model.getWorldQuaternion(v.qm)
       for (const l of limbs) {
         const d = v.want.set(0, 0, 0)

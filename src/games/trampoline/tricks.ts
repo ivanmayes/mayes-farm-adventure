@@ -8,6 +8,7 @@
  * comes round to upright, so letting go early is safe if there's time to come
  * round, and holding the tuck too long over-rotates.
  */
+import { GRAVITY } from '../../world/trampolines'
 
 export type AssistLevel = 'little' | 'normal' | 'pro'
 export type Grade = 'clean' | 'wobbly' | 'flop'
@@ -68,7 +69,7 @@ export function startFlip(air: TrickAir, dir: 1 | -1, vy: number) {
   air.t = 0
   air.tucked = true
   // The original timing: about three quarters of the time left in the air.
-  air.autoDur = Math.min(0.9, Math.max(0.42, ((2 * vy) / 22) * 0.75))
+  air.autoDur = Math.min(0.9, Math.max(0.42, ((2 * vy) / GRAVITY) * 0.75))
 }
 
 export function startSeatDrop(air: TrickAir) {

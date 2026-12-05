@@ -18,7 +18,7 @@ export const COPY_POOL: Record<AssistLevel, string[]> = {
   pro: ['Front flip', 'Back flip', 'Seat drop', 'Full turn', 'Twisty flip (Barani)', 'Full', 'Double front', 'Double back'],
 }
 
-/** The current game, for the HUD and tests. */
+/** The current game (read by tools/check-games.ts). */
 export const copyMe = { seq: [] as string[], next: 0, letters: 0, round: 0 }
 
 export function registerCopyMe(pick: (pool: string[]) => string = (p) => p[Math.floor(Math.random() * p.length)]): () => void {
