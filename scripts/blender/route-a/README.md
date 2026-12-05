@@ -25,5 +25,11 @@ Experimental pipeline that made `public/models/characters/cora-a.glb` ("Cora (3D
    depth only (sideways sliding smears the texture), and normals come from the smooth depth field, not the mesh.
 7. `npx gltf-transform optimize cora-a.glb public/models/characters/cora-a.glb --compress meshopt --texture-compress webp`.
 
+Current Cora (v2) comes from `cora-front-tpose-v2.png`: hair up, one braid down the front, nothing on the arms.
+Hair draped over the shoulders in a T-pose fuses to the arms in the scan and cannot be patched afterwards, so keep
+hair off the arms in the concept. For v2 the old turnaround views are switched off in bake.py (weights 0.0, front
+view only) and build.sh sets BRAID_ONLY=1 (below the jaw only the front braid is hair), HAIR_OFF=9 (no hair mass on
+the back) and the FACE_* feature positions measured for this scan.
+
 Run the Blender scripts with the venv from scripts/build-characters.sh (`.cache/characters/venv/bin/python`); bake.py
 needs numpy and Pillow (system python).

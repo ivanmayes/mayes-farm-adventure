@@ -9,10 +9,15 @@ m = np.asarray(m.filter(ImageFilter.MaxFilter(3))) > 0
 a = np.asarray(im).astype(np.float32) / 255
 mx = a.max(2); mn = a.min(2); sat = (mx - mn) / (mx + 1e-6)
 ishair = (sat > 0.6) & (a[..., 0] > a[..., 1] * 1.6)
-if len(sys.argv) > 4:  # skin mode: keep skin-coloured texels, repaint the rest as skin
+MODE = sys.argv[4] if len(sys.argv) > 4 else 'hair'
+if MODE == 'back':  # keep everything that is not hair-coloured; hair-coloured texels become the cloth around them
+    ishair = ~ishair & (sat < 0.3)
+    keep = ~((sat > 0.5) & (a[..., 0] > a[..., 1] * 1.4))
+if MODE == 'skin':  # skin mode: keep skin-coloured texels, repaint the rest as skin
     ishair = (sat > 0.27) & (sat < 0.62) & (mx > 0.4)
 ref = a[m & ishair]; mean = ref.mean(0); lref = np.median(ref @ [0.3, 0.6, 0.1])
 bad = m & ~ishair
+if MODE == 'back': bad = m & ~keep
 lum = a @ np.array([0.3, 0.6, 0.1], np.float32)
 # shading: local contrast only (white tips would otherwise turn bright orange)
 blur = np.asarray(Image.fromarray((lum * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(12))).astype(np.float32) / 255

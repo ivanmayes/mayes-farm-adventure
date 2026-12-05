@@ -57,6 +57,8 @@ _, _inv = np.unique(_key, axis=0, return_inverse=True); _inv = _inv.ravel()
 _hsum = np.zeros(_inv.max() + 1); _hcnt = np.zeros(_inv.max() + 1)
 np.add.at(_hsum, _inv, hair); np.add.at(_hcnt, _inv, 1)
 hair = (_hsum / _hcnt)[_inv] >= 0.5
+if os.environ.get('BRAID_ONLY'):  # hair is up: below the jaw the only hair is the braid down her front
+    hair &= (V[:, 2] > H * 0.74) | ((V[:, 1] < 0.0) & (np.abs(V[:, 0]) < 0.14))
 # her hair never reaches below the waist (tanned legs can read as red)
 hair &= V[:, 2] > H * 0.55
 # long hair hangs inside the shoulder column, never on the arms themselves
@@ -434,8 +436,12 @@ for f in _cut:
         for l, uv in zip(fa.loops, uvs): l[_uvL].uv = uv
     except ValueError: pass
     try:
+        # paint it with the least hair-coloured arm corner; if even that is hair-coloured, leave it out
+        _ci = min((k for k, a_ in enumerate(isarm) if a_), key=lambda k: sat[vs[k].index] * px[vs[k].index, 0] / (px[vs[k].index, 1] + 1e-6))
+        _vi = vs[_ci].index
+        if sat[_vi] > 0.55 and px[_vi, 0] > px[_vi, 1] * 1.5: raise ValueError
         fb = _bm.faces.new(vb, f)
-        for l in fb.loops: l[_uvL].uv = uvs[ai]
+        for l in fb.loops: l[_uvL].uv = uvs[_ci]
     except ValueError: pass
 bmesh.ops.delete(_bm, geom=_cut, context='FACES_ONLY')
 _bm.to_mesh(body.data); _bm.free()
@@ -462,6 +468,17 @@ if os.environ.get('SKINDUMP'):
     for p in body.data.polygons:
         if max(p.vertices) < len(V) and any(_blv[v] for v in p.vertices) and all(_reg[v] for v in p.vertices): _tu.append([tuple(_uvl[l].uv) for l in list(p.loop_indices)[:3]])
     np.save(os.environ['SKINDUMP'], np.array(_tu)); print('skin blotch tris dumped', len(_tu), flush=True)
+if os.environ.get('SDBG'):
+    _q = (np.abs(V[:, 0]) > 0.15) & (np.abs(V[:, 0]) < 0.3) & (V[:, 2] > 0.84) & (V[:, 2] < 0.96)
+    _hc2 = (sat > 0.5) & (px[:, 0] > px[:, 1] * 1.4)
+    print('SDBG region', int(_q.sum()), 'haircol', int((_q & _hc2).sum()), 'hair flag', int((_q & hair).sum()), 'ZC', ZC, 'z of haircol', np.percentile(V[_q & _hc2][:, 2], [0, 50, 100]).round(3) if (_q & _hc2).any() else None, flush=True)
+if os.environ.get('BACKDUMP'):
+    # nothing but shirt on her back (hair is up): hair-coloured texels there are fill mistakes
+    _bk = (((V[:, 1] > 0.02) & (np.abs(V[:, 0]) < 0.2)) | ((np.abs(V[:, 0]) > 0.13) & (np.abs(V[:, 0]) < 0.34))) & (V[:, 2] > H * 0.50) & (V[:, 2] < ZC - 0.03) & ~hair
+    _uvl = body.data.uv_layers.active.data; _tu = []
+    for p in body.data.polygons:
+        if max(p.vertices) < len(V) and any(_bk[v] for v in p.vertices) and not any(hair[v] for v in p.vertices): _tu.append([tuple(_uvl[l].uv) for l in list(p.loop_indices)[:3]])
+    np.save(os.environ['BACKDUMP'], np.array(_tu)); print('back tris dumped', len(_tu), flush=True)
 if os.environ.get('HAIRDUMP'):
     _hm = _offb | (hair & ((V[:, 2] < ZC - 0.03) | (V[:, 1] > 0.0)))
     _uvl = body.data.uv_layers.active.data

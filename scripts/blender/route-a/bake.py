@@ -22,8 +22,8 @@ fy0,fy1=16,2024; fs=(fy1-fy0)/H
 views.append(dict(name='front',img=front,mask=fmask,u=np.array([1,0,0]),uc=(143+1897)/2,hu=0.0,s=fs,ybot=fy1,cam=np.array([0,-1,0]),w=1.6))
 for name,(x0,x1,y0,y1),u,cam,w in [
   ('t_front',(290,1295,53,2101),[1,0,0],[0,-1,0],0.0),
-  ('t_side',(1580,2210,49,2099),[0,-1,0],[1,0,0],1.0),
-  ('t_back',(2542,3548,55,2101),[-1,0,0],[0,1,0],1.0)]:
+  ('t_side',(1580,2210,49,2099),[0,-1,0],[1,0,0],0.0),
+  ('t_back',(2542,3548,55,2101),[-1,0,0],[0,1,0],0.0)]:
     u=np.array(u,float); s=(y1-y0)/H
     views.append(dict(name=name,img=turn,mask=tmask,u=u,uc=head_center_col(tmask,x0,x1,y0,y1),hu=float(hc@u),s=s,ybot=y1,cam=np.array(cam,float),w=w,x0=x0,x1=x1))
 views=[v for v in views if v['w']>0]
