@@ -6,6 +6,8 @@
 export interface GameEvents {
   'trampoline:bounce': { id: string; speed: number }
   'trampoline:flip': { id: string; dir: 1 | -1 }
+  /** Every landing on the mat after a trick (or a wobble/flop): name is '' for a plain bounce. */
+  'trampoline:trick': { id: string; name: string; grade: 'clean' | 'wobbly' | 'flop'; dir: -1 | 0 | 1; flips: number; halfTwists: number; seat: boolean; points: number; height: number }
   'activity:start': { id: string }
   'activity:end': { id: string; value: number; completed: boolean; newBest: boolean }
   'target:hit': { id: string; kind: string; points: number }
