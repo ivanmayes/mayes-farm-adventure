@@ -18,6 +18,7 @@ export type Action =
   | 'interact' // get in / out of a vehicle
   | 'driveMode' // 2WD / 4WD
   | 'lights'
+  | 'fire' // left click (pointer locked) / RT: throw, shoot, cast (src/games/aim.ts)
   | 'map' // full map on / off
   | `emote${number}`
 
@@ -42,6 +43,9 @@ export interface InputFrame {
   brake: number
   steer: number
   handbrake: boolean
+  /** Held: aim (right mouse / LT) and fire (left mouse / RT), for tools (src/games/aim.ts). */
+  aim: boolean
+  fireHeld: boolean
 }
 
 const keys = new Set<string>()
@@ -51,6 +55,8 @@ let lookDY = 0
 let wheel = 0
 let lastSpace = 0
 let usingPad = false
+let mouseFire = false
+let mouseAim = false
 
 /** Double-tap window for Space / A to toggle flying, like Minecraft creative. */
 const DOUBLE_TAP_MS = 300
@@ -99,7 +105,7 @@ export function attachInput(canvas: HTMLCanvasElement) {
     if (digit) pending.add(`emote${Number(digit[1])}`)
   }
   const up = (e: KeyboardEvent) => keys.delete(e.code)
-  const blur = () => keys.clear()
+  const blur = () => { keys.clear(); mouseFire = mouseAim = false }
 
   // Mouse: click locks the pointer for mouse-look; dragging also works (touch, or no lock).
   let dragging = false
@@ -107,7 +113,11 @@ export function attachInput(canvas: HTMLCanvasElement) {
   const onDown = (e: PointerEvent) => {
     if (e.pointerType === 'mouse' && e.button === 0 && document.pointerLockElement !== canvas) {
       canvas.requestPointerLock?.()
+    } else if (e.pointerType === 'mouse' && e.button === 0) {
+      pending.add('fire')
+      mouseFire = true
     }
+    if (e.pointerType === 'mouse' && e.button === 2) mouseAim = true
     dragging = true
     lastX = e.clientX
     lastY = e.clientY
@@ -123,7 +133,12 @@ export function attachInput(canvas: HTMLCanvasElement) {
       lastY = e.clientY
     }
   }
-  const onUp = () => (dragging = false)
+  const onUp = (e: PointerEvent) => {
+    dragging = false
+    if (e.button === 0) mouseFire = false
+    if (e.button === 2) mouseAim = false
+  }
+  const noMenu = (e: Event) => e.preventDefault()
   const onWheel = (e: WheelEvent) => {
     e.preventDefault()
     wheel += Math.sign(e.deltaY)
@@ -136,7 +151,9 @@ export function attachInput(canvas: HTMLCanvasElement) {
   window.addEventListener('pointermove', onMove)
   window.addEventListener('pointerup', onUp)
   canvas.addEventListener('wheel', onWheel, { passive: false })
+  canvas.addEventListener('contextmenu', noMenu)
   return () => {
+    canvas.removeEventListener('contextmenu', noMenu)
     window.removeEventListener('keydown', down)
     window.removeEventListener('keyup', up)
     window.removeEventListener('blur', blur)
@@ -194,6 +211,8 @@ export function readInput(dt: number): InputFrame {
     brake: 0,
     steer: 0,
     handbrake: k.has('Space'),
+    aim: mouseAim,
+    fireHeld: mouseFire,
   }
   lookDX = lookDY = wheel = 0
   pending.clear()
@@ -251,6 +270,10 @@ export function readInput(dt: number): InputFrame {
     if (rt > 0.05) f.throttle = Math.max(f.throttle, rt)
     if (lt > 0.05) f.brake = Math.max(f.brake, lt)
     if (b[PAD.A]) f.handbrake = true
+    // Tools: LT aims, RT fires (on foot; in a vehicle they're the pedals).
+    if (lt > 0.4) f.aim = true
+    if (rt > 0.4) f.fireHeld = true
+    if (rt > 0.4 && !prevButtons[PAD.RT]) f.actions.add('fire')
     // Right stick: ~3 rad/s at full tilt, with a curve for fine aiming.
     const curve = (v: number) => Math.sign(v) * v * v
     f.lookX += curve(rx) * 3.2 * dt

@@ -56,12 +56,36 @@ e.g. `#cam=-60,50,330,95,-12` looks at the west bluff line. Start the character 
 
 ### Trampoline
 
-Amirah's trampoline is on the lawn north-west of the farmhouse, in front of the parked vehicles (`src/world/trampolines.ts`; the
+Amirah's trampoline is on the porch-side lawn east of the farmhouse (`src/world/trampolines.ts`; the
 spot is a placeholder until we know where the real one stands). Jump on with Space and you
 bounce on your own. Press Space just before you land to go higher (up to about 5.5 m), press
 Space on the way up to flip (pull back for a backflip), and C to stop on the next landing.
 Double taps near it don't switch on flying (F still does). The HUD shows the height, your best
 and your flips. `npm run check:trampoline` checks the bounce headless.
+
+### Mini games (src/games)
+
+Shared pieces every mini game builds on. Walk into a game's glowing start ring and press E; a
+3-2-1 countdown, a panel with the clock, score and your best (saved in the browser), and a result
+card follow. R quits a game. The first game on it is the trampoline's 30-second **flip challenge**.
+
+| Module | What it gives a game |
+| --- | --- |
+| `activities.ts` | `registerActivity({ id, name, place, start, scoring: 'time' \| 'points', duration, onStart, onTick, onEnd })`, `addPoints`, `shout`, `finishActivity`, `failActivity`, best scores |
+| `interact.ts` | `registerInteractable({ id, x, z, radius, label, use })`: anything E can use when no vehicle is near |
+| `aim.ts`, `tools.ts` | hold right mouse / LT to aim (over-the-shoulder camera, arc preview), click / RT to fire, hold to charge. Tools: `stones()`, `slingshot()`, `blaster()` |
+| `projectiles.ts` | `launch()` stones, pellets, darts, balls, lures; gravity, bounces, stone skipping on ponds and creeks, splashes; `hitscan()` |
+| `targets.ts` | `registerTarget()` cans, bullseyes, balloons, moles, bottles; hit tests, knock-down and reset |
+| `course.ts` | gates and rings in order, laps, for races and drone runs (`showCourse()` draws them) |
+| `events.ts` | typed events: `trampoline:flip`, `target:hit`, `projectile:water`, `course:gate`, `activity:start/end` |
+| `playerApi.ts` | `playClip('OverhandThrow')`, `freezePlayer()` |
+| `fx.ts`, `src/audio/sfx.ts` | splashes, puffs, pops; tick, go, ding, fanfare, fail, whoosh, splash, plip, clank, pop sounds |
+
+A new game is a file under `src/games/<game>/` that calls `registerActivity` (and targets, tools or
+a course), plus one line in `catalog.ts`, and its spot in `src/world/places.ts`. The mannequin has
+throw, climb, carry, farm-work and aim clips for it (`npm run models:mannequin` rebuilds it from the
+two Quaternius animation libraries). `npm run check:games` checks the layer headless;
+`tests/e2e/games.spec.ts` checks it in the browser.
 
 ### Vehicles
 

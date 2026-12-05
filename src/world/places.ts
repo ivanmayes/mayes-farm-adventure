@@ -60,9 +60,12 @@ export const PLACES: Place[] = [
     blurb: 'Hay ground at the end of the hay track.' },
 
   // ---- Mini game spots (from the kids' list) ----
-  { id: 'trampoline', name: "Amirah's trampoline", kind: 'game', icon: 'chevrons-up', at: [-150, -516], arrive: [-143, -510, 60], discoverRadius: 25,
+  { id: 'trampoline', name: "Amirah's trampoline", kind: 'game', icon: 'chevrons-up', at: [-111, -525], arrive: [-116, -530, 225], discoverRadius: 25,
     blurb: 'Bounce, pump higher, flip.', game: { status: 'ready' } },
-  { id: 'swing', name: 'Tree swing', kind: 'game', icon: 'tree-deciduous', at: [-112, -506], discoverRadius: 25, // PLACEHOLDER
+  // Ivan (2026-12-05): hang it from one of the big broadleaf trees on the east edge of the porch-side lawn.
+  // Tree: treeSpots broadleaf at (-101.0, -517.3), scale 0.98 (from trees.bin; headless scripts must load
+  // hm.treeCover to see it). The seat hangs on its lawn (west) side. Backup: broadleaf (-100.5, -502.4), scale 1.21.
+  { id: 'swing', name: 'Tree swing', kind: 'game', icon: 'tree-deciduous', at: [-103, -518], arrive: [-110, -514, 270], discoverRadius: 25,
     blurb: 'Coming soon.', game: { status: 'soon' } },
   { id: 'targets', name: 'Target range', kind: 'game', icon: 'target', at: [-40, -560], discoverRadius: 30, // PLACEHOLDER
     blurb: 'Coming soon.', game: { status: 'soon' } },

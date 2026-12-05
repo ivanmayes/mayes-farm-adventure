@@ -1,0 +1,286 @@
+/**
+ * Mini games ("activities"): one shared lifecycle so every game gets the same
+ * start spot, countdown, timer, score, results card and saved best.
+ *
+ *   registerActivity({
+ *     id: 'flip-challenge', name: 'Flip challenge', blurb: 'Most flips in 30 seconds',
+ *     start: { x: -146, z: -512 }, scoring: 'points', duration: 30,
+ *     onStart: (run) => { ... }, onTick: (run, dt) => { ... }, onEnd: (run) => { ... },
+ *   })
+ *
+ * A game adds points with addPoints(), ends early with finishActivity() (a race
+ * crossing the line) or failActivity(), and reads activeRun() for its state.
+ * Pure TypeScript: the HUD reads useActivityHud, the scene draws start rings
+ * from listActivities(), and Node tests can drive it with tickActivities(dt).
+ */
+import { create } from 'zustand'
+import { registerInteractable } from './interact'
+import { emitGameEvent } from './events'
+import { sfx } from '../audio/sfx'
+import { placeById } from '../world/places'
+
+export type Scoring = 'time' | 'points'
+export type Phase = 'countdown' | 'running' | 'done'
+
+export interface ActivitySpec {
+  id: string
+  name: string
+  /** One line under the name on the start prompt and the results card. */
+  blurb: string
+  /** Its spot in src/world/places.ts (map marker, fast travel). The start ring goes there unless `start` says otherwise. */
+  place?: string
+  /** Where you start it: a glowing ring on the ground (radius default 2.5 m). Omit both to start only from code. */
+  start?: { x: number; z: number; radius?: number }
+  /** Walk (or drive) further than this from the start while it runs and it's cancelled. Default: never. */
+  leaveRadius?: number
+  /** 'time': lower is better (races). 'points': higher is better. */
+  scoring: Scoring
+  /** Seconds the round lasts (points games), or a cut-off (time games). */
+  duration?: number
+  /** Countdown seconds before "Go!" (default 3, 0 for none). */
+  countdown?: number
+  /** Unit after a points score, e.g. 'flips', 'cans'. */
+  units?: string
+  onStart?: (run: Run) => void
+  /** Every frame while running (not during the countdown). */
+  onTick?: (run: Run, dt: number) => void
+  /** Always called when the run ends: finished, out of time, failed or cancelled. Clean up here. */
+  onEnd?: (run: Run, result: Result | null) => void
+}
+
+export interface Run {
+  spec: ActivitySpec
+  phase: Phase
+  /** Seconds since Go (0 during the countdown). */
+  elapsed: number
+  /** Countdown seconds left before Go. */
+  countdown: number
+  score: number
+  /** Free space for the game's own state. */
+  data: Record<string, unknown>
+}
+
+export interface Result {
+  /** Seconds for 'time', points for 'points'. */
+  value: number
+  completed: boolean
+  best: number | null
+  newBest: boolean
+}
+
+/** What the HUD shows; updated on every change, at most ~10 times a second for the clock. */
+export interface ActivityHud {
+  id: string | null
+  name: string
+  units: string
+  scoring: Scoring
+  phase: Phase | null
+  countdown: number
+  clock: number
+  timeLeft: number | null
+  score: number
+  best: number | null
+  /** A short shout in the middle of the screen ("+10", "Gate 3/8"), cleared after a moment. */
+  callout: string
+  calloutAt: number
+  result: (Result & { name: string; blurb: string }) | null
+}
+
+export const useActivityHud = create<ActivityHud>(() => ({
+  id: null, name: '', units: '', scoring: 'points', phase: null, countdown: 0, clock: 0, timeLeft: null, score: 0, best: null,
+  callout: '', calloutAt: 0, result: null,
+}))
+
+const specs = new Map<string, ActivitySpec>()
+const offs = new Map<string, () => void>()
+let run: Run | null = null
+let hudClock = 0
+
+// ---- Saved bests ----
+const BEST_KEY = (id: string) => `farm-adventure:best:${id}`
+const storage = () => (typeof localStorage !== 'undefined' ? localStorage : null)
+export function bestFor(id: string): number | null {
+  const v = storage()?.getItem(BEST_KEY(id))
+  return v == null ? null : Number(v)
+}
+function saveBest(id: string, v: number) {
+  storage()?.setItem(BEST_KEY(id), String(v))
+}
+export const isBetter = (s: Scoring, a: number, b: number | null) => b === null || (s === 'time' ? a < b : a > b)
+
+// ---- Registry ----
+export function registerActivity(spec: ActivitySpec): () => void {
+  if (specs.has(spec.id)) unregister(spec.id)
+  specs.set(spec.id, spec)
+  const start = startOf(spec)
+  if (start) {
+    offs.set(spec.id, registerInteractable({
+      id: `activity:${spec.id}`,
+      x: start.x,
+      z: start.z,
+      radius: start.radius,
+      label: () => (run ? null : `start ${spec.name}${bestLabel(spec)}`),
+      use: () => startActivity(spec.id),
+    }))
+  }
+  return () => unregister(spec.id)
+}
+function unregister(id: string) {
+  if (run?.spec.id === id) cancelActivity()
+  specs.delete(id)
+  offs.get(id)?.()
+  offs.delete(id)
+}
+function bestLabel(spec: ActivitySpec) {
+  const b = bestFor(spec.id)
+  return b === null ? '' : ` (best ${formatValue(spec, b)})`
+}
+export const listActivities = () => [...specs.values()]
+
+/** Where an activity's start ring is: its own `start`, else its place's marker. */
+export function startOf(spec: ActivitySpec): { x: number; z: number; radius: number } | null {
+  if (spec.start) return { x: spec.start.x, z: spec.start.z, radius: spec.start.radius ?? 2.5 }
+  const p = spec.place ? placeById(spec.place) : undefined
+  return p ? { x: p.at[0], z: p.at[1], radius: 2.5 } : null
+}
+export const activeRun = () => run
+
+export function formatValue(spec: Pick<ActivitySpec, 'scoring' | 'units'>, v: number) {
+  if (spec.scoring === 'time') {
+    const m = Math.floor(v / 60), s = v - m * 60
+    return m ? `${m}:${s.toFixed(2).padStart(5, '0')}` : `${s.toFixed(2)} s`
+  }
+  return `${Math.round(v)}${spec.units ? ` ${spec.units}` : ''}`
+}
+
+// ---- Lifecycle ----
+export function startActivity(id: string) {
+  const spec = specs.get(id)
+  if (!spec) throw new Error(`no activity ${id}`)
+  if (run) cancelActivity()
+  const cd = spec.countdown ?? 3
+  run = { spec, phase: cd > 0 ? 'countdown' : 'running', elapsed: 0, countdown: cd, score: 0, data: {} }
+  useActivityHud.setState({
+    id, name: spec.name, units: spec.units ?? '', scoring: spec.scoring, phase: run.phase, countdown: Math.ceil(cd),
+    clock: 0, timeLeft: spec.duration ?? null, score: 0, best: bestFor(id), callout: '', result: null,
+  })
+  spec.onStart?.(run)
+  emitGameEvent('activity:start', { id })
+  if (cd > 0) sfx.tick()
+  else sfx.go()
+}
+
+export function addPoints(n: number, callout?: string) {
+  if (!run || run.phase !== 'running') return
+  run.score += n
+  useActivityHud.setState({ score: run.score })
+  if (callout !== undefined) shout(callout)
+  else if (n > 0) shout(`+${n}`)
+}
+
+export function setScore(n: number) {
+  if (!run) return
+  run.score = n
+  useActivityHud.setState({ score: n })
+}
+
+/** A short message in the middle of the screen. */
+export function shout(text: string) {
+  useActivityHud.setState({ callout: text, calloutAt: performance.now() })
+}
+
+/** Ends the run as completed: a race over the line, or every can down. */
+export function finishActivity() {
+  end(true)
+}
+/** Ends the run without a result that counts (fell off, ran out of time on a race). */
+export function failActivity(reason = '') {
+  if (reason) shout(reason)
+  end(false)
+}
+/** Stops the run with no result (walked away, pressed R). */
+export function cancelActivity() {
+  if (!run) return
+  const r = run
+  run = null
+  r.spec.onEnd?.(r, null)
+  useActivityHud.setState({ id: null, phase: null, result: null, callout: '' })
+}
+export function dismissResult() {
+  useActivityHud.setState({ result: null })
+}
+
+function end(completed: boolean) {
+  if (!run || run.phase === 'done') return
+  const r = run
+  r.phase = 'done'
+  const value = r.spec.scoring === 'time' ? r.elapsed : r.score
+  const prev = bestFor(r.spec.id)
+  const newBest = completed && isBetter(r.spec.scoring, value, prev)
+  if (newBest) saveBest(r.spec.id, value)
+  const result: Result = { value, completed, best: newBest ? value : prev, newBest }
+  run = null
+  r.spec.onEnd?.(r, result)
+  useActivityHud.setState({
+    id: null, phase: null, score: r.score, best: result.best,
+    result: { ...result, name: r.spec.name, blurb: r.spec.blurb },
+  })
+  emitGameEvent('activity:end', { id: r.spec.id, value, completed, newBest })
+  if (newBest) sfx.fanfare()
+  else if (completed) sfx.ding()
+  else sfx.fail()
+}
+
+/** Called once a frame by <Games/> (or a test), with where the player is. */
+export function tickActivities(dt: number, player?: { x: number; z: number }) {
+  if (!run) return
+  const r = run
+  const st = startOf(r.spec)
+  if (player && st && r.spec.leaveRadius && Math.hypot(player.x - st.x, player.z - st.z) > r.spec.leaveRadius) {
+    shout('Left the game')
+    cancelActivity()
+    return
+  }
+  if (r.phase === 'countdown') {
+    const before = Math.ceil(r.countdown)
+    r.countdown -= dt
+    const now = Math.ceil(r.countdown)
+    if (r.countdown <= 0) {
+      r.phase = 'running'
+      r.countdown = 0
+      useActivityHud.setState({ phase: 'running', countdown: 0 })
+      shout('Go!')
+      sfx.go()
+    } else if (now !== before) {
+      useActivityHud.setState({ countdown: now })
+      sfx.tick()
+    }
+    return
+  }
+  if (r.phase !== 'running') return
+  r.elapsed += dt
+  r.spec.onTick?.(r, dt)
+  if (run !== r) return // the game ended itself
+  const d = r.spec.duration
+  if (d !== undefined && r.elapsed >= d) {
+    r.elapsed = d
+    if (r.spec.scoring === 'points') finishActivity()
+    else failActivity("Time's up")
+    return
+  }
+  hudClock += dt
+  if (hudClock >= 0.1) {
+    hudClock = 0
+    useActivityHud.setState({ clock: r.elapsed, timeLeft: d !== undefined ? Math.max(0, d - r.elapsed) : null })
+  }
+}
+
+/** For test hooks: a plain snapshot of the run. */
+export function activityState() {
+  const h = useActivityHud.getState()
+  return {
+    running: run ? { id: run.spec.id, phase: run.phase, elapsed: Math.round(run.elapsed * 100) / 100, score: run.score } : null,
+    lastResult: h.result ? { name: h.result.name, value: h.result.value, completed: h.result.completed, newBest: h.result.newBest } : null,
+    registered: listActivities().map((a) => a.id),
+  }
+}

@@ -35,7 +35,7 @@ test('HUD: compass and minimap follow the camera, builder tools toggle with F3',
 })
 
 test('HUD: finding places, finishing goal steps', async ({ page }) => {
-  await openAt(page, -150, -518, 0)
+  await openAt(page, -111, -527, 0)
   await advance(page, 600)
   const h = await hudState(page)
   expect(h.found).toContain('trampoline')

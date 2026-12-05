@@ -7,8 +7,8 @@ const tramp = async (page: import('@playwright/test').Page) => ((await state(pag
 
 test('jump on, bounce higher by jumping, flip, and stop with C', async ({ page }) => {
   test.setTimeout(300_000) // software rendering: ~15 s of game time
-  // 4.5 m east of the trampoline (centre -150, -516), facing west at it.
-  await openAt(page, -145.5, -516, 90)
+  // 4.5 m east of the trampoline (centre -111, -525), facing west at it.
+  await openAt(page, -106.5, -525, 90)
   await advance(page, 300)
   await page.keyboard.down('KeyW')
   await advance(page, 250)
@@ -31,7 +31,7 @@ test('jump on, bounce higher by jumping, flip, and stop with C', async ({ page }
   expect(p.flying).toBe(false)
   expect(t.best).toBeGreaterThan(2.5)
   expect(t.flips).toBeGreaterThan(0)
-  expect(Math.hypot(p.position[0] + 150, p.position[2] + 516)).toBeLessThan(2.2) // still over the mat
+  expect(Math.hypot(p.position[0] + 111, p.position[2] + 525)).toBeLessThan(2.2) // still over the mat
 
   // C: stop on the next landing.
   await page.keyboard.press('KeyC')

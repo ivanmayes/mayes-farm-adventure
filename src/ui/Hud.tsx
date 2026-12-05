@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useRef, useState } from 'react'
+import { ActivityPanel } from './ActivityPanel'
 import { useWorld, type PlayerStatus } from '../world/store'
 import type { StuckReason } from '../vehicles/sim'
 import { pushAction } from '../controls/input'
@@ -290,6 +291,7 @@ export function Hud() {
           </div>
           <AreaBanner />
           <Toasts />
+          <ActivityPanel />
         </>
       )}
 

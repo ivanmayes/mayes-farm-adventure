@@ -18,11 +18,11 @@ export interface Trampoline {
 }
 
 /**
- * Amirah's trampoline, on the lawn north-west of the farmhouse (house at -129, -521), north of the parked vehicles.
- * Placeholder spot: clear of trees and the driveway, ~20 m in front of the vehicle row. Move it to the real one.
+ * Amirah's trampoline, on the porch-side lawn east of the farmhouse (house at -129, -521, porch on its east wall),
+ * ~10 m off the porch and 11 m clear of the yard trees (from trees.bin), between the house and the woods. Ivan picked this side of the house (2026-12-05).
  */
 export const TRAMPOLINES: Trampoline[] = [
-  { id: 'amirah', name: "Amirah's trampoline", x: -150, z: -516, radius: 2.15, height: 0.9 },
+  { id: 'amirah', name: "Amirah's trampoline", x: -111, z: -525, radius: 2.15, height: 0.9 },
 ]
 
 /** Bounce tuning, m/s. Gravity in the motor is 22 m/s², so height = v² / 44. */

@@ -1,0 +1,129 @@
+/**
+ * Headless check of the shared mini-game layer (src/games/) on the real farm data:
+ * activity lifecycle and saved bests, stones skipping on a pond, a stone knocking
+ * a can off, the aim charge, and a course of gates.
+ *   npm run check:games
+ */
+import R from '@dimforge/rapier3d-compat'
+import * as THREE from 'three'
+import { readFileSync } from 'node:fs'
+import { decodeHeights, sampleHeight } from '../src/terrain/heightmap.ts'
+import { prepareWater, waterLevelAt } from '../src/world/water.ts'
+import { levelBuildingPads } from '../src/world/pads.ts'
+import { buildStaticColliders } from '../src/physics/colliders.ts'
+import { treeSpots } from '../src/scene/Trees.tsx'
+import { bluffRocks } from '../src/scene/Bluffs.tsx'
+import { layout } from '../src/world/layout.ts'
+
+// A browser-ish localStorage for the saved bests.
+const mem = new Map<string, string>()
+;(globalThis as unknown as { localStorage: unknown }).localStorage = {
+  getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => void mem.set(k, v), removeItem: (k: string) => void mem.delete(k),
+}
+;(globalThis as unknown as { performance: unknown }).performance ??= { now: () => Date.now() }
+
+const { registerActivity, startActivity, tickActivities, addPoints, finishActivity, activityState, bestFor, cancelActivity } = await import('../src/games/activities.ts')
+const { nearestInteractable } = await import('../src/games/interact.ts')
+const { initProjectiles, launch, tickProjectiles, liveProjectiles } = await import('../src/games/projectiles.ts')
+const { registerTarget, getTarget } = await import('../src/games/targets.ts')
+const { equipTool, updateAim, aimState } = await import('../src/games/aim.ts')
+const { CourseRun } = await import('../src/games/course.ts')
+const { onGameEvent } = await import('../src/games/events.ts')
+
+await R.init()
+const meta = JSON.parse(readFileSync('public/terrain/meta.json', 'utf8'))
+const b = readFileSync('public/terrain/heights.bin')
+const hm = { meta, heights: decodeHeights(meta, new Uint16Array(b.buffer, b.byteOffset, b.length / 2)) }
+treeSpots(hm); bluffRocks(hm); prepareWater(hm); levelBuildingPads(hm)
+const world = new R.World({ x: 0, y: -9.81, z: 0 })
+buildStaticColliders(R, world, hm)
+world.step()
+initProjectiles(R, world, hm)
+
+let failed = 0
+const check = (ok: boolean, what: string) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if (!ok) failed++ }
+const run = (secs: number, f = (_dt: number) => {}) => { const dt = 1 / 60; for (let i = 0; i < secs / dt; i++) { f(dt); tickActivities(dt); tickProjectiles(dt) } }
+
+// ---- Activities ----
+let ended = 0
+const off = registerActivity({ id: 'test-points', name: 'Test', blurb: '', start: { x: 0, z: 0 }, scoring: 'points', duration: 5, onEnd: () => ended++ })
+check(nearestInteractable(0.5, 0.5)?.label.startsWith('start Test') === true, 'start spot shows "start Test" within its radius')
+check(nearestInteractable(10, 0) === null, '...and nothing 10 m away')
+startActivity('test-points')
+check(activityState().running?.phase === 'countdown', 'starts with a countdown')
+addPoints(10)
+check(activityState().running?.score === 0, 'no points during the countdown')
+run(3.1)
+check(activityState().running?.phase === 'running', 'running after 3 s')
+addPoints(10); addPoints(15)
+run(5.1)
+const st = activityState()
+check(st.running === null && st.lastResult?.value === 25 && st.lastResult.completed && st.lastResult.newBest, `ends at the time limit with 25 points, a new best (${JSON.stringify(st.lastResult)})`)
+check(bestFor('test-points') === 25 && ended === 1, 'best saved, onEnd called once')
+startActivity('test-points'); run(3.1); addPoints(5); finishActivity()
+check(activityState().lastResult?.newBest === false && bestFor('test-points') === 25, 'a worse score keeps the best')
+off()
+
+registerActivity({ id: 'test-time', name: 'Race', blurb: '', scoring: 'time', countdown: 0 })
+startActivity('test-time'); run(2); finishActivity()
+const t1 = activityState().lastResult!.value
+check(Math.abs(t1 - 2) < 0.05 && bestFor('test-time') !== null, `time games record the time (${t1.toFixed(2)} s)`)
+startActivity('test-time'); run(1); cancelActivity()
+check(activityState().running === null && bestFor('test-time') === t1, 'cancelling saves nothing')
+
+// ---- Stones skip on a pond ----
+const pond = layout.ponds.find((p) => p.id === 'big-pond')!
+const [px, pz] = pond.center
+const wl = waterLevelAt(px, pz)
+let skips = 0, splashed = false
+const start = new THREE.Vector3(px - pond.radius[0] + 2, wl + 1.2, pz)
+launch({ kind: 'stone', pos: start, vel: new THREE.Vector3(18, -1.5, 0), skip: true, onEvent: (e) => { if (e.type === 'water') { skips = e.skips; if (!e.skipped) splashed = true } } })
+run(4)
+check(skips >= 2 && splashed, `a flat fast stone skips (${skips} skips) then sinks`)
+let plunk = -1
+launch({ kind: 'stone', pos: start, vel: new THREE.Vector3(4, 6, 0), skip: true, onEvent: (e) => { if (e.type === 'water') plunk = e.skips } })
+run(3)
+check(plunk === 0, 'a lobbed stone just plunks in')
+
+// ---- A stone knocks a can off ----
+const cx = -140, cz = -470
+const cy = sampleHeight(hm, cx, cz) + 1
+let hits = 0
+const offHit = onGameEvent('target:hit', () => hits++)
+registerTarget({ id: 'can', kind: 'can', x: cx, y: cy, z: cz, radius: 0.05, height: 0.12, points: 10 })
+// Aim straight at it from 8 m with a little loft, using the stones tool and the aim system.
+const { stones } = await import('../src/games/tools.ts')
+equipTool(stones())
+const hand = new THREE.Vector3(cx, cy + 0.06, cz + 8)
+// Pitch that lands a ~19.8 m/s throw 8 m away at hand height, minus the tool's 6 degree loft.
+const pitch = Math.asin(9.81 * 8 / 19.8 ** 2) / 2 - THREE.MathUtils.degToRad(6)
+const look = new THREE.Vector3(0, Math.tan(pitch), -1).normalize()
+updateAim(1 / 60, { aim: true, fireHeld: false, firePressed: false }, hand, look)
+check(aimState.path.length > 5, `aiming draws an arc (${aimState.path.length} points)`)
+updateAim(1 / 60, { aim: true, fireHeld: true, firePressed: true }, hand, look)
+for (let i = 0; i < 40; i++) updateAim(1 / 60, { aim: true, fireHeld: true, firePressed: false }, hand, look)
+check(aimState.charge > 0.9, `holding fire charges (${aimState.charge.toFixed(2)})`)
+updateAim(1 / 60, { aim: true, fireHeld: false, firePressed: false }, hand, look)
+check(aimState.shots === 1 && liveProjectiles().length > 0, 'releasing throws a stone')
+run(2)
+check(!getTarget('can')!.up && hits === 1, 'the stone knocks the can down')
+offHit()
+equipTool(null)
+
+// ---- Course ----
+const course = { id: 'test', name: 'Test', gates: [
+  { x: 0, z: 0, heading: 0, width: 6, kind: 'gate' as const },
+  { x: 0, z: -40, heading: 0, width: 6, kind: 'gate' as const },
+] }
+const cr = new CourseRun(course, hm)
+const pos = new THREE.Vector3(10, sampleHeight(hm, 10, 10) + 1, 10), prev = new THREE.Vector3()
+const go = (x: number, z: number) => { prev.copy(pos); pos.set(x, sampleHeight(hm, x, z) + 1, z); return cr.update(prev, pos) }
+check(go(10, -10) === null, 'going round a gate misses it')
+go(0, 5)
+check(go(0, -5) === 'gate' && cr.next === 1, 'driving through the first gate counts')
+check(go(0, 5) === null, 'backing through the next one does not')
+go(0, -35)
+check(go(0, -45) === 'finish' && cr.done, 'through the last gate finishes')
+
+console.log(failed ? `${failed} failed` : 'all passed')
+if (failed) process.exitCode = 1

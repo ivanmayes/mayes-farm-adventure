@@ -22,6 +22,7 @@ import { Ambience } from './audio/Ambience'
 import { Bluffs, bluffRocks } from './scene/Bluffs'
 import { Buildings } from './scene/Buildings'
 import { Trampolines } from './scene/Trampoline'
+import { Games } from './games/Games'
 import { Fields } from './scene/Fields'
 import { Atmosphere } from './scene/Atmosphere'
 import { Physics } from '@react-three/rapier'
@@ -90,6 +91,7 @@ function World({ hm }: { hm: Heightmap }) {
       <Physics gravity={[0, -9.81, 0]}>
         <Player hm={hm} />
         <Vehicles hm={hm} />
+        <Games hm={hm} />
       </Physics>
       <CameraRig hm={hm} />
       <Readout hm={hm} />
