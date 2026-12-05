@@ -12,6 +12,8 @@ import { buildStaticColliders } from '../physics/colliders'
 import { CAPSULE, PlayerMotor, player } from './motor'
 import { DebugColliders } from './DebugColliders'
 import { registerGameState } from '../debug/testHooks'
+import { garage, vehicleWithinReach } from '../vehicles/garage'
+import type { VehicleSim } from '../vehicles/sim'
 
 const MODEL_URL = `${import.meta.env.BASE_URL}models/mannequin.glb`
 useGLTF.preload(MODEL_URL)
@@ -29,6 +31,7 @@ const CLIP = {
   land: 'Jump_Land',
   swimIdle: 'Swim_Idle_Loop',
   swimMove: 'Swim_Fwd_Loop',
+  drive: 'Driving_Loop',
 } as const
 
 /** Number keys 1-9 (and the d-pad) play these, to check the rig. */
@@ -118,6 +121,7 @@ export function Player({ hm }: { hm: Heightmap }) {
       waterDepth: r2(motor.waterDepth),
       status: world().status,
       animation: st.current.current,
+      driving: garage.driving?.spec.kind ?? null,
     }))
     return () => {
       player.motor = null
@@ -136,6 +140,7 @@ export function Player({ hm }: { hm: Heightmap }) {
     camPos: new THREE.Vector3(),
     emote: '' as string,
     hudTimer: 0,
+    prompt: '',
     visualY: 0,
     tilt: 0,
     snapCamera: true,
@@ -182,6 +187,44 @@ export function Player({ hm }: { hm: Heightmap }) {
   }
 
   const tmp = useMemo(() => ({ fwd: new THREE.Vector3(), right: new THREE.Vector3(), dir: new THREE.Vector3(), q: new THREE.Quaternion(), e: new THREE.Euler() }), [])
+  const pelvis = useMemo(() => model.getObjectByName('pelvis') ?? model.getObjectByName('Hips') ?? null, [model])
+
+  /** Climb in: the character's collider goes away and the vehicle takes the controls. */
+  const enter = (v: VehicleSim) => {
+    garage.driving = v
+    v.occupied = true
+    v.body.wakeUp()
+    motor.collider.setEnabled(false)
+    motor.crouching = false
+    st.current.emote = ''
+    useWorld.setState({ driving: v.spec.kind, prompt: '' })
+  }
+
+  /** Climb out on the driver's side, or wherever there's room. */
+  const exit = (v: VehicleSim) => {
+    const [ex, , ez] = v.spec.exit
+    const tries: [number, number][] = [[ex, ez], [-ex, ez], [0, -3.2], [0, 3.4], [ex * 1.8, ez], [-ex * 1.8, ez]]
+    const shape = new rapier.Capsule(CAPSULE.halfHeight, CAPSULE.radius)
+    let spot: THREE.Vector3 | null = null
+    for (const [lx, lz] of tries) {
+      const p = v.toWorld([lx, 0, lz])
+      p.y = Math.max(sampleHeight(hm, p.x, p.z), p.y - 1.5) + 0.05
+      const hit = physics.intersectionWithShape({ x: p.x, y: p.y + CAPSULE.radius + CAPSULE.halfHeight + 0.05, z: p.z }, { x: 0, y: 0, z: 0, w: 1 }, shape,
+        undefined, undefined, motor.collider)
+      if (!hit) { spot = p; break }
+    }
+    // Boxed in on every side: out through the roof.
+    if (!spot) spot = v.toWorld([0, 3, 0])
+    garage.driving = null
+    v.occupied = false
+    motor.collider.setEnabled(true)
+    motor.teleport(spot)
+    const s = st.current
+    s.facing = Math.atan2(spot.x - v.pos.x, spot.z - v.pos.z)
+    s.camYaw = v.heading
+    s.snapCamera = true
+    useWorld.setState({ driving: null })
+  }
 
   useFrame((_, rawDt) => {
     const dt = Math.min(rawDt, 1 / 20)
@@ -200,7 +243,44 @@ export function Player({ hm }: { hm: Heightmap }) {
     tmp.right.set(Math.cos(s.camYaw), 0, -Math.sin(s.camYaw))
     const mx = active ? inp.moveX : 0
     const my = active ? inp.moveY : 0
-    const a = active ? inp.actions : new Set<string>()
+    const a = active ? new Set<string>(inp.actions) : new Set<string>()
+
+    // ---- Vehicles: get in / out (E, gamepad Y) ----
+    if (a.has('interact')) {
+      if (garage.driving) {
+        exit(garage.driving)
+        a.delete('toggleFly')
+      } else if (!motor.flying && !motor.swimming) {
+        const v = vehicleWithinReach(motor.pos.x, motor.pos.z)
+        if (v) { enter(v); a.delete('toggleFly') }
+      }
+    }
+    const driving = garage.driving
+    if (driving) {
+      // Sitting in the vehicle: the vehicle drives, the camera follows it (Vehicles.tsx).
+      play(CLIP.drive, 0.3)
+      mixer.update(dt)
+      const g = group.current
+      if (g) {
+        const seat = driving.toWorld(driving.spec.seat)
+        g.quaternion.copy(driving.quat)
+        g.position.copy(seat)
+        model.rotation.x = 0
+        // Put the hips on the seat, whatever height the clip sits at.
+        if (pelvis) {
+          g.updateMatrixWorld(true)
+          const hip = pelvis.getWorldPosition(tmp.dir)
+          g.position.add(seat.sub(hip))
+        }
+        motor.pos.copy(driving.toWorld([0, 0, 0]))
+      }
+      s.hudTimer += dt
+      if (s.hudTimer > 0.15) {
+        s.hudTimer = 0
+        if (world().status !== 'driving') useWorld.setState({ status: 'driving', flying: false })
+      }
+      return
+    }
     if (a.has('toggleWalk')) motor.walkMode = !motor.walkMode
     if (a.has('toggleCrouch') && !motor.flying && !motor.swimming) motor.crouching = !motor.crouching
     for (const act of a) {
@@ -316,6 +396,9 @@ export function Player({ hm }: { hm: Heightmap }) {
       s.hudTimer = 0
       const w = world()
       if (w.status !== status || w.flying !== motor.flying) useWorld.setState({ status, flying: motor.flying })
+      const near = active && !motor.flying && !motor.swimming ? vehicleWithinReach(motor.pos.x, motor.pos.z) : null
+      const prompt = near ? `${inp.gamepad ? 'Y' : 'E'} · drive the ${near.spec.name.toLowerCase()}` : ''
+      if (prompt !== w.prompt) useWorld.setState({ prompt })
     }
   })
 

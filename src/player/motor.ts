@@ -9,7 +9,7 @@ import type RAPIER from '@dimforge/rapier3d-compat'
 import type { Heightmap } from '../terrain/heightmap'
 import { sampleHeight, slopeDegrees } from '../terrain/heightmap'
 import { waterLevelAt } from '../world/water'
-import { GROUP_PLAYER, GROUP_WORLD, groups } from '../physics/colliders'
+import { GROUP_PLAYER, GROUP_VEHICLE, GROUP_WORLD, groups } from '../physics/colliders'
 
 type Rapier = typeof RAPIER
 
@@ -82,7 +82,7 @@ export class PlayerMotor {
   constructor(R: Rapier, world: RAPIER.World, hm: Heightmap, spawn: THREE.Vector3) {
     this.hm = hm
     this.collider = world.createCollider(
-      R.ColliderDesc.capsule(CAPSULE.halfHeight, CAPSULE.radius).setCollisionGroups(groups(GROUP_PLAYER, GROUP_WORLD)),
+      R.ColliderDesc.capsule(CAPSULE.halfHeight, CAPSULE.radius).setCollisionGroups(groups(GROUP_PLAYER, GROUP_WORLD | GROUP_VEHICLE)),
     )
     const c = world.createCharacterController(0.03)
     c.setUp({ x: 0, y: 1, z: 0 })

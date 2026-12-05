@@ -1,5 +1,7 @@
 import { create } from 'zustand'
 import type { Heightmap } from '../terrain/heightmap'
+import type { VehicleKind } from '../vehicles/specs'
+import type { StuckReason } from '../vehicles/sim'
 
 /**
  * walk: you control the character (on foot, swimming or flying).
@@ -9,7 +11,7 @@ import type { Heightmap } from '../terrain/heightmap'
 export type CameraMode = 'walk' | 'free' | 'tour'
 
 /** What the character is doing, shown in the HUD. */
-export type PlayerStatus = 'idle' | 'walking' | 'jogging' | 'sprinting' | 'crouching' | 'jumping' | 'falling' | 'wading' | 'swimming' | 'flying' | 'emote'
+export type PlayerStatus = 'idle' | 'walking' | 'jogging' | 'sprinting' | 'crouching' | 'jumping' | 'falling' | 'wading' | 'swimming' | 'flying' | 'emote' | 'driving'
 
 interface WorldState {
   heightmap: Heightmap | null
@@ -37,6 +39,13 @@ interface WorldState {
   debug: boolean
   toggleDebug: () => void
   gamepad: string
+
+  /** The vehicle you're driving, if any. */
+  driving: VehicleKind | null
+  /** Dashboard for the HUD, written a few times a second while driving. */
+  dash: { speed: number; fourWD: boolean; lowRange: boolean; hasRange: boolean; switchable: boolean; lights: boolean; stuck: StuckReason; surface: string }
+  /** "Get in" hint when you're next to a vehicle. */
+  prompt: string
 }
 
 export const useWorld = create<WorldState>((set) => ({
@@ -55,6 +64,9 @@ export const useWorld = create<WorldState>((set) => ({
   debug: false,
   toggleDebug: () => set((s) => ({ debug: !s.debug })),
   gamepad: '',
+  driving: null,
+  dash: { speed: 0, fourWD: false, lowRange: false, hasRange: false, switchable: false, lights: false, stuck: '', surface: '' },
+  prompt: '',
 }))
 
 /** Non-reactive access for per-frame code. */

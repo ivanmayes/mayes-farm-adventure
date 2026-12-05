@@ -54,6 +54,37 @@ e.g. `#cam=-60,50,330,95,-12` looks at the west bluff line. Start the character 
 - `npm run check:character` runs the controller headless against the real farm data
   (speed, jump height, swimming, barn wall, bluff, flying, forest).
 
+### Vehicles
+
+Three vehicles to drive: a four-wheeler in the yard by the house, and an old farm truck and a
+tractor (with a hay spear) by the barn. Walk up to one and press E (controller: Y) to get in or out.
+
+| Keyboard | Controller | Driving |
+| --- | --- | --- |
+| W / S | RT / LT | gas / brake, then reverse once stopped |
+| A / D | Left stick | steer |
+| Space | A | handbrake |
+| X | X | 2WD / 4WD (truck; front-wheel assist on the tractor; the four-wheeler is always 4WD) |
+| Z | R3 | low / high range (tractor) |
+| L | B | headlights |
+| R | Start | recover: flip it back onto its wheels, or tow it back to the last good spot |
+| Mouse, scroll | Right stick, LB / RB | look around, camera distance |
+
+How they behave (`src/vehicles/`, tuning in `specs.ts`):
+
+- Physics: each is a Rapier rigid body on Rapier's ray-cast vehicle controller (suspension, tyre
+  grip, engine and brakes per wheel), with its own mass, centre of mass, power curve and top speed:
+  the four-wheeler is quick and light (~43 mph), the truck heavy and fast (~65 mph), the tractor slow
+  with lots of pull (~23 mph, ~8 mph in low range).
+- Ground: gravel roads grip best, then the dirt lane, grass, mud on wet creek and pond banks, and
+  water. Grip falls off on steep ground, so 4WD climbs to about 30° and nothing gets up a bluff face,
+  even at full speed.
+- Getting stuck: the HUD says why (spinning, mud, too steep, high-centred, flooded, rolled over) and
+  what to try: 4WD, low range, rocking back and forth, or R to recover. Water deeper than the
+  vehicle can wade (0.45 m four-wheeler, 0.75 m truck, 1.05 m tractor) drowns the engine.
+- `npm run check:vehicles` runs them headless against the real farm data (parking, top speed,
+  braking, reverse, steering, the west bluff, the house pond, a rollover and recovery).
+
 ## Tests
 
 ```bash

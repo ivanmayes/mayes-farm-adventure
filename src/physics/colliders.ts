@@ -19,6 +19,7 @@ type Rapier = typeof RAPIER
 /** Collision groups: membership in the high 16 bits, filter in the low 16. */
 export const GROUP_WORLD = 0x0001
 export const GROUP_PLAYER = 0x0002
+export const GROUP_VEHICLE = 0x0004
 export const groups = (member: number, filter: number) => (member << 16) | filter
 
 /** Simple boxes per building kind, in the building's local frame (before its scale): [cx, cy, cz, hx, hy, hz]. */

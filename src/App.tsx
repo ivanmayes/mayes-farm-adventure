@@ -24,7 +24,9 @@ import { Physics } from '@react-three/rapier'
 import { CameraRig } from './controls/CameraRig'
 import { InputPump } from './controls/frameInput'
 import { Player } from './player/Player'
+import { Vehicles } from './vehicles/Vehicles'
 import { player } from './player/motor'
+import { garage } from './vehicles/garage'
 import { prepareWater } from './world/water'
 import { levelBuildingPads } from './world/pads'
 import { Hud, hudReadout } from './ui/Hud'
@@ -47,7 +49,8 @@ function Readout({ hm }: { hm: Heightmap }) {
     const { x, y, z } = onFoot ? onFoot.pos : camera.position
     const ground = sampleHeight(hm, x, z)
     const elev = ground + hm.meta.baseHeight
-    const speed = onFoot ? ` · ${Math.hypot(onFoot.actualVel.x, onFoot.actualVel.z).toFixed(1)} m/s` : ''
+    const car = garage.driving
+    const speed = car ? ` · ${Math.abs(car.speed).toFixed(1)} m/s` : onFoot ? ` · ${Math.hypot(onFoot.actualVel.x, onFoot.actualVel.z).toFixed(1)} m/s` : ''
     hudReadout.el.textContent =
       `${Math.round(y - ground)} m above ground · ground ${Math.round(elev)} m (${Math.round(elev * 3.281)} ft) · ` +
       `${Math.round(x)} E, ${Math.round(-z)} N${speed}`
@@ -76,6 +79,7 @@ function World({ hm }: { hm: Heightmap }) {
       <InputPump />
       <Physics gravity={[0, -9.81, 0]}>
         <Player hm={hm} />
+        <Vehicles hm={hm} />
       </Physics>
       <CameraRig hm={hm} />
       <Readout hm={hm} />

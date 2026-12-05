@@ -1,0 +1,168 @@
+/**
+ * Headless check of the vehicles against the real farm data: parking, acceleration
+ * and top speed, steering, braking, a bluff face, a pond, flipping and recovery.
+ *   npm run check:vehicles
+ */
+import R from '@dimforge/rapier3d-compat'
+import * as THREE from 'three'
+import { readFileSync } from 'node:fs'
+import { decodeHeights, sampleHeight, slopeDegrees } from '../src/terrain/heightmap.ts'
+import { prepareWater, getWater } from '../src/world/water.ts'
+import { buildStaticColliders } from '../src/physics/colliders.ts'
+import { treeSpots } from '../src/scene/Trees.tsx'
+import { bluffRocks } from '../src/scene/Bluffs.tsx'
+import { VehicleSim, NO_CONTROLS, type DriveControls } from '../src/vehicles/sim.ts'
+import { SPECS, PARKED, type VehicleKind } from '../src/vehicles/specs.ts'
+
+await R.init()
+const meta = JSON.parse(readFileSync('public/terrain/meta.json', 'utf8'))
+const b = readFileSync('public/terrain/heights.bin')
+const hm = { meta, heights: decodeHeights(meta, new Uint16Array(b.buffer, b.byteOffset, b.length / 2)) }
+treeSpots(hm)
+bluffRocks(hm)
+prepareWater(hm)
+const world = new R.World({ x: 0, y: -9.81, z: 0 })
+world.timestep = 1 / 60
+buildStaticColliders(R, world, hm)
+world.step()
+
+const only = process.argv[3]
+const failures: string[] = []
+const check = (ok: boolean, what: string) => { console.log(ok ? '  ok  ' : '  FAIL', what); if (!ok) failures.push(what) }
+
+const run = (v: VehicleSim, secs: number, ctl: Partial<DriveControls>, each?: (t: number) => void) => {
+  for (let i = 0; i < secs * 60; i++) { v.step(1 / 60, { ...NO_CONTROLS, ...ctl }); world.step(); each?.(i / 60) }
+}
+const fmt = (v: VehicleSim) =>
+  `pos ${v.pos.x.toFixed(1)},${v.pos.y.toFixed(2)},${v.pos.z.toFixed(1)} v=${v.speed.toFixed(1)} up=${v.up.y.toFixed(2)} wheels=${v.wheelsInContact} ` +
+  `surf=${v.surface} slope=${v.slope.toFixed(0)} stuck=${v.stuck || '-'} flooded=${v.flooded}`
+
+const sims: Partial<Record<VehicleKind, VehicleSim>> = {}
+for (const p of PARKED) sims[p.kind] = new VehicleSim(R, world, hm, SPECS[p.kind], p.x, p.z, p.heading)
+
+console.log('\n== parked ==')
+for (let i = 0; i < 120; i++) { for (const v of Object.values(sims)) v!.step(1 / 60, NO_CONTROLS); world.step() }
+for (const v of Object.values(sims)) {
+  console.log(v!.spec.kind, fmt(v!))
+  check(v!.up.y > 0.97 && v!.wheelsInContact === 4 && Math.abs(v!.speed) < 0.2, `${v!.spec.kind} parks on its wheels`)
+}
+
+// Each one can drive straight off from where it's parked without hitting anything.
+console.log('\n== clear run from parking ==')
+for (const v of Object.values(sims)) {
+  const start = v!.pos.clone()
+  run(v!, 4, { throttle: 1 })
+  const d = v!.pos.distanceTo(start)
+  console.log(`  ${v!.spec.kind} drove ${d.toFixed(0)} m`, fmt(v!))
+  check(d > 18 && v!.speed > 6, `${v!.spec.kind} has a clear run from where it's parked`)
+  const park = PARKED.find((p) => p.kind === v!.spec.kind)!
+  v!.place(park.x, park.z, park.heading) // back, so the next one has a clear run too
+}
+
+const summary = () => {
+  console.log(failures.length ? `\n${failures.length} FAILED:\n - ${failures.join('\n - ')}` : '\nall vehicle checks passed')
+  if (failures.length) process.exitCode = 1
+}
+// `npm run check:vehicles -- park` stops here: just the parking spots.
+if (only === 'park') { summary(); process.exit() }
+
+// A long open stretch: the north hay field, driving along its length (heading ~ east-north-east).
+const FLAT: [number, number, number] = [-10, -420, -Math.PI / 2 + 0.45]
+
+for (const kind of ['atv', 'truck', 'tractor'] as VehicleKind[]) {
+  if (only && only !== kind) continue
+  const v = sims[kind]!
+  console.log(`\n== ${kind} ==`)
+  v.place(...FLAT)
+  run(v, 1, {})
+  // Acceleration and top speed.
+  let t60 = -1, vmax = 0
+  const start = v.pos.clone()
+  run(v, 11, { throttle: 1 }, (t) => { vmax = Math.max(vmax, v.speed); if (t60 < 0 && v.speed > SPECS[kind].engine.topSpeed * 0.6) t60 = t })
+  console.log(`  0-60% top in ${t60.toFixed(1)} s, max ${vmax.toFixed(1)} m/s (${(vmax * 2.237).toFixed(0)} mph), moved ${v.pos.distanceTo(start).toFixed(0)} m`, fmt(v))
+  check(vmax > SPECS[kind].engine.topSpeed * 0.85 && vmax < SPECS[kind].engine.topSpeed * 1.08, `${kind} tops out near ${SPECS[kind].engine.topSpeed} m/s`)
+  check(v.up.y > 0.9, `${kind} stays upright driving straight`)
+  // Braking.
+  const vb = v.speed, pb = v.pos.clone()
+  let tStop = 0
+  run(v, 6, { brake: 1 }, (t) => { if (!tStop && v.speed < 0.5) tStop = t })
+  console.log(`  braking from ${vb.toFixed(1)} m/s: stopped in ${tStop.toFixed(1)} s / ${v.pos.distanceTo(pb).toFixed(0)} m`)
+  check(tStop > 0, `${kind} brakes to a stop`)
+  // Reverse.
+  run(v, 3, { brake: 1 })
+  console.log('  reversing', v.speed.toFixed(1))
+  check(v.speed < -1, `${kind} reverses`)
+  // Steering at moderate speed: a turn.
+  v.place(...FLAT)
+  run(v, 1, {})
+  const h0 = v.heading
+  run(v, 4, { throttle: 0.6 })
+  run(v, 3, { throttle: 0.5, steer: -1 })
+  const turned = THREE.MathUtils.radToDeg(Math.atan2(Math.sin(v.heading - h0), Math.cos(v.heading - h0)))
+  console.log(`  turned left ${turned.toFixed(0)}° in 3 s`, fmt(v))
+  check(turned > 30 && v.up.y > 0.8, `${kind} steers left (heading grows) and stays up`)
+}
+
+// Bluff: a clear (tree-free) run at a face of the west bluff line, found with
+// tools/find-bluff-approach.ts, driven straight up in the best gear.
+console.log('\n== bluff ==')
+for (const kind of ['tractor', 'atv', 'truck'] as VehicleKind[]) {
+  if (only && only !== kind) continue
+  const v = sims[kind]!
+  const yaw = THREE.MathUtils.degToRad(80.1)
+  const fx = -137.0, fz = 296.5 // foot of the face
+  const sx = fx + Math.sin(yaw) * 20, sz = fz + Math.cos(yaw) * 20
+  v.place(sx, sz, yaw)
+  if (v.spec.switchable4wd) v.fourWD = true
+  if (v.spec.lowRange) v.lowRange = true
+  run(v, 1, {})
+  const y0 = v.pos.y
+  let maxY = y0, maxSlope = 0
+  run(v, 25, { throttle: 1 }, () => { maxY = Math.max(maxY, v.pos.y); maxSlope = Math.max(maxSlope, slopeDegrees(hm, v.pos.x, v.pos.z, 2)) })
+  const top = Math.max(...[0, 5, 10, 15, 20, 25, 30].map((d) => sampleHeight(hm, fx - Math.sin(yaw) * d, fz - Math.cos(yaw) * d)))
+  console.log(`  ${kind}: climbed ${(maxY - y0).toFixed(1)} m, steepest ground ${maxSlope.toFixed(0)}°, bluff top ${(top - y0).toFixed(1)} m above start`, fmt(v))
+  check(maxY < top - 3, `${kind} can't drive up the bluff face`)
+  run(v, 3, { throttle: 1 })
+  console.log('  stuck reason', v.stuck)
+  check(v.stuck === 'too-steep', `${kind} says it's too steep`)
+  v.fourWD = !v.spec.switchable4wd
+  v.lowRange = false
+  const park = PARKED.find((p) => p.kind === kind)!
+  v.place(park.x, park.z, park.heading) // out of the way of the next one
+}
+
+// Pond: drive the truck into the house pond. It floods, then recovery tows it back out.
+console.log('\n== pond ==')
+{
+  const v = sims.truck!
+  const p = getWater().ponds.find((p) => p.id === 'house-pond')!
+  v.place(p.center[0] + 40, p.center[1], Math.PI / 2) // east of it, facing west
+  run(v, 1, {})
+  run(v, 4, { throttle: 0.6 })
+  v.rememberHere()
+  run(v, 12, { throttle: 0.6 })
+  console.log('  in the pond?', fmt(v), 'water', v.waterDepth.toFixed(2))
+  check(v.flooded && v.stuck === 'flooded', 'truck floods in deep water')
+  const how = v.recover()
+  run(v, 2, {})
+  console.log('  recover:', how, fmt(v))
+  check(!v.flooded && v.waterDepth === 0 && v.up.y > 0.95, 'recover tows it back to dry ground')
+}
+
+// Flip: put the ATV on its roof.
+console.log('\n== flip ==')
+{
+  const v = sims.atv!
+  v.place(...FLAT)
+  v.body.setRotation(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), Math.PI * 0.95), true)
+  v.body.setTranslation({ x: v.pos.x, y: v.pos.y + 1.5, z: v.pos.z }, true)
+  run(v, 3, { throttle: 1 })
+  console.log('  upside down', fmt(v))
+  check(v.stuck === 'flipped', 'ATV knows it is flipped')
+  const how = v.recover()
+  run(v, 1.5, {})
+  console.log('  recover:', how, fmt(v))
+  check(how === 'righted' && v.up.y > 0.95 && v.wheelsInContact === 4, 'recover puts it back on its wheels')
+}
+
+summary()

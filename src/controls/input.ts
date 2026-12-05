@@ -14,6 +14,9 @@ export type Action =
   | 'tour'
   | 'freeCam'
   | 'debug'
+  | 'interact' // get in / out of a vehicle
+  | 'driveMode' // 2WD / 4WD
+  | 'lights'
   | `emote${number}`
 
 export interface InputFrame {
@@ -32,6 +35,11 @@ export interface InputFrame {
   actions: Set<Action>
   /** True when the last input came from a gamepad (for HUD hints). */
   gamepad: boolean
+  /** Driving: 0..1 gas and brake (analog triggers on a pad), steering -1..1, handbrake. */
+  throttle: number
+  brake: number
+  steer: number
+  handbrake: boolean
 }
 
 const keys = new Set<string>()
@@ -76,6 +84,9 @@ export function attachInput(canvas: HTMLCanvasElement) {
       case 'KeyT': pending.add('tour'); break
       case 'KeyV': pending.add('freeCam'); break
       case 'KeyG': pending.add('debug'); break
+      case 'KeyE': pending.add('interact'); break
+      case 'KeyX': pending.add('driveMode'); break
+      case 'KeyL': pending.add('lights'); break
     }
     const digit = e.code.match(/^Digit([1-9])$/)
     if (digit) pending.add(`emote${Number(digit[1])}`)
@@ -172,6 +183,10 @@ export function readInput(dt: number): InputFrame {
     zoom: wheel,
     actions: new Set(pending),
     gamepad: usingPad,
+    throttle: 0,
+    brake: 0,
+    steer: 0,
+    handbrake: k.has('Space'),
   }
   lookDX = lookDY = wheel = 0
   pending.clear()
@@ -183,6 +198,9 @@ export function readInput(dt: number): InputFrame {
   // Keys give 0/1 per axis; keep diagonals at full speed, not 1.41x.
   const kl = Math.hypot(f.moveX, f.moveY)
   if (kl > 1) { f.moveX /= kl; f.moveY /= kl }
+  f.throttle = f.moveY > 0 ? 1 : 0
+  f.brake = f.moveY < 0 ? 1 : 0
+  f.steer = Math.sign(f.moveX)
 
   // Touch joystick + buttons from the HUD.
   const s = world()
@@ -192,6 +210,11 @@ export function readInput(dt: number): InputFrame {
   }
   if (s.touchLift > 0) f.up = true
   if (s.touchLift < 0) f.down = true
+  if (s.touchMove.x || s.touchMove.y) {
+    f.throttle = Math.max(0, s.touchMove.y)
+    f.brake = Math.max(0, -s.touchMove.y)
+    f.steer = s.touchMove.x
+  }
 
   const pad = firstPad()
   padName = pad ? pad.id.replace(/\(.*?\)/g, '').trim() || 'Controller' : ''
@@ -205,7 +228,15 @@ export function readInput(dt: number): InputFrame {
     if (lx || ly) {
       f.moveX = lx
       f.moveY = -ly
+      f.steer = lx
+      f.throttle = Math.max(0, -ly)
+      f.brake = Math.max(0, ly)
     }
+    // Driving: right trigger gas, left trigger brake / reverse, A handbrake.
+    const rt = pad.buttons[PAD.RT]?.value ?? 0, lt = pad.buttons[PAD.LT]?.value ?? 0
+    if (rt > 0.05) f.throttle = Math.max(f.throttle, rt)
+    if (lt > 0.05) f.brake = Math.max(f.brake, lt)
+    if (b[PAD.A]) f.handbrake = true
     // Right stick: ~3 rad/s at full tilt, with a curve for fine aiming.
     const curve = (v: number) => Math.sign(v) * v * v
     f.lookX += curve(rx) * 3.2 * dt
@@ -216,8 +247,10 @@ export function readInput(dt: number): InputFrame {
     if (b[PAD.LB]) f.zoom -= dt * 8
     if (b[PAD.RB]) f.zoom += dt * 8
     if (pressed(PAD.A)) tapJumpInto(f)
-    if (pressed(PAD.Y)) f.actions.add('toggleFly')
-    if (pressed(PAD.X)) f.actions.add('toggleCrouch')
+    // Y gets in and out of vehicles next to you, and toggles flying anywhere else.
+    if (pressed(PAD.Y)) { f.actions.add('interact'); f.actions.add('toggleFly') }
+    if (pressed(PAD.X)) { f.actions.add('toggleCrouch'); f.actions.add('driveMode') }
+    if (pressed(PAD.B)) f.actions.add('lights')
     if (pressed(PAD.R3)) f.actions.add('toggleWalk')
     if (pressed(PAD.START)) f.actions.add('reset')
     if (pressed(PAD.SELECT)) f.actions.add('freeCam')

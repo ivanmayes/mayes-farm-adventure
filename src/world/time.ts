@@ -12,7 +12,7 @@ const SUNSET = 17.1
 const NOON_ELEVATION = 31 // degrees
 
 const fromHash = () => {
-  const m = location.hash.match(/time=([\d.]+)/)
+  const m = typeof location === 'undefined' ? null : location.hash.match(/time=([\d.]+)/)
   return m ? Number(m[1]) % 24 : null
 }
 
@@ -23,7 +23,7 @@ const fromHash = () => {
 export type Season = 'summer' | 'fall' | 'winter'
 export const SEASONS: Season[] = ['summer', 'fall', 'winter']
 const seasonFromHash = (): Season | null => {
-  const m = location.hash.match(/season=(summer|fall|winter)/)
+  const m = typeof location === 'undefined' ? null : location.hash.match(/season=(summer|fall|winter)/)
   return m ? (m[1] as Season) : null
 }
 

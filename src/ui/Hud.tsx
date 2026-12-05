@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useRef, useState } from 'react'
 import { useWorld, type PlayerStatus } from '../world/store'
+import type { StuckReason } from '../vehicles/sim'
 import { pushAction } from '../controls/input'
 import './hud.css'
 
@@ -66,6 +67,7 @@ const STATUS_LABEL: Record<PlayerStatus, string> = {
   swimming: 'Swimming',
   flying: 'Flying',
   emote: 'Animation test',
+  driving: 'Driving',
 }
 
 const WALK_KEYS: [string, string][] = [
@@ -80,6 +82,7 @@ const WALK_KEYS: [string, string][] = [
   ['Scroll', 'camera distance'],
   ['1-9', 'animation tests (dance, roll, sit, ...)'],
   ['G', 'debug view: skeleton + colliders'],
+  ['E', 'get in / out of a vehicle'],
   ['V', 'free camera · T tour · R respawn'],
 ]
 
@@ -88,13 +91,67 @@ const PAD_KEYS: [string, string][] = [
   ['Right stick', 'look'],
   ['A', 'jump · double-tap to fly · up while flying'],
   ['B', 'down while flying'],
-  ['Y', 'fly on/off'],
+  ['Y', 'get in / out of a vehicle · fly on/off'],
   ['X', 'crouch'],
   ['LT / L3', 'sprint · fly fast'],
   ['LB / RB', 'camera in / out'],
   ['D-pad', 'animation tests'],
   ['Start / Select', 'respawn / free camera'],
 ]
+
+const DRIVE_KEYS: [string, string][] = [
+  ['W / S', 'gas · brake, then reverse'],
+  ['A / D', 'steer'],
+  ['Space', 'handbrake'],
+  ['X', '2WD / 4WD (truck, tractor)'],
+  ['Z', 'low / high range (tractor)'],
+  ['L', 'headlights'],
+  ['R', 'recover: flip back over, or tow out'],
+  ['Mouse · scroll', 'look around · camera distance'],
+  ['E', 'get out'],
+]
+
+const DRIVE_PAD_KEYS: [string, string][] = [
+  ['RT / LT', 'gas · brake, then reverse'],
+  ['Left stick', 'steer'],
+  ['A', 'handbrake'],
+  ['X', '2WD / 4WD'],
+  ['R3', 'low / high range (tractor)'],
+  ['B', 'headlights'],
+  ['Start', 'recover: flip back over, or tow out'],
+  ['Y', 'get out'],
+]
+
+/** What to tell the driver when the vehicle is stuck. */
+const STUCK_HINT: Record<Exclude<StuckReason, ''>, string> = {
+  flipped: "You've rolled it. Press R to put it back on its wheels.",
+  flooded: 'The engine drowned in deep water. Press R to tow it out.',
+  'high-centered': "High-centred: the wheels can't reach the ground. Rock it with W and S, or press R to tow it out.",
+  'too-steep': "Too steep to get any grip. Back down (S), or press R to tow it to the last flat spot.",
+  mud: 'Stuck in the mud. Try 4WD (X), low range (Z), rocking it back and forth, or R to tow it out.',
+  spinning: "Wheels are spinning without getting anywhere. Try 4WD (X), back up and take another line, or press R.",
+}
+
+function Dashboard() {
+  const dash = useWorld((s) => s.dash)
+  const driving = useWorld((s) => s.driving)
+  const pad = useWorld((s) => s.gamepad)
+  if (!driving) return null
+  const hint = dash.stuck ? STUCK_HINT[dash.stuck] : ''
+  return (
+    <>
+      <div className="dash" aria-label="Dashboard">
+        <span className="dash-speed">{dash.speed}</span>
+        <span className="dash-unit">mph</span>
+        <span className={`dash-tag ${dash.fourWD ? 'on' : ''}`}>{dash.fourWD ? '4WD' : '2WD'}</span>
+        {dash.hasRange && <span className={`dash-tag ${dash.lowRange ? 'on' : ''}`}>{dash.lowRange ? 'LOW' : 'HIGH'}</span>}
+        {dash.lights && <span className="dash-tag on">LIGHTS</span>}
+        <span className="dash-surface">{dash.surface}</span>
+      </div>
+      {hint && <div className="dash-hint" role="status">{pad ? hint.replace(/\bR\b/g, 'Start').replace('(Z)', '(R3)') : hint}</div>}
+    </>
+  )
+}
 
 const FREE_KEYS: [string, string][] = [
   ['Click', 'look with the mouse (Esc releases it)'],
@@ -118,8 +175,10 @@ export function Hud() {
   const gamepad = useWorld((s) => s.gamepad)
   const [help, setHelp] = useState(true)
   const [touch] = useState(() => matchMedia('(pointer: coarse)').matches)
+  const driving = useWorld((s) => s.driving)
+  const prompt = useWorld((s) => s.prompt)
 
-  const keys = mode === 'free' ? FREE_KEYS : gamepad ? PAD_KEYS : WALK_KEYS
+  const keys = mode === 'free' ? FREE_KEYS : driving ? (gamepad ? DRIVE_PAD_KEYS : DRIVE_KEYS) : gamepad ? PAD_KEYS : WALK_KEYS
 
   return (
     <div className="hud">
@@ -162,6 +221,8 @@ export function Hud() {
       )}
 
       {mode === 'walk' && <div className="status">{STATUS_LABEL[status]}</div>}
+      {mode === 'walk' && prompt && !driving && <div className="prompt">{prompt}</div>}
+      {mode === 'walk' && <Dashboard />}
 
       <footer className="hud-bottom">
         <div className="readout" ref={(el) => { hudReadout.el = el }} />
@@ -172,7 +233,13 @@ export function Hud() {
         <>
           <TouchJoystick />
           <div className="lifts">
-            {mode === 'walk' && (
+            {mode === 'walk' && (prompt || driving) && (
+              <button className="lift" onPointerDown={() => pushAction('interact')}>{driving ? 'Get out' : 'Get in'}</button>
+            )}
+            {mode === 'walk' && driving && (
+              <button className="lift" onPointerDown={() => pushAction('reset')}>Recover</button>
+            )}
+            {mode === 'walk' && !driving && (
               <>
                 <button className="lift" onPointerDown={() => pushAction('jump')}>Jump</button>
                 <button className={`lift ${flying ? 'active' : ''}`} onPointerDown={() => pushAction('toggleFly')}>Fly</button>
