@@ -15,6 +15,7 @@ import { PlayerMotor, type MotorInput } from '../src/player/motor.ts'
 import { treeSpots } from '../src/scene/Trees.tsx'
 import { bluffRocks } from '../src/scene/Bluffs.tsx'
 import { TRAMPOLINES, BOUNCE, matTop } from '../src/world/trampolines.ts'
+import { newAir, startFlip, startSeatDrop, stepTrick, landTrick, Streak, type AssistLevel, type TrickInput } from '../src/games/trampoline/tricks.ts'
 
 await R.init()
 const meta = JSON.parse(readFileSync('public/terrain/meta.json', 'utf8'))
@@ -97,6 +98,50 @@ for (let i = 0; i < 2 / dt; i++) {
   j.step(dt, { ...none, wishX: near && j.pos.y < top - 0.2 ? -1 : (j.bouncing ? 0 : -1), jump: near && j.grounded }); world.step()
 }
 check(j.bouncing, 'a running jump gets you on and bouncing')
+
+// ---- Tricks (pure maths): one bounce of `air` seconds, flip pressed at takeoff ----
+function flight(airTime: number, level: AssistLevel, opts: { dir?: 1 | -1; tuckFor?: number; twistFor?: number; seat?: boolean }) {
+  const air = newAir()
+  const vy = (airTime * 22) / 2
+  if (opts.seat) startSeatDrop(air)
+  else if (opts.dir) startFlip(air, opts.dir, vy)
+  const h = 1 / 240
+  for (let t = 0; t < airTime; t += h) {
+    const inp: TrickInput = { tuck: t < (opts.tuckFor ?? 0), twist: t < (opts.twistFor ?? 0) ? 1 : 0 }
+    stepTrick(air, h, inp, level)
+  }
+  return landTrick(air, level)
+}
+let tr = flight(1.0, 'normal', { dir: 1, tuckFor: 0.3 })
+check(tr.name === 'Front flip' && tr.grade === 'clean', `Normal: tuck 0.3 s then let go spots a clean front flip (${tr.name}, ${tr.grade})`)
+tr = flight(1.0, 'normal', { dir: -1, tuckFor: 1.0 })
+check(tr.name === 'Double back' && tr.grade === 'clean', `Normal: tuck held for a 1 s bounce is a double (${tr.name}, ${tr.grade})`)
+tr = flight(0.8, 'normal', { dir: 1, tuckFor: 0.8 })
+check(tr.grade === 'flop', `Normal: tuck held too long on a 0.8 s bounce over-rotates to a flop (${tr.grade})`)
+tr = flight(0.6, 'normal', { dir: 1, tuckFor: 0.05 })
+check(tr.grade !== 'clean', `Normal: letting go at once on a short bounce can't come round (${tr.grade})`)
+tr = flight(1.41, 'normal', { dir: 1, tuckFor: 1.41 })
+check(tr.grade === 'flop', `no triples: a full tuck at the top bounce is a flop (${tr.name}, ${tr.grade})`)
+tr = flight(0.8, 'little', { dir: 1, tuckFor: 0.8 })
+check(tr.name === 'Front flip' && tr.grade === 'clean', `Little bouncer: any flip lands clean (${tr.name}, ${tr.grade})`)
+tr = flight(0.8, 'normal', { twistFor: 0.2 })
+check(tr.name === 'Half turn' && tr.grade === 'clean', `a short twist finishes as a half turn (${tr.name}, ${tr.grade})`)
+tr = flight(1.2, 'normal', { dir: -1, tuckFor: 0.25, twistFor: 0.55 })
+check(tr.name === 'Full' && tr.grade === 'clean', `back flip + full twist is a Full (${tr.name}, ${tr.grade})`)
+tr = flight(1.0, 'normal', { dir: 1, tuckFor: 0.25, twistFor: 0.2 })
+check(tr.name === 'Twisty flip (Barani)', `front flip + half twist is a Barani (${tr.name})`)
+tr = flight(0.8, 'pro', { seat: true })
+check(tr.name === 'Seat drop' && tr.points === 30, `seat drop (${tr.name}, ${tr.points})`)
+
+const sk = new Streak()
+const front = { name: 'Front flip', grade: 'clean' as const, dir: 1 as const, flips: 1, halfTwists: 0, seat: false, points: 100 }
+const back = { ...front, name: 'Back flip', dir: -1 as const, points: 120 }
+const p1 = sk.land(front, 0), p2 = sk.land(front, 0), p3 = sk.land(front, 0)
+check(p1 === 100 && p2 === 63 && p3 === 0, `streak: repeats score half then nothing, multiplier grows (${p1}, ${p2}, ${p3})`)
+const p4 = sk.land(back, 0)
+check(p4 === Math.round(120 * 1.75), `streak: a new trick scores with the x1.75 multiplier (${p4})`)
+sk.land({ ...front, grade: 'wobbly' }, 0)
+check(sk.mult === 1, 'streak: a wobbly landing resets the multiplier')
 
 console.log(failed ? `${failed} failed` : 'all passed')
 if (failed) process.exitCode = 1
