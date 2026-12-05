@@ -1,8 +1,8 @@
 import { createNoise2D } from 'simplex-noise'
 import type { Heightmap } from './heightmap'
-import { sampleTreeCover } from './heightmap'
+import { sampleGround, sampleTreeCover } from './heightmap'
 import { CREEK_TREE_FLOW, layout } from '../world/layout'
-import { distToSegment, mulberry32, pointInPolygon, smoothstep } from '../world/geometry'
+import { distToPolyline, distToSegment, mulberry32, pointInPolygon, smoothstep } from '../world/geometry'
 
 /** Bluff faces start at this slope (degrees) and are fully rock past BLUFF_FULL. */
 export const BLUFF_START = 28
@@ -26,6 +26,37 @@ const forestFloor = hex('#3d4a26')
 const limestone = hex('#aaa293')
 const limestoneDark = hex('#6f6a5e')
 const mud = hex('#5a4a34')
+/** Farmstead gravel and bare soil, for ground the aerial shows as bare. */
+const yardGravel = hex('#b3a993')
+const bareSoil = hex('#9c8268')
+/** Bare ground within this distance (m) of a building is gravel yard; further out it is soil or a dirt track. */
+const YARD_REACH = 70
+/** How far pasture colours move toward the aerial photo's hue (0 = painted palette only). */
+const PHOTO_HUE = 0.5
+/** Bare ground in the photo this close (m) to a road's edge is that road, not extra dirt. */
+const ROAD_GHOST = 14
+
+/**
+ * Average open-ground colour of the aerial photo (linear), so its field-scale
+ * variation can be applied relative to the painted grass colour.
+ */
+function groundMean(hm: Heightmap): RGB | null {
+  const g = hm.meta.groundGrid
+  if (!hm.ground || !g) return null
+  const sum = [0, 0, 0]
+  let w = 0
+  for (let r = 0; r < g; r += 3) {
+    for (let c = 0; c < g; c += 3) {
+      const x = -hm.meta.sizeX / 2 + ((c + 0.5) / g) * hm.meta.sizeX
+      const z = -hm.meta.sizeZ / 2 + ((r + 0.5) / g) * hm.meta.sizeZ
+      const k = 1 - (sampleTreeCover(hm, x, z) ?? 0)
+      const i = (r * g + c) * 4
+      for (let ch = 0; ch < 3; ch++) sum[ch] += lin(hm.ground[i + ch] / 255) * k
+      w += k
+    }
+  }
+  return [sum[0] / w, sum[1] / w, sum[2] / w]
+}
 
 /**
  * Distance (m) from every heightmap sample to the nearest real creek, and that
@@ -79,6 +110,13 @@ export function computeTerrainColors(hm: Heightmap): { colors: Uint8Array; surfa
 
   // Inside/outside the property, scanline by scanline (much cheaper than per-sample point-in-polygon).
   const insideRow = new Uint8Array(W)
+  // Field colours from the aerial photo (ground.bin), relative to its average.
+  const gMean = groundMean(hm)
+  const gs = [0, 0, 0, 0]
+  const nearRoad = (x: number, z: number) =>
+    layout.paths.some((p) => distToPolyline([x, z], p.points) < p.width / 2 + ROAD_GHOST)
+  const nearYard = (x: number, z: number) =>
+    layout.buildings.some((b) => Math.abs(b.position[0] - x) < YARD_REACH && Math.abs(b.position[1] - z) < YARD_REACH)
 
   for (let r = 0; r < D; r++) {
     const z = -sizeZ / 2 + r * cz
@@ -97,6 +135,7 @@ export function computeTerrainColors(hm: Heightmap): { colors: Uint8Array; surfa
 
       let col: RGB
       let forest = 0
+      let gravelYard = 0, soil = 0
       if (hasAerial) {
         forest = sampleTreeCover(hm, x, z) ?? 0
         col = [1, 1, 1]
@@ -104,9 +143,33 @@ export function computeTerrainColors(hm: Heightmap): { colors: Uint8Array; surfa
         const t = (y - minH) / Math.max(maxH - minH, 1)
         col = mix(grass, grassLush, smoothstep(0.4, 0.05, t) * 0.7)
         col = mix(col, grassDry, smoothstep(0.55, 1, t + n * 0.2) * 0.5)
-        const patch = noise(x / 70 + 11, z / 70 - 7) * 0.6 + noise(x / 18, z / 18) * 0.4
-        col = mix(col, grassDry, smoothstep(0.05, 0.6, patch) * 0.55)
-        col = mix(col, grassLush, smoothstep(-0.1, -0.6, patch) * 0.45)
+        if (gMean && sampleGround(hm, x, z, gs)) {
+          // The photo's field colours (hay vs grazed, dry knolls, bare patches), as a
+          // ratio to its average, so the painted palette keeps its stylized hue.
+          for (let ch = 0; ch < 3; ch++) {
+            const ratio = lin(gs[ch] / 255) / gMean[ch]
+            // A little extra contrast, clamped so odd pixels (roofs, cars) don't punch holes.
+            col[ch] *= Math.min(1.8, Math.max(0.5, ratio ** 1.25))
+          }
+          // And part of the way toward the photo's own hue (a bit more saturated than the
+          // hazy photo), so pastures read olive and straw like the real fields.
+          const ph: RGB = [lin(gs[0] / 255), lin(gs[1] / 255), lin(gs[2] / 255)]
+          const pl = 0.2126 * ph[0] + 0.7152 * ph[1] + 0.0722 * ph[2]
+          col = mix(col, [pl + (ph[0] - pl) * 1.5, pl + (ph[1] - pl) * 1.5, Math.max(0, pl + (ph[2] - pl) * 1.5)], PHOTO_HUE)
+          // Roads and tracks are drawn as their own ribbons; the photo's copy of them
+          // (a few metres off where the layout has them) would make a second, ghost road.
+          const bare = smoothstep(0.15, 0.6, gs[3])
+          if (bare > 0 && !nearRoad(x, z)) {
+            const yard = nearYard(x, z)
+            col = mix(col, yard ? yardGravel : bareSoil, bare)
+            if (yard) gravelYard = bare
+            else soil = bare
+          }
+        } else {
+          const patch = noise(x / 70 + 11, z / 70 - 7) * 0.6 + noise(x / 18, z / 18) * 0.4
+          col = mix(col, grassDry, smoothstep(0.05, 0.6, patch) * 0.55)
+          col = mix(col, grassLush, smoothstep(-0.1, -0.6, patch) * 0.45)
+        }
         const cover = sampleTreeCover(hm, x, z) ?? (insideRow[c] ? 0 : 1)
         col = mix(col, forestFloor, cover)
         forest = cover
@@ -129,9 +192,10 @@ export function computeTerrainColors(hm: Heightmap): { colors: Uint8Array; surfa
       }
       // Leaf litter under the trees, and on the wooded creek banks.
       const bank = cd < 14 ? 0.7 * (1 - smoothstep(6, 14, cd)) : 0
-      surface[i * 3] = Math.min(1, Math.max(forest, bank) + 0.25 * Math.max(0, n)) * 255
+      // Bare soil uses the leaf-litter/dirt scan, yard gravel the gravel scan.
+      surface[i * 3] = Math.min(1, Math.max(forest, bank, soil) + 0.25 * Math.max(0, n)) * 255
       surface[i * 3 + 1] = rock * 255
-      surface[i * 3 + 2] = wet * 255
+      surface[i * 3 + 2] = Math.max(wet, gravelYard) * 255
 
       const k = 1 + n * (hasAerial ? 0.04 : 0.12)
       // Bytes hold sqrt(linear colour) for precision in the darks; the shader squares it back.

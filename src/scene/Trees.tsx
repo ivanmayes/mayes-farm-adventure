@@ -3,6 +3,7 @@ import { sampleHeight, sampleTreeCover, slopeDegrees } from '../terrain/heightma
 import { CREEK_TREE_FLOW, layout, type Vec2 } from '../world/layout'
 import { distToPolyline, distToSegment, mulberry32, pointInPolygon, smoothstep } from '../world/geometry'
 import { BLUFF_START } from './Terrain'
+import { PARKED } from '../vehicles/specs'
 
 export interface TreeSpot {
   x: number
@@ -64,6 +65,9 @@ export function gladeAt(hm: Heightmap, x: number, z: number): number {
  * (trees.bin). Without it, everything outside the property is forest and the
  * farm gets trees along creeks and hedgerows. Deterministic between loads.
  */
+/** Metres kept clear of trees ahead of each parked vehicle. */
+const PARK_RUN = 50
+
 function scatterTrees(hm: Heightmap): TreeSpot[] {
   const rand = mulberry32(2024)
   const spots: TreeSpot[] = []
@@ -84,6 +88,13 @@ function scatterTrees(hm: Heightmap): TreeSpot[] {
     if (layout.ponds.some((pd) => Math.hypot((p[0] - pd.center[0]) / pd.radius[0], (p[1] - pd.center[1]) / pd.radius[1]) < 1.3)) return true
     if (layout.buildings.some((b) => Math.hypot(p[0] - b.position[0], p[1] - b.position[1]) < 22)) return true
     if (nearCreek(p, 5)) return true // keep the channel itself open
+    // A clear run out of each vehicle's parking spot (heading 0 = north, -z).
+    for (const v of PARKED) {
+      const fx = -Math.sin(v.heading), fz = -Math.cos(v.heading)
+      const dx = p[0] - v.x, dz = p[1] - v.z
+      const along = dx * fx + dz * fz, side = Math.abs(dx * fz - dz * fx)
+      if (along > -4 && along < PARK_RUN && side < 3.5) return true
+    }
     return false
   }
   // Keep trunks at least MIN_GAP apart (centre to centre), so there is always room to walk between them.
@@ -96,8 +107,7 @@ function scatterTrees(hm: Heightmap): TreeSpot[] {
     }
     return false
   }
-  const add = (x: number, z: number, conifer: boolean, scale: number, creek = false) => {
-    const tint = rand()
+  const add = (x: number, z: number, conifer: boolean, scale: number, tint: number, creek = false) => {
     if (crowded(x, z)) return
     const k = cellKey(Math.floor(x / MIN_GAP), Math.floor(z / MIN_GAP))
     taken.set(k, [...(taken.get(k) ?? []), [x, z]])
@@ -106,7 +116,10 @@ function scatterTrees(hm: Heightmap): TreeSpot[] {
 
   for (let gz = -sizeZ / 2; gz < sizeZ / 2; gz += SPACING) {
     for (let gx = -sizeX / 2; gx < sizeX / 2; gx += SPACING) {
-      const p: Vec2 = [gx + (rand() - 0.5) * SPACING * 0.9, gz + (rand() - 0.5) * SPACING * 0.9]
+      // Every cell draws the same six numbers whether or not it gets a tree, so moving a
+      // road or building only changes the trees right there, not the whole forest.
+      const [jx, jz, roll, kind, size, tint] = [rand(), rand(), rand(), rand(), rand(), rand()]
+      const p: Vec2 = [gx + (jx - 0.5) * SPACING * 0.9, gz + (jz - 0.5) * SPACING * 0.9]
       let cover = sampleTreeCover(hm, p[0], p[1])
       const fromPhoto = cover !== undefined
       const creek = pointInPolygon(p, layout.boundary) && nearCreek(p, 22)
@@ -125,9 +138,9 @@ function scatterTrees(hm: Heightmap): TreeSpot[] {
       // Cedar glades: mostly cedar, and thinned out (unless the aerial photo already shows where the trees are).
       const glade = gladeAt(hm, p[0], p[1])
       if (!fromPhoto) cover *= 1 - glade * 0.7
-      if (rand() > cover || blocked(p)) continue
+      if (roll > cover || blocked(p)) continue
       // Ozark hardwoods (oak/hickory) with scattered cedars; glades are mostly cedar.
-      add(p[0], p[1], rand() < 0.12 + glade * 0.75, (0.75 + rand() * 0.55) * (1 - glade * 0.25), creek)
+      add(p[0], p[1], kind < 0.12 + glade * 0.75, (0.75 + size * 0.55) * (1 - glade * 0.25), tint, creek)
     }
   }
 
@@ -137,9 +150,10 @@ function scatterTrees(hm: Heightmap): TreeSpot[] {
       const len = Math.hypot(b[0] - a[0], b[1] - a[1])
       for (let d = 0; d < len; d += line.spacing) {
         const t = d / len
-        const x = a[0] + (b[0] - a[0]) * t + (rand() - 0.5) * 3
-        const z = a[1] + (b[1] - a[1]) * t + (rand() - 0.5) * 3
-        if (!blocked([x, z])) add(x, z, rand() < 0.2, 0.85 + rand() * 0.4)
+        const [jx, jz, kind, size, tint] = [rand(), rand(), rand(), rand(), rand()]
+        const x = a[0] + (b[0] - a[0]) * t + (jx - 0.5) * 3
+        const z = a[1] + (b[1] - a[1]) * t + (jz - 0.5) * 3
+        if (!blocked([x, z])) add(x, z, kind < 0.2, 0.85 + size * 0.4, tint)
       }
     }
   }

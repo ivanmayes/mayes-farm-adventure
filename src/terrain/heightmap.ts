@@ -27,6 +27,8 @@ export interface HeightmapMeta {
   /** Real-world reference for the tile centre, when known. */
   /** Resolution of trees.bin (cells per side), written by scripts/aerial-to-texture.ts. */
   treeGrid?: number
+  /** Resolution of ground.bin (cells per side), written by scripts/aerial-to-texture.ts. */
+  groundGrid?: number
   origin?: { lat?: number; lon?: number; crs?: string; utmZone?: number; easting?: number; northing?: number }
 }
 
@@ -38,6 +40,8 @@ export interface Heightmap {
   treeCover?: Float32Array
   /** URL of the aerial photo draped on the terrain, when available. */
   aerialUrl?: string
+  /** ground.bin: RGBA bytes, groundGrid². RGB = open-ground colour from the photo, A = bare ground. */
+  ground?: Uint8Array
 }
 
 export function decodeHeights(meta: HeightmapMeta, raw: Uint16Array): Float32Array {
@@ -111,6 +115,13 @@ export async function loadHeightmap(baseUrl = `${import.meta.env.BASE_URL}terrai
     }
     hm.aerialUrl = `${baseUrl}aerial.jpg`
   }
+  if (meta.groundGrid) {
+    const res = await fetch(`${baseUrl}ground.bin`)
+    if (res.ok) {
+      const bytes = new Uint8Array(await res.arrayBuffer())
+      if (bytes.length === meta.groundGrid * meta.groundGrid * 4) hm.ground = bytes
+    }
+  }
   return hm
 }
 
@@ -122,6 +133,24 @@ export function sampleTreeCover(hm: Heightmap, x: number, z: number): number | u
   const r = Math.floor(((z + hm.meta.sizeZ / 2) / hm.meta.sizeZ) * g)
   if (c < 0 || r < 0 || c >= g || r >= g) return 0
   return hm.treeCover[r * g + c]
+}
+
+/**
+ * The aerial photo's open-ground colour (sRGB bytes, smoothed, filled in under
+ * trees) and bare-ground score 0-1 at a game position, bilinear. Undefined without ground.bin.
+ */
+export function sampleGround(hm: Heightmap, x: number, z: number, out: number[]): boolean {
+  const g = hm.meta.groundGrid
+  if (!hm.ground || !g) return false
+  const fx = Math.min(g - 1.001, Math.max(0, ((x + hm.meta.sizeX / 2) / hm.meta.sizeX) * g - 0.5))
+  const fz = Math.min(g - 1.001, Math.max(0, ((z + hm.meta.sizeZ / 2) / hm.meta.sizeZ) * g - 0.5))
+  const c = Math.floor(fx), r = Math.floor(fz), tx = fx - c, tz = fz - r
+  const d = hm.ground
+  for (let k = 0; k < 4; k++) {
+    const at = (cc: number, rr: number) => d[(rr * g + cc) * 4 + k]
+    out[k] = ((at(c, r) * (1 - tx) + at(c + 1, r) * tx) * (1 - tz) + (at(c, r + 1) * (1 - tx) + at(c + 1, r + 1) * tx) * tz) / (k === 3 ? 255 : 1)
+  }
+  return true
 }
 
 /** Slope angle in degrees. */

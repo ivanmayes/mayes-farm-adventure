@@ -126,7 +126,7 @@ Re-run them whenever the source data changes.
 | Terrain | `npm run terrain:dem -- --in data/usgs-3dep-dem.tif --size 2400 --samples 1201 --center-lonlat=-93.645745,36.071185` | USGS 3DEP elevation GeoTIFF (2 m, NAD83 / UTM 15N) | `public/terrain/meta.json`, `heights.bin` |
 | Property line | `npm run boundary -- --in data/farm-boundary.kml` | Google Earth KML export | `src/world/farm-boundary.json` |
 | Creeks | `npm run creeks` | the heightmap | `src/world/creeks.json` |
-| Aerial photo (optional) | `npm run aerial -- --in data/usgs-aerial-z16-….jpg` | stitched USGS imagery tiles | `public/terrain/aerial.jpg`, `trees.bin` |
+| Aerial photo (optional) | `npm run aerial -- --in data/usgs-aerial-z16-….jpg` | stitched USGS imagery tiles | `public/terrain/aerial.jpg`, `trees.bin`, `ground.bin` |
 | Animals | `npm run models:animals -- --src "<Ultimate Animated Animals>/glTF"` | Quaternius Ultimate Animated Animal Pack (glTF) | `public/models/animals/*.glb` |
 | Nature models | `npm run models:env -- --src "<Stylized Nature MegaKit>/glTF"` | Quaternius Stylized Nature MegaKit (glTF) | `public/models/env/nature.glb` |
 
@@ -141,6 +141,16 @@ Re-run them whenever the source data changes.
   ground (stylized look; `DRAPE_AERIAL` in Terrain.tsx turns it on). Creek-side
   trees inside the farm are partly white-barked sycamores; dry south- and
   west-facing ridge shoulders are cedar glades.
+- **Ground colour**: `ground.bin` (also from `npm run aerial`) holds the photo's
+  open-ground colour, smoothed and filled in under trees, plus where the photo
+  shows bare ground. Pastures take the photo's field-to-field variation and move
+  halfway to its olive and straw hue (`PHOTO_HUE` in terrainColors.ts). Bare
+  ground near buildings becomes gravel yard; elsewhere it is bare soil.
+- **Cattle trails and mud** (`src/world/groundMarks.ts`): trails are least-cost
+  walks from tanks, the feed bin and pond drinking spots out to gates, other
+  water and grazing spots. They follow the contour, avoid woods, pass fences only
+  at gates and merge where they meet. Mud rings the tanks, feed bin, gates, pond
+  drinking spots and creek fords. Both are a 1 m texture over the property.
 - **Buildings, roads and ponds** are placed by hand in `src/world/layout.ts`
   from the aerial photo, accurate to a few metres. Each building gets a
   levelled pad at load (`src/world/pads.ts`). The building models are

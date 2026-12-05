@@ -11,6 +11,7 @@ import { BLUFF_FULL } from './Terrain'
 import { treeSpots, gladeAt } from './Trees'
 import { NATURE_URL, extractModels, type ModelPart } from './natureModels'
 import { NearInstances, type Placed } from './NearInstances'
+import { marksAt } from '../world/groundMarks'
 
 /**
  * Ozark woods dressing, scattered once over the whole map and drawn near the
@@ -210,6 +211,8 @@ function scatter(hm: Heightmap): Scatter {
         if (drift > 0.35 && roll < 0.55 * (drift - 0.35) / 0.65 + 0.1) {
           for (let k = 0; k < 3; k++) {
             const fx = x + (hash(gx, gz, 100 + k) - 0.5) * CELL, fz = z + (hash(gx, gz, 110 + k) - 0.5) * CELL
+            const mk = marksAt(hm, fx, fz)
+            if (mk.dirt > 0.3 || mk.mud > 0.3) continue
             q.setFromAxisAngle(up, hash(gx, gz, 120 + k) * 6.28)
             put(out.flowers[k % 2], fx, sampleHeight(hm, fx, fz) - 0.03, fz, q, s.setScalar(0.5 + hash(gx, gz, 130 + k) * 0.35))
           }
