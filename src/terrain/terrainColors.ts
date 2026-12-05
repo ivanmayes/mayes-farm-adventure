@@ -23,7 +23,7 @@ const grass = hex('#7f8a45')
 const grassDry = hex('#a39a5e')
 const grassLush = hex('#5e7a35')
 const forestFloor = hex('#3d4a26')
-const limestone = hex('#b8b09c')
+const limestone = hex('#aaa293')
 const limestoneDark = hex('#6f6a5e')
 const mud = hex('#5a4a34')
 
@@ -60,11 +60,15 @@ export function creekDistanceField(hm: Heightmap, maxDist = 14) {
  * Per-sample ground colour for the whole heightmap (RGB bytes). With an aerial
  * photo this is a multiplier (white = photo as-is) that only marks rock and
  * creek beds; without one it is the painted pasture/forest look.
+ *
+ * `surface` holds per-sample texture weights (bytes): R = forest floor,
+ * G = limestone rock, B = creek gravel. Grass is whatever is left.
  */
-export function computeTerrainColors(hm: Heightmap): Uint8Array {
+export function computeTerrainColors(hm: Heightmap): { colors: Uint8Array; surface: Uint8Array } {
   const { width: W, depth: D, sizeX, sizeZ } = hm.meta
   const cx = sizeX / (W - 1), cz = sizeZ / (D - 1)
   const out = new Uint8Array(W * D * 3)
+  const surface = new Uint8Array(W * D * 3)
   const noise = createNoise2D(mulberry32(42))
   const creeks = creekDistanceField(hm)
   const hasAerial = !!hm.aerialUrl
@@ -78,10 +82,7 @@ export function computeTerrainColors(hm: Heightmap): Uint8Array {
   for (let r = 0; r < D; r++) {
     const z = -sizeZ / 2 + r * cz
     if (!hasAerial && !hm.treeCover) {
-      for (let c = 0; c < W; c += 8) {
-        const inside = pointInPolygon([-sizeX / 2 + c * cx, z], layout.boundary) ? 1 : 0
-        insideRow.fill(inside, c, Math.min(W, c + 8))
-      }
+      for (let c = 0; c < W; c++) insideRow[c] = pointInPolygon([-sizeX / 2 + c * cx, z], layout.boundary) ? 1 : 0
     }
     for (let c = 0; c < W; c++) {
       const i = r * W + c
@@ -94,7 +95,9 @@ export function computeTerrainColors(hm: Heightmap): Uint8Array {
       const n = noise(x / 40, z / 40) * 0.5 + noise(x / 9, z / 9) * 0.25
 
       let col: RGB
+      let forest = 0
       if (hasAerial) {
+        forest = sampleTreeCover(hm, x, z) ?? 0
         col = [1, 1, 1]
       } else {
         const t = (y - minH) / Math.max(maxH - minH, 1)
@@ -105,6 +108,7 @@ export function computeTerrainColors(hm: Heightmap): Uint8Array {
         col = mix(col, grassLush, smoothstep(-0.1, -0.6, patch) * 0.45)
         const cover = sampleTreeCover(hm, x, z) ?? (insideRow[c] ? 0 : 1)
         col = mix(col, forestFloor, cover)
+        forest = cover
       }
 
       const rock = smoothstep(BLUFF_START, BLUFF_FULL, slopeDeg + n * 6)
@@ -116,11 +120,17 @@ export function computeTerrainColors(hm: Heightmap): Uint8Array {
       }
 
       const cd = creeks.dist[i]
+      let wet = 0
       if (cd < 14) {
         const hw = creekHalfWidth(creeks.flow[i])
-        const wet = 1 - smoothstep(hw * 0.8, hw * 2.5, cd)
+        wet = 1 - smoothstep(hw * 0.8, hw * 2.5, cd)
         col = mix(col, hasAerial ? [1.05, 1, 0.92] : mud, wet * 0.7)
       }
+      // Leaf litter under the trees, and on the wooded creek banks.
+      const bank = cd < 14 ? 0.7 * (1 - smoothstep(6, 14, cd)) : 0
+      surface[i * 3] = Math.min(1, Math.max(forest, bank) + 0.25 * Math.max(0, n)) * 255
+      surface[i * 3 + 1] = rock * 255
+      surface[i * 3 + 2] = wet * 255
 
       const k = 1 + n * (hasAerial ? 0.04 : 0.12)
       // Bytes hold sqrt(linear colour) for precision in the darks; the shader squares it back.
@@ -131,5 +141,5 @@ export function computeTerrainColors(hm: Heightmap): Uint8Array {
       out[i * 3 + 2] = Math.min(255, Math.sqrt(col[2] * k * scale) * 255)
     }
   }
-  return out
+  return { colors: out, surface }
 }

@@ -5,7 +5,7 @@ import * as THREE from 'three'
 import { loadHeightmap, sampleHeight, type Heightmap } from './terrain/heightmap'
 import { useWorld } from './world/store'
 import { Terrain } from './scene/Terrain'
-import { Trees } from './scene/Trees'
+import { Forest } from './scene/Forest'
 import { Water } from './scene/Water'
 import { Paths } from './scene/Paths'
 import { Bluffs } from './scene/Bluffs'
@@ -46,7 +46,7 @@ function World({ hm }: { hm: Heightmap }) {
       <Water hm={hm} />
       <Paths hm={hm} />
       <Fields hm={hm} />
-      <Trees hm={hm} />
+      <Forest hm={hm} />
       <Buildings hm={hm} />
       <CameraRig hm={hm} />
       <Readout hm={hm} />

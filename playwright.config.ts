@@ -35,6 +35,8 @@ export default defineConfig({
         viewport: { width: 1280, height: 720 },
         deviceScaleFactor: 1,
         launchOptions: {
+          // Point at an installed Chrome when Playwright's own browser can't be downloaded.
+          executablePath: process.env.PW_CHROMIUM_PATH || undefined,
           args: ['--use-angle=swiftshader', '--use-gl=angle', '--enable-unsafe-swiftshader', '--disable-dev-shm-usage'],
         },
       },

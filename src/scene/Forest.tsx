@@ -1,0 +1,348 @@
+import { useEffect, useMemo, useRef } from 'react'
+import { useFrame, useThree } from '@react-three/fiber'
+import { useGLTF } from '@react-three/drei'
+import * as THREE from 'three'
+import type { Heightmap } from '../terrain/heightmap'
+import { treeSpots, type TreeSpot } from './Trees'
+import { NATURE_URL, extractModels, type ModelLods } from './natureModels'
+
+/**
+ * Stylized forest from the Quaternius models, in three detail levels:
+ *
+ *   near (< NEAR m)  full models with every leaf card, casting shadows
+ *   mid  (< MID m)   reduced models (_LOD1)
+ *   far              one camera-facing card per tree, painted at load time
+ *                    from the model itself, so the far forest matches up close
+ *
+ * Near and mid instances are re-sorted from a coarse grid whenever the camera
+ * has moved a few meters; the far cards are static and hide themselves
+ * (in the vertex shader) inside the mid radius.
+ */
+
+const NEAR = 70
+const MID = 190
+const REBUILD_MOVE = 8
+const GRID = 50
+
+const BROADLEAF = ['CommonTree_1', 'CommonTree_2', 'CommonTree_3', 'CommonTree_4', 'CommonTree_5']
+const BARE = ['DeadTree_1', 'DeadTree_2', 'DeadTree_3']
+const CONIFER = ['Pine_1', 'Pine_2', 'Pine_3']
+export const TREE_MODELS = [...BROADLEAF, ...BARE, ...CONIFER]
+
+/** World size multiplier per model family (the kit's trees are ~7 m tall; Ozark oaks and cedars run 10-15 m). */
+const familyScale = (name: string) => (name.startsWith('Pine') ? 1.6 : name.startsWith('Dead') ? 1.5 : 1.7)
+
+/**
+ * Leaf tints, multiplied onto the kit's green leaf texture (values over 1 push it
+ * towards yellow/red): late-season Ozark oak and hickory, russet and gold among green.
+ */
+const LEAF_TINTS = [
+  [1, 1, 1], [1.15, 1.1, 0.8], [1.25, 1.15, 0.7], // greens and olive
+  [1.7, 1.05, 0.55], [1.9, 1.15, 0.5], // russet oak
+  [1.8, 1.5, 0.55], // hickory gold
+].map(([r, g, b]) => new THREE.Color(r, g, b))
+const CEDAR_TINTS = [[1, 1, 1], [0.85, 0.95, 0.85], [0.95, 1, 0.8]].map(([r, g, b]) => new THREE.Color(r, g, b))
+/** Bushy crowns are most of the woods; the tall, high-crowned ones are rarer. */
+const BROADLEAF_WEIGHTS = [0.3, 0.28, 0.1, 0.1, 0.22]
+const pickWeighted = (h: number) => {
+  let acc = 0
+  for (let i = 0; i < BROADLEAF_WEIGHTS.length; i++) if (h < (acc += BROADLEAF_WEIGHTS[i])) return i
+  return BROADLEAF_WEIGHTS.length - 1
+}
+
+const hash = (x: number, z: number, k: number) => {
+  const s = Math.sin(x * 12.9898 + z * 78.233 + k * 37.719) * 43758.5453
+  return s - Math.floor(s)
+}
+
+export interface PlacedTree {
+  spot: TreeSpot
+  model: number // index into TREE_MODELS
+  scale: number
+  rot: number
+  /** Extra width: broadleaf crowns are widened so the canopy closes over the forest floor. */
+  spread: number
+  tint: THREE.Color
+}
+
+/** Which model, size and tint each tree spot gets. Deterministic. */
+export function placeTrees(spots: TreeSpot[]): PlacedTree[] {
+  return spots.map((spot) => {
+    const h = hash(spot.x, spot.z, 1)
+    let name: string
+    if (spot.conifer) name = CONIFER[Math.floor(h * CONIFER.length)]
+    else if (hash(spot.x, spot.z, 2) < 0.16) name = BARE[Math.floor(h * BARE.length)]
+    else name = BROADLEAF[pickWeighted(h)]
+    const tints = spot.conifer ? CEDAR_TINTS : LEAF_TINTS
+    return {
+      spot,
+      model: TREE_MODELS.indexOf(name),
+      scale: spot.scale * familyScale(name),
+      rot: spot.tint * Math.PI * 2,
+      spread: BROADLEAF.includes(name) ? 1.4 : 1,
+      tint: tints[Math.floor(hash(spot.x, spot.z, 3) * tints.length)],
+    }
+  })
+}
+
+// ---------------------------------------------------------------------------
+// Far impostors
+
+const CELL = 256
+const ATLAS_COLS = 4
+
+interface Atlas {
+  texture: THREE.Texture
+  rows: number
+  /** Per model: card width, height and the model-space y of the card's bottom edge. */
+  frames: { w: number; h: number; y0: number }[]
+}
+
+/** Paints a side view of each tree's mid model into one texture. */
+function bakeAtlas(gl: THREE.WebGLRenderer, models: ModelLods[]): Atlas {
+  const rows = Math.ceil(models.length / ATLAS_COLS)
+  const target = new THREE.WebGLRenderTarget(CELL * ATLAS_COLS, CELL * rows, {
+    colorSpace: THREE.SRGBColorSpace,
+    samples: 4,
+  })
+  const scene = new THREE.Scene()
+  scene.add(new THREE.HemisphereLight('#dfe9f2', '#6b5d45', 1.6))
+  const sun = new THREE.DirectionalLight('#fff4e0', 2.2)
+  sun.position.set(0.4, 1, 0.8)
+  scene.add(sun)
+  const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, -100, 100)
+  const frames: Atlas['frames'] = []
+  const prevTarget = gl.getRenderTarget()
+  const prevClear = gl.getClearColor(new THREE.Color())
+  const prevAlpha = gl.getClearAlpha()
+  const prevTone = gl.toneMapping
+  gl.setRenderTarget(target)
+  gl.setClearColor('#4a5a3a', 0)
+  gl.clear()
+  gl.toneMapping = THREE.NoToneMapping
+  models.forEach((m, i) => {
+    const group = new THREE.Group()
+    for (const p of m.mid) group.add(new THREE.Mesh(p.geometry, p.material))
+    scene.add(group)
+    const size = m.box.getSize(new THREE.Vector3())
+    const w = Math.max(size.x, size.z) * 1.05
+    const h = size.y * 1.02
+    const y0 = m.box.min.y
+    frames.push({ w, h, y0 })
+    cam.left = -w / 2
+    cam.right = w / 2
+    cam.bottom = y0
+    cam.top = y0 + h
+    cam.position.set(0, 0, 50)
+    cam.lookAt(0, 0, 0)
+    cam.updateProjectionMatrix()
+    const col = i % ATLAS_COLS, row = Math.floor(i / ATLAS_COLS)
+    target.viewport.set(col * CELL, row * CELL, CELL, CELL)
+    target.scissor.set(col * CELL, row * CELL, CELL, CELL)
+    target.scissorTest = true
+    gl.setRenderTarget(target)
+    gl.render(scene, cam)
+    scene.remove(group)
+  })
+  gl.toneMapping = prevTone
+  gl.setRenderTarget(prevTarget)
+  gl.setClearColor(prevClear, prevAlpha)
+  target.texture.generateMipmaps = true
+  target.texture.minFilter = THREE.LinearMipmapLinearFilter
+  return { texture: target.texture, rows, frames }
+}
+
+const cardVertex = /* glsl */ `
+  attribute vec3 iPos;
+  attribute vec3 iSize; // width, height, bottom offset (world)
+  attribute vec3 iTint;
+  attribute float iCell;
+  uniform vec3 uCenter;
+  uniform float uHideRadius;
+  uniform vec2 uGrid;
+  varying vec2 vUv;
+  varying vec3 vTint;
+  #include <fog_pars_vertex>
+  void main() {
+    vec3 toCam = cameraPosition - iPos;
+    if (length(iPos - uCenter) < uHideRadius) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+    vec2 d = normalize(toCam.xz + 1e-4);
+    vec3 right = vec3(d.y, 0.0, -d.x);
+    vec3 wp = iPos + right * position.x * iSize.x + vec3(0.0, iSize.z + position.y * iSize.y, 0.0);
+    float col = mod(iCell, uGrid.x), row = floor(iCell / uGrid.x);
+    vUv = (vec2(col, row) + vec2(position.x + 0.5, position.y)) / uGrid;
+    vTint = iTint;
+    vec4 mvPosition = viewMatrix * vec4(wp, 1.0);
+    gl_Position = projectionMatrix * mvPosition;
+    #include <fog_vertex>
+  }
+`
+
+const cardFragment = /* glsl */ `
+  uniform sampler2D uAtlas;
+  varying vec2 vUv;
+  varying vec3 vTint;
+  #include <fog_pars_fragment>
+  void main() {
+    vec4 c = texture2D(uAtlas, vUv);
+    if (c.a < 0.5) discard;
+    gl_FragColor = vec4(c.rgb / c.a * vTint * 0.92, 1.0);
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
+    #include <fog_fragment>
+  }
+`
+
+function FarCards({ trees, atlas, center }: { trees: PlacedTree[]; atlas: Atlas; center: THREE.Vector3 }) {
+  const { geometry, material } = useMemo(() => {
+    const geo = new THREE.InstancedBufferGeometry()
+    geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-0.5, 0, 0, 0.5, 0, 0, 0.5, 1, 0, -0.5, 1, 0]), 3))
+    geo.setIndex([0, 1, 2, 0, 2, 3])
+    const n = trees.length
+    const pos = new Float32Array(n * 3), size = new Float32Array(n * 3), tint = new Float32Array(n * 3), cell = new Float32Array(n)
+    trees.forEach((t, i) => {
+      const f = atlas.frames[t.model]
+      pos.set([t.spot.x, t.spot.y, t.spot.z], i * 3)
+      size.set([f.w * t.scale * t.spread, f.h * t.scale, f.y0 * t.scale], i * 3)
+      // Bare trees and cedars keep their own colours; broadleaf crowns take the tint.
+      const tc = BARE.includes(TREE_MODELS[t.model]) ? new THREE.Color(1, 1, 1) : t.tint
+      tint.set([tc.r, tc.g, tc.b], i * 3)
+      cell[i] = t.model
+    })
+    geo.setAttribute('iPos', new THREE.InstancedBufferAttribute(pos, 3))
+    geo.setAttribute('iSize', new THREE.InstancedBufferAttribute(size, 3))
+    geo.setAttribute('iTint', new THREE.InstancedBufferAttribute(tint, 3))
+    geo.setAttribute('iCell', new THREE.InstancedBufferAttribute(cell, 1))
+    geo.instanceCount = n
+    const mat = new THREE.ShaderMaterial({
+      vertexShader: cardVertex,
+      fragmentShader: cardFragment,
+      fog: true,
+      uniforms: THREE.UniformsUtils.merge([
+        THREE.UniformsLib.fog,
+        { uCenter: { value: center }, uHideRadius: { value: MID }, uGrid: { value: new THREE.Vector2(ATLAS_COLS, atlas.rows) }, uAtlas: { value: null } },
+      ]),
+    })
+    mat.uniforms.uAtlas.value = atlas.texture
+    mat.uniforms.uCenter.value = center
+    return { geometry: geo, material: mat }
+  }, [trees, atlas, center])
+  useEffect(() => () => { geometry.dispose(); material.dispose() }, [geometry, material])
+  return <mesh geometry={geometry} material={material} frustumCulled={false} />
+}
+
+// ---------------------------------------------------------------------------
+// Near + mid instanced models
+
+interface Bucket {
+  meshes: THREE.InstancedMesh[] // one per model part
+  count: number
+}
+
+function makeBuckets(models: ModelLods[], level: 'near' | 'mid', capacity: number[], shadows: boolean) {
+  return models.map((m, i) => ({
+    count: 0,
+    meshes: m[level].map((p) => {
+      const mesh = new THREE.InstancedMesh(p.geometry, p.material, Math.max(1, capacity[i]))
+      mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
+      mesh.castShadow = shadows
+      mesh.receiveShadow = true
+      mesh.frustumCulled = false
+      mesh.count = 0
+      if (p.leaf) mesh.setColorAt(0, new THREE.Color(1, 1, 1))
+      return mesh
+    }),
+  })) as Bucket[]
+}
+
+export function Forest({ hm }: { hm: Heightmap }) {
+  const { scene } = useGLTF(NATURE_URL)
+  const gl = useThree((s) => s.gl)
+  const models = useMemo(() => {
+    const all = extractModels(scene)
+    return TREE_MODELS.map((n) => {
+      const m = all.get(n)
+      if (!m) throw new Error(`nature.glb has no ${n}`)
+      return m
+    })
+  }, [scene])
+  const trees = useMemo(() => placeTrees(treeSpots(hm)), [hm])
+  const atlas = useMemo(() => bakeAtlas(gl, models), [gl, models])
+  const center = useMemo(() => new THREE.Vector3(1e9, 0, 1e9), [])
+
+  const { grid, near, mid } = useMemo(() => {
+    const grid = new Map<string, PlacedTree[]>()
+    const perModel = new Array(models.length).fill(0)
+    for (const t of trees) {
+      const k = `${Math.floor(t.spot.x / GRID)},${Math.floor(t.spot.z / GRID)}`
+      let cell = grid.get(k)
+      if (!cell) grid.set(k, (cell = []))
+      cell.push(t)
+      perModel[t.model]++
+    }
+    // Capacity: the densest the forest gets inside each radius, per model.
+    const total = trees.length || 1
+    const area = hm.meta.sizeX * hm.meta.sizeZ
+    const cap = (r: number) => perModel.map((c) => Math.min(c, Math.ceil(((c / total) * total * Math.PI * r * r) / area * 3 + 50)))
+    return { grid, near: makeBuckets(models, 'near', cap(NEAR), true), mid: makeBuckets(models, 'mid', cap(MID), false) }
+  }, [trees, models, hm])
+
+  const group = useRef<THREE.Group>(null)
+  useEffect(() => {
+    const g = group.current
+    if (!g) return
+    const all = [...near, ...mid].flatMap((b) => b.meshes)
+    all.forEach((m) => g.add(m))
+    center.set(1e9, 0, 1e9)
+    return () => {
+      all.forEach((m) => { g.remove(m); m.dispose() })
+    }
+  }, [near, mid, center])
+
+  const tmp = useMemo(() => ({ m: new THREE.Matrix4(), q: new THREE.Quaternion(), p: new THREE.Vector3(), s: new THREE.Vector3(), up: new THREE.Vector3(0, 1, 0) }), [])
+
+  useFrame(({ camera }) => {
+    if (camera.position.distanceTo(center) < REBUILD_MOVE) return
+    center.copy(camera.position)
+    for (const b of [...near, ...mid]) b.count = 0
+    const cx = Math.floor(center.x / GRID), cz = Math.floor(center.z / GRID)
+    const reach = Math.ceil(MID / GRID)
+    for (let gz = cz - reach; gz <= cz + reach; gz++) {
+      for (let gx = cx - reach; gx <= cx + reach; gx++) {
+        const cell = grid.get(`${gx},${gz}`)
+        if (!cell) continue
+        for (const t of cell) {
+          tmp.p.set(t.spot.x, t.spot.y, t.spot.z)
+          const d = tmp.p.distanceTo(center)
+          if (d >= MID) continue
+          const b = (d < NEAR ? near : mid)[t.model]
+          const i = b.count
+          if (i >= b.meshes[0].instanceMatrix.count) continue
+          tmp.q.setFromAxisAngle(tmp.up, t.rot)
+          tmp.m.compose(tmp.p, tmp.q, tmp.s.set(t.scale * t.spread, t.scale, t.scale * t.spread))
+          const bare = BARE.includes(TREE_MODELS[t.model])
+          for (const mesh of b.meshes) {
+            mesh.setMatrixAt(i, tmp.m)
+            if (mesh.instanceColor) mesh.setColorAt(i, bare ? LEAF_TINTS[0] : t.tint)
+          }
+          b.count++
+        }
+      }
+    }
+    for (const b of [...near, ...mid]) {
+      for (const mesh of b.meshes) {
+        mesh.count = b.count
+        mesh.instanceMatrix.needsUpdate = true
+        if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true
+      }
+    }
+  })
+
+  return (
+    <group ref={group}>
+      <FarCards trees={trees} atlas={atlas} center={center} />
+    </group>
+  )
+}
+
+useGLTF.preload(NATURE_URL)

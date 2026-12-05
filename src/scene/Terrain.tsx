@@ -3,7 +3,6 @@ import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import type { Heightmap } from '../terrain/heightmap'
 import { computeTerrainColors } from '../terrain/terrainColors'
-import { makeGroundDetailTexture } from '../world/textures'
 
 // Kept here so existing imports (Trees, Bluffs, Water) keep working.
 export { BLUFF_FULL, BLUFF_START, creekHalfWidth } from '../terrain/terrainColors'
@@ -28,7 +27,40 @@ const LOD_STEPS = [1, 2, 4, 8]
 interface Shared {
   hm: Heightmap
   colors: Uint8Array
+  /** Per-sample texture weights: forest floor, rock, creek gravel. */
+  surface: Uint8Array
   material: THREE.MeshStandardMaterial
+}
+
+/**
+ * Scanned ground materials (ambientCG, CC0). `mean` is each colour map's
+ * average linear colour: the shader divides by it, so the photo adds texture
+ * while the per-vertex colours keep deciding the overall hue. `scale` is the
+ * tile size in meters.
+ */
+const GROUND = {
+  grass: { scale: 2.5, mean: [0.1267, 0.1611, 0.0348] },
+  forest: { scale: 3, mean: [0.3271, 0.1813, 0.0714] },
+  rock: { scale: 4, mean: [0.24, 0.2061, 0.0502] },
+  gravel: { scale: 1.6, mean: [0.7066, 0.6805, 0.6271] },
+} as const
+type GroundName = keyof typeof GROUND
+
+function loadGroundTextures() {
+  const loader = new THREE.TextureLoader()
+  const base = import.meta.env.BASE_URL
+  const load = (name: GroundName, kind: 'color' | 'normal') => {
+    const t = loader.load(`${base}textures/${name}_${kind}.jpg`)
+    t.wrapS = t.wrapT = THREE.RepeatWrapping
+    t.anisotropy = 8
+    t.colorSpace = kind === 'color' ? THREE.SRGBColorSpace : THREE.NoColorSpace
+    return t
+  }
+  const names = Object.keys(GROUND) as GroundName[]
+  return Object.fromEntries(names.map((n) => [n, { color: load(n, 'color'), normal: load(n, 'normal') }])) as Record<
+    GroundName,
+    { color: THREE.Texture; normal: THREE.Texture }
+  >
 }
 
 /** Full-resolution normal at a sample, from central differences. */
@@ -46,7 +78,7 @@ function normalAt(hm: Heightmap, c: number, r: number, out: Float32Array, o: num
 }
 
 function buildChunkGeometry(s: Shared, c0: number, r0: number, step: number) {
-  const { hm, colors } = s
+  const { hm, colors, surface } = s
   const { width: W, sizeX, sizeZ } = hm.meta
   const cx = sizeX / (W - 1), cz = sizeZ / (hm.meta.depth - 1)
   const n = CHUNK_CELLS / step // quads per side
@@ -55,7 +87,7 @@ function buildChunkGeometry(s: Shared, c0: number, r0: number, step: number) {
   const pos = new Float32Array(count * 3)
   const nrm = new Float32Array(count * 3)
   const col = new Uint8Array(count * 3)
-  const uv = new Float32Array(count * 2)
+  const surf = new Uint8Array(count * 3)
 
   const put = (v: number, c: number, r: number, drop: number) => {
     const i = r * W + c
@@ -67,8 +99,9 @@ function buildChunkGeometry(s: Shared, c0: number, r0: number, step: number) {
     col[v * 3] = colors[i * 3]
     col[v * 3 + 1] = colors[i * 3 + 1]
     col[v * 3 + 2] = colors[i * 3 + 2]
-    uv[v * 2] = x / 6
-    uv[v * 2 + 1] = z / 6
+    surf[v * 3] = surface[i * 3]
+    surf[v * 3 + 1] = surface[i * 3 + 1]
+    surf[v * 3 + 2] = surface[i * 3 + 2]
   }
 
   for (let j = 0; j < vSide; j++) for (let k = 0; k < vSide; k++) put(j * vSide + k, c0 + k * step, r0 + j * step, 0)
@@ -106,7 +139,7 @@ function buildChunkGeometry(s: Shared, c0: number, r0: number, step: number) {
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3))
   geo.setAttribute('normal', new THREE.BufferAttribute(nrm, 3))
   geo.setAttribute('color', new THREE.BufferAttribute(col, 3, true))
-  geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2))
+  geo.setAttribute('surf', new THREE.BufferAttribute(surf, 3, true))
   geo.setIndex(index)
   geo.computeBoundingSphere()
   return geo
@@ -160,42 +193,100 @@ function Chunk({ shared, c0, r0 }: { shared: Shared; c0: number; r0: number }) {
   return <mesh ref={mesh} material={shared.material} receiveShadow castShadow />
 }
 
-/** Adds the aerial photo, per-pixel detail bumps and rock strata to the standard material. */
-function patchMaterial(mat: THREE.MeshStandardMaterial, hm: Heightmap, aerial: THREE.Texture | null) {
+/**
+ * Adds scanned ground textures (grass, leaf litter, limestone, creek gravel),
+ * the optional aerial photo, close-up relief and rock strata to the standard material.
+ */
+function patchMaterial(
+  mat: THREE.MeshStandardMaterial,
+  hm: Heightmap,
+  aerial: THREE.Texture | null,
+  ground: ReturnType<typeof loadGroundTextures>,
+) {
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.aerialMap = { value: aerial }
     shader.uniforms.tileSize = { value: new THREE.Vector2(hm.meta.sizeX, hm.meta.sizeZ) }
+    for (const [name, g] of Object.entries(GROUND)) {
+      const t = ground[name as GroundName]
+      shader.uniforms[`${name}Col`] = { value: t.color }
+      shader.uniforms[`${name}Nrm`] = { value: t.normal }
+      shader.uniforms[`${name}Mean`] = { value: new THREE.Vector3(...g.mean) }
+      shader.uniforms[`${name}Scale`] = { value: 1 / g.scale }
+    }
     shader.defines = { ...shader.defines, USE_AERIAL: aerial ? 1 : 0 }
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vWPos;\nvarying vec3 vWNormal;')
+      .replace('#include <common>', '#include <common>\nattribute vec3 surf;\nvarying vec3 vSurf;\nvarying vec3 vWPos;\nvarying vec3 vWNormal;')
       .replace(
         '#include <worldpos_vertex>',
-        '#include <worldpos_vertex>\nvWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvWNormal = normalize(mat3(modelMatrix) * objectNormal);',
+        '#include <worldpos_vertex>\nvSurf = surf;\nvWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvWNormal = normalize(mat3(modelMatrix) * objectNormal);',
       )
+    const groundUniforms = Object.keys(GROUND)
+      .map((n) => `uniform sampler2D ${n}Col; uniform sampler2D ${n}Nrm; uniform vec3 ${n}Mean; uniform float ${n}Scale;`)
+      .join('\n')
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <color_fragment>', 'diffuseColor.rgb *= vColor.rgb * vColor.rgb * (USE_AERIAL == 1 ? 2.0 : 1.0);')
       .replace(
         '#include <common>',
         `#include <common>
+        varying vec3 vSurf;
         varying vec3 vWPos;
         varying vec3 vWNormal;
         uniform sampler2D aerialMap;
         uniform vec2 tileSize;
+        ${groundUniforms}
         float th(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
         float tn(vec2 p) {
           vec2 i = floor(p), f = fract(p);
           vec2 u = f * f * (3.0 - 2.0 * f);
           return mix(mix(th(i), th(i + vec2(1, 0)), u.x), mix(th(i + vec2(0, 1)), th(i + vec2(1, 1)), u.x), u.y);
         }
-        float tfbm(vec2 p) { float s = 0.0, a = 0.5; for (int i = 0; i < 4; i++) { s += a * tn(p); p = p * 2.03 + 17.0; a *= 0.5; } return s; }`,
+        float tfbm(vec2 p) { float s = 0.0, a = 0.5; for (int i = 0; i < 4; i++) { s += a * tn(p); p = p * 2.03 + 17.0; a *= 0.5; } return s; }
+        // Two scales of the same photo, so the tiling doesn't repeat visibly.
+        float lum(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
+        // Photo detail relative to its own average: brightness fully, hue only partly
+        // (per-channel ratios blow up where a channel's average is tiny).
+        vec3 detail(vec3 c, vec3 mean, float hue) {
+          vec3 r = mix(vec3(lum(c) / lum(mean)), c / max(mean, vec3(lum(mean) * 0.5)), hue);
+          return clamp(r, 0.0, 2.2);
+        }
+        vec3 groundCol(sampler2D t, vec2 p, vec3 mean) {
+          vec3 a = texture2D(t, p).rgb;
+          vec3 b = texture2D(t, p * 0.27 + vec2(0.37, 0.71)).rgb;
+          return detail(a * 0.65 + b * 0.35, mean, 0.5);
+        }
+        // World-space normal offset from a tangent-space map laid flat (u = x, v = z).
+        vec3 flatNrm(sampler2D t, vec2 p) {
+          vec3 n = texture2D(t, p).xyz * 2.0 - 1.0;
+          return vec3(n.x, 0.0, n.y);
+        }
+        // Weights of the three projections for cliff faces.
+        vec3 triW(vec3 n) { vec3 w = pow(abs(n), vec3(4.0)); return w / (w.x + w.y + w.z); }`,
       )
       .replace(
         '#include <map_fragment>',
         `#include <map_fragment>
         float camDist = length(vWPos - cameraPosition);
-        float rock = smoothstep(0.88, 0.79, vWNormal.y); // ~28-38 degrees
+        float rock = max(vSurf.g, smoothstep(0.84, 0.74, vWNormal.y));
+        float forest = vSurf.r;
+        float gravel = vSurf.b;
+        vec3 tw = triW(vWNormal);
+        {
+          vec2 p = vWPos.xz;
+          vec3 g = groundCol(grassCol, p * grassScale, grassMean);
+          if (forest > 0.01) g = mix(g, groundCol(forestCol, p * forestScale, forestMean), forest);
+          if (gravel > 0.01) g = mix(g, groundCol(gravelCol, p * gravelScale, gravelMean), gravel);
+          if (rock > 0.01) {
+            vec3 rc = texture2D(rockCol, vWPos.zy * rockScale).rgb * tw.x
+              + texture2D(rockCol, vWPos.xz * rockScale).rgb * tw.y
+              + texture2D(rockCol, vWPos.xy * rockScale).rgb * tw.z;
+            // The scan is mossy; keep only a little of its green on grey Ozark limestone.
+            vec3 r = detail(rc, rockMean, 0.15);
+            g = mix(g, r, rock);
+          }
+          diffuseColor.rgb *= clamp(g, 0.0, 3.0);
+        }
         // Broad per-pixel colour variation so big pastures aren't flat.
-        diffuseColor.rgb *= 0.86 + 0.28 * tfbm(vWPos.xz * 0.08);
+        diffuseColor.rgb *= 0.88 + 0.24 * tfbm(vWPos.xz * 0.05);
         // Limestone strata: thin horizontal beds, sharper than the 2 m vertex colours.
         float beds = sin(vWPos.y * 3.1 + tfbm(vWPos.xz * 0.15) * 4.0);
         diffuseColor.rgb *= mix(1.0, 0.8 + 0.2 * smoothstep(-0.3, 0.6, beds), rock);
@@ -208,16 +299,22 @@ function patchMaterial(mat: THREE.MeshStandardMaterial, hm: Heightmap, aerial: T
         '#include <normal_fragment_maps>',
         `#include <normal_fragment_maps>
         {
-          // Close-up relief: tufts and dips on grass, chunky ledges on rock. Fades out with distance.
-          float fade = 1.0 - smoothstep(40.0, 220.0, camDist);
+          float fade = 1.0 - smoothstep(30.0, 260.0, camDist);
           if (fade > 0.0) {
-            vec2 p = vWPos.xz * mix(0.9, 0.45, rock);
-            float e = 0.08;
-            float h0 = tfbm(p);
-            vec3 bumpW = vec3(h0 - tfbm(p + vec2(e, 0.0)), 0.0, h0 - tfbm(p + vec2(0.0, e))) / e;
-            bumpW.y += rock * cos(vWPos.y * 3.1) * 0.6;
-            float strength = mix(0.18, 0.45, rock) * fade;
-            normal = normalize(normal + (viewMatrix * vec4(bumpW, 0.0)).xyz * strength);
+            vec2 p = vWPos.xz;
+            vec3 d = flatNrm(grassNrm, p * grassScale);
+            if (forest > 0.01) d = mix(d, flatNrm(forestNrm, p * forestScale), forest);
+            if (gravel > 0.01) d = mix(d, flatNrm(gravelNrm, p * gravelScale), gravel);
+            if (rock > 0.01) {
+              vec3 nx = texture2D(rockNrm, vWPos.zy * rockScale).xyz * 2.0 - 1.0;
+              vec3 nz = texture2D(rockNrm, vWPos.xy * rockScale).xyz * 2.0 - 1.0;
+              vec3 ny = texture2D(rockNrm, vWPos.xz * rockScale).xyz * 2.0 - 1.0;
+              vec3 r = vec3(0.0, nx.y, nx.x) * tw.x + vec3(ny.x, 0.0, ny.y) * tw.y + vec3(nz.x, nz.y, 0.0) * tw.z;
+              // Chunky ledges along the strata.
+              r.y += cos(vWPos.y * 3.1) * 0.5;
+              d = mix(d, r * 1.6, rock);
+            }
+            normal = normalize(normal + (viewMatrix * vec4(d, 0.0)).xyz * 0.9 * fade);
           }
         }`,
       )
@@ -234,16 +331,13 @@ export function Terrain({ hm }: { hm: Heightmap }) {
     return tex
   }, [hm])
 
+  const ground = useMemo(() => loadGroundTextures(), [])
+
   const shared = useMemo<Shared>(() => {
-    const material = new THREE.MeshStandardMaterial({
-      vertexColors: true,
-      map: makeGroundDetailTexture(),
-      roughness: 0.95,
-      metalness: 0,
-    })
-    patchMaterial(material, hm, aerial)
-    return { hm, colors: computeTerrainColors(hm), material }
-  }, [hm, aerial])
+    const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0 })
+    patchMaterial(material, hm, aerial, ground)
+    return { hm, ...computeTerrainColors(hm), material }
+  }, [hm, aerial, ground])
 
   const chunks = useMemo(() => {
     const out: [number, number][] = []

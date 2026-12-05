@@ -1,13 +1,10 @@
-import { useLayoutEffect, useMemo, useRef } from 'react'
-import { useFrame } from '@react-three/fiber'
-import * as THREE from 'three'
 import type { Heightmap } from '../terrain/heightmap'
 import { sampleHeight, sampleTreeCover, slopeDegrees } from '../terrain/heightmap'
 import { CREEK_TREE_FLOW, layout, type Vec2 } from '../world/layout'
 import { distToPolyline, distToSegment, mulberry32, pointInPolygon } from '../world/geometry'
 import { BLUFF_START } from './Terrain'
 
-interface TreeSpot {
+export interface TreeSpot {
   x: number
   z: number
   y: number
@@ -87,119 +84,11 @@ function scatterTrees(hm: Heightmap): TreeSpot[] {
   return spots
 }
 
-const CHUNK = 300 // meters; each chunk is culled on its own
-const LOD_NEAR = 450 // meters; closer chunks get rounder canopies
+const spotCache = new WeakMap<Heightmap, TreeSpot[]>()
 
-function InstancedPart({
-  matrices,
-  colors,
-  geometry,
-  castShadow = true,
-}: {
-  matrices: THREE.Matrix4[]
-  colors?: THREE.Color[]
-  geometry: THREE.BufferGeometry
-  castShadow?: boolean
-}) {
-  const ref = useRef<THREE.InstancedMesh>(null)
-  useLayoutEffect(() => {
-    const mesh = ref.current
-    if (!mesh) return
-    matrices.forEach((m, i) => mesh.setMatrixAt(i, m))
-    colors?.forEach((c, i) => mesh.setColorAt(i, c))
-    mesh.instanceMatrix.needsUpdate = true
-    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true
-    mesh.computeBoundingSphere()
-  }, [matrices, colors])
-  if (!matrices.length) return null
-  return (
-    <instancedMesh ref={ref} args={[geometry, undefined, matrices.length]} castShadow={castShadow} receiveShadow>
-      <meshStandardMaterial color={colors ? '#ffffff' : '#5a4330'} roughness={0.9} flatShading />
-    </instancedMesh>
-  )
-}
-
-interface ChunkData {
-  center: THREE.Vector3
-  trunks: THREE.Matrix4[]
-  leafy: THREE.Matrix4[]
-  leafyColors: THREE.Color[]
-  cedars: THREE.Matrix4[]
-  cedarColors: THREE.Color[]
-}
-
-const geos = {
-  trunk: new THREE.CylinderGeometry(0.35, 0.5, 1, 5),
-  leafNear: new THREE.IcosahedronGeometry(1, 1),
-  leafFar: new THREE.IcosahedronGeometry(1, 0),
-  cedar: new THREE.ConeGeometry(1, 1, 6),
-}
-
-/** One chunk of forest: full detail when close, simple canopies only when far. */
-function Chunk({ data }: { data: ChunkData }) {
-  const near = useRef<THREE.Group>(null)
-  const far = useRef<THREE.Group>(null)
-  useFrame(({ camera }) => {
-    const close = camera.position.distanceTo(data.center) < LOD_NEAR
-    if (near.current) near.current.visible = close
-    if (far.current) far.current.visible = !close
-  })
-  return (
-    <>
-      <group ref={near}>
-        <InstancedPart matrices={data.trunks} geometry={geos.trunk} castShadow={false} />
-        <InstancedPart matrices={data.leafy} colors={data.leafyColors} geometry={geos.leafNear} />
-        <InstancedPart matrices={data.cedars} colors={data.cedarColors} geometry={geos.cedar} />
-      </group>
-      <group ref={far} visible={false}>
-        <InstancedPart matrices={data.leafy} colors={data.leafyColors} geometry={geos.leafFar} castShadow={false} />
-        <InstancedPart matrices={data.cedars} colors={data.cedarColors} geometry={geos.cedar} castShadow={false} />
-      </group>
-    </>
-  )
-}
-
-export function Trees({ hm }: { hm: Heightmap }) {
-  const chunks = useMemo(() => {
-    const spots = scatterTrees(hm)
-    const byKey = new Map<string, ChunkData>()
-    const m = new THREE.Matrix4()
-    const q = new THREE.Quaternion()
-    const up = new THREE.Vector3(0, 1, 0)
-    // December in the Ozarks: oaks hold russet leaves, the rest are olive/grey-green.
-    const leafA = new THREE.Color('#5b7330'), leafB = new THREE.Color('#7a6a3a'), leafC = new THREE.Color('#455f28')
-    const cedarA = new THREE.Color('#2f4f2c'), cedarB = new THREE.Color('#3b5a30')
-
-    for (const t of spots) {
-      const cx = Math.floor(t.x / CHUNK), cz = Math.floor(t.z / CHUNK)
-      const key = `${cx},${cz}`
-      let ch = byKey.get(key)
-      if (!ch) {
-        const x = (cx + 0.5) * CHUNK, z = (cz + 0.5) * CHUNK
-        ch = { center: new THREE.Vector3(x, sampleHeight(hm, x, z), z), trunks: [], leafy: [], leafyColors: [], cedars: [], cedarColors: [] }
-        byKey.set(key, ch)
-      }
-      const s = t.scale
-      q.setFromAxisAngle(up, t.tint * Math.PI * 2)
-      if (t.conifer) {
-        ch.trunks.push(m.compose(new THREE.Vector3(t.x, t.y + 1.5 * s, t.z), q, new THREE.Vector3(0.4 * s, 3 * s, 0.4 * s)).clone())
-        ch.cedars.push(m.compose(new THREE.Vector3(t.x, t.y + 6 * s, t.z), q, new THREE.Vector3(2.4 * s, 9 * s, 2.4 * s)).clone())
-        ch.cedarColors.push(cedarA.clone().lerp(cedarB, t.tint))
-      } else {
-        ch.trunks.push(m.compose(new THREE.Vector3(t.x, t.y + 3.5 * s, t.z), q, new THREE.Vector3(0.6 * s, 7 * s, 0.6 * s)).clone())
-        const w = (4.6 + t.tint * 1.6) * s
-        ch.leafy.push(m.compose(new THREE.Vector3(t.x, t.y + 10 * s, t.z), q, new THREE.Vector3(w, w * 0.85, w)).clone())
-        ch.leafyColors.push(t.tint < 0.5 ? leafA.clone().lerp(leafB, t.tint * 2) : leafA.clone().lerp(leafC, (t.tint - 0.5) * 2))
-      }
-    }
-    return [...byKey.entries()]
-  }, [hm])
-
-  return (
-    <group>
-      {chunks.map(([key, data]) => (
-        <Chunk key={key} data={data} />
-      ))}
-    </group>
-  )
+/** Every tree position on the map (cached per heightmap). Rendered by Forest.tsx; also used for colliders. */
+export function treeSpots(hm: Heightmap): TreeSpot[] {
+  let spots = spotCache.get(hm)
+  if (!spots) spotCache.set(hm, (spots = scatterTrees(hm)))
+  return spots
 }
