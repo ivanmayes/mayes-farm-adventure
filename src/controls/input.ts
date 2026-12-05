@@ -18,6 +18,7 @@ export type Action =
   | 'interact' // get in / out of a vehicle
   | 'driveMode' // 2WD / 4WD
   | 'lights'
+  | 'map' // full map on / off
   | `emote${number}`
 
 export interface InputFrame {
@@ -71,6 +72,10 @@ export function attachInput(canvas: HTMLCanvasElement) {
   const down = (e: KeyboardEvent) => {
     if ((e.target as HTMLElement)?.tagName === 'INPUT') return
     usingPad = false
+    // The full map takes the keyboard while it's open (it handles its own keys).
+    if (world().uiBlocking) { keys.clear(); return }
+    // Tab opens the map (handled by the HUD); keep the browser from moving focus.
+    if (e.code === 'Tab') { e.preventDefault(); return }
     if (MOVE_KEYS.includes(e.code)) e.preventDefault()
     if (e.repeat) {
       keys.add(e.code)
@@ -219,6 +224,13 @@ export function readInput(dt: number): InputFrame {
   }
 
   const pad = firstPad()
+  if (s.uiBlocking) {
+    // Map open: the pad only closes it (Select or B); nothing moves underneath.
+    const b = pad ? pad.buttons.map((x) => x.pressed) : []
+    if (pad && ((b[PAD.SELECT] && !prevButtons[PAD.SELECT]) || (b[PAD.B] && !prevButtons[PAD.B]))) f.actions.add('map')
+    prevButtons = b
+    return { ...f, moveX: 0, moveY: 0, lookX: 0, lookY: 0, up: false, down: false, sprint: false, zoom: 0, throttle: 0, brake: 0, steer: 0, handbrake: false }
+  }
   padName = pad ? pad.id.replace(/\(.*?\)/g, '').trim() || 'Controller' : ''
   if (pad) {
     const b = pad.buttons.map((x) => x.pressed)
@@ -255,7 +267,7 @@ export function readInput(dt: number): InputFrame {
     if (pressed(PAD.B)) f.actions.add('lights')
     if (pressed(PAD.R3)) f.actions.add('toggleWalk')
     if (pressed(PAD.START)) f.actions.add('reset')
-    if (pressed(PAD.SELECT)) f.actions.add('freeCam')
+    if (pressed(PAD.SELECT)) f.actions.add('map')
     if (pressed(PAD.UP)) f.actions.add('emote1')
     if (pressed(PAD.LEFT)) f.actions.add('emote2')
     if (pressed(PAD.RIGHT)) f.actions.add('emote3')

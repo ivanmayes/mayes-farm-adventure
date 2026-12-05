@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import { attachInput, gamepadName, readInput, type InputFrame } from './input'
 import { useWorld, world } from '../world/store'
+import { toggleMap } from '../ui/hud/hudStore'
 
 /** This frame's input, read once by InputPump and shared by the player and cameras. */
 export let frameInput: InputFrame = {
@@ -27,6 +28,7 @@ export function InputPump() {
     if (a.has('tour')) s.setMode(s.mode === 'tour' ? 'walk' : 'tour')
     if (a.has('freeCam')) s.setMode(s.mode === 'free' ? 'walk' : 'free')
     if (a.has('debug')) s.toggleDebug()
+    if (a.has('map')) toggleMap()
     // Any movement during the tour hands control back to the character.
     if (s.mode === 'tour' && (frameInput.moveX || frameInput.moveY || frameInput.throttle || a.has('jump'))) s.setMode('walk')
     padCheck.current += dt

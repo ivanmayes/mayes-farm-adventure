@@ -28,3 +28,8 @@ test-results
 playwright-report
 blob-report
 perf-results
+
+# Impeccable runtime files
+.impeccable/hook.cache.json
+.impeccable/mocks/
+.impeccable/review/

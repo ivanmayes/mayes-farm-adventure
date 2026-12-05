@@ -46,6 +46,11 @@ interface WorldState {
   dash: { speed: number; fourWD: boolean; lowRange: boolean; hasRange: boolean; switchable: boolean; lights: boolean; stuck: StuckReason; surface: string }
   /** "Get in" hint when you're next to a vehicle. */
   prompt: string
+  /** A full-screen HUD panel (the map) has the controls; the game ignores input. */
+  uiBlocking: boolean
+  /** Fast travel: bumped token plus where to go (x, z, camera yaw in degrees as in #at=). */
+  travel: { token: number; x: number; z: number; yawDeg: number }
+  travelTo: (x: number, z: number, yawDeg: number) => void
 }
 
 export const useWorld = create<WorldState>((set) => ({
@@ -67,6 +72,9 @@ export const useWorld = create<WorldState>((set) => ({
   driving: null,
   dash: { speed: 0, fourWD: false, lowRange: false, hasRange: false, switchable: false, lights: false, stuck: '', surface: '' },
   prompt: '',
+  uiBlocking: false,
+  travel: { token: 0, x: 0, z: 0, yawDeg: 0 },
+  travelTo: (x, z, yawDeg) => set((s) => ({ travel: { token: s.travel.token + 1, x, z, yawDeg }, mode: 'walk' })),
 }))
 
 /** Non-reactive access for per-frame code. */

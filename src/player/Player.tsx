@@ -12,6 +12,7 @@ import { buildStaticColliders } from '../physics/colliders'
 import { CAPSULE, PlayerMotor, player } from './motor'
 import { DebugColliders } from './DebugColliders'
 import { createFlyPose } from './flyPose'
+import { safeSpot } from '../ui/hud/nav'
 import { registerGameState } from '../debug/testHooks'
 import { garage, isStranded, strandedNear, vehicleWithinReach } from '../vehicles/garage'
 import type { VehicleSim } from '../vehicles/sim'
@@ -255,6 +256,21 @@ export function Player({ hm }: { hm: Heightmap }) {
     s.snapCamera = true
     useWorld.setState({ driving: null })
   }
+
+  // Fast travel from the map: get out of any vehicle, then land on a dry, flat spot near the target.
+  const travel = useWorld((s) => s.travel)
+  useEffect(() => {
+    if (!travel.token) return
+    if (garage.driving) exit(garage.driving)
+    const [x, z] = safeSpot(hm, travel.x, travel.z)
+    motor.teleport(new THREE.Vector3(x, sampleHeight(hm, x, z) + 0.3, z))
+    motor.flying = false
+    const yaw = THREE.MathUtils.degToRad(travel.yawDeg)
+    st.current.camYaw = yaw
+    st.current.facing = faceAway(yaw)
+    st.current.camPitch = -0.22
+    st.current.snapCamera = true
+  }, [travel, motor, hm])
 
   useFrame((_, rawDt) => {
     const dt = Math.min(rawDt, 1 / 20)

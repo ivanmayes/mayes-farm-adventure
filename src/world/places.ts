@@ -1,0 +1,147 @@
+/**
+ * Named places on the farm: what the map, minimap and compass show, where
+ * fast travel can take you, and the spots set aside for mini games.
+ *
+ * Pure data, no React or three.js, so the HUD, the player and Node tests can share it.
+ * Axes as everywhere else: x = east, z = south (north is -z), metres.
+ *
+ * Mini games: each one the kids asked for has a spot here with `game` set. Until
+ * a game is built its status is 'soon' and the map shows it as coming soon. When
+ * a game thread lands its game, flip the status to 'ready' and move the spot to
+ * where the game really is. Spots marked PLACEHOLDER are our best guess; ask Ivan.
+ */
+import type { IconName } from '../ui/hud/icons'
+
+export type PlaceKind = 'home' | 'building' | 'water' | 'land' | 'game'
+
+export interface Place {
+  id: string
+  name: string
+  kind: PlaceKind
+  icon: IconName
+  /** Where the marker sits. */
+  at: [x: number, z: number]
+  /** Where fast travel puts you, and which way the camera looks (degrees, 0 = north,
+   *  90 = west, like #at=). Defaults to the marker. A safe dry, flat spot nearby is found at run time. */
+  arrive?: [x: number, z: number, yawDeg: number]
+  /** You "find" a place by coming within this many metres; then you can fast travel there. */
+  discoverRadius: number
+  /** One line for the map card. */
+  blurb: string
+  /** Mini games only. */
+  game?: { status: 'ready' | 'soon' }
+}
+
+export const PLACES: Place[] = [
+  // ---- Farmstead ----
+  { id: 'house', name: 'The house', kind: 'home', icon: 'house', at: [-129, -521], arrive: [-137, -534, 120], discoverRadius: 40,
+    blurb: 'Home. Fast travel here any time.' },
+  { id: 'barn', name: 'Big barn', kind: 'building', icon: 'warehouse', at: [-164, -599], arrive: [-150, -578, 160], discoverRadius: 40,
+    blurb: 'The grey-roofed barn on the gravel pad.' },
+  { id: 'shop', name: 'Workshop', kind: 'building', icon: 'warehouse', at: [-74, -537], arrive: [-82, -522, 200], discoverRadius: 30,
+    blurb: 'Tools, and the lane up to the machine shed.' },
+  { id: 'machine-shed', name: 'Machine shed', kind: 'building', icon: 'tractor', at: [145, -581], arrive: [120, -566, 250], discoverRadius: 40,
+    blurb: 'White metal roof at the top of the clearing.' },
+
+  // ---- Land and water ----
+  { id: 'north-hay', name: 'North hay field', kind: 'land', icon: 'wheat', at: [80, -470], discoverRadius: 70,
+    blurb: 'Round bales on the slope below the barns.' },
+  { id: 'creek-bend', name: 'Creek bend', kind: 'water', icon: 'waves', at: [-150, -158], arrive: [-128, -168, 70], discoverRadius: 50,
+    blurb: 'Where the creek swings west. Good for wading.' },
+  { id: 'west-bluff', name: 'West bluff', kind: 'land', icon: 'mountain', at: [-250, 0], arrive: [-205, 4, 90], discoverRadius: 70,
+    blurb: 'Rock face over the valley. Too steep to drive.' },
+  { id: 'middle-pasture', name: 'Middle pasture', kind: 'land', icon: 'trees', at: [130, -120], discoverRadius: 70,
+    blurb: 'Open grass in the middle of the valley.' },
+  { id: 'middle-pond', name: 'Middle pond', kind: 'water', icon: 'droplet', at: [11, 424], arrive: [30, 410, 220], discoverRadius: 45,
+    blurb: 'A small pond in the south pasture.' },
+  { id: 'big-pond', name: 'Big pond', kind: 'water', icon: 'droplet', at: [372, 496], arrive: [346, 482, 250], discoverRadius: 55,
+    blurb: 'The biggest water on the farm, down in the south-east.' },
+  { id: 'south-hay', name: 'South hay field', kind: 'land', icon: 'wheat', at: [300, 230], discoverRadius: 70,
+    blurb: 'Hay ground at the end of the hay track.' },
+
+  // ---- Mini game spots (from the kids' list) ----
+  { id: 'trampoline', name: "Amirah's trampoline", kind: 'game', icon: 'chevrons-up', at: [-150, -516], arrive: [-143, -510, 60], discoverRadius: 25,
+    blurb: 'Bounce, pump higher, flip.', game: { status: 'ready' } },
+  { id: 'swing', name: 'Tree swing', kind: 'game', icon: 'tree-deciduous', at: [-112, -506], discoverRadius: 25, // PLACEHOLDER
+    blurb: 'Coming soon.', game: { status: 'soon' } },
+  { id: 'targets', name: 'Target range', kind: 'game', icon: 'target', at: [-40, -560], discoverRadius: 30, // PLACEHOLDER
+    blurb: 'Coming soon.', game: { status: 'soon' } },
+  { id: 'whack', name: 'Whack-a-mole', kind: 'game', icon: 'hammer', at: [-60, -620], discoverRadius: 30, // PLACEHOLDER
+    blurb: 'Coming soon.', game: { status: 'soon' } },
+  { id: 'rocks', name: 'Rock throwing', kind: 'game', icon: 'waves', at: [-140, -150], arrive: [-122, -160, 70], discoverRadius: 30, // PLACEHOLDER
+    blurb: 'Coming soon: skip rocks on the creek.', game: { status: 'soon' } },
+  { id: 'race', name: 'Race start', kind: 'game', icon: 'timer', at: [40, -545], discoverRadius: 30, // PLACEHOLDER
+    blurb: 'Coming soon: time trial down the hay track.', game: { status: 'soon' } },
+  { id: 'drone', name: 'Drone course', kind: 'game', icon: 'drone', at: [104, -350], discoverRadius: 40, // PLACEHOLDER
+    blurb: 'Coming soon: fly the rings.', game: { status: 'soon' } },
+  { id: 'haying', name: 'Haying', kind: 'game', icon: 'tractor', at: [60, -480], discoverRadius: 40, // PLACEHOLDER
+    blurb: 'Coming soon: bale the north hay field.', game: { status: 'soon' } },
+  { id: 'fishing', name: 'Fishing', kind: 'game', icon: 'fish', at: [350, 505], arrive: [340, 490, 240], discoverRadius: 40, // PLACEHOLDER
+    blurb: 'Coming soon: cast off the big pond bank.', game: { status: 'soon' } },
+  { id: 'climbing', name: 'Bluff climbing', kind: 'game', icon: 'mountain', at: [-236, 14], arrive: [-205, 14, 90], discoverRadius: 50, // PLACEHOLDER
+    blurb: 'Coming soon: climb the west bluff.', game: { status: 'soon' } },
+]
+
+export const placeById = (id: string) => PLACES.find((p) => p.id === id)
+
+/** Places you can always fast travel to, found or not. */
+export const ALWAYS_FOUND = new Set(['house'])
+
+// ---- Goals (quests) ----
+
+export interface GoalStep {
+  text: string
+  /** A place id, or a raw point. */
+  place?: string
+  at?: [number, number]
+  /** Done when you're this close. */
+  radius: number
+}
+
+export interface Goal {
+  id: string
+  title: string
+  steps: GoalStep[]
+}
+
+/**
+ * The goal the HUD tracks. One starter tour of the farm for now; mini games
+ * add their own goals here later ("Bounce 10 times", "Catch a fish").
+ */
+export const GOALS: Goal[] = [
+  {
+    id: 'look-around',
+    title: 'Look around the farm',
+    steps: [
+      { text: 'Bounce on the trampoline', place: 'trampoline', radius: 6 },
+      { text: 'Visit the big barn', place: 'barn', radius: 22 },
+      { text: 'Walk down to the creek bend', place: 'creek-bend', radius: 25 },
+      { text: 'Look out from the west bluff', place: 'west-bluff', radius: 45 },
+      { text: 'Find the big pond', place: 'big-pond', radius: 40 },
+    ],
+  },
+]
+
+export function stepTarget(step: GoalStep): [number, number] | null {
+  if (step.at) return step.at
+  const p = step.place ? placeById(step.place) : undefined
+  return p ? p.at : null
+}
+
+/** Compass bearing in degrees, clockwise from north, from (x, z) towards (tx, tz). */
+export function bearingTo(x: number, z: number, tx: number, tz: number) {
+  return ((Math.atan2(tx - x, -(tz - z)) * 180) / Math.PI + 360) % 360
+}
+
+/** Named areas for the "entering" banner: the first one whose circle you're in wins. */
+export const AREAS: { name: string; at: [number, number]; r: number }[] = [
+  { name: 'The farmstead', at: [-130, -550], r: 110 },
+  { name: 'North hay field', at: [80, -470], r: 130 },
+  { name: 'Machine shed clearing', at: [150, -590], r: 80 },
+  { name: 'Creek bottom', at: [-150, -158], r: 120 },
+  { name: 'West bluff', at: [-250, 0], r: 110 },
+  { name: 'Middle pasture', at: [130, -120], r: 130 },
+  { name: 'South hay field', at: [300, 230], r: 140 },
+  { name: 'South pasture', at: [11, 424], r: 140 },
+  { name: 'Big pond', at: [372, 496], r: 110 },
+]

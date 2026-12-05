@@ -34,6 +34,7 @@ import { garage } from './vehicles/garage'
 import { prepareWater } from './world/water'
 import { levelBuildingPads } from './world/pads'
 import { Hud, hudReadout } from './ui/Hud'
+import { NavProbe } from './ui/hud/nav'
 import { TestHooks, TEST_MODE, PERF_MODE } from './debug/testHooks'
 import { PerfOverlay } from './debug/PerfOverlay'
 import { LoadingScreen, LoadProbe } from './ui/LoadingScreen'
@@ -92,6 +93,7 @@ function World({ hm }: { hm: Heightmap }) {
       </Physics>
       <CameraRig hm={hm} />
       <Readout hm={hm} />
+      <NavProbe />
       <TestHooks hm={hm} />
       <PerfOverlay />
     </>

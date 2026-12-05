@@ -2,7 +2,14 @@ import { Fragment, useEffect, useRef, useState } from 'react'
 import { useWorld, type PlayerStatus } from '../world/store'
 import type { StuckReason } from '../vehicles/sim'
 import { pushAction } from '../controls/input'
+import { useHud, toggleMap } from './hud/hudStore'
+import { Minimap, Clock, GoalTracker } from './hud/Minimap'
+import { Compass } from './hud/Compass'
+import { MapScreen } from './hud/MapScreen'
+import { useFade } from './hud/travel'
+import { Icon } from './hud/Icon'
 import './hud.css'
+import './hud/hud-nav.css'
 
 /** Position/altitude readout, updated from the render loop via a DOM ref. */
 export const hudReadout: { el: HTMLDivElement | null } = { el: null }
@@ -86,6 +93,8 @@ const WALK_KEYS: [string, string][] = [
   ['V', 'free camera · T tour · R respawn'],
   ['[ ]  ·  Y', 'time of day · season'],
   ['M  ·  `', 'sound on/off · performance readout'],
+  ['Tab', 'map · fast travel'],
+  ['H  ·  F3', 'this list · builder tools'],
 ]
 
 const PAD_KEYS: [string, string][] = [
@@ -98,7 +107,7 @@ const PAD_KEYS: [string, string][] = [
   ['LT / L3', 'sprint · fly fast'],
   ['LB / RB', 'camera in / out'],
   ['D-pad', 'animation tests'],
-  ['Start / Select', 'respawn / free camera'],
+  ['Start / Select', 'respawn / map'],
 ]
 
 const DRIVE_KEYS: [string, string][] = [
@@ -111,6 +120,7 @@ const DRIVE_KEYS: [string, string][] = [
   ['R', 'recover: flip back over, or tow out'],
   ['Mouse · scroll', 'look around · camera distance'],
   ['E', 'get out'],
+  ['Tab', 'map'],
 ]
 
 const DRIVE_PAD_KEYS: [string, string][] = [
@@ -165,53 +175,127 @@ const FREE_KEYS: [string, string][] = [
   ['T', 'start or stop the tour'],
   ['[ ]  ·  Y', 'time of day · season'],
   ['M  ·  `', 'sound on/off · performance readout'],
+  ['Tab', 'map'],
 ]
 
-export function Hud() {
+/** "E · drive the four-wheeler" -> a keycap and the words. */
+function Prompt({ text }: { text: string }) {
+  const [key, ...rest] = text.split(' · ')
+  return (
+    <div className="prompt" role="status">
+      {rest.length ? <><kbd className="keycap">{key}</kbd><span>{rest.join(' · ')}</span></> : <span>{text}</span>}
+    </div>
+  )
+}
+
+/** Found a place, finished a step, arrived: short notes that slide in and leave. */
+function Toasts() {
+  const toasts = useHud((s) => s.toasts)
+  return (
+    <ol className="toasts" aria-live="polite">
+      {toasts.map((t) => (
+        <li key={t.id} className={`toast toast-${t.tone}`}>
+          <span className="toast-icon" aria-hidden><Icon name={t.tone === 'goal' ? 'star' : t.tone === 'found' ? 'map-pin' : 'zap'} size={16} /></span>
+          <span className="toast-text">
+            <strong>{t.title}</strong>
+            {t.detail && <span>{t.detail}</span>}
+          </span>
+        </li>
+      ))}
+    </ol>
+  )
+}
+
+/** "The farmstead" in big letters for a few seconds when you walk into a named area. */
+function AreaBanner() {
+  const area = useHud((s) => s.area)
+  if (!area) return null
+  return <div key={area} className="area-banner" aria-live="polite">{area}</div>
+}
+
+/** Builder tools (F3): the old header, the status pill and the position readout. */
+function DevLayer() {
   const mode = useWorld((s) => s.mode)
   const setMode = useWorld((s) => s.setMode)
   const reset = useWorld((s) => s.reset)
   const speed = useWorld((s) => s.speed)
   const status = useWorld((s) => s.status)
-  const flying = useWorld((s) => s.flying)
   const debug = useWorld((s) => s.debug)
   const toggleDebug = useWorld((s) => s.toggleDebug)
   const gamepad = useWorld((s) => s.gamepad)
-  const [help, setHelp] = useState(true)
-  const [touch] = useState(() => matchMedia('(pointer: coarse)').matches)
-  const driving = useWorld((s) => s.driving)
-  const prompt = useWorld((s) => s.prompt)
-
-  const keys = mode === 'free' ? FREE_KEYS : driving ? (gamepad ? DRIVE_PAD_KEYS : DRIVE_KEYS) : gamepad ? PAD_KEYS : WALK_KEYS
-
+  const unlockAll = useHud((s) => s.unlockAll)
   return (
-    <div className="hud">
+    <>
       <header className="hud-top">
         <div className="title">
           <h1>Farm Adventure</h1>
-          <p>Character test · real USGS terrain{gamepad ? ` · ${gamepad}` : ''}</p>
+          <p>Builder tools · F3 hides{gamepad ? ` · ${gamepad}` : ''}</p>
         </div>
-        <div className="buttons">
-          <button className={mode === 'walk' ? 'active' : ''} onClick={() => setMode('walk')}>
-            Play
-          </button>
-          <button className={mode === 'free' ? 'active' : ''} onClick={() => setMode('free')}>
-            Free camera
-          </button>
-          <button className={mode === 'tour' ? 'active' : ''} onClick={() => setMode('tour')}>
-            Tour
-          </button>
+        {/* Drop focus after a click, so Enter or Space in the game doesn't press the button again */}
+        <div className="buttons" onClick={(e) => (e.target as HTMLElement).closest('button')?.blur()}>
+          <button className={mode === 'walk' ? 'active' : ''} onClick={() => setMode('walk')}>Play</button>
+          <button className={mode === 'free' ? 'active' : ''} onClick={() => setMode('free')}>Free camera</button>
+          <button className={mode === 'tour' ? 'active' : ''} onClick={() => setMode('tour')}>Tour</button>
           <button onClick={reset}>Respawn</button>
-          <button className={debug ? 'active' : ''} onClick={toggleDebug}>
-            Debug
-          </button>
-          <button onClick={() => setHelp((h) => !h)} aria-expanded={help}>
-            {help ? 'Hide keys' : 'Keys'}
-          </button>
+          <button className={debug ? 'active' : ''} onClick={toggleDebug}>Debug</button>
+          <button onClick={unlockAll}>Unlock places</button>
         </div>
       </header>
+      {mode === 'walk' && <div className="status">{STATUS_LABEL[status]}</div>}
+      <footer className="hud-bottom">
+        <div className="readout" ref={(el) => { hudReadout.el = el }} />
+        {mode === 'free' && <div className="speed">{Math.round(speed)} m/s</div>}
+      </footer>
+    </>
+  )
+}
 
-      {help && !touch && mode !== 'tour' && (
+export function Hud() {
+  const mode = useWorld((s) => s.mode)
+  const flying = useWorld((s) => s.flying)
+  const gamepad = useWorld((s) => s.gamepad)
+  const [touch] = useState(() => matchMedia('(pointer: coarse)').matches)
+  const driving = useWorld((s) => s.driving)
+  const prompt = useWorld((s) => s.prompt)
+  const mapOpen = useHud((s) => s.mapOpen)
+  const dev = useHud((s) => s.dev)
+  const help = useHud((s) => s.help)
+  const helpSeen = useHud((s) => s.helpSeen)
+  const fade = useFade((s) => s.on)
+
+  // HUD keys: Tab map, H controls, F3 builder tools. The map handles its own keys while open.
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (e.repeat || (e.target as HTMLElement)?.tagName === 'INPUT' || useHud.getState().mapOpen) return
+      if (e.code === 'Tab') { e.preventDefault(); toggleMap(true) }
+      else if (e.code === 'F3') { e.preventDefault(); useHud.getState().toggleDev() }
+      else if (e.code === 'KeyH') useHud.getState().toggleHelp()
+    }
+    window.addEventListener('keydown', key)
+    return () => window.removeEventListener('keydown', key)
+  }, [])
+
+  const keys = mode === 'free' ? FREE_KEYS : driving ? (gamepad ? DRIVE_PAD_KEYS : DRIVE_KEYS) : gamepad ? PAD_KEYS : WALK_KEYS
+  const play = mode !== 'tour'
+
+  return (
+    <div className={`hud ${dev ? 'hud--dev' : ''}`}>
+      {play && (
+        <>
+          <div className="nav-top"><Compass /></div>
+          <div className="nav-right">
+            <Minimap />
+            <Clock />
+            {mode === 'walk' && <GoalTracker />}
+          </div>
+          <AreaBanner />
+          <Toasts />
+        </>
+      )}
+
+      {dev && <DevLayer />}
+
+      {help && !touch && play && (
         <section className="help" aria-label="Controls">
           <dl>
             {keys.map(([k, v]) => (
@@ -223,20 +307,21 @@ export function Hud() {
           </dl>
         </section>
       )}
+      {!helpSeen && !touch && play && !help && (
+        <div className="first-hint" aria-hidden>
+          <span><kbd className="keycap">H</kbd> controls</span>
+          <span><kbd className="keycap">Tab</kbd> map</span>
+        </div>
+      )}
 
-      {mode === 'walk' && <div className="status">{STATUS_LABEL[status]}</div>}
-      {mode === 'walk' && prompt && !driving && <div className="prompt">{prompt}</div>}
+      {mode === 'walk' && prompt && !driving && <Prompt text={prompt} />}
       {mode === 'walk' && <Dashboard />}
 
-      <footer className="hud-bottom">
-        <div className="readout" ref={(el) => { hudReadout.el = el }} />
-        {mode === 'free' && <div className="speed">{Math.round(speed)} m/s</div>}
-      </footer>
-
-      {touch && mode !== 'tour' && (
+      {touch && play && (
         <>
           <TouchJoystick />
           <div className="lifts">
+            <button className="lift" onPointerDown={() => toggleMap(true)} aria-label="Map"><Icon name="map" /></button>
             {mode === 'walk' && (prompt || driving) && (
               <button className="lift" onPointerDown={() => pushAction('interact')}>{driving ? 'Get out' : 'Get in'}</button>
             )}
@@ -258,6 +343,9 @@ export function Hud() {
           </div>
         </>
       )}
+
+      {mapOpen && <MapScreen />}
+      <div className={`travel-fade ${fade ? 'on' : ''}`} aria-hidden />
     </div>
   )
 }
