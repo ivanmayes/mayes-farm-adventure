@@ -15,6 +15,8 @@ export interface CharacterDef {
   tintMannequin?: boolean
   /** Has its own bone lengths (built in Blender): play the clips through retargetClips(). */
   ownSkeleton?: boolean
+  /** Painted-texture character: matte, slightly self-lit (stylize()). */
+  painted?: boolean
 }
 
 const base = import.meta.env.BASE_URL
@@ -23,7 +25,7 @@ export const MANNEQUIN_URL = `${base}models/mannequin.glb`
 export const CHARACTERS: CharacterDef[] = [
   { id: 'explorer', name: 'Explorer', url: MANNEQUIN_URL, scale: 1, tintMannequin: true },
   { id: 'cora', name: 'Cora', url: `${base}models/characters/cora.glb`, scale: 1, ownSkeleton: true },
-  { id: 'cora-a', name: 'Cora (3D scan)', url: `${base}models/characters/cora-a.glb`, scale: 1, ownSkeleton: true },
+  { id: 'cora-a', name: 'Cora (3D scan)', url: `${base}models/characters/cora-a.glb`, scale: 1, ownSkeleton: true, painted: true },
 ]
 
 export const characterById = (id: string) => CHARACTERS.find((c) => c.id === id) ?? CHARACTERS[0]

@@ -14,6 +14,7 @@ import { DebugColliders } from './DebugColliders'
 import { registerGameState } from '../debug/testHooks'
 
 import { CHARACTERS, MANNEQUIN_URL, characterById } from './characters'
+import { stylize } from './characters/stylize'
 import { clipsFor } from './characters/retarget'
 
 // Every character is small, so load them all up front: switching is then instant.
@@ -71,8 +72,9 @@ export function Player({ hm }: { hm: Heightmap }) {
         o.frustumCulled = false // skinned bounds don't follow the animation
       }
     })
+    if (character.painted) stylize(m)
     return m
-  }, [gltf.scene])
+  }, [gltf.scene, character.painted])
 
   // Tint the grey mannequin so it reads against the pasture: denim body, tan joints.
   // Family characters bring their own colours.

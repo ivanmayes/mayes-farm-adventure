@@ -4,6 +4,7 @@ import { Suspense, useEffect, useMemo } from 'react'
 import * as THREE from 'three'
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js'
 import { CHARACTERS, MANNEQUIN_URL, type CharacterDef } from '../player/characters'
+import { stylize } from '../player/characters/stylize'
 import { clipsFor } from '../player/characters/retarget'
 
 /**
@@ -15,7 +16,11 @@ import { clipsFor } from '../player/characters/retarget'
 function Character({ def, x, clip, t }: { def: CharacterDef; x: number; clip: string; t: number | null }) {
   const { scene } = useGLTF(def.url)
   const mannequin = useGLTF(MANNEQUIN_URL)
-  const model = useMemo(() => cloneSkinned(scene), [scene])
+  const model = useMemo(() => {
+    const m = cloneSkinned(scene)
+    if (def.painted) stylize(m)
+    return m
+  }, [scene, def.painted])
   const animations = useMemo(() => clipsFor(def.ownSkeleton, mannequin, model), [def.ownSkeleton, mannequin, model])
   const mixer = useMemo(() => new THREE.AnimationMixer(model), [model])
   useEffect(() => {
