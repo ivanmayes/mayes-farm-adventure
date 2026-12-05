@@ -72,7 +72,8 @@ startActivity('test-time'); run(1); cancelActivity()
 check(activityState().running === null && bestFor('test-time') === t1, 'cancelling saves nothing')
 
 // ---- Stones skip on a pond ----
-const pond = layout.ponds.find((p) => p.id === 'big-pond')!
+// The widest pond, so a skipping stone has room.
+const pond = [...layout.ponds].sort((a, b) => b.radius[0] - a.radius[0])[0]
 const [px, pz] = pond.center
 const wl = waterLevelAt(px, pz)
 let skips = 0, splashed = false

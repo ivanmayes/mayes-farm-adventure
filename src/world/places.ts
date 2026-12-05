@@ -52,10 +52,10 @@ export const PLACES: Place[] = [
     blurb: 'Rock face over the valley. Too steep to drive.' },
   { id: 'middle-pasture', name: 'Middle pasture', kind: 'land', icon: 'trees', at: [130, -120], discoverRadius: 70,
     blurb: 'Open grass in the middle of the valley.' },
-  { id: 'middle-pond', name: 'Middle pond', kind: 'water', icon: 'droplet', at: [11, 424], arrive: [30, 410, 220], discoverRadius: 45,
+  { id: 'middle-pond', name: 'Middle pond', kind: 'water', icon: 'droplet', at: [8, 436], arrive: [30, 410, 220], discoverRadius: 45,
     blurb: 'A small pond in the south pasture.' },
-  { id: 'big-pond', name: 'Big pond', kind: 'water', icon: 'droplet', at: [372, 496], arrive: [346, 482, 250], discoverRadius: 55,
-    blurb: 'The biggest water on the farm, down in the south-east.' },
+  { id: 'east-pond', name: 'East pond', kind: 'water', icon: 'droplet', at: [397, 164], arrive: [365, 164, 270], discoverRadius: 45,
+    blurb: 'A tree-ringed pond in the east pasture.' },
   { id: 'south-hay', name: 'South hay field', kind: 'land', icon: 'wheat', at: [300, 230], discoverRadius: 70,
     blurb: 'Hay ground at the end of the hay track.' },
 
@@ -120,7 +120,7 @@ export const GOALS: Goal[] = [
       { text: 'Visit the big barn', place: 'barn', radius: 22 },
       { text: 'Walk down to the creek bend', place: 'creek-bend', radius: 25 },
       { text: 'Look out from the west bluff', place: 'west-bluff', radius: 45 },
-      { text: 'Find the big pond', place: 'big-pond', radius: 40 },
+      { text: 'Find the east pond', place: 'east-pond', radius: 35 },
     ],
   },
 ]

@@ -110,12 +110,17 @@ export const layout: FarmLayout = {
   ],
 
   ponds: [
+    // Checked against the aerial photo and the survey (pond surfaces are flat in the DEM).
+    // House pond: flat water surface in the DEM, hidden by trees in the photo.
     { id: 'house-pond', center: [-294, -628], radius: [14, 10] },
-    { id: 'big-pond', center: [372, 496], radius: [22, 16], rotation: 0.3 },
-    { id: 'west-pond', center: [-157, 632], radius: [16, 13] },
-    { id: 'middle-pond', center: [11, 424], radius: [12, 10] },
+    // Middle pond: pale water in the photo, flat in the DEM.
+    { id: 'middle-pond', center: [8, 436], radius: [10, 13] },
+    // East pond: dark water ringed by trees in the photo.
     { id: 'east-pond', center: [397, 164], radius: [11, 9] },
-    { id: 'southeast-pond', center: [399, 645], radius: [9, 8] },
+    // The neighbour's pond just past the south fence: open water with a dam on its north side.
+    { id: 'south-pond', center: [-395, 933], radius: [30, 22] },
+    // Removed (no water in the photo and no flat surface in the DEM): big pond (372, 496),
+    // west pond (-157, 632). A bare patch in the woods at (397, 660) may be a dry or new pond.
   ],
 
   paths: [

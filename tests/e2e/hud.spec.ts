@@ -59,18 +59,18 @@ test('HUD: map opens with Tab and fast travels to a found place', async ({ page 
   expect(Math.hypot(after[0] - before[0], after[2] - before[2])).toBeLessThan(0.3)
 
   // Not found yet: can't travel.
-  await page.locator('.map-row', { hasText: 'Big pond' }).click()
+  await page.locator('.map-row', { hasText: 'East pond' }).click()
   await expect(page.locator('.map-card .primary')).toBeDisabled()
 
-  // Unlock everything (builder tool), then travel to the big pond.
+  // Unlock everything (builder tool), then travel to the east pond.
   await page.getByRole('button', { name: 'Builder: unlock every place' }).click()
-  await expect(page.locator('.map-card h3')).toHaveText('Big pond')
+  await expect(page.locator('.map-card h3')).toHaveText('East pond')
   await expect(page.locator('.map-card .primary')).toBeEnabled()
   await page.locator('.map-card .primary').click()
   await expect(page.locator('.map-screen')).toHaveCount(0)
   await advance(page, 500)
   const p = await playerState(page)
-  expect(Math.hypot(p.position[0] - 346, p.position[2] - 482)).toBeLessThan(40)
+  expect(Math.hypot(p.position[0] - 365, p.position[2] - 164)).toBeLessThan(40)
   expect(p.swimming).toBe(false)
   expect((await hudState(page)).mapOpen).toBe(false)
 })
