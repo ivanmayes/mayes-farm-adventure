@@ -119,24 +119,27 @@ function CropRows({ hm, field }: { hm: Heightmap; field: Field }) {
   return <instancedMesh ref={ref} args={[geometry, material, transforms.length]} castShadow={isCorn} receiveShadow />
 }
 
+/** Where the round bales sit on a field (deterministic). Physics reuses it for colliders. */
+export function baleTransforms(hm: Heightmap, field: Field): THREE.Matrix4[] {
+  const rand = mulberry32(field.center[0] * 7 + 3)
+  const count = field.bales ?? 0
+  const out: THREE.Matrix4[] = []
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler()
+  for (let i = 0; i < count; i++) {
+    const lx = (rand() - 0.5) * (field.size[0] - 10)
+    const lz = (rand() - 0.5) * (field.size[1] - 10)
+    const [wx, wz] = fieldLocalToWorld([lx, lz], field)
+    e.set(0, rand() * Math.PI, Math.PI / 2)
+    q.setFromEuler(e)
+    out.push(m.compose(new THREE.Vector3(wx, sampleHeight(hm, wx, wz) + 0.75, wz), q, new THREE.Vector3(1, 1, 1)).clone())
+  }
+  return out
+}
+
 /** Round hay bales scattered on the hay field and pasture. */
 function HayBales({ hm, field }: { hm: Heightmap; field: Field }) {
   const ref = useRef<THREE.InstancedMesh>(null)
-  const transforms = useMemo(() => {
-    const rand = mulberry32(field.center[0] * 7 + 3)
-    const count = field.bales ?? 0
-    const out: THREE.Matrix4[] = []
-    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler()
-    for (let i = 0; i < count; i++) {
-      const lx = (rand() - 0.5) * (field.size[0] - 10)
-      const lz = (rand() - 0.5) * (field.size[1] - 10)
-      const [wx, wz] = fieldLocalToWorld([lx, lz], field)
-      e.set(0, rand() * Math.PI, Math.PI / 2)
-      q.setFromEuler(e)
-      out.push(m.compose(new THREE.Vector3(wx, sampleHeight(hm, wx, wz) + 0.75, wz), q, new THREE.Vector3(1, 1, 1)).clone())
-    }
-    return out
-  }, [hm, field])
+  const transforms = useMemo(() => baleTransforms(hm, field), [hm, field])
 
   useLayoutEffect(() => {
     const mesh = ref.current

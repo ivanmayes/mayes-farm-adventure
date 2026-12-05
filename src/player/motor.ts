@@ -1,0 +1,217 @@
+/**
+ * Character movement: a Rapier kinematic character controller (capsule) with
+ * walking, jogging, sprinting, crouching, jumping, wading, swimming and
+ * Minecraft-style creative flight. No React or rendering here, so it can be
+ * driven from a test in Node as well as from the game.
+ */
+import * as THREE from 'three'
+import type RAPIER from '@dimforge/rapier3d-compat'
+import type { Heightmap } from '../terrain/heightmap'
+import { sampleHeight } from '../terrain/heightmap'
+import { waterLevelAt } from '../world/water'
+import { GROUP_PLAYER, GROUP_WORLD, groups } from '../physics/colliders'
+
+type Rapier = typeof RAPIER
+
+export const CAPSULE = { radius: 0.3, halfHeight: 0.6 } // 1.8 m tall, like the mannequin
+const CENTER_Y = CAPSULE.radius + CAPSULE.halfHeight
+
+/** Speeds in m/s, accelerations in m/s². Tuned by feel; real people walk ~1.4 m/s. */
+export const MOVE = {
+  walk: 1.6,
+  jog: 4.2,
+  sprint: 7.2,
+  crouch: 1.4,
+  swim: 1.9,
+  swimSprint: 3.3,
+  fly: 11,
+  flyBoost: 32,
+  flyVertical: 8,
+  gravity: 22,
+  jump: 7.0,
+  /** Water deeper than this (at the feet) slows you down. */
+  wadeDepth: 0.45,
+  /** Start swimming past this depth, stop below SWIM_EXIT (hysteresis). */
+  swimEnter: 1.3,
+  swimExit: 1.05,
+  /** Where the feet hang while swimming: head and shoulders out of the water. */
+  swimFloat: 1.45,
+  /** Steepest ground you can walk up. Bluffs (28°+ in the elevation data) are mostly steeper. */
+  maxSlopeDeg: 33,
+}
+
+export interface MotorInput {
+  /** World-space wish direction on the ground plane; length 0..1 (analog). */
+  wishX: number
+  wishZ: number
+  up: boolean
+  down: boolean
+  sprint: boolean
+  jump: boolean
+  toggleFly: boolean
+  /** Analog stick: small tilts walk. Keys always give full tilt. */
+  analog: boolean
+}
+
+export class PlayerMotor {
+  readonly collider: RAPIER.Collider
+  readonly controller: RAPIER.KinematicCharacterController
+  /** Feet position. */
+  readonly pos = new THREE.Vector3()
+  readonly vel = new THREE.Vector3()
+  /** Actual movement this step / dt (after collisions). */
+  readonly actualVel = new THREE.Vector3()
+
+  grounded = false
+  flying = false
+  swimming = false
+  crouching = false
+  walkMode = false
+  waterDepth = 0
+  waterLevel = -Infinity
+  airTime = 0
+  /** Seconds since the last landing, for the land animation. */
+  sinceLanding = 10
+  jumpedAt = -10
+  time = 0
+
+  private readonly hm: Heightmap
+
+  constructor(R: Rapier, world: RAPIER.World, hm: Heightmap, spawn: THREE.Vector3) {
+    this.hm = hm
+    this.collider = world.createCollider(
+      R.ColliderDesc.capsule(CAPSULE.halfHeight, CAPSULE.radius).setCollisionGroups(groups(GROUP_PLAYER, GROUP_WORLD)),
+    )
+    const c = world.createCharacterController(0.03)
+    c.setUp({ x: 0, y: 1, z: 0 })
+    c.setSlideEnabled(true)
+    c.setMaxSlopeClimbAngle(THREE.MathUtils.degToRad(MOVE.maxSlopeDeg))
+    c.setMinSlopeSlideAngle(THREE.MathUtils.degToRad(MOVE.maxSlopeDeg + 2))
+    c.enableAutostep(0.45, 0.2, false)
+    c.enableSnapToGround(0.5)
+    c.setApplyImpulsesToDynamicBodies(true)
+    this.controller = c
+    this.teleport(spawn)
+  }
+
+  teleport(p: THREE.Vector3) {
+    this.pos.copy(p)
+    this.pos.y = Math.max(p.y, sampleHeight(this.hm, p.x, p.z) + 0.05)
+    this.vel.set(0, 0, 0)
+    this.flying = false
+    this.swimming = false
+    this.syncCollider()
+  }
+
+  private syncCollider() {
+    this.collider.setTranslation({ x: this.pos.x, y: this.pos.y + CENTER_Y, z: this.pos.z })
+  }
+
+  step(dt: number, inp: MotorInput) {
+    this.time += dt
+    const M = MOVE
+
+    if (inp.toggleFly) {
+      this.flying = !this.flying
+      if (this.flying) {
+        this.swimming = false
+        this.crouching = false
+        this.vel.y = Math.max(this.vel.y, 2) // little lift-off, like Minecraft
+      }
+    }
+
+    // Water: depth at the feet, with hysteresis so you don't flicker at the threshold.
+    this.waterLevel = waterLevelAt(this.pos.x, this.pos.z)
+    this.waterDepth = Math.max(0, this.waterLevel - this.pos.y)
+    if (!this.flying) {
+      if (!this.swimming && this.waterDepth > M.swimEnter) {
+        this.swimming = true
+        this.crouching = false
+        this.vel.y *= 0.2 // splash: water soaks up the fall
+      } else if (this.swimming && this.waterDepth < M.swimExit) {
+        this.swimming = false
+      }
+    }
+
+    // Horizontal target speed.
+    const mag = Math.min(1, Math.hypot(inp.wishX, inp.wishZ))
+    let speed: number
+    if (this.flying) speed = inp.sprint ? M.flyBoost : M.fly
+    else if (this.swimming) speed = inp.sprint ? M.swimSprint : M.swim
+    else if (this.crouching) speed = M.crouch
+    else if (this.walkMode) speed = M.walk
+    else speed = inp.sprint ? M.sprint : M.jog
+    let target = speed * mag
+    // A small stick tilt walks; past that it runs.
+    if (inp.analog && !this.flying && !this.swimming && !this.crouching && !this.walkMode && mag < 0.6) {
+      target = M.walk * (mag / 0.6)
+    }
+    if (!this.flying && !this.swimming && this.waterDepth > M.wadeDepth) target *= 0.6
+
+    const dirX = mag > 1e-3 ? inp.wishX / mag : 0
+    const dirZ = mag > 1e-3 ? inp.wishZ / mag : 0
+    const control = this.grounded || this.flying || this.swimming ? 12 : 3
+    const k = 1 - Math.exp(-control * dt)
+    this.vel.x += (dirX * target - this.vel.x) * k
+    this.vel.z += (dirZ * target - this.vel.z) * k
+
+    // Vertical.
+    if (this.flying) {
+      const vy = ((inp.up ? 1 : 0) - (inp.down ? 1 : 0)) * M.flyVertical * (inp.sprint ? 2 : 1)
+      this.vel.y += (vy - this.vel.y) * (1 - Math.exp(-8 * dt))
+    } else if (this.swimming) {
+      // Float with head above water, bob gently; jump gives a kick to climb out at the edge.
+      const bob = Math.sin(this.time * 2.2) * 0.04
+      const targetY = this.waterLevel - M.swimFloat + bob
+      this.vel.y = THREE.MathUtils.clamp((targetY - this.pos.y) * 3, -3, 3)
+      if (inp.jump) this.vel.y = 4.5
+    } else {
+      if (inp.jump && (this.grounded || this.airTime < 0.12) && this.time - this.jumpedAt > 0.25) {
+        this.vel.y = M.jump * (this.crouching ? 0.7 : 1)
+        this.jumpedAt = this.time
+        this.grounded = false
+      }
+      this.vel.y -= M.gravity * dt
+      if (this.waterDepth > M.wadeDepth) this.vel.y = Math.max(this.vel.y, -6) // water drag
+      this.vel.y = Math.max(this.vel.y, -55)
+    }
+
+    const desired = { x: this.vel.x * dt, y: this.vel.y * dt, z: this.vel.z * dt }
+    const self = this.collider
+    this.controller.computeColliderMovement(self, desired, undefined, undefined, (c) => c.handle !== self.handle)
+    const mv = this.controller.computedMovement()
+    this.pos.x += mv.x
+    this.pos.y += mv.y
+    this.pos.z += mv.z
+
+    // Keep inside the terrain tile and never below the ground (safety net for fast falls).
+    const { sizeX, sizeZ } = this.hm.meta
+    this.pos.x = THREE.MathUtils.clamp(this.pos.x, -sizeX / 2 + 2, sizeX / 2 - 2)
+    this.pos.z = THREE.MathUtils.clamp(this.pos.z, -sizeZ / 2 + 2, sizeZ / 2 - 2)
+    const ground = sampleHeight(this.hm, this.pos.x, this.pos.z)
+    if (this.pos.y < ground - 0.5) this.pos.y = ground
+    if (this.flying) this.pos.y = Math.min(this.pos.y, ground + 400)
+    this.syncCollider()
+
+    const wasGrounded = this.grounded
+    this.grounded = !this.flying && !this.swimming && this.controller.computedGrounded()
+    if (this.grounded) {
+      if (!wasGrounded && this.airTime > 0.35) this.sinceLanding = 0
+      this.airTime = 0
+      if (this.vel.y < 0) this.vel.y = 0
+    } else {
+      this.airTime += dt
+    }
+    this.sinceLanding += dt
+    // Bumped a ceiling (or a branch) on the way up.
+    if (this.vel.y > 0 && mv.y < desired.y * 0.5 && !this.swimming) this.vel.y = 0
+
+    // Minecraft-style: flying down onto the ground lands you.
+    if (this.flying && inp.down && this.controller.computedGrounded()) this.flying = false
+
+    this.actualVel.set(mv.x / dt, mv.y / dt, mv.z / dt)
+  }
+}
+
+/** The live character, for code outside the Player component (HUD readout, debug view). */
+export const player: { motor: PlayerMotor | null } = { motor: null }

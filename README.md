@@ -15,20 +15,44 @@ Open the URL Vite prints (usually http://localhost:5173).
 
 ### Controls
 
-| Input | Action |
-| --- | --- |
-| Click | mouse-look (Esc releases the mouse) |
-| W A S D / arrows | fly |
-| E or Space / Q or C | up / down |
-| Shift | fly faster |
-| Scroll | change base speed |
-| T | start/stop the tour |
-| R | back to the start view |
+You start as a character next to the farmhouse, looking west at the house pond.
 
-On a phone or tablet you get a joystick plus Up/Down buttons, and you drag to look.
+| Keyboard / mouse | Controller (Xbox, PlayStation, Switch Pro) | Action |
+| --- | --- | --- |
+| Click, then move the mouse | Right stick | look around (Esc releases the mouse) |
+| W A S D / arrows | Left stick (tilt a little to walk) | move, relative to the camera |
+| Shift | LT or L3 | sprint (fly fast when flying) |
+| Z | R3 | walk / run toggle |
+| C | X | crouch |
+| Space | A | jump; in water, kick up to climb out |
+| Space twice quickly, or F | A twice quickly, or Y | fly on / off, like Minecraft creative |
+| Space or E / Q or C (flying) | A / B (flying) | fly up / down; flying down onto the ground lands you |
+| Scroll | LB / RB | camera distance |
+| 1-9 | D-pad | animation tests: dance, interact, roll, pick up, kneel, sit, push, drive, fall |
+| G | | debug view: skeleton, capsule and nearby colliders |
+| V | Select | free camera (the phase 1 spectator fly-through) |
+| T | | tour |
+| R | Start | respawn |
 
-Share a specific view by adding `#cam=x,height,z,yawDeg,pitchDeg` to the URL,
-e.g. `#cam=-60,50,330,95,-12` looks at the west bluff line.
+On a phone or tablet you get a joystick, Jump and Fly buttons (plus Up/Down while flying), and you drag to look.
+
+Share a specific view by adding `#cam=x,height,z,yawDeg,pitchDeg` to the URL (opens the free camera),
+e.g. `#cam=-60,50,330,95,-12` looks at the west bluff line. Start the character somewhere else with
+`#at=x,z,yawDeg`, e.g. `#at=-283,-628,90` drops you in the house pond.
+
+### The character
+
+- Model and animations: Quaternius's CC0 Universal Animation Library mannequin
+  (`public/models/mannequin.glb`, credits in `public/models/CREDITS.md`).
+- Physics: Rapier (`@react-three/rapier`). The character is a capsule moved by Rapier's kinematic
+  character controller (`src/player/motor.ts`). It collides with the terrain heightfield, buildings,
+  tree trunks, bluff rocks and hay bales (`src/physics/colliders.ts`).
+- Bluffs: you can walk up slopes to 33°. Steeper ground (the bluff faces) blocks you, ready for the
+  climbing mini game.
+- Water: ponds get a bowl carved under them at load time (2-4 m deep) so you can swim
+  (`src/world/water.ts`); creeks are shallow enough to wade.
+- `npx tsx tools/check-character.ts` runs the controller headless against the real farm data
+  (speed, jump height, swimming, barn wall, bluff, flying, forest).
 
 ## Tests
 
@@ -48,8 +72,9 @@ pauses the render loop and exposes `window.render_game_to_text()` and
 - Vite + React + TypeScript
 - three.js through React Three Fiber, with helpers from drei
 - zustand for game state
-- Planned for phase 2: `@react-three/rapier` physics and `ecctrl` for the
-  rigged character, vehicles and open-world controls
+- Rapier physics through `@react-three/rapier`, with our own character controller
+  (ecctrl was the plan; a hand-rolled controller made swimming, flying and the bluff
+  slope limit simpler to control)
 
 ## Where the world comes from
 
@@ -108,6 +133,9 @@ src/terrain/          heightmap format, loading, sampling
 src/world/            layout, geo math, procedural textures, state
 src/scene/            terrain, forest, bluffs, water, paths, fields, buildings, sky
 src/dev/              ?gallery model viewer
-src/controls/         fly camera + tour
+src/controls/         input (keyboard, mouse, gamepad, touch), free camera + tour
+src/player/           character: movement motor, model + animations, debug view
+src/physics/          static colliders built from the world data
+tools/                headless checks
 src/ui/               HUD
 ```

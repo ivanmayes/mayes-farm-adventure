@@ -5,6 +5,7 @@ import type { Heightmap } from '../terrain/heightmap'
 import { sampleHeight } from '../terrain/heightmap'
 import { layout } from '../world/layout'
 import { useWorld, world } from '../world/store'
+import { frameInput } from './frameInput'
 
 /** Tour waypoints: [x, z, meters above ground]. A loop over the property. */
 const TOUR: [number, number, number][] = [
@@ -32,18 +33,16 @@ const TOUR_SPEED = 14 // m/s
 const MIN_CLEARANCE = 1.8
 
 /**
- * Two camera modes:
+ * The non-character cameras (in walk mode the Player drives the camera):
  *  - tour: glides along a looping path over the farm
- *  - fly:  free flight. WASD/arrows move, mouse (click to lock) or drag looks,
- *          E/Space up, Q/C down, Shift boosts, scroll changes speed.
+ *  - free: spectator flight through everything. WASD / left stick move, mouse
+ *          or right stick looks, E/Space/A up, Q/C/B down, Shift boosts,
+ *          scroll changes speed.
  */
 export function CameraRig({ hm }: { hm: Heightmap }) {
   const camera = useThree((s) => s.camera)
-  const gl = useThree((s) => s.gl)
   const mode = useWorld((s) => s.mode)
-  const resetToken = useWorld((s) => s.resetToken)
 
-  const keys = useRef(new Set<string>())
   const yaw = useRef(0)
   const pitch = useRef(-0.25)
   const velocity = useRef(new THREE.Vector3())
@@ -68,7 +67,8 @@ export function CameraRig({ hm }: { hm: Heightmap }) {
     camera.quaternion.setFromEuler(new THREE.Euler(pitch.current, yaw.current, 0, 'YXZ'))
   }
 
-  useEffect(placeAtStart, [resetToken]) // eslint-disable-line react-hooks/exhaustive-deps
+  // Only the very first view: later resets go to the character.
+  useEffect(placeAtStart, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Shareable views: #cam=x,y,z,yawDeg,pitchDeg (y is meters above ground).
   useEffect(() => {
@@ -79,86 +79,17 @@ export function CameraRig({ hm }: { hm: Heightmap }) {
     yaw.current = THREE.MathUtils.degToRad(yd || 0)
     pitch.current = THREE.MathUtils.degToRad(pd || 0)
     camera.quaternion.setFromEuler(new THREE.Euler(pitch.current, yaw.current, 0, 'YXZ'))
-    world().setMode('fly')
+    world().setMode('free')
   }, [camera, hm])
 
   // When leaving the tour, keep looking where the tour was looking.
   useEffect(() => {
-    if (mode === 'fly') {
+    if (mode === 'free') {
       const e = new THREE.Euler().setFromQuaternion(camera.quaternion, 'YXZ')
       yaw.current = e.y
       pitch.current = e.x
     }
   }, [mode, camera])
-
-  // Keyboard.
-  useEffect(() => {
-    const flightKeys = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyE', 'KeyQ', 'Space', 'KeyC']
-    const down = (e: KeyboardEvent) => {
-      if ((e.target as HTMLElement)?.tagName === 'INPUT') return
-      keys.current.add(e.code)
-      if (flightKeys.includes(e.code)) {
-        e.preventDefault()
-        if (world().mode === 'tour') world().setMode('fly')
-      }
-      if (e.code === 'KeyT') world().setMode(world().mode === 'tour' ? 'fly' : 'tour')
-      if (e.code === 'KeyR') world().reset()
-    }
-    const up = (e: KeyboardEvent) => keys.current.delete(e.code)
-    const blur = () => keys.current.clear()
-    window.addEventListener('keydown', down)
-    window.addEventListener('keyup', up)
-    window.addEventListener('blur', blur)
-    return () => {
-      window.removeEventListener('keydown', down)
-      window.removeEventListener('keyup', up)
-      window.removeEventListener('blur', blur)
-    }
-  }, [])
-
-  // Mouse: click locks the pointer for mouse-look; dragging also works (touch, or no lock).
-  useEffect(() => {
-    const el = gl.domElement
-    let dragging = false
-    let lastX = 0, lastY = 0
-    const look = (dx: number, dy: number, scale: number) => {
-      if (world().mode === 'tour') world().setMode('fly')
-      yaw.current -= dx * scale
-      pitch.current = THREE.MathUtils.clamp(pitch.current - dy * scale, -1.5, 1.5)
-    }
-    const onDown = (e: PointerEvent) => {
-      if (e.pointerType === 'mouse' && e.button === 0 && document.pointerLockElement !== el) {
-        el.requestPointerLock?.()
-      }
-      dragging = true
-      lastX = e.clientX
-      lastY = e.clientY
-    }
-    const onMove = (e: PointerEvent) => {
-      if (document.pointerLockElement === el) {
-        look(e.movementX, e.movementY, 0.0022)
-      } else if (dragging) {
-        look(e.clientX - lastX, e.clientY - lastY, 0.004)
-        lastX = e.clientX
-        lastY = e.clientY
-      }
-    }
-    const onUp = () => (dragging = false)
-    const onWheel = (e: WheelEvent) => {
-      e.preventDefault()
-      world().setSpeed(world().speed * (e.deltaY > 0 ? 0.85 : 1.18))
-    }
-    el.addEventListener('pointerdown', onDown)
-    window.addEventListener('pointermove', onMove)
-    window.addEventListener('pointerup', onUp)
-    el.addEventListener('wheel', onWheel, { passive: false })
-    return () => {
-      el.removeEventListener('pointerdown', onDown)
-      window.removeEventListener('pointermove', onMove)
-      window.removeEventListener('pointerup', onUp)
-      el.removeEventListener('wheel', onWheel)
-    }
-  }, [gl])
 
   const tmp = useMemo(() => ({ fwd: new THREE.Vector3(), right: new THREE.Vector3(), wish: new THREE.Vector3(), look: new THREE.Vector3() }), [])
 
@@ -180,23 +111,21 @@ export function CameraRig({ hm }: { hm: Heightmap }) {
       return
     }
 
+    if (s.mode !== 'free') return
+    const inp = frameInput
+    yaw.current -= inp.lookX
+    pitch.current = THREE.MathUtils.clamp(pitch.current - inp.lookY, -1.5, 1.5)
+    if (inp.zoom) world().setSpeed(s.speed * Math.pow(0.87, inp.zoom))
     camera.quaternion.setFromEuler(new THREE.Euler(pitch.current, yaw.current, 0, 'YXZ'))
-    const k = keys.current
     camera.getWorldDirection(tmp.fwd)
     tmp.right.crossVectors(tmp.fwd, camera.up).normalize()
     tmp.wish.set(0, 0, 0)
-    if (k.has('KeyW') || k.has('ArrowUp')) tmp.wish.add(tmp.fwd)
-    if (k.has('KeyS') || k.has('ArrowDown')) tmp.wish.sub(tmp.fwd)
-    if (k.has('KeyD') || k.has('ArrowRight')) tmp.wish.add(tmp.right)
-    if (k.has('KeyA') || k.has('ArrowLeft')) tmp.wish.sub(tmp.right)
-    if (k.has('KeyE') || k.has('Space')) tmp.wish.y += 1
-    if (k.has('KeyQ') || k.has('KeyC')) tmp.wish.y -= 1
-    // Touch joystick: y forward, x strafe; lift buttons up/down.
-    tmp.wish.addScaledVector(tmp.fwd, s.touchMove.y).addScaledVector(tmp.right, s.touchMove.x)
-    tmp.wish.y += s.touchLift
+    tmp.wish.addScaledVector(tmp.fwd, inp.moveY).addScaledVector(tmp.right, inp.moveX)
+    if (inp.up) tmp.wish.y += 1
+    if (inp.down) tmp.wish.y -= 1
     if (tmp.wish.lengthSq() > 1) tmp.wish.normalize()
 
-    const boost = k.has('ShiftLeft') || k.has('ShiftRight') ? 4 : 1
+    const boost = inp.sprint ? 4 : 1
     // Slow down near the ground so low passes are controllable.
     const agl = camera.position.y - sampleHeight(hm, camera.position.x, camera.position.z)
     const nearGround = THREE.MathUtils.clamp(agl / 25, 0.35, 1)

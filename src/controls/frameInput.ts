@@ -1,0 +1,38 @@
+import { useEffect, useRef } from 'react'
+import { useFrame, useThree } from '@react-three/fiber'
+import { attachInput, gamepadName, readInput, type InputFrame } from './input'
+import { useWorld, world } from '../world/store'
+
+/** This frame's input, read once by InputPump and shared by the player and cameras. */
+export let frameInput: InputFrame = {
+  moveX: 0, moveY: 0, lookX: 0, lookY: 0, up: false, down: false, sprint: false, zoom: 0, actions: new Set(), gamepad: false,
+}
+
+/**
+ * Reads every input device once per frame (before anything else runs) and
+ * handles the global actions: reset, tour, free camera, debug view.
+ */
+export function InputPump() {
+  const gl = useThree((s) => s.gl)
+  useEffect(() => attachInput(gl.domElement), [gl])
+
+  const padCheck = useRef(0)
+  useFrame((_, dt) => {
+    frameInput = readInput(Math.min(dt, 0.1))
+    const a = frameInput.actions
+    const s = world()
+    if (a.has('reset')) s.reset()
+    if (a.has('tour')) s.setMode(s.mode === 'tour' ? 'walk' : 'tour')
+    if (a.has('freeCam')) s.setMode(s.mode === 'free' ? 'walk' : 'free')
+    if (a.has('debug')) s.toggleDebug()
+    // Any movement during the tour hands control back to the character.
+    if (s.mode === 'tour' && (frameInput.moveX || frameInput.moveY || a.has('jump'))) s.setMode('walk')
+    padCheck.current += dt
+    if (padCheck.current > 0.5) {
+      padCheck.current = 0
+      const name = gamepadName()
+      if (name !== s.gamepad) useWorld.setState({ gamepad: name })
+    }
+  }, -10)
+  return null
+}

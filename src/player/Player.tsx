@@ -1,0 +1,312 @@
+import { useEffect, useMemo, useRef } from 'react'
+import { useFrame, useThree } from '@react-three/fiber'
+import { useGLTF } from '@react-three/drei'
+import { useRapier } from '@react-three/rapier'
+import * as THREE from 'three'
+import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js'
+import type { Heightmap } from '../terrain/heightmap'
+import { sampleHeight } from '../terrain/heightmap'
+import { useWorld, world, type PlayerStatus } from '../world/store'
+import { frameInput } from '../controls/frameInput'
+import { buildStaticColliders } from '../physics/colliders'
+import { CAPSULE, PlayerMotor, player } from './motor'
+import { DebugColliders } from './DebugColliders'
+
+const MODEL_URL = `${import.meta.env.BASE_URL}models/mannequin.glb`
+useGLTF.preload(MODEL_URL)
+
+/** Clip names in the Quaternius Universal Animation Library. */
+const CLIP = {
+  idle: 'Idle_Loop',
+  walk: 'Walk_Loop',
+  jog: 'Jog_Fwd_Loop',
+  sprint: 'Sprint_Loop',
+  crouchIdle: 'Crouch_Idle_Loop',
+  crouchMove: 'Crouch_Fwd_Loop',
+  jumpStart: 'Jump_Start',
+  jumpLoop: 'Jump_Loop',
+  land: 'Jump_Land',
+  swimIdle: 'Swim_Idle_Loop',
+  swimMove: 'Swim_Fwd_Loop',
+} as const
+
+/** Number keys 1-9 (and the d-pad) play these, to check the rig. */
+const EMOTES = ['Dance_Loop', 'Interact', 'Roll', 'PickUp_Table', 'Fixing_Kneeling', 'Sitting_Idle_Loop', 'Push_Loop', 'Driving_Loop', 'Death01']
+
+/** Ground speed (m/s) each locomotion clip was animated for; playback rate scales to match. */
+const NOMINAL: Partial<Record<string, number>> = {
+  [CLIP.walk]: 1.5,
+  [CLIP.jog]: 4.0,
+  [CLIP.sprint]: 6.8,
+  [CLIP.crouchMove]: 1.3,
+  [CLIP.swimMove]: 1.9,
+}
+
+// x, z, camera yaw: by the house, looking west at the pond. Yaw 0 looks north (-z).
+const SPAWN: [number, number, number] = [-230, -600, Math.PI / 2]
+/** Model yaw for a camera yaw: the mannequin faces +z, the camera looks down -z. */
+const faceAway = (camYaw: number) => camYaw + Math.PI
+
+export function Player({ hm }: { hm: Heightmap }) {
+  const { world: physics, rapier } = useRapier()
+  const camera = useThree((s) => s.camera)
+  const mode = useWorld((s) => s.mode)
+  const resetToken = useWorld((s) => s.resetToken)
+  const debug = useWorld((s) => s.debug)
+
+  const gltf = useGLTF(MODEL_URL)
+  const model = useMemo(() => {
+    const m = cloneSkinned(gltf.scene)
+    m.traverse((o) => {
+      if ((o as THREE.Mesh).isMesh) {
+        o.castShadow = true
+        o.receiveShadow = true
+        o.frustumCulled = false // skinned bounds don't follow the animation
+      }
+    })
+    return m
+  }, [gltf.scene])
+
+  // Tint the grey mannequin so it reads against the pasture: denim body, tan joints.
+  useEffect(() => {
+    model.traverse((o) => {
+      const mesh = o as THREE.Mesh
+      if (!mesh.isMesh) return
+      const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material]
+      mesh.material = mats.map((mat) => {
+        const c = (mat as THREE.MeshStandardMaterial).clone()
+        c.color.set(c.name === 'M_Joints' ? '#c9a46a' : '#4f6f8f')
+        c.roughness = 0.7
+        return c
+      }) as unknown as THREE.Material
+      if (mats.length === 1) mesh.material = (mesh.material as unknown as THREE.Material[])[0]
+    })
+  }, [model])
+
+  const mixer = useMemo(() => new THREE.AnimationMixer(model), [model])
+  const actions = useMemo(() => {
+    const map = new Map<string, THREE.AnimationAction>()
+    for (const clip of gltf.animations) map.set(clip.name, mixer.clipAction(clip))
+    for (const name of [CLIP.jumpStart, CLIP.land, 'Roll', 'Interact', 'PickUp_Table', 'Death01']) {
+      const a = map.get(name)
+      if (a) { a.setLoop(THREE.LoopOnce, 1); a.clampWhenFinished = true }
+    }
+    return map
+  }, [gltf.animations, mixer])
+
+  const motor = useMemo(() => {
+    // Static colliders for the whole farm are built once, together with the character.
+    const t = performance.now()
+    const sw = buildStaticColliders(rapier, physics, hm)
+    console.info('[physics] colliders', sw.counts, `${Math.round(performance.now() - t)} ms`)
+    const [x, z] = SPAWN
+    return new PlayerMotor(rapier, physics, hm, new THREE.Vector3(x, sampleHeight(hm, x, z) + 0.3, z))
+  }, [rapier, physics, hm])
+  useEffect(() => {
+    player.motor = motor
+    return () => { player.motor = null }
+  }, [motor])
+
+  const group = useRef<THREE.Group>(null)
+  const st = useRef({
+    current: '' as string,
+    facing: faceAway(SPAWN[2]),
+    camYaw: SPAWN[2],
+    camPitch: -0.22,
+    camDist: 4.5,
+    camTarget: new THREE.Vector3(),
+    camPos: new THREE.Vector3(),
+    emote: '' as string,
+    hudTimer: 0,
+    visualY: 0,
+    tilt: 0,
+    snapCamera: true,
+  })
+
+  // Reset: back to the spawn point.
+  useEffect(() => {
+    const [x, z, yaw] = SPAWN
+    motor.teleport(new THREE.Vector3(x, sampleHeight(hm, x, z) + 0.3, z))
+    st.current.camYaw = yaw
+    st.current.facing = faceAway(yaw)
+    st.current.camPitch = -0.22
+    st.current.snapCamera = true
+  }, [resetToken, motor, hm])
+
+  // Start somewhere else: #at=x,z[,yawDeg] (meters, same axes as the HUD readout: x east, z south).
+  useEffect(() => {
+    const m = location.hash.match(/at=([-\d.,]+)/)
+    if (!m) return
+    const [x, z, yd] = m[1].split(',').map(Number)
+    if (!Number.isFinite(x) || !Number.isFinite(z)) return
+    motor.teleport(new THREE.Vector3(x, sampleHeight(hm, x, z) + 0.3, z))
+    const yaw = THREE.MathUtils.degToRad(yd || 0)
+    st.current.camYaw = yaw
+    st.current.facing = faceAway(yaw)
+    st.current.snapCamera = true
+  }, [motor, hm])
+
+  // Coming back from the free camera or tour: put the camera behind the character again.
+  useEffect(() => {
+    if (mode === 'walk') st.current.snapCamera = true
+  }, [mode])
+
+  const play = (name: string, fade = 0.2, rate = 1) => {
+    const s = st.current
+    const next = actions.get(name)
+    if (!next) return
+    next.timeScale = rate
+    if (s.current === name) return
+    const prev = actions.get(s.current)
+    next.reset().setEffectiveWeight(1).fadeIn(fade).play()
+    prev?.fadeOut(fade)
+    s.current = name
+  }
+
+  const tmp = useMemo(() => ({ fwd: new THREE.Vector3(), right: new THREE.Vector3(), dir: new THREE.Vector3(), q: new THREE.Quaternion(), e: new THREE.Euler() }), [])
+
+  useFrame((_, rawDt) => {
+    const dt = Math.min(rawDt, 1 / 20)
+    const s = st.current
+    const inp = frameInput
+    const active = world().mode === 'walk'
+
+    // ---- Camera-relative movement intent ----
+    if (active) {
+      s.camYaw -= inp.lookX
+      s.camPitch = THREE.MathUtils.clamp(s.camPitch - inp.lookY, -1.35, 0.95)
+      s.camDist = THREE.MathUtils.clamp(s.camDist * Math.pow(1.15, inp.zoom), 1.6, 18)
+    }
+    tmp.fwd.set(-Math.sin(s.camYaw), 0, -Math.cos(s.camYaw))
+    tmp.right.set(Math.cos(s.camYaw), 0, -Math.sin(s.camYaw))
+    const mx = active ? inp.moveX : 0
+    const my = active ? inp.moveY : 0
+    const a = active ? inp.actions : new Set<string>()
+    if (a.has('toggleWalk')) motor.walkMode = !motor.walkMode
+    if (a.has('toggleCrouch') && !motor.flying && !motor.swimming) motor.crouching = !motor.crouching
+    for (const act of a) {
+      const n = act.match(/^emote(\d)$/)
+      if (n) s.emote = EMOTES[Number(n[1]) - 1] ?? ''
+    }
+
+    motor.step(dt, {
+      wishX: tmp.fwd.x * my + tmp.right.x * mx,
+      wishZ: tmp.fwd.z * my + tmp.right.z * mx,
+      up: active && inp.up,
+      down: active && inp.down,
+      sprint: active && inp.sprint,
+      jump: a.has('jump'),
+      toggleFly: a.has('toggleFly'),
+      analog: inp.gamepad,
+    })
+    if (motor.flying || (motor.grounded === false && motor.airTime > 0.2)) motor.crouching = false
+
+    // ---- Animation ----
+    const hv = Math.hypot(motor.actualVel.x, motor.actualVel.z)
+    const moving = Math.hypot(mx, my) > 0.05
+    if (s.emote && (moving || a.has('jump') || motor.flying || motor.swimming || !motor.grounded)) s.emote = ''
+    let status: PlayerStatus
+    if (s.emote) {
+      play(s.emote, 0.25)
+      status = 'emote'
+    } else if (motor.flying) {
+      play(CLIP.jumpLoop, 0.3, 0.5)
+      status = 'flying'
+    } else if (motor.swimming) {
+      if (hv > 0.35) play(CLIP.swimMove, 0.3, THREE.MathUtils.clamp(hv / NOMINAL[CLIP.swimMove]!, 0.6, 1.8))
+      else play(CLIP.swimIdle, 0.4)
+      status = 'swimming'
+    } else if (!motor.grounded && motor.airTime > 0.12) {
+      const sinceJump = motor.time - motor.jumpedAt
+      if (sinceJump < 0.3) play(CLIP.jumpStart, 0.08, 1.6)
+      else play(CLIP.jumpLoop, 0.25)
+      status = motor.vel.y > 0 ? 'jumping' : 'falling'
+    } else if (motor.sinceLanding < 0.22 && hv < 2) {
+      play(CLIP.land, 0.06, 1.5)
+      status = 'idle'
+    } else if (motor.crouching) {
+      if (hv > 0.2) play(CLIP.crouchMove, 0.2, THREE.MathUtils.clamp(hv / NOMINAL[CLIP.crouchMove]!, 0.5, 1.6))
+      else play(CLIP.crouchIdle, 0.25)
+      status = 'crouching'
+    } else if (hv < 0.25) {
+      play(CLIP.idle, 0.25)
+      status = motor.waterDepth > 0.45 ? 'wading' : 'idle'
+    } else {
+      const clip = hv < 2.6 ? CLIP.walk : hv < 5.5 ? CLIP.jog : CLIP.sprint
+      play(clip, 0.2, THREE.MathUtils.clamp(hv / NOMINAL[clip]!, 0.55, 1.6))
+      status = motor.waterDepth > 0.45 ? 'wading' : clip === CLIP.walk ? 'walking' : clip === CLIP.jog ? 'jogging' : 'sprinting'
+    }
+    mixer.update(dt)
+
+    // ---- Place the model ----
+    const g = group.current
+    if (g) {
+      // Face the direction of travel (or the camera direction while hovering/swimming in place).
+      if (hv > 0.3) s.facing = Math.atan2(motor.actualVel.x, motor.actualVel.z)
+      const cur = g.rotation.y
+      let d = s.facing - cur
+      d = Math.atan2(Math.sin(d), Math.cos(d))
+      g.rotation.y = s.snapCamera ? s.facing : cur + d * (1 - Math.exp(-dt * 12))
+      // Swimming: the swim clips lie flat at the rig origin, so lift the body to the surface.
+      const targetY = motor.swimming ? motor.waterLevel - 0.18 : motor.pos.y
+      s.visualY = s.snapCamera ? targetY : THREE.MathUtils.lerp(s.visualY, targetY, 1 - Math.exp(-dt * (motor.swimming ? 6 : 30)))
+      if (!motor.swimming && Math.abs(s.visualY - motor.pos.y) > 0.6) s.visualY = motor.pos.y
+      g.position.set(motor.pos.x, s.visualY, motor.pos.z)
+      // Lean into the direction of flight.
+      const targetTilt = motor.flying ? THREE.MathUtils.clamp(hv / 30, 0, 1) * 0.45 : 0
+      s.tilt += (targetTilt - s.tilt) * (1 - Math.exp(-dt * 5))
+      g.rotation.x = 0
+      g.rotation.z = 0
+      model.rotation.x = s.tilt
+    }
+
+    // ---- Third-person camera ----
+    if (active) {
+      const headY = motor.swimming ? motor.waterLevel + 0.35 : motor.pos.y + (motor.crouching ? 1.1 : 1.55)
+      const target = tmp.dir.set(motor.pos.x, headY, motor.pos.z)
+      if (s.snapCamera) s.camTarget.copy(target)
+      else s.camTarget.lerp(target, 1 - Math.exp(-dt * 14))
+      // Spherical offset behind the character.
+      const cp = Math.cos(s.camPitch)
+      const off = new THREE.Vector3(Math.sin(s.camYaw) * cp, -Math.sin(s.camPitch), Math.cos(s.camYaw) * cp)
+      let dist = s.camDist
+      // Pull the camera in front of anything between it and the character.
+      const ray = new rapier.Ray(s.camTarget, off)
+      const hit = physics.castRay(ray, dist + 0.3, true, undefined, undefined, motor.collider)
+      if (hit) dist = Math.max(0.6, hit.timeOfImpact - 0.3)
+      const want = s.camTarget.clone().addScaledVector(off, dist)
+      const ground = sampleHeight(hm, want.x, want.z) + 0.35
+      if (want.y < ground) want.y = ground
+      if (motor.waterLevel > -Infinity && Math.hypot(want.x - motor.pos.x, want.z - motor.pos.z) < 30) want.y = Math.max(want.y, motor.waterLevel + 0.25)
+      if (s.snapCamera) s.camPos.copy(want)
+      else s.camPos.lerp(want, 1 - Math.exp(-dt * 20))
+      camera.position.copy(s.camPos)
+      camera.lookAt(s.camTarget)
+      s.snapCamera = false
+    }
+
+    // ---- HUD, a few times a second ----
+    s.hudTimer += dt
+    if (s.hudTimer > 0.15) {
+      s.hudTimer = 0
+      const w = world()
+      if (w.status !== status || w.flying !== motor.flying) useWorld.setState({ status, flying: motor.flying })
+    }
+  })
+
+  return (
+    <>
+      <group ref={group}>
+        <primitive object={model} />
+        {debug && (
+          <mesh position={[0, CAPSULE.radius + CAPSULE.halfHeight, 0]}>
+            <capsuleGeometry args={[CAPSULE.radius, CAPSULE.halfHeight * 2, 4, 12]} />
+            <meshBasicMaterial color="#ffcc33" wireframe />
+          </mesh>
+        )}
+      </group>
+      {debug && <skeletonHelper args={[model]} />}
+      {debug && <DebugColliders />}
+    </>
+  )
+}

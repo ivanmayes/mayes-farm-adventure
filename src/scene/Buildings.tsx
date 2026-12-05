@@ -257,7 +257,7 @@ function Coop({ m }: { m: Mats }) {
 }
 
 /** Lowest ground under the footprint, so buildings never float. */
-function groundUnder(hm: Heightmap, b: Building, radius: number) {
+export function groundUnder(hm: Heightmap, b: Building, radius: number) {
   let min = Infinity
   for (let a = 0; a < Math.PI * 2; a += Math.PI / 4) {
     min = Math.min(min, sampleHeight(hm, b.position[0] + Math.cos(a) * radius, b.position[1] + Math.sin(a) * radius))
@@ -265,7 +265,7 @@ function groundUnder(hm: Heightmap, b: Building, radius: number) {
   return Math.min(min, sampleHeight(hm, b.position[0], b.position[1]))
 }
 
-const footprint: Record<Building['kind'], number> = { barn: 12, farmhouse: 7, silo: 3, shed: 14, grainBin: 5, coop: 2 }
+export const footprint: Record<Building['kind'], number> = { barn: 12, farmhouse: 7, silo: 3, shed: 14, grainBin: 5, coop: 2 }
 
 export function Buildings({ hm }: { hm: Heightmap }) {
   const m = useMemo(mats, [])

@@ -2,9 +2,7 @@ import { useMemo } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import type { Heightmap } from '../terrain/heightmap'
-import { sampleHeight } from '../terrain/heightmap'
-import { CREEK_WATER_FLOW, layout, type Creek } from '../world/layout'
-import { creekHalfWidth } from './Terrain'
+import { getWater, type CreekWater } from '../world/water'
 
 /** Shared water material with a slow ripple so it doesn't look like glass. */
 function useWaterMaterial(color: string) {
@@ -40,33 +38,21 @@ function useWaterMaterial(color: string) {
   }, [color])
 }
 
-/** A ribbon of water following one creek polyline, always flowing downhill. */
-function creekGeometry(hm: Heightmap, creek: Creek) {
+/** A ribbon of water following one creek (levels come from world/water.ts). */
+function creekGeometry(creek: CreekWater) {
   const pts = creek.points
-  const left: THREE.Vector3[] = []
-  const right: THREE.Vector3[] = []
-  let level = Infinity
+  const positions: number[] = []
+  const index: number[] = []
   for (let i = 0; i < pts.length; i++) {
-    if (creek.flow[i] < CREEK_WATER_FLOW && left.length === 0) continue
     const prev = pts[Math.max(0, i - 1)]
     const next = pts[Math.min(pts.length - 1, i + 1)]
     let dx = next[0] - prev[0], dz = next[1] - prev[1]
     const len = Math.hypot(dx, dz) || 1
     dx /= len; dz /= len
-    const hw = creekHalfWidth(creek.flow[i]) * 0.75
+    const hw = creek.halfWidths[i]
     const [x, z] = pts[i]
-    // Lowest ground across the channel, so the water sits in the bed.
-    let bed = Infinity
-    for (const o of [-hw, 0, hw]) bed = Math.min(bed, sampleHeight(hm, x - dz * o, z + dx * o))
-    level = Math.min(level, bed + 0.35)
-    left.push(new THREE.Vector3(x - dz * hw, level, z + dx * hw))
-    right.push(new THREE.Vector3(x + dz * hw, level, z - dx * hw))
-  }
-  if (left.length < 2) return null
-  const positions: number[] = []
-  const index: number[] = []
-  for (let i = 0; i < left.length; i++) {
-    positions.push(left[i].x, left[i].y, left[i].z, right[i].x, right[i].y, right[i].z)
+    const level = creek.levels[i]
+    positions.push(x - dz * hw, level, z + dx * hw, x + dz * hw, level, z - dx * hw)
     if (i > 0) {
       const a = (i - 1) * 2, b = a + 1, c = a + 2, d = a + 3
       index.push(a, c, b, b, c, d)
@@ -75,10 +61,10 @@ function creekGeometry(hm: Heightmap, creek: Creek) {
   const geo = new THREE.BufferGeometry()
   geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
   geo.setIndex(index)
-  geo.computeVertexNormals()
-  // Normals can flip depending on winding; water should always face up.
-  const n = geo.attributes.normal as THREE.BufferAttribute
-  for (let i = 0; i < n.count; i++) n.setXYZ(i, 0, 1, 0)
+  // Water always faces up, whatever the winding.
+  const normals = new Float32Array(positions.length)
+  for (let i = 1; i < normals.length; i += 3) normals[i] = 1
+  geo.setAttribute('normal', new THREE.BufferAttribute(normals, 3))
   return geo
 }
 
@@ -86,24 +72,9 @@ export function Water({ hm }: { hm: Heightmap }) {
   const creekWater = useWaterMaterial('#4d6b5e')
   const pondWater = useWaterMaterial('#3e5f66')
 
-  const creeks = useMemo(
-    () => layout.creeks.map((c) => creekGeometry(hm, c)).filter((g): g is THREE.BufferGeometry => !!g),
-    [hm],
-  )
-
-  const ponds = useMemo(
-    () =>
-      layout.ponds.map((p) => {
-        // Water surface: the flat pond surface in the elevation data, a touch above.
-        let level = Infinity
-        for (let a = 0; a < Math.PI * 2; a += Math.PI / 6) {
-          level = Math.min(level, sampleHeight(hm, p.center[0] + Math.cos(a) * p.radius[0] * 0.5, p.center[1] + Math.sin(a) * p.radius[1] * 0.5))
-        }
-        level = Math.min(level, sampleHeight(hm, p.center[0], p.center[1])) + 0.35
-        return { ...p, level }
-      }),
-    [hm],
-  )
+  // hm is only a dependency: water.ts has already computed levels from it.
+  const creeks = useMemo(() => (hm ? getWater().creeks.map(creekGeometry) : []), [hm])
+  const ponds = useMemo(() => (hm ? getWater().ponds : []), [hm])
 
   useFrame((_, dt) => {
     creekWater.uniforms.uTime.value += dt

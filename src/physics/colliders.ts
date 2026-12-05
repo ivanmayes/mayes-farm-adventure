@@ -1,0 +1,108 @@
+/**
+ * Static collision for the whole farm, built straight from the same data the
+ * scene draws from: the heightmap, buildings, tree trunks, bluff rocks and
+ * hay bales. Kept free of React so it can also run in Node for tests.
+ */
+import * as THREE from 'three'
+import type RAPIER from '@dimforge/rapier3d-compat'
+import type { Heightmap } from '../terrain/heightmap'
+import { layout, type BuildingKind } from '../world/layout'
+import { footprint, groundUnder } from '../scene/Buildings'
+import { treeSpots } from '../scene/Trees'
+import { bluffRocks } from '../scene/Bluffs'
+import { baleTransforms } from '../scene/Fields'
+
+type Rapier = typeof RAPIER
+
+/** Collision groups: membership in the high 16 bits, filter in the low 16. */
+export const GROUP_WORLD = 0x0001
+export const GROUP_PLAYER = 0x0002
+export const groups = (member: number, filter: number) => (member << 16) | filter
+
+/** Simple boxes per building kind, in the building's local frame (before its scale): [cx, cy, cz, hx, hy, hz]. */
+const BUILDING_BOXES: Record<Exclude<BuildingKind, 'silo' | 'grainBin'>, [number, number, number, number, number, number][]> = {
+  barn: [
+    [0, 3, 0, 7, 3, 13], // walls
+    [0, 8.5, 0, 5.2, 2.5, 13.3], // gambrel roof, upper part
+  ],
+  farmhouse: [
+    [0, 3.4, 0, 4.5, 3.2, 6.5],
+    [0, 7.8, 0, 3, 1.4, 7], // roof
+    [4.5 + 1.6, 0.2, 0, 1.6, 0.2, 5.5], // porch deck, low enough to step onto
+  ],
+  shed: [
+    [0, 2.75, 0, 8, 2.75, 15],
+    [0, 6.2, 0, 5, 0.8, 15.5],
+  ],
+  coop: [[0, 1.1, 0, 1.5, 1.1, 2]],
+}
+
+export interface StaticWorld {
+  body: RAPIER.RigidBody
+  counts: Record<string, number>
+}
+
+export function buildStaticColliders(R: Rapier, world: RAPIER.World, hm: Heightmap): StaticWorld {
+  const body = world.createRigidBody(R.RigidBodyDesc.fixed())
+  const counts: Record<string, number> = {}
+  const g = groups(GROUP_WORLD, 0xffff)
+  const add = (kind: string, desc: RAPIER.ColliderDesc) => {
+    world.createCollider(desc.setCollisionGroups(g).setFriction(0.8), body)
+    counts[kind] = (counts[kind] ?? 0) + 1
+  }
+
+  // Terrain. Rapier wants heights column-major with rows along z:
+  // index = xIndex * depth + zIndex. Ours is row-major (z rows), so transpose.
+  const { width, depth, sizeX, sizeZ } = hm.meta
+  const h = new Float32Array(width * depth)
+  for (let r = 0; r < depth; r++) for (let c = 0; c < width; c++) h[c * depth + r] = hm.heights[r * width + c]
+  add('terrain', R.ColliderDesc.heightfield(depth - 1, width - 1, h, { x: sizeX, y: 1, z: sizeZ }))
+
+  // Buildings.
+  const q = new THREE.Quaternion()
+  const v = new THREE.Vector3()
+  for (const b of layout.buildings) {
+    const s = b.scale ?? 1
+    const y = groundUnder(hm, b, footprint[b.kind])
+    q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), b.rotation)
+    // Foundation skirt: top sits 0.1 m above the building's floor level.
+    add('building', R.ColliderDesc.cuboid((footprint[b.kind] * 1.3 * s) / 2, 1.1 * s, (footprint[b.kind] * 1.3 * s) / 2)
+      .setTranslation(b.position[0], y - 1 * s, b.position[1]).setRotation(q))
+    if (b.kind === 'silo' || b.kind === 'grainBin') {
+      const [r, hh] = b.kind === 'silo' ? [3, 9] : [5.6, 4]
+      add('building', R.ColliderDesc.cylinder(hh * s, r * s).setTranslation(b.position[0], y + hh * s, b.position[1]))
+      continue
+    }
+    for (const [cx, cy, cz, hx, hy, hz] of BUILDING_BOXES[b.kind]) {
+      v.set(cx * s, cy * s, cz * s).applyQuaternion(q)
+      add('building', R.ColliderDesc.cuboid(hx * s, hy * s, hz * s)
+        .setTranslation(b.position[0] + v.x, y + v.y, b.position[1] + v.z).setRotation(q))
+    }
+  }
+
+  // Tree trunks (the canopy is above head height, so only the trunk blocks you).
+  for (const t of treeSpots(hm)) {
+    const s = t.scale
+    const [r, hh] = t.conifer ? [0.28 * s, 1.5 * s] : [0.38 * s, 3.5 * s]
+    add('tree', R.ColliderDesc.cylinder(hh, r).setTranslation(t.x, t.y + hh, t.z))
+  }
+
+  // Bluff outcrops and talus boulders: boxes that roughly fill each rock.
+  const pos = new THREE.Vector3(), scl = new THREE.Vector3(), rq = new THREE.Quaternion()
+  for (const m of bluffRocks(hm).matrices) {
+    m.decompose(pos, rq, scl)
+    add('rock', R.ColliderDesc.cuboid(scl.x * 0.7, scl.y * 0.7, scl.z * 0.7)
+      .setTranslation(pos.x, pos.y, pos.z).setRotation(rq))
+  }
+
+  // Round hay bales (lying on their side).
+  for (const f of layout.fields) {
+    if (!f.bales) continue
+    for (const m of baleTransforms(hm, f)) {
+      m.decompose(pos, rq, scl)
+      add('bale', R.ColliderDesc.cylinder(0.75, 0.8).setTranslation(pos.x, pos.y, pos.z).setRotation(rq))
+    }
+  }
+
+  return { body, counts }
+}

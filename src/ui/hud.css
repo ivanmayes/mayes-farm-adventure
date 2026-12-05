@@ -166,3 +166,22 @@
     transition: none;
   }
 }
+
+.status {
+  position: absolute;
+  left: 50%;
+  bottom: 40px;
+  transform: translateX(-50%);
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  background: rgb(34 29 20 / 0.5);
+  border-radius: 999px;
+  padding: 5px 14px;
+  text-shadow: none;
+}
+
+.hud .lift.active {
+  background: #d9a441;
+}

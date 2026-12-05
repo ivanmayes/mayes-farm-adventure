@@ -13,7 +13,12 @@ import { Bluffs } from './scene/Bluffs'
 import { Buildings } from './scene/Buildings'
 import { Fields } from './scene/Fields'
 import { Atmosphere } from './scene/Atmosphere'
+import { Physics } from '@react-three/rapier'
 import { CameraRig } from './controls/CameraRig'
+import { InputPump } from './controls/frameInput'
+import { Player } from './player/Player'
+import { player } from './player/motor'
+import { prepareWater } from './world/water'
 import { Hud, hudReadout } from './ui/Hud'
 import { TestHooks, TEST_MODE } from './debug/testHooks'
 
@@ -28,12 +33,15 @@ function Readout({ hm }: { hm: Heightmap }) {
     acc.current = 0
     // Handy when checking performance from the browser console.
     ;(window as unknown as { renderInfo: unknown }).renderInfo = { ...gl.info.render, fps: Math.round(1 / dt) }
-    const { x, y, z } = camera.position
+    const m = player.motor
+    const onFoot = useWorld.getState().mode === 'walk' ? m : null
+    const { x, y, z } = onFoot ? onFoot.pos : camera.position
     const ground = sampleHeight(hm, x, z)
     const elev = ground + hm.meta.baseHeight
+    const speed = onFoot ? ` · ${Math.hypot(onFoot.actualVel.x, onFoot.actualVel.z).toFixed(1)} m/s` : ''
     hudReadout.el.textContent =
       `${Math.round(y - ground)} m above ground · ground ${Math.round(elev)} m (${Math.round(elev * 3.281)} ft) · ` +
-      `${Math.round(x)} E, ${Math.round(-z)} N`
+      `${Math.round(x)} E, ${Math.round(-z)} N${speed}`
   })
   return null
 }
@@ -50,6 +58,10 @@ function World({ hm }: { hm: Heightmap }) {
       <Forest hm={hm} />
       <Understory hm={hm} />
       <Buildings hm={hm} />
+      <InputPump />
+      <Physics gravity={[0, -9.81, 0]}>
+        <Player hm={hm} />
+      </Physics>
       <CameraRig hm={hm} />
       <Readout hm={hm} />
       <TestHooks hm={hm} />
@@ -65,7 +77,10 @@ export default function App() {
   const [dpr, setDpr] = useState(TEST_MODE ? 1 : 1.5)
 
   useEffect(() => {
-    loadHeightmap().then(setHeightmap, (e) => setError(String(e)))
+    loadHeightmap().then((hm) => {
+      prepareWater(hm) // carves the pond bowls, so it must run before anything reads the heights
+      setHeightmap(hm)
+    }, (e) => setError(String(e)))
   }, [setHeightmap])
 
   if (error) return <div className="loading">Couldn't load the terrain: {error}</div>
