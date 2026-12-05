@@ -44,6 +44,7 @@ export interface PlayerState {
   waterDepth: number
   status: string
   animation: string
+  flyPose: { weight: number; pitch: number; roll: number; forward: number; up: number; down: number; side: number }
 }
 
 export async function playerState(page: Page): Promise<PlayerState> {

@@ -11,6 +11,7 @@ import { frameInput } from '../controls/frameInput'
 import { buildStaticColliders } from '../physics/colliders'
 import { CAPSULE, PlayerMotor, player } from './motor'
 import { DebugColliders } from './DebugColliders'
+import { createFlyPose } from './flyPose'
 import { registerGameState } from '../debug/testHooks'
 import { garage, isStranded, strandedNear, vehicleWithinReach } from '../vehicles/garage'
 import type { VehicleSim } from '../vehicles/sim'
@@ -51,6 +52,8 @@ const NOMINAL: Partial<Record<string, number>> = {
 const SPAWN: [number, number, number] = [-137, -534, (2 * Math.PI) / 3]
 /** Model yaw for a camera yaw: the mannequin faces +z, the camera looks down -z. */
 const faceAway = (camYaw: number) => camYaw + Math.PI
+/** Swings the third-person camera around the character without turning them (tests, photos). */
+export const playerCamera = { orbit: 0 }
 
 export function Player({ hm }: { hm: Heightmap }) {
   const { world: physics, rapier } = useRapier()
@@ -89,6 +92,7 @@ export function Player({ hm }: { hm: Heightmap }) {
   }, [model])
 
   const mixer = useMemo(() => new THREE.AnimationMixer(model), [model])
+  const flyPose = useMemo(() => createFlyPose(model), [model])
   const actions = useMemo(() => {
     const map = new Map<string, THREE.AnimationAction>()
     for (const clip of gltf.animations) map.set(clip.name, mixer.clipAction(clip))
@@ -123,12 +127,13 @@ export function Player({ hm }: { hm: Heightmap }) {
       status: world().status,
       animation: st.current.current,
       driving: garage.driving?.spec.kind ?? null,
+      flyPose: flyPose.state,
     }))
     return () => {
       player.motor = null
       unregister()
     }
-  }, [motor, hm])
+  }, [motor, hm, flyPose])
 
   const group = useRef<THREE.Group>(null)
   const st = useRef({
@@ -143,7 +148,6 @@ export function Player({ hm }: { hm: Heightmap }) {
     hudTimer: 0,
     prompt: '',
     visualY: 0,
-    tilt: 0,
     snapCamera: true,
   })
 
@@ -346,23 +350,26 @@ export function Player({ hm }: { hm: Heightmap }) {
     const g = group.current
     if (g) {
       // Face the direction of travel (or the camera direction while hovering/swimming in place).
-      if (hv > 0.3) s.facing = Math.atan2(motor.actualVel.x, motor.actualVel.z)
+      // Flying always faces where the camera looks, so strafing banks and backing up leans back.
+      if (motor.flying) s.facing = faceAway(s.camYaw)
+      else if (hv > 0.3) s.facing = Math.atan2(motor.actualVel.x, motor.actualVel.z)
       const cur = g.rotation.y
       let d = s.facing - cur
       d = Math.atan2(Math.sin(d), Math.cos(d))
-      g.rotation.y = s.snapCamera ? s.facing : cur + d * (1 - Math.exp(-dt * 12))
+      g.rotation.y = s.snapCamera ? s.facing : cur + d * (1 - Math.exp(-dt * (motor.flying ? 8 : 12)))
+      const yawRate = dt > 0 ? Math.atan2(Math.sin(g.rotation.y - cur), Math.cos(g.rotation.y - cur)) / dt : 0
       // Swimming: the swim clips lie flat at the rig origin, so lift the body to the surface.
       // Front crawl lies flat at the rig origin, so it rides at the surface; treading water sits deeper.
       const targetY = motor.swimming ? motor.waterLevel - (hv > 0.35 ? 0.02 : 0.15) : motor.pos.y
       s.visualY = s.snapCamera ? targetY : THREE.MathUtils.lerp(s.visualY, targetY, 1 - Math.exp(-dt * (motor.swimming ? 6 : 30)))
       if (!motor.swimming && Math.abs(s.visualY - motor.pos.y) > 0.6) s.visualY = motor.pos.y
       g.position.set(motor.pos.x, s.visualY, motor.pos.z)
-      // Lean into the direction of flight.
-      const targetTilt = motor.flying ? THREE.MathUtils.clamp(hv / 30, 0, 1) * 0.45 : 0
-      s.tilt += (targetTilt - s.tilt) * (1 - Math.exp(-dt * 5))
       g.rotation.x = 0
       g.rotation.z = 0
-      model.rotation.x = s.tilt
+      // Flying: Superman when going forward, plus poses for up, down and sideways (flyPose.ts).
+      const lv = tmp.fwd.copy(motor.actualVel).applyAxisAngle(THREE.Object3D.DEFAULT_UP, -g.rotation.y)
+      g.updateMatrixWorld(true)
+      flyPose.update(dt, { flying: motor.flying, local: lv, yawRate })
     }
 
     // ---- Third-person camera ----
@@ -373,7 +380,8 @@ export function Player({ hm }: { hm: Heightmap }) {
       else s.camTarget.lerp(target, 1 - Math.exp(-dt * 14))
       // Spherical offset behind the character.
       const cp = Math.cos(s.camPitch)
-      const off = new THREE.Vector3(Math.sin(s.camYaw) * cp, -Math.sin(s.camPitch), Math.cos(s.camYaw) * cp)
+      const oy = s.camYaw + playerCamera.orbit
+      const off = new THREE.Vector3(Math.sin(oy) * cp, -Math.sin(s.camPitch), Math.cos(oy) * cp)
       let dist = s.camDist
       // Pull the camera in front of objects (walls, trunks, rocks) between it and the character.
       // The terrain is handled below by lifting the camera instead: pulling in against a

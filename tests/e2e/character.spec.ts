@@ -109,3 +109,33 @@ test('double-tapping Space toggles flight too', async ({ page }) => {
   await advance(page, 200)
   expect((await playerState(page)).flying).toBe(true)
 })
+
+test('flying poses: Superman forward, banking sideways, upright climbing', async ({ page }) => {
+  await openAt(page, -120, -560, 90)
+  await advance(page, 300)
+  await page.keyboard.press('KeyF')
+  await hold(page, 'Space', 1500)
+  const climb = (await playerState(page)).flyPose
+  expect(climb.up).toBeGreaterThan(0.8)
+  expect(Math.abs(climb.pitch)).toBeLessThan(0.3)
+
+  await page.keyboard.down('KeyW')
+  await hold(page, 'ShiftLeft', 2000)
+  await page.keyboard.up('KeyW')
+  const superman = (await playerState(page)).flyPose
+  expect(superman.forward).toBeGreaterThan(0.9)
+  expect(superman.pitch).toBeGreaterThan(1.1)
+
+  await hold(page, 'KeyD', 1500)
+  const bank = (await playerState(page)).flyPose
+  expect(Math.abs(bank.roll)).toBeGreaterThan(0.3)
+  expect(bank.pitch).toBeLessThan(0.4)
+
+  // Back on the ground the body is upright again.
+  await hold(page, 'KeyQ', 8000)
+  await advance(page, 1000)
+  const landed = await playerState(page)
+  expect(landed.flying).toBe(false)
+  expect(Math.abs(landed.flyPose.pitch)).toBeLessThan(0.02)
+  expect(Math.abs(landed.flyPose.roll)).toBeLessThan(0.02)
+})
