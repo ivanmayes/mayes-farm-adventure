@@ -34,6 +34,40 @@ function toFloat(geo: THREE.BufferGeometry) {
 
 const materialCache = new Map<THREE.Material, THREE.Material>()
 
+/** Shared wind clock for every swaying plant. Advance `time.value` once per frame. */
+export const WIND = { time: { value: 0 } }
+
+/**
+ * Sways a plant material in the wind: vertices bend more the higher they sit
+ * on the model, with a phase that drifts across the map so neighbours don't
+ * move in lockstep. `amount` is meters of bend per meter of height (model space).
+ */
+function addWind(mat: THREE.Material, amount: number) {
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uWindTime = WIND.time
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nuniform float uWindTime;')
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+        {
+          #ifdef USE_INSTANCING
+            vec3 wOrigin = instanceMatrix[3].xyz;
+          #else
+            vec3 wOrigin = vec3(0.0);
+          #endif
+          float wPhase = uWindTime * 1.3 + wOrigin.x * 0.045 + wOrigin.z * 0.03;
+          float gust = 0.65 + 0.35 * sin(uWindTime * 0.31 + wOrigin.x * 0.004);
+          float bend = max(transformed.y, 0.0) * ${amount.toFixed(4)} * gust;
+          transformed.x += (sin(wPhase + transformed.y * 0.7) * 0.7 + 0.5) * bend;
+          transformed.z += sin(wPhase * 1.37 + transformed.x * 0.9) * bend * 0.5;
+        }`,
+      )
+  }
+  // Separate shader program per sway strength.
+  mat.customProgramCacheKey = () => `wind-${amount}`
+}
+
 /** Game-ready copy of a model material: alpha-tested leaves, no transparency sorting. */
 function prepMaterial(src: THREE.Material, leaf: boolean) {
   let m = materialCache.get(src)
@@ -46,6 +80,10 @@ function prepMaterial(src: THREE.Material, leaf: boolean) {
   if (leaf) {
     c.transparent = false
     c.alphaTest = 0.45
+    // Grass whips about; tree crowns barely move.
+    // The kit's grass texture is darker than our pasture; lift it to match.
+    if (/grass/i.test(s.name)) c.color.setRGB(1.45, 1.4, 1.1)
+    addWind(c, /grass/i.test(s.name) ? 0.12 : /flower/i.test(s.name) ? 0.06 : 0.025)
   }
   // Quaternius' dead-tree bark is near black; lift it to weathered grey-brown.
   if (/DeadTree/i.test(s.name)) c.color.setRGB(2.2, 1.9, 1.7)

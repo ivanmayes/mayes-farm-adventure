@@ -8,6 +8,10 @@ import { Terrain } from './scene/Terrain'
 import { Forest } from './scene/Forest'
 import { Understory } from './scene/Understory'
 import { treeSpots } from './scene/Trees'
+import { Animals } from './scene/Animals'
+import { Mist } from './scene/Mist'
+import { Props } from './scene/Props'
+import { Fireflies } from './scene/Fireflies'
 import { Water } from './scene/Water'
 import { Paths } from './scene/Paths'
 import { Bluffs, bluffRocks } from './scene/Bluffs'
@@ -58,6 +62,10 @@ function World({ hm }: { hm: Heightmap }) {
       <Fields hm={hm} />
       <Forest hm={hm} />
       <Understory hm={hm} />
+      <Animals hm={hm} />
+      <Props hm={hm} />
+      <Mist hm={hm} />
+      <Fireflies hm={hm} />
       <Buildings hm={hm} />
       <InputPump />
       <Physics gravity={[0, -9.81, 0]}>

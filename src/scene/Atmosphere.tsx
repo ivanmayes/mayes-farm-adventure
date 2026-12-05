@@ -1,17 +1,16 @@
-import { useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import { Sky } from '@react-three/drei'
 import * as THREE from 'three'
-
-/** Late-morning sun from the south-east (Ozarks in December sits low). */
-const SUN_DIR = new THREE.Vector3(0.45, 0.55, 0.7).normalize()
-const FOG = '#c9d6dc'
+import { lightingAt, useTime } from '../world/time'
 
 /**
  * Sky, haze and lights. The shadow camera follows the viewer so nearby trees
  * and buildings always get crisp shadows without a huge shadow map.
  */
 export function Atmosphere() {
+  const hour = useTime((s) => s.hour)
+  const L = useMemo(() => lightingAt(hour), [hour])
   const sun = useRef<THREE.DirectionalLight>(null)
   const camera = useThree((s) => s.camera)
   const target = useMemo(() => new THREE.Object3D(), [])
@@ -23,22 +22,24 @@ export function Atmosphere() {
     const cx = Math.round(camera.position.x / 10) * 10
     const cz = Math.round(camera.position.z / 10) * 10
     target.position.set(cx, camera.position.y - 40, cz)
-    light.position.copy(target.position).addScaledVector(SUN_DIR, 400)
+    light.position.copy(target.position).addScaledVector(L.dir, 400)
     target.updateMatrixWorld()
   })
 
   return (
     <>
-      <Sky distance={3500} sunPosition={SUN_DIR.clone().multiplyScalar(1000).toArray()} turbidity={5} rayleigh={1.2} mieCoefficient={0.004} mieDirectionalG={0.8} />
-      <fog attach="fog" args={[FOG, 700, 4200]} />
-      <hemisphereLight args={['#dfe9f3', '#5b5a3a', 0.9]} />
-      <ambientLight intensity={0.15} />
+      <Sky distance={3500} sunPosition={L.skyDir.clone().multiplyScalar(1000).toArray()} turbidity={5} rayleigh={1.2} mieCoefficient={0.004} mieDirectionalG={0.8} />
+      {L.night > 0.3 && <color attach="background" args={[L.fog]} />}
+      <fog attach="fog" args={[L.fog, 700 - 400 * L.night, 4200 - 2400 * L.night]} />
+      <hemisphereLight args={[L.skyColor, L.groundColor, L.hemiIntensity]} />
+      <ambientLight intensity={0.15 * (1 - L.night * 0.5)} />
+      <TimeKeys />
       <primitive object={target} />
       <directionalLight
         ref={sun}
         target={target}
-        intensity={2.4}
-        color="#fff3e0"
+        intensity={L.sunIntensity}
+        color={L.sunColor}
         castShadow
         shadow-mapSize={[4096, 4096]}
         shadow-camera-left={-220}
@@ -52,4 +53,18 @@ export function Atmosphere() {
       />
     </>
   )
+}
+
+/** [ and ] move the clock half an hour back or forward. */
+function TimeKeys() {
+  useEffect(() => {
+    const down = (e: KeyboardEvent) => {
+      const { hour, setHour } = useTime.getState()
+      if (e.code === 'BracketLeft') setHour(hour - 0.5)
+      if (e.code === 'BracketRight') setHour(hour + 0.5)
+    }
+    window.addEventListener('keydown', down)
+    return () => window.removeEventListener('keydown', down)
+  }, [])
+  return null
 }

@@ -87,6 +87,7 @@ Re-run them whenever the source data changes.
 | Property line | `npm run boundary -- --in data/farm-boundary.kml` | Google Earth KML export | `src/world/farm-boundary.json` |
 | Creeks | `npm run creeks` | the heightmap | `src/world/creeks.json` |
 | Aerial photo (optional) | `npm run aerial -- --in data/usgs-aerial-z16-….jpg` | stitched USGS imagery tiles | `public/terrain/aerial.jpg`, `trees.bin` |
+| Animals | `npm run models:animals -- --src "<Ultimate Animated Animals>/glTF"` | Quaternius Ultimate Animated Animal Pack (glTF) | `public/models/animals/*.glb` |
 | Nature models | `npm run models:env -- --src "<Stylized Nature MegaKit>/glTF"` | Quaternius Stylized Nature MegaKit (glTF) | `public/models/env/nature.glb` |
 
 - **Creeks** are traced by simulating where rain runs off the real elevation
@@ -113,6 +114,12 @@ Stylized, with real ground. All assets are CC0 (free for any use, no credit requ
   draws trees near the camera as full models, the next ring as `_LOD1`, and
   everything further as one camera-facing card per tree, painted from the model
   at load time. Open the game with `?gallery` to look at every model and its `_LOD1`.
+- **Animals**: [Quaternius Ultimate Animated Animal Pack](https://quaternius.com/packs/ultimateanimatedanimals.html).
+  `npm run models:animals` joins each animal into one mesh (one draw call) and keeps
+  the grazing, walking and idle clips. Herds and their pastures are in `src/scene/Animals.tsx`.
+- **Farm props** (stock tanks, feed bin, wrapped bales, mailbox) are modelled in code in `src/scene/Props.tsx`.
+- **Time of day**: `[` and `]` move the clock half an hour; `#time=18.5` in the URL sets it.
+  Dawn brings mist to the creek bottoms, dusk brings fireflies. December sun: up about 7:10, down about 5:00.
 - **Ground**: scanned textures from [ambientCG](https://ambientcg.com)
   (Grass004, Ground078 leaf litter, Rock063 limestone, Gravel023 creek gravel),
   in `public/textures/`. The terrain shader blends them by slope, tree cover and

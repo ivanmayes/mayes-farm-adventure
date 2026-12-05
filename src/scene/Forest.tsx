@@ -4,7 +4,8 @@ import { useGLTF } from '@react-three/drei'
 import * as THREE from 'three'
 import type { Heightmap } from '../terrain/heightmap'
 import { treeSpots, type TreeSpot } from './Trees'
-import { NATURE_URL, extractModels, type ModelLods } from './natureModels'
+import { NATURE_URL, WIND, extractModels, type ModelLods } from './natureModels'
+import { lightingAt, useTime } from '../world/time'
 
 /**
  * Stylized forest from the Quaternius models, in three detail levels:
@@ -180,13 +181,14 @@ const cardVertex = /* glsl */ `
 
 const cardFragment = /* glsl */ `
   uniform sampler2D uAtlas;
+  uniform vec3 uLight;
   varying vec2 vUv;
   varying vec3 vTint;
   #include <fog_pars_fragment>
   void main() {
     vec4 c = texture2D(uAtlas, vUv);
     if (c.a < 0.5) discard;
-    gl_FragColor = vec4(c.rgb / c.a * vTint * 0.92, 1.0);
+    gl_FragColor = vec4(c.rgb / c.a * vTint * uLight * 0.92, 1.0);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
     #include <fog_fragment>
@@ -220,13 +222,19 @@ function FarCards({ trees, atlas, center }: { trees: PlacedTree[]; atlas: Atlas;
       fog: true,
       uniforms: THREE.UniformsUtils.merge([
         THREE.UniformsLib.fog,
-        { uCenter: { value: center }, uHideRadius: { value: MID }, uGrid: { value: new THREE.Vector2(ATLAS_COLS, atlas.rows) }, uAtlas: { value: null } },
+        { uCenter: { value: center }, uHideRadius: { value: MID }, uGrid: { value: new THREE.Vector2(ATLAS_COLS, atlas.rows) }, uAtlas: { value: null }, uLight: { value: new THREE.Color(1, 1, 1) } },
       ]),
     })
     mat.uniforms.uAtlas.value = atlas.texture
     mat.uniforms.uCenter.value = center
     return { geometry: geo, material: mat }
   }, [trees, atlas, center])
+  // The cards were painted in daylight; dim and tint them with the time of day.
+  useFrame(() => {
+    const L = lightingAt(useTime.getState().hour)
+    const k = (L.sunIntensity / 2.4) * 0.6 + (L.hemiIntensity / 0.9) * 0.4
+    ;(material.uniforms.uLight.value as THREE.Color).setRGB(1, 1, 1).lerp(L.sunColor, 0.5).multiplyScalar(k)
+  })
   useEffect(() => () => { geometry.dispose(); material.dispose() }, [geometry, material])
   return <mesh geometry={geometry} material={material} frustumCulled={false} />
 }
@@ -301,7 +309,8 @@ export function Forest({ hm }: { hm: Heightmap }) {
 
   const tmp = useMemo(() => ({ m: new THREE.Matrix4(), q: new THREE.Quaternion(), p: new THREE.Vector3(), s: new THREE.Vector3(), up: new THREE.Vector3(0, 1, 0) }), [])
 
-  useFrame(({ camera }) => {
+  useFrame(({ camera }, dt) => {
+    WIND.time.value += Math.min(dt, 0.1)
     if (camera.position.distanceTo(center) < REBUILD_MOVE) return
     center.copy(camera.position)
     for (const b of [...near, ...mid]) b.count = 0

@@ -266,7 +266,7 @@ function patchMaterial(
         '#include <map_fragment>',
         `#include <map_fragment>
         float camDist = length(vWPos - cameraPosition);
-        float rock = max(vSurf.g, smoothstep(0.84, 0.74, vWNormal.y));
+        float rock = max(vSurf.g, (1.0 - smoothstep(0.74, 0.84, vWNormal.y)));
         float forest = vSurf.r;
         float gravel = vSurf.b;
         vec3 tw = triW(vWNormal);
