@@ -14,10 +14,11 @@
     "aerial": "tsx scripts/aerial-to-texture.ts",
     "models:env": "tsx scripts/build-env-models.ts",
     "test:e2e": "playwright test",
-    "test:e2e:update": "playwright test --update-snapshots"
+    "test:e2e:update": "playwright test --update-snapshots",
+    "check:character": "node tools/run-in-vite.mjs tools/check-character.ts"
   },
   "dependencies": {
-    "@dimforge/rapier3d-compat": "^0.19.2",
+    "@dimforge/rapier3d-compat": "0.19.2",
     "@react-three/drei": "^10.7.9",
     "@react-three/fiber": "^9.8.2",
     "@react-three/rapier": "^2.2.0",

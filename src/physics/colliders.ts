@@ -9,6 +9,7 @@ import type { Heightmap } from '../terrain/heightmap'
 import { layout, type BuildingKind } from '../world/layout'
 import { footprint, groundUnder } from '../scene/Buildings'
 import { treeSpots } from '../scene/Trees'
+import { placeTrees } from '../scene/Forest'
 import { bluffRocks } from '../scene/Bluffs'
 import { baleTransforms } from '../scene/Fields'
 
@@ -80,11 +81,14 @@ export function buildStaticColliders(R: Rapier, world: RAPIER.World, hm: Heightm
     }
   }
 
-  // Tree trunks (the canopy is above head height, so only the trunk blocks you).
-  for (const t of treeSpots(hm)) {
-    const s = t.scale
-    const [r, hh] = t.conifer ? [0.28 * s, 1.5 * s] : [0.38 * s, 3.5 * s]
-    add('tree', R.ColliderDesc.cylinder(hh, r).setTranslation(t.x, t.y + hh, t.z))
+  // Tree trunks, sized to the Quaternius models Forest.tsx picks for each spot. The crowns
+  // are left open: they're above head height, and solid crowns would keep yanking the camera.
+  for (const t of placeTrees(treeSpots(hm))) {
+    const s = t.spot.scale
+    const bare = !t.spot.conifer && t.spread === 1
+    const [r, height] = t.spot.conifer ? [0.2, 11] : bare ? [0.9, 10] : [0.8, 12]
+    const hh = height * s * 0.3 // trunk column up to ~60% of the tree's height
+    add('tree', R.ColliderDesc.cylinder(hh, r * s).setTranslation(t.spot.x, t.spot.y + hh, t.spot.z))
   }
 
   // Bluff outcrops and talus boulders: boxes that roughly fill each rock.

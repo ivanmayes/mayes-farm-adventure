@@ -51,7 +51,7 @@ e.g. `#cam=-60,50,330,95,-12` looks at the west bluff line. Start the character 
   climbing mini game.
 - Water: ponds get a bowl carved under them at load time (2-4 m deep) so you can swim
   (`src/world/water.ts`); creeks are shallow enough to wade.
-- `npx tsx tools/check-character.ts` runs the controller headless against the real farm data
+- `npm run check:character` runs the controller headless against the real farm data
   (speed, jump height, swimming, barn wall, bluff, flying, forest).
 
 ## Tests

@@ -2,7 +2,7 @@
  * Headless check of the character controller against the real farm data:
  * jogging speed, jump height, swimming in the house pond, the barn wall,
  * a bluff face, flying over it and landing, and walking through forest.
- *   npx tsx tools/check-character.ts
+ *   npm run check:character
  */
 import R from '@dimforge/rapier3d-compat'
 import * as THREE from 'three'
