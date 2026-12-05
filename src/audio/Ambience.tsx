@@ -12,7 +12,7 @@ import { coverGrid } from '../scene/WoodsFloor'
  *   birds   short synthesized songs by day, more of them in the woods
  *   insects a cricket chorus on summer and fall nights
  *   wind    a low, slowly gusting rush
- * Starts on the first click or key press (browsers require a gesture).
+ * Built while the farm loads; plays from the first click or key press (browsers require a gesture).
  * M mutes and unmutes (remembered between visits).
  */
 
@@ -144,12 +144,19 @@ export function Ambience({ hm }: { hm: Heightmap }) {
 
   useEffect(() => {
     if (TEST_MODE) return
+    // Build the audio graph and noise buffers while the farm loads. The context starts
+    // suspended (browsers need a gesture), so the first click or key press only resumes it.
+    const build = () => {
+      if (sound.current) return
+      try { sound.current = new Soundscape() } catch { return }
+      sound.current.master.gain.value = muted.current ? 0 : 1
+    }
+    const idle = typeof requestIdleCallback === 'function'
+      ? requestIdleCallback(build, { timeout: 3000 })
+      : window.setTimeout(build, 500)
     const start = () => {
-      if (!sound.current) {
-        try { sound.current = new Soundscape() } catch { return }
-        sound.current.master.gain.value = muted.current ? 0 : 1
-      }
-      void sound.current.ctx.resume()
+      build()
+      if (sound.current?.ctx.state === 'suspended') void sound.current.ctx.resume()
     }
     const key = (e: KeyboardEvent) => {
       if (e.code === 'KeyM' && !e.repeat) {
@@ -162,6 +169,8 @@ export function Ambience({ hm }: { hm: Heightmap }) {
     window.addEventListener('keydown', start)
     window.addEventListener('keydown', key)
     return () => {
+      if (typeof cancelIdleCallback === 'function') cancelIdleCallback(idle)
+      else window.clearTimeout(idle)
       window.removeEventListener('pointerdown', start)
       window.removeEventListener('keydown', start)
       window.removeEventListener('keydown', key)
