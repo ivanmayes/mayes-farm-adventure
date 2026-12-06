@@ -134,9 +134,12 @@ export const sfx = {
     tone(c, t, 'sine', 900 - 300 * size, 250, 0.12, 0.06, 0.003)
   },
   /** A skipping stone touching the water. */
-  plip() {
+  plip(n = 0) {
+    // n-th skip of a throw: each one a step up a pentatonic scale, so a long run climbs.
     const c = audio('plip')
-    if (c) tone(c, c.currentTime, 'sine', 1400, 600, 0.07, 0.07, 0.002)
+    const step = [0, 2, 4, 7, 9][n % 5] + 12 * Math.min(2, Math.floor(n / 5))
+    const f = 700 * 2 ** (step / 12)
+    if (c) tone(c, c.currentTime, 'sine', f * 2, f, 0.07, 0.07, 0.002)
   },
   /** Tin can knocked over. */
   clank(k = 0.7) {

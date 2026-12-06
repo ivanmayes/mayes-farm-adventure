@@ -327,7 +327,8 @@ export function Player({ hm }: { hm: Heightmap }) {
       s.camYaw -= inp.lookX
       // Up to ~20° below the head: further and the camera ends up in the ground looking up.
       s.camPitch = THREE.MathUtils.clamp(s.camPitch - inp.lookY, -1.35, 0.35)
-      s.camDist = THREE.MathUtils.clamp(s.camDist * Math.pow(1.15, inp.zoom), 1.6, 18)
+      // Aiming a tool that tilts (rocks) borrows the wheel / bumpers from the camera zoom.
+      if (!(aimState.tool?.tilt && aimState.aiming)) s.camDist = THREE.MathUtils.clamp(s.camDist * Math.pow(1.15, inp.zoom), 1.6, 18)
     }
     tmp.fwd.set(-Math.sin(s.camYaw), 0, -Math.cos(s.camYaw))
     tmp.right.set(Math.cos(s.camYaw), 0, -Math.sin(s.camYaw))
