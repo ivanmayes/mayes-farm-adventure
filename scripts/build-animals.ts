@@ -16,6 +16,8 @@
  * recoloured brown. Only the mesh moves, perpendicular to each bone, so the Wolf's
  * skeleton and clips still fit it. The shipped Bear.glb then gets its modelled black
  * bear body from Blender: python scripts/blender/props/bear.py <this Bear.glb> <out> (see there).
+ * Fox, Horse, Horse_White, Donkey, Cow and Bull are then smoothed in Blender, with real eyes:
+ * python scripts/blender/props/animals_smooth.py <this X.glb> <out> (see there).
  */
 import { existsSync, mkdirSync } from 'node:fs'
 import { join, resolve } from 'node:path'
