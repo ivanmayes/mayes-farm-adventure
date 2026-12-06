@@ -67,7 +67,8 @@ export async function playSwingGame(s: Session, base: string, game: string, leve
   const pumps: Record<string, number> = {}
   const kick = game === 'swing-shoe-kick'
   const cap = level === 'easy' ? 74 : 84
-  const want = Math.min(o.wantDeg ?? cap, cap)
+  // The bale starts at 5 m: about 50 degrees throws a boot that far (full height overshoots).
+  const want = Math.min(o.wantDeg ?? (kick ? 52 : cap), cap)
   let pumpedAt = -1e9, letGoAt = -1e9, flipAsked = false
   let current: SwingRecord | null = null
 

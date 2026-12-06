@@ -56,7 +56,7 @@ export function registerShoeKick(h?: Heightmap): () => void {
     blurb: 'Kick your boot off the swing onto the hay bale.',
     goal: 'Score the most points with 5 boots.',
     rules: [
-      'Swing, then kick at the right moment to send your boot flying.',
+      'Swing about half way up, then kick on the way forward. Higher swings throw farther.',
       'On top of the bale 3 points, and the bale moves back 1 m.',
       'Hit the side 2 points. Land within 1.5 m of it 1 point.',
     ],
