@@ -14,6 +14,8 @@ export interface GameEvents {
   'target:hit': { id: string; kind: string; points: number }
   'projectile:water': { kind: string; skips: number }
   'course:gate': { course: string; index: number; total: number }
+  /** A fish (or a boot) landed: species id, inches, pounds, and whether it beat the journal. */
+  'fishing:catch': { species: string; length: number; weight: number; newBest: boolean }
 }
 
 type Handler<K extends keyof GameEvents> = (e: GameEvents[K]) => void

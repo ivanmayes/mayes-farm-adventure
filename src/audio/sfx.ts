@@ -166,6 +166,24 @@ export const sfx = {
     const c = audio('pickup')
     if (c) tone(c, c.currentTime, 'sine', 600, 1200, 0.12, 0.08, 0.003)
   },
+  /** Fishing reel: one ratchet click (played a few times a second while reeling). */
+  reel(k = 0.5) {
+    const c = audio('reel')
+    if (c) burst(c, c.currentTime, 'bandpass', 3200, 2600, 0.03, 0.03 + 0.04 * k, 4)
+  },
+  /** Fishing line snapping: a sharp twang that drops away. */
+  snap() {
+    const c = audio('snap')
+    if (!c) return
+    const t = c.currentTime
+    tone(c, t, 'sawtooth', 1800, 220, 0.25, 0.08, 0.002)
+    burst(c, t, 'highpass', 4000, 1500, 0.06, 0.1, 0.7)
+  },
+  /** A fish nibbling the bobber: a tiny water tick. */
+  nibble() {
+    const c = audio('nibble')
+    if (c) tone(c, c.currentTime, 'sine', 1100, 800, 0.05, 0.04, 0.002)
+  },
 }
 
 /** Older name, kept for the trampoline. */

@@ -263,6 +263,8 @@ export function Player({ hm }: { hm: Heightmap }) {
 
   const tmp = useMemo(() => ({ fwd: new THREE.Vector3(), right: new THREE.Vector3(), dir: new THREE.Vector3(), q: new THREE.Quaternion(), e: new THREE.Euler() }), [])
   const pelvis = useMemo(() => model.getObjectByName('pelvis') ?? model.getObjectByName('Hips') ?? null, [model])
+  // The right hand, for things held in it (the fishing rod reads playerRequests.hand).
+  const handBone = useMemo(() => model.getObjectByName('hand_r') ?? model.getObjectByName('RightHand') ?? null, [model])
 
   /** Climb in: the character's collider goes away and the vehicle takes the controls. */
   const enter = (v: VehicleSim) => {
@@ -547,6 +549,7 @@ export function Player({ hm }: { hm: Heightmap }) {
       // Face the direction of travel (or the camera direction while hovering/swimming in place).
       // Flying always faces where the camera looks, so strafing banks and backing up leans back.
       if (motor.flying || aimingNow || (s.action && tool)) s.facing = faceAway(s.camYaw)
+      if (playerRequests.face !== null) { s.facing = playerRequests.face; playerRequests.face = null }
       else if (hv > 0.3) s.facing = Math.atan2(motor.actualVel.x, motor.actualVel.z)
       const cur = g.rotation.y
       let d = s.facing - cur
@@ -569,6 +572,8 @@ export function Player({ hm }: { hm: Heightmap }) {
       pivot.current?.rotation.set(s.air.dir * s.air.spin, s.air.twistDir * s.air.twist, 0)
       const flipping = s.air.dir !== 0 && motor.bouncing
       bouncePose.update(dt, { tuck: flipping && s.air.tucked ? 1 : 0, open: flipping && !s.air.tucked ? 1 : 0, wobble: s.wobbleT > 0 ? 1 : 0 })
+      if (handBone) handBone.getWorldPosition(playerRequests.hand)
+      else playerRequests.hand.set(motor.pos.x + Math.cos(g.rotation.y) * -0.25, motor.pos.y + 1.2, motor.pos.z + Math.sin(g.rotation.y) * 0.25)
     }
 
     // ---- Third-person camera ----

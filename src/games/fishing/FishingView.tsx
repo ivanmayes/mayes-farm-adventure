@@ -1,0 +1,275 @@
+/**
+ * What fishing looks like: the plank dock on the house pond (walkable), the rod
+ * rack and the mode sign, and while you fish the rod in your hand (bending with
+ * the tension), the line, the red-and-white bobber, the "!" on a bite, the
+ * hooked fish near the end and the catch held up. Reads fishing.ts each frame;
+ * no React state changes in the frame loop.
+ */
+import { useEffect, useMemo, useRef } from 'react'
+import { useFrame } from '@react-three/fiber'
+import { useRapier } from '@react-three/rapier'
+import * as THREE from 'three'
+import type { Heightmap } from '../../terrain/heightmap'
+import { sampleHeight } from '../../terrain/heightmap'
+import { DOCK, MODE_SIGN, ROD_RACK, addDockCollider, dockTop } from '../../world/fishingSpot'
+import { aimState } from '../aim'
+import { playerRequests } from '../playerApi'
+import { fishing, rodHeld, useFishingHud } from './fishing'
+import { NIBBLE_TIME } from './session'
+import { makeFish } from './fishMesh'
+import type { ModeId } from './species'
+
+const wood = new THREE.MeshStandardMaterial({ color: '#8a6a48', roughness: 0.9 })
+const darkWood = new THREE.MeshStandardMaterial({ color: '#5e4630', roughness: 0.95 })
+const rodMat = new THREE.MeshStandardMaterial({ color: '#2f3b2a', roughness: 0.4 })
+const reelMat = new THREE.MeshStandardMaterial({ color: '#c9c3b4', metalness: 0.6, roughness: 0.35 })
+const MODE_COLOUR: Record<ModeId, string> = { helper: '#5bab5b', normal: '#e0b040', pro: '#c8402f' }
+
+const ROD_LEN = 2.2
+const SEGMENTS = 5
+
+export function FishingView({ hm }: { hm: Heightmap }) {
+  return (
+    <>
+      <Dock hm={hm} />
+      <RackAndSign hm={hm} />
+      <RodAndLine />
+    </>
+  )
+}
+
+/** Planks on stringers and posts, plus the walkable collider. */
+function Dock({ hm }: { hm: Heightmap }) {
+  const { world, rapier } = useRapier()
+  useEffect(() => {
+    const c = addDockCollider(rapier, world, hm)
+    return () => { if (world.getCollider(c.handle)) world.removeCollider(c, false) }
+  }, [world, rapier, hm])
+  const group = useMemo(() => {
+    const g = new THREE.Group()
+    const top = dockTop(hm)
+    const len = DOCK.x1 - DOCK.x0
+    const plankW = 0.28
+    const n = Math.floor(len / (plankW + 0.03))
+    const plank = new THREE.BoxGeometry(plankW, DOCK.thickness * 0.5, DOCK.width)
+    for (let i = 0; i < n; i++) {
+      const m = new THREE.Mesh(plank, i % 3 ? wood : darkWood)
+      m.position.set(DOCK.x0 + 0.15 + i * (plankW + 0.03), top - DOCK.thickness * 0.25, DOCK.z)
+      m.castShadow = m.receiveShadow = true
+      g.add(m)
+    }
+    for (const side of [-1, 1]) {
+      const beam = new THREE.Mesh(new THREE.BoxGeometry(len, 0.14, 0.1), darkWood)
+      beam.position.set((DOCK.x0 + DOCK.x1) / 2, top - DOCK.thickness - 0.07, DOCK.z + side * (DOCK.width / 2 - 0.15))
+      g.add(beam)
+      for (let x = DOCK.x0 + 1.5; x <= DOCK.x1 + 0.01; x += 2.5) {
+        const ground = sampleHeight(hm, x, DOCK.z)
+        const h = top - ground + 0.3
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, h, 8), darkWood)
+        post.position.set(x, top - h / 2 + 0.05, DOCK.z + side * (DOCK.width / 2 - 0.1))
+        post.castShadow = true
+        g.add(post)
+      }
+    }
+    return g
+  }, [hm])
+  return <primitive object={group} />
+}
+
+function buildRod(): { root: THREE.Group; joints: THREE.Group[]; tip: THREE.Object3D } {
+  const root = new THREE.Group()
+  const joints: THREE.Group[] = []
+  let parent: THREE.Object3D = root
+  const seg = ROD_LEN / SEGMENTS
+  for (let i = 0; i < SEGMENTS; i++) {
+    const j = new THREE.Group()
+    if (i > 0) j.position.z = seg
+    const r0 = 0.014 - i * 0.0024, r1 = 0.014 - (i + 1) * 0.0024
+    const m = new THREE.Mesh(new THREE.CylinderGeometry(Math.max(0.003, r1), r0, seg, 6), i === 0 ? darkWood : rodMat)
+    m.rotation.x = Math.PI / 2
+    m.position.z = seg / 2
+    m.castShadow = true
+    j.add(m)
+    parent.add(j)
+    joints.push(j)
+    parent = j
+  }
+  const reel = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.03, 12), reelMat)
+  reel.rotation.z = Math.PI / 2
+  reel.position.set(0, -0.04, 0.12)
+  root.add(reel)
+  const tip = new THREE.Object3D()
+  tip.position.z = seg
+  parent.add(tip)
+  return { root, joints, tip }
+}
+
+/** The rack with a rod on it (empty while you hold it) and the mode sign, coloured by mode. */
+function RackAndSign({ hm }: { hm: Heightmap }) {
+  const rackRod = useRef<THREE.Group>(null)
+  const board = useRef<THREE.MeshStandardMaterial>(null)
+  const parts = useMemo(() => {
+    const g = new THREE.Group()
+    const ry = sampleHeight(hm, ROD_RACK.x, ROD_RACK.z)
+    for (const dz of [-0.6, 0.6]) {
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.09, 1.3, 0.09), darkWood)
+      post.position.set(ROD_RACK.x, ry + 0.65, ROD_RACK.z + dz)
+      post.castShadow = true
+      g.add(post)
+    }
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.08, 1.5), wood)
+    rail.position.set(ROD_RACK.x, ry + 1.15, ROD_RACK.z)
+    g.add(rail)
+    const sy = sampleHeight(hm, MODE_SIGN.x, MODE_SIGN.z)
+    const post = new THREE.Mesh(new THREE.BoxGeometry(0.09, 1.4, 0.09), darkWood)
+    post.position.set(MODE_SIGN.x, sy + 0.7, MODE_SIGN.z)
+    g.add(post)
+    return { g, ry, sy }
+  }, [hm])
+  const rod = useMemo(() => buildRod().root, [])
+  useFrame(() => {
+    if (rackRod.current) rackRod.current.visible = !rodHeld()
+    board.current?.color.set(MODE_COLOUR[useFishingHud.getState().mode])
+  })
+  return (
+    <>
+      <primitive object={parts.g} />
+      <group ref={rackRod} position={[ROD_RACK.x + 0.08, parts.ry + 0.05, ROD_RACK.z - 0.4]} rotation={[-1.25, 0, 0]}>
+        <primitive object={rod} />
+      </group>
+      <mesh position={[MODE_SIGN.x, parts.sy + 1.25, MODE_SIGN.z]} castShadow>
+        <boxGeometry args={[0.06, 0.45, 0.8]} />
+        <meshStandardMaterial ref={board} color={MODE_COLOUR.normal} roughness={0.8} />
+      </mesh>
+    </>
+  )
+}
+
+const LINE_PTS = 16
+const v = { a: new THREE.Vector3(), b: new THREE.Vector3(), d: new THREE.Vector3(), p: new THREE.Vector3() }
+
+/** The rod in the hand, the line, the bobber, the bite marker and the fish. */
+function RodAndLine() {
+  const rod = useMemo(() => buildRod(), [])
+  const line = useMemo(() => {
+    const geo = new THREE.BufferGeometry()
+    geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(LINE_PTS * 3), 3))
+    const l = new THREE.Line(geo, new THREE.LineBasicMaterial({ color: '#f4f1e8', transparent: true, opacity: 0.85 }))
+    l.frustumCulled = false
+    return l
+  }, [])
+  const bobber = useMemo(() => {
+    const g = new THREE.Group()
+    const top = new THREE.Mesh(new THREE.SphereGeometry(0.05, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#d8322a', roughness: 0.4 }))
+    const bot = new THREE.Mesh(new THREE.SphereGeometry(0.05, 14, 8, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#f6f3ea', roughness: 0.4 }))
+    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.05, 6), new THREE.MeshStandardMaterial({ color: '#d8322a' }))
+    stem.position.y = 0.065
+    g.add(top, bot, stem)
+    return g
+  }, [])
+  const marker = useMemo(() => {
+    const m = new THREE.MeshBasicMaterial({ color: '#f0c86a', depthTest: false })
+    const g = new THREE.Group()
+    const bar = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.3, 0.08), m)
+    bar.position.y = 0.25
+    const dot = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 6), m)
+    g.add(bar, dot)
+    g.renderOrder = 11
+    return g
+  }, [])
+  const fishGroup = useRef<THREE.Group>(null)
+  const shown = useRef<{ key: string; obj: THREE.Object3D | null }>({ key: '', obj: null })
+
+  useFrame(({ clock }) => {
+    const s = fishing.session
+    const held = rodHeld()
+    rod.root.visible = held
+    const t = clock.elapsedTime
+    const out = s.lineOut && s.state !== 'landed'
+    // Where the rod points: at the bobber while the line is out, else where you look.
+    const hand = playerRequests.hand
+    const target = s.state === 'flying' && fishing.lure ? fishing.lure.pos : s.bobber
+    if (out) v.d.set(target.x - hand.x, 0, target.z - hand.z)
+    else v.d.set(aimState.dir.x, 0, aimState.dir.z)
+    if (v.d.lengthSq() < 1e-6) v.d.set(0, 0, 1)
+    v.d.normalize()
+    const tension = s.state === 'fight' ? s.fight!.tension : s.state === 'bite' ? 0.4 : 0
+    if (held) {
+      rod.root.position.copy(hand)
+      const pitch = out ? 0.6 - tension * 0.25 : 0.9
+      rod.root.rotation.set(-pitch, Math.atan2(v.d.x, v.d.z), 0, 'YXZ')
+      const shake = s.state === 'fight' && tension > 0.85 ? Math.sin(t * 60) * 0.02 : 0
+      rod.joints.forEach((j, i) => { if (i > 0) j.rotation.x = tension * 0.09 * i + shake })
+    }
+
+    // Bobber.
+    bobber.visible = held && s.lineOut && s.state !== 'landed'
+    marker.visible = false
+    if (bobber.visible) {
+      if (s.state === 'flying') bobber.position.copy(target as THREE.Vector3)
+      else {
+        let dip = Math.sin(t * 2.1) * 0.012
+        if (s.state === 'floating' && s.sinceNibble < NIBBLE_TIME) dip -= Math.sin((s.sinceNibble / NIBBLE_TIME) * Math.PI) * 0.05
+        if (s.state === 'bite') dip -= 0.1 + Math.sin(t * 25) * 0.02
+        if (s.state === 'fight') dip -= 0.04 + tension * 0.05
+        bobber.position.set(s.bobber.x, s.bobber.y + dip, s.bobber.z)
+      }
+      if (s.state === 'bite') {
+        marker.visible = true
+        marker.position.set(s.bobber.x, s.bobber.y + 0.5 + Math.sin(t * 10) * 0.04, s.bobber.z)
+        marker.scale.setScalar(1 + Math.sin(t * 12) * 0.1)
+      }
+    }
+
+    // Line: rod tip to bobber, sagging when slack.
+    line.visible = bobber.visible
+    if (line.visible) {
+      rod.root.updateMatrixWorld(true)
+      rod.tip.getWorldPosition(v.a)
+      v.b.copy(bobber.position).setY(bobber.position.y + 0.09)
+      const sag = s.state === 'flying' ? 0 : (1 - Math.min(1, tension)) * 0.06 * v.a.distanceTo(v.b)
+      const pos = line.geometry.attributes.position as THREE.BufferAttribute
+      for (let i = 0; i < LINE_PTS; i++) {
+        const k = i / (LINE_PTS - 1)
+        v.p.lerpVectors(v.a, v.b, k)
+        v.p.y -= sag * 4 * k * (1 - k)
+        pos.setXYZ(i, v.p.x, v.p.y, v.p.z)
+      }
+      pos.needsUpdate = true
+    }
+
+    // The fish: under the bobber in the last 4 m of the fight, then held up after landing.
+    const g = fishGroup.current
+    if (!g) return
+    const fight = s.state === 'fight' && s.fight && s.fight.distance < 4
+    const landed = fishing.held
+    const key = landed ? `held:${landed.species.id}:${landed.length}` : fight ? `fight:${s.species!.id}:${s.length}` : ''
+    if (key !== shown.current.key) {
+      if (shown.current.obj) g.remove(shown.current.obj)
+      const sp = landed?.species ?? s.species
+      shown.current = { key, obj: key && sp ? makeFish(sp, landed?.length ?? s.length) : null }
+      if (shown.current.obj) g.add(shown.current.obj)
+    }
+    const obj = shown.current.obj
+    if (!obj) return
+    if (landed) {
+      // Hanging from the hand, nose up, slowly turning to show it off.
+      obj.position.set(hand.x, hand.y - 0.05, hand.z)
+      obj.rotation.set(-Math.PI / 2, 0, 0)
+      obj.rotateOnWorldAxis(THREE.Object3D.DEFAULT_UP, t * 1.5)
+    } else {
+      obj.position.set(s.bobber.x, s.bobber.y - 0.12, s.bobber.z)
+      obj.rotation.set(0, Math.atan2(-v.d.x, -v.d.z) + Math.sin(t * 9) * 0.5, Math.sin(t * 7) * 0.3)
+    }
+  })
+
+  return (
+    <>
+      <primitive object={rod.root} />
+      <primitive object={line} />
+      <primitive object={bobber} />
+      <primitive object={marker} />
+      <group ref={fishGroup} />
+    </>
+  )
+}
