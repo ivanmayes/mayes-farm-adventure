@@ -379,6 +379,26 @@ export const sfx = {
     const c = audio('huff')
     if (c) burst(c, c.currentTime, 'lowpass', 500, 150, 0.4, 0.15 * k, 0.7)
   },
+  /**
+   * Score boards: a bright chime run with a shimmer. 0 = a new personal best, 1 = a podium place,
+   * 2 = a family record (longer, higher, with a low "ta-da" under it). `pitch` lifts it (a pitch ladder).
+   */
+  cheer(level: 0 | 1 | 2 = 0, pitch = 1) {
+    const c = audio('cheer')
+    if (!c) return
+    const t = c.currentTime
+    const notes = level === 2 ? [784, 988, 1175, 1568, 1976] : level === 1 ? [659, 880, 1109, 1319] : [784, 1047, 1319]
+    notes.forEach((f, i) => {
+      const last = i === notes.length - 1
+      tone(c, t + i * 0.08, 'sine', f * pitch, f * pitch, last ? 0.9 : 0.22, last ? 0.12 : 0.09, 0.004)
+      tone(c, t + i * 0.08, 'triangle', f * 2 * pitch, f * 2 * pitch, 0.15, 0.025, 0.003)
+    })
+    burst(c, t + notes.length * 0.08, 'highpass', 6000, 9000, 0.5 + 0.2 * level, 0.03 + 0.015 * level, 0.8)
+    if (level === 2) {
+      tone(c, t, 'triangle', 262, 262, 0.25, 0.08, 0.01)
+      tone(c, t + 0.3, 'triangle', 392, 392, 0.9, 0.09, 0.01)
+    }
+  },
 }
 
 /** Older name, kept for the trampoline. */
