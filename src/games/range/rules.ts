@@ -38,7 +38,35 @@ export const LAYOUT = {
   sign: { dx: -3.4, dz: 1.4 },
 } as const
 
-export const POINTS = { can: 10, goldCan: 30, balloon: 20, tin: 40, pyramid: 50 } as const
+export const POINTS = { can: 10, goldCan: 30, balloon: 20, tin: 40, pyramid: 50, critter: 25, clay: 40 } as const
+
+/**
+ * Plywood critters that flip up somewhere downrange for a moment, then drop (both rounds,
+ * after `first` seconds). One at a time; `gap` is the wait between them (seconds, min-max).
+ */
+export const CRITTER = {
+  // Off to the sides, where the can table, balloons and boards don't hide them; each on a stump.
+  // Left ones sit wide of board L as seen from the over-the-shoulder camera (0.95 m right).
+  spots: [{ dx: -5.5, dz: -15 }, { dx: 3.9, dz: -15 }, { dx: -7, dz: -22.5 }, { dx: 5.0, dz: -24 }, { dx: 6.2, dz: -19 }],
+  up: 2.4, gap: [1.2, 3], first: 6, radius: 0.34, height: 0.85, stump: 0.5,
+} as const
+
+/**
+ * The clay finale: the last `finale` seconds of round 2, a trap off to the west throws clays
+ * across the lane every `every` seconds. Each flies `flight` seconds from `from` to `to`
+ * (offsets from the firing line), peaking `peak` metres above the trap.
+ */
+export const CLAY = { finale: 20, every: 2.2, flight: 2.6, peak: 3, radius: 0.2, from: { dx: -9, dz: -19 }, to: { dx: 8, dz: -22 } } as const
+
+/** Where a clay is `t` seconds into its flight (offsets from the firing line, metres above the trap's ground). */
+export function clayAt(t: number): { dx: number; dz: number; up: number } {
+  const k = Math.min(1, Math.max(0, t / CLAY.flight))
+  return {
+    dx: CLAY.from.dx + (CLAY.to.dx - CLAY.from.dx) * k,
+    dz: CLAY.from.dz + (CLAY.to.dz - CLAY.from.dz) * k,
+    up: 1 + 4 * CLAY.peak * k * (1 - k),
+  }
+}
 
 /**
  * The can pyramid, 3-2-1 on the plank: each can's offset along the plank, its
@@ -123,4 +151,4 @@ export const HELPERS: Record<HelperLevel, { name: string; pad: number; rangefind
  * The scope while aiming (Ivan 2026-12-06: a reticle with lines for each distance instead of the
  * arc). The targets stand 10-20 m out; the backstop is at 27 m.
  */
-export const SCOPE = { zoom: 1.8, marks: [10, 15, 20, 25] }
+export const SCOPE = { zoom: 1.3, marks: [10, 15, 20, 25] }

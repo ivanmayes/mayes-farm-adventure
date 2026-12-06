@@ -65,10 +65,10 @@ const { tickTargets, getTarget, listTargets } = await import('../src/games/targe
 const { aimState, updateAim } = await import('../src/games/aim.ts')
 const { nearestInteractable } = await import('../src/games/interact.ts')
 const { registerCatalog } = await import('../src/games/catalog.ts')
-const { RANGE_ID, rangeState, switchRangeTool } = await import('../src/games/range/range.ts')
+const { RANGE_ID, rangeState, switchRangeTool, critterId, CLAY_ID } = await import('../src/games/range/range.ts')
 const { setHelperLevel } = await import('../src/games/range/helper.ts')
 const { rangeSpots } = await import('../src/games/range/spots.ts')
-const { RANGE, ROUND_SECONDS } = await import('../src/games/range/rules.ts')
+const { RANGE, ROUND_SECONDS, CRITTER, CLAY } = await import('../src/games/range/rules.ts')
 
 await R.init()
 const meta = JSON.parse(readFileSync('public/terrain/meta.json', 'utf8'))
@@ -79,7 +79,7 @@ const world = new R.World({ x: 0, y: -9.81, z: 0 })
 const statics = buildStaticColliders(R, world, hm)
 world.step()
 initProjectiles(R, world, hm)
-check(statics.counts.range === 7 + 2 + 1, `range colliders: 7 backstop bales, 2 board bales, the plank (${statics.counts.range})`)
+check(statics.counts.range === 7 + 2 + 1 + 5, `range colliders: 7 backstop bales, 2 board bales, the plank, 5 critter stumps (${statics.counts.range})`)
 
 const spots = rangeSpots(hm)
 const hand = new THREE.Vector3(RANGE.x + 0.25, spots.start.y + 1.55, RANGE.z)
@@ -101,8 +101,9 @@ check(nearestInteractable(spots.sign.x, spots.sign.z)?.label.startsWith('helper:
 const tick = (secs: number) => { const dt = 1 / 60; for (let i = 0; i < Math.round(secs / dt); i++) { tickActivities(dt, { x: RANGE.x, z: RANGE.z }); tickProjectiles(dt); tickTargets(dt) } }
 
 /** Fire the held tool so it lands on (x, y, z): the low ballistic solution for its speed and gravity. */
-function shootAt(x: number, y: number, z: number) {
+function shootAt(x: number, y: number, z: number, from = hand) {
   const tool = aimState.tool!
+  const hand = from
   const v = tool.speed, g = tool.gravity ?? 9.81
   const dx = x - hand.x, dz = z - hand.z, h = y - hand.y
   const d = Math.hypot(dx, dz)
@@ -203,6 +204,25 @@ check(aimState.tool!.ammo === 0 && rangeState()!.darts === 0, `six darts and it'
 tick(1.6)
 check(aimState.tool!.ammo === 6 && rangeState()!.darts === 6, `reloaded after 1.5 s (${aimState.tool!.ammo})`)
 
+// Critters: one at a time flips up somewhere downrange, drops when you're too slow, scores when hit.
+{
+  let up = -1
+  for (let i = 0; i < 600 && up < 0; i++) { tick(1 / 60); up = rangeState()!.critter }
+  const ups = CRITTER.spots.map((_, i) => getTarget(critterId(i))!.up)
+  check(up >= 0 && ups.filter(Boolean).length === 1, `a critter flips up (#${up}), one at a time`)
+  tick(CRITTER.up + 0.1)
+  check(!getTarget(critterId(up))!.up, '...and drops again if nobody hits it')
+  let next = -1
+  for (let i = 0; i < 600 && next < 0; i++) { tick(1 / 60); next = rangeState()!.critter }
+  const c = getTarget(critterId(next))!
+  const before = activityState().running!.score
+  // From 2 m in front of the critter, so nothing else in the lane is in the way.
+  shootAt(c.x, c.y + CRITTER.height * 0.45, c.z, new THREE.Vector3(c.x, c.y + 0.6, c.z + 2))
+  tick(1)
+  const got = activityState().running!.score - before
+  check(!c.up && got >= 25, `hitting a critter scores ${got}`)
+}
+
 // Round 2.
 tick(ROUND_SECONDS - activityState().running!.elapsed + 0.5)
 const r2 = rangeState()!
@@ -211,8 +231,26 @@ const tinX0 = getTarget('range:tin')!.x
 tick(1)
 check(Math.abs(getTarget('range:tin')!.x - tinX0) > 0.3, 'the tin slides along the clothesline')
 
+// The clay finale: the last seconds of round 2, clays across the lane.
+tick(2 * ROUND_SECONDS - CLAY.finale - activityState().running!.elapsed + 0.2)
+check(rangeState()!.finale === true, 'the clay finale starts near the end of round 2')
+let flying = false
+for (let i = 0; i < 300 && !flying; i++) { tick(1 / 60); flying = rangeState()!.clay }
+const clay = getTarget(CLAY_ID)!
+const cx0 = clay.x
+tick(0.3)
+check(flying && clay.up && clay.x > cx0 + 0.5, `a clay flies across the lane (${cx0.toFixed(1)} -> ${clay.x.toFixed(1)})`)
+{
+  const before = activityState().running!.score
+  const near = new THREE.Vector3(clay.x + 0.1, clay.y, clay.z + 0.6) // close, so the clay barely moves before the dart gets there
+  const tl = aimState.tool!
+  tl.fire({ origin: near, dir: new THREE.Vector3(0, 0, -1), power: 1, speed: 40, velocity: new THREE.Vector3(0, 0, -40) })
+  tick(0.2)
+  check(!clay.up && activityState().running!.score - before >= 40, `hitting a clay scores (${activityState().running!.score - before}, up ${clay.up}, tool ${tl.id}, y ${clay.y.toFixed(2)})`)
+}
+
 // The end.
-tick(ROUND_SECONDS + 1)
+tick(2 * ROUND_SECONDS - activityState().running!.elapsed + 1)
 const res = useActivityHud.getState().result
 check(activityState().running === null && res?.completed === true, `the run ends at two minutes (${res?.value} points)`)
 check(typeof res?.note === 'string' && res.note.length > 0, `the results card names a ribbon or what's next (${res?.note})`)

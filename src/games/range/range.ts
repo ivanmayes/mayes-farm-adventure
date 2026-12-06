@@ -22,7 +22,7 @@ import { sfx } from '../../audio/sfx'
 import { RANGE_DIFFICULTY, helperLevel, registerHelperSign } from './helper'
 import { rangeSpots, type RangeSpots } from './spots'
 import {
-  BALLOON, BLASTER, BOARD, BOARD_REST, CAN, HELPERS, LAYOUT, POINTS, PYRAMID, ROUND_SECONDS, SCOPE, TIN,
+  BALLOON, BLASTER, BOARD, BOARD_REST, CAN, CLAY, CRITTER, HELPERS, RANGE, clayAt, LAYOUT, POINTS, PYRAMID, ROUND_SECONDS, SCOPE, TIN,
   Streak, fallsWith, nextRibbon, ribbonFor, ringPoints, type HelperLevel,
 } from './rules'
 
@@ -59,6 +59,15 @@ export class RangeSession {
   boardRest: Record<string, number> = {}
   darts = BLASTER.magazine
   reload = 0
+  /** The critter that's up (index into spots.critters) or -1, how long it stays, and the wait for the next. */
+  critter = -1
+  critterLeft = 0
+  critterWait: number = CRITTER.first
+  lastCritter = -1
+  /** Clay finale: on once round 2 reaches it; seconds to the next throw; each clay's flight time (-1: none). */
+  finale = false
+  clayWait = 0
+  clayT = -1
   /** Hit marks on each bullseye, in the board's plane: x right, y up from the centre. */
   marks: Record<string, { x: number; y: number }[]> = {}
   /** Shots already counted as a hit or a miss. */
@@ -84,6 +93,8 @@ const canId = (i: number) => `range:can:${i}`
 export const balloonId = (i: number) => `range:balloon:${i}`
 const boardId = (id: string) => `range:board:${id}`
 export const TIN_ID = 'range:tin'
+export const critterId = (i: number) => `range:critter:${i}`
+export const CLAY_ID = 'range:clay'
 
 /** Points with the streak multiplier, shown in the middle of the screen. */
 /** Scores, and floats the points up from `at` (where the hit was) when given. */
@@ -151,6 +162,17 @@ function onTargetHit(s: RangeSession, t: Target, point: THREE.Vector3, p: Projec
     fx.pop(t.x, t.y, t.z, t.colour)
     sfx.pop()
     s.balloonTimers[Number(t.id.slice('range:balloon:'.length))] = 2.5
+  } else if (t.id.startsWith('range:critter:')) {
+    score(s, POINTS.critter, 'Critter!', { x: t.x, y: t.y + CRITTER.height, z: t.z })
+    sfx.thunk(0.8)
+    s.critter = -1
+    s.critterWait = gapFor(s)
+  } else if (t.id === CLAY_ID) {
+    score(s, POINTS.clay, 'Clay!', t)
+    fx.pop(t.x, t.y, t.z, '#e8763a')
+    sfx.clank(0.6)
+    fx.hit(true)
+    s.clayT = -1
   } else if (t.id === TIN_ID) {
     score(s, POINTS.tin, 'Tin!', t)
     fx.hit(true)
@@ -211,6 +233,8 @@ function onStart(run: Run, hm: Heightmap) {
     s.offs.push(registerTarget({ id: balloonId(i), kind: 'balloon', ...at, radius: BALLOON.radius, points: POINTS.balloon, colour: BALLOON_COLOURS[i % BALLOON_COLOURS.length], hitPad: s.pad }))
   })
   const c = s.spots.line.centre
+  s.spots.critters.forEach((c, i) => s.offs.push(registerTarget({ id: critterId(i), kind: 'custom', x: c.x, y: c.y, z: c.z, radius: CRITTER.radius, height: CRITTER.height, points: POINTS.critter, hitPad: s.pad, up: false })))
+  s.offs.push(registerTarget({ id: CLAY_ID, kind: 'custom', x: s.spots.trap.x, y: s.spots.trap.y, z: s.spots.trap.z, radius: CLAY.radius, points: POINTS.clay, hitPad: s.pad, up: false }))
   s.offs.push(registerTarget({ id: TIN_ID, kind: 'custom', x: c.x, y: c.y + LAYOUT.line.tinY, z: c.z, radius: TIN.radius, points: POINTS.tin, hitPad: s.pad, up: false }))
 }
 
@@ -262,10 +286,61 @@ function onTick(run: Run, dt: number) {
       if (s.tinHidden <= 0) resetTarget(TIN_ID)
     }
   }
+  tickCritters(s, dt)
+  tickClays(s, run, dt)
   // Wind on slingshot pellets, gusting a little.
   const gust = s.wind * (0.75 + 0.25 * Math.sin(run.elapsed * 0.7))
   if (gust) for (const p of liveProjectiles()) if (p.kind === 'pellet' && !p.resting) p.vel.x += gust * dt
   setStatus(statusLine(s, run.score))
+}
+
+const gapFor = (_s: RangeSession) => CRITTER.gap[0] + Math.random() * (CRITTER.gap[1] - CRITTER.gap[0])
+
+/** One plywood critter at a time flips up somewhere new, then drops if you're too slow. */
+function tickCritters(s: RangeSession, dt: number) {
+  if (s.critter >= 0) {
+    const t = getTarget(critterId(s.critter))
+    if (!t?.up) { s.critter = -1; s.critterWait = gapFor(s); return }
+    s.critterLeft -= dt
+    if (s.critterLeft <= 0) { t.up = false; t.downFor = 0; s.critter = -1; s.critterWait = gapFor(s) }
+    return
+  }
+  s.critterWait -= dt
+  if (s.critterWait > 0 || s.finale) return
+  let i = Math.floor(Math.random() * s.spots.critters.length)
+  if (i === s.lastCritter) i = (i + 1) % s.spots.critters.length
+  s.critter = s.lastCritter = i
+  s.critterLeft = CRITTER.up
+  resetTarget(critterId(i))
+  sfx.creak(0.4)
+}
+
+/** The clay finale at the end of round 2: clays thrown across the lane. */
+function tickClays(s: RangeSession, run: Run, dt: number) {
+  if (!s.finale && s.round === 2 && run.elapsed >= 2 * ROUND_SECONDS - CLAY.finale) {
+    s.finale = true
+    s.clayWait = 1
+    shout('Clay finale!')
+    sfx.ding(0.8)
+  }
+  if (!s.finale) return
+  const t = getTarget(CLAY_ID)
+  if (!t) return
+  if (s.clayT >= 0 && t.up) {
+    s.clayT += dt
+    const c = clayAt(s.clayT)
+    t.x = RANGE.x + c.dx; t.z = RANGE.z + c.dz; t.y = s.spots.trap.y + c.up
+    if (s.clayT >= CLAY.flight) { t.up = false; s.clayT = -1 }
+  } else if (s.clayT >= 0) s.clayT = -1
+  s.clayWait -= dt
+  if (s.clayWait <= 0 && s.clayT < 0) {
+    s.clayWait = CLAY.every
+    s.clayT = 0
+    const c = clayAt(0)
+    Object.assign(t, { x: RANGE.x + c.dx, y: s.spots.trap.y + c.up, z: RANGE.z + c.dz })
+    resetTarget(CLAY_ID)
+    sfx.whoosh(0.5)
+  }
 }
 
 function statusLine(s: RangeSession, score: number) {
@@ -324,6 +399,7 @@ export function rangeState() {
   const s = session
   return s ? {
     round: s.round, tool: s.tool, level: s.level, wind: s.wind, streak: s.streak.count,
+    critter: s.critter, finale: s.finale, clay: s.clayT >= 0,
     cansUp: s.cansUp.filter(Boolean).length, hits: s.hits, misses: s.misses,
     tinUp: getTarget(TIN_ID)?.up ?? false, darts: s.darts, resting: Object.keys(s.boardRest).filter((id) => s.boardRest[id] > 0), marks: Object.fromEntries(Object.entries(s.marks).map(([k, v]) => [k, v.length])),
   } : null
