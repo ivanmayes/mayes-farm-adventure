@@ -1,0 +1,266 @@
+[
+{
+"x": -480,
+"z": -870,
+"lat": 36.078999429379515,
+"lon": -93.65113988663609,
+"h": 464.97739340375506,
+"url": "https://earth.google.com/web/@36.07899943,-93.65113989,465.0a,1300d,15y,0h,0t,0r/data=ChYqEAgBEgoyMDE5LTA0LTE1GAFCAggB"
+},
+{
+"x": 20,
+"z": -870,
+"lat": 36.07902946966255,
+"lon": -93.6455870095181,
+"h": 481.5425176579592,
+"url": "https://earth.google.com/web/@36.07902947,-93.64558701,481.5a,1300d,15y,0h,0t,0r/data=ChYqEAgBEgoyMDE5LTA0LTE1GAFCAggB"
+},
+{
+"x": 520,
+"z": -870,
+"lat": 36.0790592526988,
+"lon": -93.6400341242155,
+"h": 435.782410807925,
+"url": "https://earth.google.com/web/@36.07905925,-93.64003412,435.8a,1300d,15y,0h,0t,0r/data=ChYqEAgBEgoyMDE5LTA0LTE1GAFCAggB"
+},
+{
+"x": -480,
+"z": -690,
+"lat": 36.07737668572647,
+"lon": -93.65112650789689,
+"h": 427.33740331373724,
+"url": "https://earth.google.com/web/@36.07737669,-93.65112651,427.3a,1300d,15y,0h,0t,0r/data=ChYqEAgBEgoyMDE5LTA0LTE1GAFCAggB"
+},
+{
+"x": 20,
+"z": -690,
+"lat": 36.07740672423283,
+"lon": -93.64557374485244,
+"h": 464.6137739727951,
+"url": "https://earth.google.com/web/@36.07740672,-93.64557374,464.6a,1300d,15y,0h,0t,0r/data=ChYqEAgBEgoyMDE5LTA0LTE1GAFCAggB"
+},
+{
+"x": 520,
+"z": -690,
+"lat": 36.0774365055076,
+"lon": -93.64002097362413,
+"h": 437.3573778106627,
+"url": "https://earth.google.com/web/@36.07743651,-93.64002097,437.4a,1300d,15y,0h,0t,0r/data=ChYqEAgBEgoyMDE5LTA0LTE1GAFCAggB"
+},
+{
+"x": -480,
+"z": -510,
+"lat": 36.07575394162745,
+"lon": -93.65111313023074,
+"h": 419.3420790211509,
+"url": "https://earth.google.com/web/@36.07575394,-93.65111313,419.3a,1300d,15y,0h,0t,0r/data=ChYqEAgBEgoyMDE5LTA0LTE1GAFCAggB"
+},
+{
+"x": 20,
+"z": -510,
+"lat": 36.07578397835718,
+"lon": -93.64556048125073,
+"h": 432.6991762246967,
+"url": "https://earth.google.com/web/@36.07578398,-93.64556048,432.7a,1300d,15y,0h,0t,0r/data=ChYqEAgBEgoyMDE5LTA0LTE1GAFCAggB"
+},
+{
+"x": 520,
+"z": -510,
+"lat": 36.07581375787056,
+"lon": -93.64000782408752,
+"h": 462.42990579276955,
+"url": "https://earth.google.com/web/@36.07581376,-93.64000782,462.4a,1300d,15y,0h,0t,0r/data=ChYqEAgBEgoyMDE5LTA0LTE1GAFCAggB"
+},
+{
+"x": -480,
+"z": -330,
+"lat": 36.07413119708245,
+"lon": -93.65109975363754,
+"h": 424.81788642821016,
+"url": "https://earth.google.com/web/@36.07413120,-93.65109975,424.8a,1300d,15y,0h,0t,0r/data=ChYqEAgBEgoyMDE5LTA0LTE1GAFCAggB"
+},
+{
+"x": 20,
+"z": -330,
+"lat": 36.07416123203565,
+"lon": -93.64554721871285,
+"h": 424.97710440389676,
+"url": "https://earth.google.com/web/@36.07416123,-93.64554722,425.0a,1300d,15y,0h,0t,0r/data=ChYqEAgBEgoyMDE5LTA0LTE1GAFCAggB"
+},
+{
+"x": 520,
+"z": -330,
+"lat": 36.07419100978769,
+"lon": -93.63999467560558,
+"h": 485.761794013654,
+"url": "https://earth.google.com/web/@36.07419101,-93.63999468,485.8a,1300d,15y,0h,0t,0r/data=ChYqEAgBEgoyMDE5LTA0LTE1GAFCAggB"
+},
+{
+"x": -480,
+"z": -150,
+"lat": 36.072508452098326,
+"lon": -93.65108637810071,
+"h": 462.9613495764802,
+"url": "https://earth.google.com/web/@36.07250845,-93.65108638,463.0a,1300d,15y,0h,0t,0r/data=ChYqEAgBEgoyMDE5LTA0LTE1GAFCAggB"
+},
+{
+"x": 20,
+"z": -150,
+"lat": 36.072538485275054,
+"lon": -93.6455339572223,
+"h": 439.1023207604171,
+"url": "https://earth.google.com/web/@36.07253849,-93.64553396,439.1a,1300d,15y,0h,0t,0r/data=ChYqEAgBEgoyMDE5LTA0LTE1GAFCAggB"
+},
+{
+"x": 520,
+"z": -150,
+"lat": 36.07256826126583,
+"lon": -93.639981528162,
+"h": 504.7453102228816,
+"url": "https://earth.google.com/web/@36.07256826,-93.63998153,504.7a,1300d,15y,0h,0t,0r/data=ChYqEAgBEgoyMDE5LTA0LTE1GAFCAggB"
+},
+{
+"x": -480,
+"z": 30,
+"lat": 36.07088570666138,
+"lon": -93.65107300365318,
+"h": 495.9130157608075,
+"url": "https://earth.google.com/web/@36.07088571,-93.65107300,495.9a,1300d,15y,0h,0t,0r/data=ChYqEAgBEgoyMDE5LTA0LTE1GAFCAggB"
+},
+{
+"x": 20,
+"z": 30,
+"lat": 36.0709157380617,
+"lon": -93.64552069681179,
+"h": 428.79618422610906,
+"url": "https://earth.google.com/web/@36.07091574,-93.64552070,428.8a,1300d,15y,0h,0t,0r/data=ChYqEAgBEgoyMDE5LTA0LTE1GAFCAggB"
+},
+{
+"x": 520,
+"z": 30,
+"lat": 36.07094551229131,
+"lon": -93.63996838178915,
+"h": 493.50107858858223,
+"url": "https://earth.google.com/web/@36.07094551,-93.63996838,493.5a,1300d,15y,0h,0t,0r/data=ChYqEAgBEgoyMDE5LTA0LTE1GAFCAggB"
+},
+{
+"x": -480,
+"z": 210,
+"lat": 36.06926296078532,
+"lon": -93.65105963026186,
+"h": 515.6797122828718,
+"url": "https://earth.google.com/web/@36.06926296,-93.65105963,515.7a,1300d,15y,0h,0t,0r/data=ChYqEAgBEgoyMDE5LTA0LTE1GAFCAggB"
+},
+{
+"x": 20,
+"z": 210,
+"lat": 36.06929299040934,
+"lon": -93.64550743744846,
+"h": 438.31268566478224,
+"url": "https://earth.google.com/web/@36.06929299,-93.64550744,438.3a,1300d,15y,0h,0t,0r/data=ChYqEAgBEgoyMDE5LTA0LTE1GAFCAggB"
+},
+{
+"x": 520,
+"z": 210,
+"lat": 36.06932276287782,
+"lon": -93.6399552364545,
+"h": 471.83237273534286,
+"url": "https://earth.google.com/web/@36.06932276,-93.63995524,471.8a,1300d,15y,0h,0t,0r/data=ChYqEAgBEgoyMDE5LTA0LTE1GAFCAggB"
+},
+{
+"x": -480,
+"z": 390,
+"lat": 36.06764021446334,
+"lon": -93.65104625794315,
+"h": 505.26169284673,
+"url": "https://earth.google.com/web/@36.06764021,-93.65104626,505.3a,1300d,15y,0h,0t,0r/data=ChYqEAgBEgoyMDE5LTA0LTE1GAFCAggB"
+},
+{
+"x": 20,
+"z": 390,
+"lat": 36.06767024231108,
+"lon": -93.6454941791486,
+"h": 437.5381117290096,
+"url": "https://earth.google.com/web/@36.06767024,-93.64549418,437.5a,1300d,15y,0h,0t,0r/data=ChYqEAgBEgoyMDE5LTA0LTE1GAFCAggB"
+},
+{
+"x": 520,
+"z": 390,
+"lat": 36.06770001301852,
+"lon": -93.63994209217415,
+"h": 451.01784980571944,
+"url": "https://earth.google.com/web/@36.06770001,-93.63994209,451.0a,1300d,15y,0h,0t,0r/data=ChYqEAgBEgoyMDE5LTA0LTE1GAFCAggB"
+},
+{
+"x": -480,
+"z": 570,
+"lat": 36.0660174676954,
+"lon": -93.651032886697,
+"h": 505.1003232767773,
+"url": "https://earth.google.com/web/@36.06601747,-93.65103289,505.1a,1300d,15y,0h,0t,0r/data=ChYqEAgBEgoyMDE5LTA0LTE1GAFCAggB"
+},
+{
+"x": 20,
+"z": 570,
+"lat": 36.06604749376697,
+"lon": -93.64548092191214,
+"h": 456.74754533617084,
+"url": "https://earth.google.com/web/@36.06604749,-93.64548092,456.7a,1300d,15y,0h,0t,0r/data=ChYqEAgBEgoyMDE5LTA0LTE1GAFCAggB"
+},
+{
+"x": 520,
+"z": 570,
+"lat": 36.066077262713435,
+"lon": -93.63992894894807,
+"h": 444.8212583195384,
+"url": "https://earth.google.com/web/@36.06607726,-93.63992895,444.8a,1300d,15y,0h,0t,0r/data=ChYqEAgBEgoyMDE5LTA0LTE1GAFCAggB"
+},
+{
+"x": -480,
+"z": 750,
+"lat": 36.064394720488394,
+"lon": -93.65101951650675,
+"h": 517.0868549328588,
+"url": "https://earth.google.com/web/@36.06439472,-93.65101952,517.1a,1300d,15y,0h,0t,0r/data=ChYqEAgBEgoyMDE5LTA0LTE1GAFCAggB"
+},
+{
+"x": 20,
+"z": 750,
+"lat": 36.06442474478384,
+"lon": -93.64546766572263,
+"h": 469.34728135807234,
+"url": "https://earth.google.com/web/@36.06442474,-93.64546767,469.3a,1300d,15y,0h,0t,0r/data=ChYqEAgBEgoyMDE5LTA0LTE1GAFCAggB"
+},
+{
+"x": 520,
+"z": 750,
+"lat": 36.0644545119694,
+"lon": -93.63991580675993,
+"h": 462.520272751943,
+"url": "https://earth.google.com/web/@36.06445451,-93.63991581,462.5a,1300d,15y,0h,0t,0r/data=ChYqEAgBEgoyMDE5LTA0LTE1GAFCAggB"
+},
+{
+"x": -480,
+"z": 930,
+"lat": 36.0627719728286,
+"lon": -93.65100614740538,
+"h": 516.7705705757517,
+"url": "https://earth.google.com/web/@36.06277197,-93.65100615,516.8a,1300d,15y,0h,0t,0r/data=ChYqEAgBEgoyMDE5LTA0LTE1GAFCAggB"
+},
+{
+"x": 20,
+"z": 930,
+"lat": 36.06280199534801,
+"lon": -93.64545441061267,
+"h": 504.8098580508626,
+"url": "https://earth.google.com/web/@36.06280200,-93.64545441,504.8a,1300d,15y,0h,0t,0r/data=ChYqEAgBEgoyMDE5LTA0LTE1GAFCAggB"
+},
+{
+"x": 520,
+"z": 930,
+"lat": 36.06283176077274,
+"lon": -93.63990266564207,
+"h": 472.6951620360229,
+"url": "https://earth.google.com/web/@36.06283176,-93.63990267,472.7a,1300d,15y,0h,0t,0r/data=ChYqEAgBEgoyMDE5LTA0LTE1GAFCAggB"
+}
+]

@@ -1,36 +1,60 @@
 import { useEffect, useState } from 'react'
-import { useActivityHud, formatValue, dismissResult, quitActivity, briefingSpec, bestFor, confirmBriefing, closeBriefing, QUIT_CONTROL, type GameControl } from '../games/activities'
+import { useActivityHud, formatValue, dismissResult, quitActivity, briefingSpec, bestFor, bestsByLevel, setCardLevel, confirmBriefing, closeBriefing, cycleCardOption, groupMembers, openBriefing, QUIT_CONTROL, type GameControl } from '../games/activities'
 import { BOUNCE_CONTROLS } from '../games/trampoline/controls'
+import { FISHING_CONTROLS, useFishingHud } from '../games/fishing/fishing'
+import { FishingPanel, FishingStage } from './FishingPanel'
+import { DEEP_CONTROLS, MOLE_CONTROLS } from '../games/mole/controls'
+import { useRockHud } from '../games/rocks/rocks'
+import { ROCK_CONTROLS, HEAVE_CONTROLS } from '../games/rocks/controls'
+import { gameTimeout } from '../debug/clock'
 import { useWorld } from '../world/store'
+import { animalControls, ANIMALS_BUTTON, BACK_TO_YOU, GET_OFF } from '../animals/controls'
+import { becomeHuman, openPicker } from '../animals/state'
+import { isAnimalId } from '../animals/animals'
 import './hud/games.css'
 
 /**
  * Mini-game HUD (src/games/activities.ts): the panel top left while a game runs
  * (name, clock, score, best), the big countdown, short callouts ("+10",
  * "Gate 3/8"), the start card before a game and the results card at the end.
+ * The fishing panel stacks under the game panel while you hold the rod.
  */
 export function ActivityPanel() {
   const h = useActivityHud()
   const bouncing = useWorld((s) => s.bouncing && s.mode === 'walk')
-  const spec = { scoring: h.scoring, units: h.units }
+  const animal = useWorld((s) => (s.mode === 'walk' ? s.animal : null))
+  const fishing = useFishingHud((s) => s.rod)
+  const moleMode = useWorld((s) => s.mole)
+  const rocks = useRockHud((s) => s.holding)
+  const spec = { scoring: h.scoring, units: h.units, decimals: h.decimals }
   return (
     <>
+      <div className="minigame-col">
       {h.phase && (
         <section className="minigame" aria-label={h.name}>
-          <div className="minigame-name">{h.name}</div>
-          <div className="minigame-row">
-            <span className="minigame-clock">
-              {h.timeLeft !== null && h.scoring === 'points' ? formatClock(h.timeLeft) : formatClock(h.clock)}
-            </span>
-            {h.scoring === 'points' && <span className="minigame-score">{formatValue(spec, h.score)}</span>}
-          </div>
+          <div className="minigame-name">{h.name}{h.levelName && <span className="minigame-level"> · {h.levelName}</span>}</div>
+          {!h.scoreless && (
+            <div className="minigame-row">
+              <span className="minigame-clock">
+                {h.timeLeft !== null && h.scoring === 'points' ? formatClock(h.timeLeft) : formatClock(h.clock)}
+              </span>
+              {h.scoring === 'points' && <span className="minigame-score">{formatValue(spec, h.score)}</span>}
+            </div>
+          )}
           {h.status && <div className="minigame-status">{h.status}</div>}
-          {h.best !== null && <div className="minigame-best">Best {formatValue(spec, h.best)}</div>}
+          {!h.scoreless && (h.best !== null || h.levelName) && (
+            <div className="minigame-best">
+              {h.levelName ? `${h.levelName} best ` : 'Best '}{h.best !== null ? formatValue(spec, h.best) : '–'}
+            </div>
+          )}
         </section>
       )}
+      <FishingPanel />
+      </div>
+      <FishingStage />
       {h.phase === 'countdown' && h.countdown > 0 && <div className="minigame-countdown" key={h.countdown}>{h.countdown}</div>}
       <Callout text={h.callout} at={h.calloutAt} />
-      <GameKeys controls={h.controls.length ? h.controls : bouncing ? BOUNCE_CONTROLS : []} />
+      <GameKeys controls={h.controls.length ? h.controls : moleMode === 'deep' ? DEEP_CONTROLS : moleMode ? MOLE_CONTROLS : bouncing ? BOUNCE_CONTROLS : rocks === 'flat' ? ROCK_CONTROLS : rocks === 'big' ? HEAVE_CONTROLS : isAnimalId(animal) ? animalControls(animal) : fishing ? FISHING_CONTROLS : []} />
       {h.result && <ResultCard />}
       {h.briefing && <StartCard key={h.briefing} />}
     </>
@@ -41,6 +65,14 @@ export function ActivityPanel() {
  * The keys for what you're doing, bottom left: the running game's (quit last,
  * and clickable) or the trampoline's while you bounce. Gamepad names when one is in use.
  */
+/** Strip entries you can also click or tap: quitting a game, and changing back or picking an animal in free play. */
+const STRIP_BUTTONS: Record<string, () => void> = {
+  'quit game': quitActivity,
+  [BACK_TO_YOU]: becomeHuman,
+  [GET_OFF]: becomeHuman,
+  [ANIMALS_BUTTON]: openPicker,
+}
+
 function GameKeys({ controls }: { controls: GameControl[] }) {
   const pad = useWorld((s) => !!s.gamepad)
   if (!controls.length) return null
@@ -48,8 +80,9 @@ function GameKeys({ controls }: { controls: GameControl[] }) {
     <section className="minigame-keys" aria-label="Game controls">
       {controls.map((c) => {
         const k = <kbd className="keycap">{pad ? c.pad : c.key}</kbd>
-        return c.label === 'quit game'
-          ? <button key={c.label} type="button" className="minigame-key is-quit" onClick={quitActivity}>{k}{c.label}</button>
+        const click = STRIP_BUTTONS[c.label]
+        return click
+          ? <button key={c.label} type="button" className={`minigame-key${c.label === "quit game" ? " is-quit" : ""}`} onClick={click}>{k}{c.label}</button>
           : <div key={c.label} className="minigame-key">{k}{c.label}</div>
       })}
     </section>
@@ -64,6 +97,7 @@ function GameKeys({ controls }: { controls: GameControl[] }) {
 function StartCard() {
   const spec = briefingSpec()
   const pad = useWorld((s) => !!s.gamepad)
+  useActivityHud((s) => s.cardTick) // redraw when X changes the option row
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.code === 'Enter' || e.code === 'NumpadEnter') confirmBriefing()
@@ -74,13 +108,26 @@ function StartCard() {
   }, [])
   if (!spec) return null
   const best = bestFor(spec.id)
+  const levels = spec.difficulty && !spec.scoreless ? bestsByLevel(spec) : null
   const length = spec.duration === undefined ? null
     : spec.scoring === 'points' ? `${formatDuration(spec.duration)} to score` : `${formatDuration(spec.duration)} limit`
-  const win = spec.scoring === 'time' ? 'Fastest time is your best' : 'Most points is your best'
+  const win = spec.scoring === 'time' ? 'Fastest time is your best' : spec.units === 'm' ? 'Furthest is your best' : 'Most points is your best'
   const controls = [...(spec.controls ?? []), QUIT_CONTROL]
+  const tabs = spec.group ? groupMembers(spec.group.id) : []
+  const score = spec.scoreless ? ['Just for fun: no score'] : levels ? [length, win] : [length, win, best !== null ? `Your best: ${formatValue(spec, best)}` : 'No best yet']
   return (
     <div className="minigame-card-backdrop">
       <section className="minigame-card" role="dialog" aria-modal="true" aria-labelledby="minigame-card-title">
+        {tabs.length > 1 && (
+          <div className="minigame-card-tabs" role="tablist" aria-label={spec.group!.name}>
+            <kbd className="keycap">{pad ? 'LB' : '←'}</kbd>
+            {tabs.map((t) => (
+              <button key={t.id} type="button" role="tab" aria-selected={t === spec} className={`minigame-card-tab${t === spec ? ' is-on' : ''}`}
+                onClick={() => openBriefing(t.id)}>{t.group!.tab}</button>
+            ))}
+            <kbd className="keycap">{pad ? 'RB' : '→'}</kbd>
+          </div>
+        )}
         <h2 id="minigame-card-title" className="minigame-card-title">{spec.name}</h2>
         <p className="minigame-card-blurb">{spec.blurb}</p>
         {spec.goal && (
@@ -101,9 +148,30 @@ function StartCard() {
             {controls.map((c) => <li key={c.label}><kbd className="keycap">{pad ? c.pad : c.key}</kbd>{c.label}</li>)}
           </ul>
         </div>
-        <div className="minigame-card-score">
-          {[length, win, best !== null ? `Your best: ${formatValue(spec, best)}` : 'No best yet'].filter(Boolean).join(' · ')}
-        </div>
+        {levels ? (
+          <div className="minigame-card-block minigame-board" role="radiogroup" aria-label={spec.difficulty!.label}>
+            <h3>
+              <span>{spec.difficulty!.label}</span>
+              <span className="minigame-board-keys"><kbd className="keycap">X</kbd><kbd className="keycap">{pad ? 'D-pad' : '↑↓'}</kbd>change</span>
+            </h3>
+            {levels.map((l) => (
+              <button key={l.level} type="button" role="radio" aria-checked={l.current}
+                className={`minigame-board-row${l.current ? ' is-on' : ''}`} onClick={() => setCardLevel(l.level!)}>
+                <span className="minigame-board-level">{l.name}</span>
+                <span className="minigame-board-best">{l.best !== null ? formatValue(spec, l.best) : 'no best yet'}</span>
+              </button>
+            ))}
+          </div>
+        ) : spec.difficulty && spec.scoreless ? (
+          <button type="button" className="minigame-card-option" onClick={() => cycleCardOption()}>
+            <kbd className="keycap">X</kbd>{spec.difficulty.label}: <strong>{spec.difficulty.levels.find((l) => l.id === spec.difficulty!.current())?.name}</strong>
+          </button>
+        ) : spec.cardOption && (
+          <button type="button" className="minigame-card-option" onClick={() => cycleCardOption()}>
+            <kbd className="keycap">X</kbd>{spec.cardOption.label}: <strong>{spec.cardOption.value()}</strong>
+          </button>
+        )}
+        <div className="minigame-card-score">{score.filter(Boolean).join(' · ')}</div>
         <div className="minigame-card-buttons">
           <button type="button" className="minigame-card-cancel" onClick={closeBriefing}>
             <kbd className="keycap">{pad ? 'B' : 'Esc'}</kbd>Cancel
@@ -132,8 +200,7 @@ function Callout({ text, at }: { text: string; at: number }) {
   useEffect(() => {
     if (!text) return setShown('')
     setShown(text)
-    const t = setTimeout(() => setShown(''), 1100)
-    return () => clearTimeout(t)
+    return gameTimeout(() => setShown(''), 1100)
   }, [text, at])
   return shown ? <div className="minigame-callout" key={at}>{shown}</div> : null
 }
@@ -143,17 +210,18 @@ function ResultCard() {
   // Two plain selectors: an object selector makes a new object every read, and React loops forever.
   const scoring = useActivityHud((s) => s.scoring)
   const units = useActivityHud((s) => s.units)
-  const spec = { scoring, units }
+  const decimals = useActivityHud((s) => s.decimals)
+  const spec = { scoring, units, decimals }
   useEffect(() => {
-    const t = setTimeout(dismissResult, 7000)
-    return () => clearTimeout(t)
+    return gameTimeout(dismissResult, 7000)
   }, [r])
   return (
     <section className={`minigame-result ${r.newBest ? 'is-best' : ''}`} role="status" onClick={dismissResult}>
-      <div className="minigame-name">{r.name}</div>
+      <div className="minigame-name">{r.name}{r.levelName && <span className="minigame-level"> · {r.levelName}</span>}</div>
       <div className="minigame-result-value">{r.completed ? formatValue(spec, r.value) : 'Not finished'}</div>
-      {r.newBest ? <div className="minigame-result-best">New best!</div>
-        : r.best !== null && <div className="minigame-best">Best {formatValue(spec, r.best)}</div>}
+      {r.note && <div className="minigame-result-note">{r.note}</div>}
+      {r.newBest ? <div className="minigame-result-best">New {r.levelName ? `${r.levelName} ` : ''}best!</div>
+        : r.best !== null && <div className="minigame-best">{r.levelName ? `${r.levelName} best` : 'Best'} {formatValue(spec, r.best)}</div>}
       <div className="minigame-result-hint">{r.blurb}</div>
     </section>
   )

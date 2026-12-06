@@ -1,10 +1,11 @@
 /**
  * Checkpoint courses: gates on the ground (racing) and rings in the air (drone).
  * You pass a gate by crossing its plane, in the direction of travel, within its
- * opening. Works for anything that moves: the player, a vehicle, a drone.
+ * opening; rings count from either side, with a little slack (see crosses()).
+ * Works for anything that moves: the player, a vehicle, a drone.
  *
  *   const run = new CourseRun(course, hm)
- *   each frame: const e = run.update(prevPos, pos)   // 'gate' | 'lap' | 'finish' | null
+ *   each frame: const e = run.update(prevPos, pos)   // 'gate' | 'lap' | 'finish' | 'miss' | null
  *   showCourse(run) to draw it (next gate highlighted); showCourse(null) when done.
  */
 import * as THREE from 'three'
@@ -63,10 +64,14 @@ export class CourseRun {
   }
 
   /** Feed the mover's previous and current position; returns what happened. */
-  update(prev: THREE.Vector3, cur: THREE.Vector3): 'gate' | 'lap' | 'finish' | null {
+  update(prev: THREE.Vector3, cur: THREE.Vector3): 'gate' | 'lap' | 'finish' | 'miss' | null {
     if (this.done) return null
     const g = this.course.gates[this.next]
-    if (!crosses(g, this.centres[this.next], prev, cur)) return null
+    if (!crosses(g, this.centres[this.next], prev, cur)) {
+      // Close, but around the outside: say so, so nobody flies on thinking it counted.
+      const h = g.kind === 'ring' ? planeHit(g, this.centres[this.next], prev, cur) : null
+      return h && h.off <= g.width * 1.5 ? 'miss' : null
+    }
     this.next++
     emitGameEvent('course:gate', { course: this.course.id, index: this.passed, total: this.total })
     if (this.next < this.course.gates.length) return 'gate'
@@ -79,21 +84,39 @@ export class CourseRun {
 
 const v = { n: new THREE.Vector3(), a: new THREE.Vector3(), b: new THREE.Vector3(), p: new THREE.Vector3(), side: new THREE.Vector3() }
 
-/** Did the move prev -> cur pass through gate g (centre c) in its direction? */
-export function crosses(g: Gate, c: THREE.Vector3, prev: THREE.Vector3, cur: THREE.Vector3): boolean {
+/**
+ * Rings count when any part of a small flyer gets through the hole, not only its centre: the
+ * drawn tube is thin, and from a chase camera "I went through" means the body overlapped the hole.
+ */
+export const RING_SLACK = 0.5
+
+/**
+ * Where the move prev -> cur meets gate g's plane (centre c), or null if it doesn't.
+ * `off` is the distance from the centre in the plane (rings) or sideways along the opening (gates);
+ * `forward` is whether it went the course's way.
+ */
+export function planeHit(g: Gate, c: THREE.Vector3, prev: THREE.Vector3, cur: THREE.Vector3): { off: number; up: number; forward: boolean } | null {
   const n = v.n.copy(travelDir(g.heading))
-  if (g.kind === 'ring') {
-    // Rings can face up or down a little in the future; for now they stand upright.
-  }
   const s0 = v.a.subVectors(prev, c).dot(n)
   const s1 = v.b.subVectors(cur, c).dot(n)
-  if (!(s0 < 0 && s1 >= 0)) return false
+  const forward = s0 < 0 && s1 >= 0
+  if (!forward && !(s0 >= 0 && s1 < 0)) return null
   const f = s0 / (s0 - s1)
   const p = v.p.copy(prev).lerp(cur, f).sub(c)
-  const side = v.side.set(-n.z, 0, n.x)
-  const lateral = p.dot(side)
-  if (g.kind === 'ring') return Math.hypot(lateral, p.y) <= g.width / 2
-  return Math.abs(lateral) <= g.width / 2 && p.y >= -1 && p.y <= (g.height ?? 4)
+  const lateral = p.dot(v.side.set(-n.z, 0, n.x))
+  return g.kind === 'ring' ? { off: Math.hypot(lateral, p.y), up: p.y, forward } : { off: Math.abs(lateral), up: p.y, forward }
+}
+
+/**
+ * Did the move prev -> cur pass through gate g (centre c)? Ground gates only count in the course's
+ * direction. Rings count from either side (a ring is a ring: if you turned round and came back
+ * through it, you went through it), with RING_SLACK for the flyer's body.
+ */
+export function crosses(g: Gate, c: THREE.Vector3, prev: THREE.Vector3, cur: THREE.Vector3): boolean {
+  const h = planeHit(g, c, prev, cur)
+  if (!h) return false
+  if (g.kind === 'ring') return h.off <= g.width / 2 + RING_SLACK
+  return h.forward && h.off <= g.width / 2 && h.up >= -1 && h.up <= (g.height ?? 4)
 }
 
 /** The course <CourseView/> draws. */

@@ -2,7 +2,24 @@
 
 The checklist for every new mini game. The shared layer in `src/games` does most of the work;
 this page says what it gives you and what your game must bring. The trampoline games
-(`src/games/trampoline/`) are the worked example: `flipChallenge.ts` is the smallest.
+(`src/games/trampoline/`) are the worked example: `flipChallenge.ts` is the smallest. The rock games
+(`src/games/rocks/`) show a held tool with its own controls strip outside a game, a per-player board saved
+in the browser, and a stand-in controller in the e2e spec (`tests/e2e/rocks.spec.ts`) for aiming and
+throwing, since headless Chrome won't lock the pointer. The Hay Bale Range (`src/games/range/`)
+is the example for targets and tools: pure rules in `rules.ts`, world spots in `spots.ts`, static
+colliders in `src/physics/colliders.ts`, one session object per run, and a `resultNote`.
+
+Other examples: `src/games/drone/` is a game where you control something other than the
+character (a `pilot` state the player checks, like driving, and the game owns the camera); its
+Easy/Pro rules differ enough that it re-registers the same ids with the new level's rules when the
+level changes. Fishing (`src/games/fishing/`) keeps a pure
+model (`species.ts`, `fight.ts`, `session.ts`) ticked from `<Games/>`, with the derby as a thin activity on top. Garden Guard
+(`src/games/whack/`) is the smallest timed game with three levels: a pure seeded session (`rules.ts`) the
+headless check plays with a bot and a kid-speed player, and `layout.bare` to clear grass from a game's ground.
+The races (`src/games/race/`) use a group per course with a tab per *ride* (not per level), fetch a
+vehicle to the line with `playerRequests.enter`, switch off flying and sprint for you with
+`playerRequests.noFly` / `autoSprint`, and set medal times from a headless bot on the real physics
+(`tools/check-race.ts`).
 
 ## What every game gets for free
 
@@ -23,10 +40,47 @@ You get these by calling `registerActivity` (`src/games/activities.ts`). Don't r
   were, looking at it. They are not sent to the respawn point. R does not respawn while a game
   runs or its card is open. If the player walks further than `leaveRadius` from the start, the
   game cancels and they stay where they are.
-- **End.** A results card and the saved best (localStorage `farm-adventure:best:<id>`). The
-  sounds are tick, go, ding, fanfare and fail.
+- **End.** A results card and the saved best (localStorage `farm-adventure:best:<id>@<level>`, or
+  `farm-adventure:best:<id>` for a game with no levels). The sounds are tick, go, ding, fanfare and fail.
+
+## Difficulty levels: every score board is per level (Ivan, 2026-12-06)
+
+A game with levels (Easy / Pro, Little / Normal / Pro, helper levels...) **must** set
+`difficulty: { label, levels: [{ id, name }] (easiest first), current(), set(id) }` on its spec.
+Share one object between a game's modes (see `BOUNCE_DIFFICULTY` in `trampoline/assist.ts`). Then:
+
+- Each level keeps its own best. A run is scored on the level it **started** on.
+- The start card shows a score board: one row per level with its best, the level you'll play lit.
+  X cycles the level, D-pad up / down (↑ ↓ on a keyboard) steps easier / harder, a click picks a row.
+  It opens on the level last played, since the level is saved.
+- The ring prompt, the panel while playing and the results card name the level ("Pro best 1:02",
+  "New Pro best!").
+- A best saved before the split moves onto the level the game is on (`adoptLegacyBest` for anything else).
+- Don't register a separate id per level and don't add a `cardOption` for difficulty.
+- A game's own board (the rock pond's skip board) keeps one board per level too and shows the
+  level it's on (`src/games/rocks/board.ts`). A game whose difficulty is set in the world (a sign)
+  can keep the sign: it changes the same setting the card does.
+- e2e: `tests/e2e/games.spec.ts` "the start card keeps a best per level" is the pattern.
 - Aim and throw, projectiles, targets, courses, events, effects and player clips: see the
   table in README "Mini games".
+- **Playing as an animal** (`src/games/animals/` are the examples): call `becomeAnimal(id)` in
+  `onStart`, use `animalGameControls(id)` as the strip (free play uses `animalControls(id)`, which adds the "be you again" and "animals" buttons), and listen for `animal:jump` / `animal:land`
+  (where a pounce, flap or strike left the ground and came down). `animalState.senseT > 0` while the
+  player senses (Q / pad B). Simple props (barrels, bales, hives, mice) come from `props.ts`.
+
+## Several games on one ring
+
+Games that play from the same spot (the tree swing's Free swing, Swing Jump and Shoe Kick) share one
+ring and one card with a tab per game. Give each the same `group: { id, name, tab, order }`; the ring
+and its prompt ("E · start <group name>") come from the member with the lowest `order`, the card opens
+on the last tab used, and LB / RB (← / → on a keyboard, or a click) switch tabs. Other options:
+
+- `difficulty`: the swing's Easy / Pro (see "Difficulty levels" above).
+- `cardOption: { label, value, cycle }`: a non-difficulty setting row on the card that X changes.
+- `scoreless: true`: no clock, score or best (Free swing). End it with `cancelActivity()`.
+- `decimals: 1`: a points score with a decimal (Swing Jump's metres).
+
+`src/games/swing/` is the worked example.
 
 ## What each new game must supply
 
@@ -65,3 +119,58 @@ You get these by calling `registerActivity` (`src/games/activities.ts`). Don't r
 - [ ] A finished run shows the results card and saves a best. A quit saves nothing.
 - [ ] `npx tsc -b`, `npm run lint`, `npm run check:games` and the game's e2e spec pass.
 - [ ] Play it once in the browser with test mode screenshots of the card, the strip and the end.
+- [ ] Dogfood it (below): a bot run, an adult run and a kid run, each with a clip.
+
+## Dogfooding: Claude plays it like a person
+
+A test proves the game works. Dogfooding asks whether it's fun and fair for the people who'll
+play it. `npm run dogfood` has Claude play each game start to finish on the stepped `?test` clock,
+pressing real keys, and records what happened:
+
+```bash
+npm run dogfood -- --game sky-stars --as kid --clip      # one game, one player, with a clip
+npm run dogfood -- --as bot,adult,kid --seeds 5          # every game, five runs each, for hit rates
+```
+
+It writes `dogfood-runs/<time>/` with `summary.md` (score, clean / tried tricks, wobbles, flops,
+top speed per run), and per run `log.txt` (every press and why, every landing), `run.json` and
+`clip.mp4` (30 fps, 960 wide, real speed, under 20 MB for a minute, with a panel bottom right showing the keys held and what Claude
+was going for). Run it on the Mac: Chrome uses the real GPU, so a 60 s game takes 2 to 3 minutes
+with a clip. The cloud has only software rendering, where it works but crawls.
+
+**Players** (`tests/dogfood/kit.ts`). `bot` has perfect timing and shows what the game allows.
+`adult` and `kid` show what a person will manage: they see the game late (`lagMs`), take a
+moment to act on anything new (`reactMs`), press with shaky timing (`jitterMs`) and sometimes
+fumble a press (`missRate`). The policy only gets what a player could see: position, speed, the
+HUD text, the targets. Runs repeat exactly for a seed.
+
+**What the kit needs from a game.** This is the access Claude needs to play well:
+
+1. The stepped clock (`?test`, `advanceTime`). Anything timed against the player (double taps,
+   callouts, self-closing cards) must use `gameNow()` / `gameTimeout()` from `src/debug/clock.ts`,
+   not `performance.now()` or `setTimeout`, or it runs on real time while the game is stepped.
+2. Keys, through the real input layer (`page.keyboard`), never by calling game functions.
+3. Everything the player can see on screen, in `render_game_to_text()`. The shared HUD (status line,
+   callout, clock, countdown, card) and start rings are already in `games.hud` and `games.starts`.
+   A game with its own things to look at adds them with `registerGameState`, as Sky stars does
+   for its stars (`skyStars`). Give positions and whether each is done, not the answer.
+4. A policy in `tests/dogfood/<game>.ts` that plays it from that state through a `Session`
+   (`press`, `move`, `seen`), and a case in `tools/dogfood.ts`. `trampoline.ts` is the example.
+
+A long game (a few minutes of flying or driving) crawls in the cloud's software renderer, one game
+second per minute or worse. Then also fly the same pilot headless against the game's own sim, as
+`tools/dogfood-drone.ts` does for the drone (`npm run dogfood:drone`): same players, every course
+and seed in under a minute, and keep the browser policy for clips on the Mac.
+
+**Play checklist.** Run bot, adult and kid, watch the clips, read the summary, and answer:
+
+- [ ] Can the bot win? If not, the game is broken or impossible, not hard.
+- [ ] Does the kid finish, score, and land something in the first 20 seconds?
+- [ ] Is the gap between bot, adult and kid what you meant? A kid at near zero means the timing
+      windows are too tight for them; a kid near the bot means there's no skill to learn.
+- [ ] Any unplanned results (tricks the policy didn't try, flops it didn't expect)? Those are
+      controls doing two jobs, and a person will hit them too.
+- [ ] Does the clip read? Callouts on screen long enough, the HUD clear, the camera keeping the
+      action in view.
+- [ ] Write what you found in the game's PR, with the summary table and a clip.
+

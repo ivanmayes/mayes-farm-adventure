@@ -24,7 +24,19 @@ export interface CreekWater {
   points: [number, number][]
   levels: number[]
   halfWidths: number[]
+  /** 0 at the very head of the wet stretch, ramping to 1 over WET_FADE metres (the water fades in). */
+  fade: number[]
 }
+
+/** Over this many metres from where a creek first holds water, it widens and fades in from nothing. */
+const WET_FADE = 40
+/**
+ * The water stands this much above the carved bed's rim, and its surface is drawn this many times
+ * wider than the carved bed, so it fills the creek's depression bank to bank wherever the ground is
+ * below it (the terrain itself clips the surface; Water.tsx softens the shore by depth).
+ */
+export const WATER_FILL = 0.4
+export const SURFACE_SPREAD = 2.6
 
 export interface WaterData {
   ponds: PondWater[]
@@ -58,8 +70,9 @@ export function prepareWater(hm: Heightmap) {
 
   const creeks: CreekWater[] = []
   for (const creek of layout.creeks) {
-    const out: CreekWater = { points: [], levels: [], halfWidths: [] }
+    const out: CreekWater = { points: [], levels: [], halfWidths: [], fade: [] }
     let level = Infinity
+    let wetLen = 0
     const pts = creek.points
     for (let i = 0; i < pts.length; i++) {
       if (creek.flow[i] < CREEK_WATER_FLOW && out.points.length === 0) continue
@@ -74,17 +87,31 @@ export function prepareWater(hm: Heightmap) {
       let bed = Infinity
       for (const o of [-hw, 0, hw]) bed = Math.min(bed, sampleHeight(hm, x - dz * o, z + dx * o))
       level = Math.min(level, bed + 0.35)
+      if (out.points.length) wetLen += Math.hypot(x - out.points[out.points.length - 1][0], z - out.points[out.points.length - 1][1])
+      // A creek that is already big where this line starts (below a junction) needs no fade-in.
+      const fade = creek.flow[i] >= CREEK_WATER_FLOW * 2.2 && out.points.length === 0 ? 1 : Math.min(1, wetLen / WET_FADE)
+      if (out.fade.length && out.fade[0] === 1) out.fade.push(1)
+      else out.fade.push(fade)
       out.points.push([x, z])
       out.levels.push(level)
       // The survey smooths the channel into a narrow V, so the water came out a trickle.
       // The main creek is about 6 m across (Ivan, 2026-12-06); carveCreeks digs the bed to match.
-      out.halfWidths.push(hw >= 2.2 ? Math.max(hw, 3.1) : hw * 1.15)
+      const full = hw >= 2.2 ? Math.max(hw, 3.1) : hw * 1.15
+      out.halfWidths.push(full * (0.35 + 0.65 * out.fade[out.fade.length - 1]))
     }
     if (out.points.length >= 2) creeks.push(out)
   }
 
   carvePonds(hm, ponds)
   carveCreeks(hm, creeks)
+  // Ivan (2026-12-06): the water should fill most of the depression, not run as a ribbon down the middle.
+  for (const c of creeks) {
+    for (let i = 0; i < c.points.length; i++) {
+      c.levels[i] += WATER_FILL * c.fade[i]
+      c.halfWidths[i] *= 1 + (SURFACE_SPREAD - 1) * c.fade[i]
+    }
+  }
+  fillFords(hm, creeks)
   data = { ponds, creeks }
 
   grid = new Map()
@@ -182,18 +209,66 @@ function carveCreeks(hm: Heightmap, creeks: CreekWater[]) {
   }
 }
 
+/** Water over a ford's gravel, metres: under every vehicle's wading depth (ATV 0.45). */
+export const FORD_WATER = 0.15
+
 /**
- * Water surface height at (x, z), or -Infinity where there is no water.
- * Ponds first, then creeks (interpolated along the nearest wet segment).
+ * Raised water fills the carved bed deeper than the fords can take, so where a road or track
+ * crosses, build the bed back up to a gravel riffle FORD_WATER under the surface, across the
+ * track's width plus a few metres either side (Ivan, 2026-12-06: vehicles got stuck crossing).
  */
-export function waterLevelAt(x: number, z: number): number {
+function fillFords(hm: Heightmap, creeks: CreekWater[]) {
+  const { width: W, depth: D, sizeX, sizeZ } = hm.meta
+  const cell = sizeX / (W - 1)
+  const fords = layout.paths.filter((p) => p.id !== 'county-road')
+  for (const path of fords) {
+    const inner = path.width / 2 + 1.5, outer = path.width / 2 + 5
+    for (const c of creeks) {
+      for (let i = 0; i < c.points.length; i++) {
+        const [px, pz] = c.points[i]
+        const hw = c.halfWidths[i]
+        if (distToPolyline([px, pz], path.points) > hw + outer) continue
+        const reach = hw + outer
+        const target = c.levels[i] - FORD_WATER
+        const c0 = Math.max(0, Math.floor((px - reach + sizeX / 2) / cell)), c1 = Math.min(W - 1, Math.ceil((px + reach + sizeX / 2) / cell))
+        const r0 = Math.max(0, Math.floor((pz - reach + sizeZ / 2) / cell)), r1 = Math.min(D - 1, Math.ceil((pz + reach + sizeZ / 2) / cell))
+        for (let r = r0; r <= r1; r++) {
+          for (let col = c0; col <= c1; col++) {
+            const k = r * W + col
+            if (hm.heights[k] >= target) continue
+            const x = -sizeX / 2 + col * cell, z = -sizeZ / 2 + r * cell
+            if (Math.hypot(x - px, z - pz) > reach) continue
+            const dp = distToPolyline([x, z], path.points)
+            if (dp >= outer) continue
+            const t = Math.max(0, Math.min(1, (dp - inner) / (outer - inner)))
+            const w = 1 - t * t * (3 - 2 * t)
+            hm.heights[k] += (target - hm.heights[k]) * w
+          }
+        }
+      }
+    }
+  }
+}
+
+/** The pond whose surface covers (x, z), or null (creeks don't count). */
+export function pondAt(x: number, z: number): PondWater | null {
   for (const p of data.ponds) {
     const rot = p.rotation ?? 0
     const ox = x - p.center[0], oz = z - p.center[1]
     const lx = ox * Math.cos(rot) - oz * Math.sin(rot)
     const lz = ox * Math.sin(rot) + oz * Math.cos(rot)
-    if (Math.hypot(lx / p.radius[0], lz / p.radius[1]) < 1) return p.level
+    if (Math.hypot(lx / p.radius[0], lz / p.radius[1]) < 1) return p
   }
+  return null
+}
+
+/**
+ * Water surface height at (x, z), or -Infinity where there is no water.
+ * Ponds first, then creeks (interpolated along the nearest wet segment).
+ */
+export function waterLevelAt(x: number, z: number): number {
+  const pond = pondAt(x, z)
+  if (pond) return pond.level
   const list = grid.get(`${Math.floor(x / CELL)},${Math.floor(z / CELL)}`)
   if (!list) return -Infinity
   let best = -Infinity

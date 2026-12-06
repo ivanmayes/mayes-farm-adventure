@@ -110,3 +110,48 @@ export function makeSidingTexture(color = '#f1ede3') {
     }
   })
 }
+
+/**
+ * Weathered poured concrete for the low-water crossings, tiling every 4 m: blotchy grey,
+ * fine aggregate speckle, broom lines across the slab and a few hairline cracks.
+ */
+export function makeConcreteTexture() {
+  return canvasTexture(256, (ctx, s) => {
+    const rand = mulberry32(41)
+    ctx.fillStyle = '#a19c92'
+    ctx.fillRect(0, 0, s, s)
+    // Blotches (drawn wrapped so the tile repeats without seams).
+    for (let i = 0; i < 70; i++) {
+      const x = rand() * s, y = rand() * s, r = 10 + rand() * 40
+      const dark = rand() < 0.5
+      for (const ox of [-s, 0, s]) for (const oy of [-s, 0, s]) {
+        const g = ctx.createRadialGradient(x + ox, y + oy, 0, x + ox, y + oy, r)
+        g.addColorStop(0, dark ? 'rgba(60,58,50,0.16)' : 'rgba(225,220,205,0.14)')
+        g.addColorStop(1, 'rgba(0,0,0,0)')
+        ctx.fillStyle = g
+        ctx.fillRect(x + ox - r, y + oy - r, r * 2, r * 2)
+      }
+    }
+    // Broom lines across the slab (along v).
+    for (let y = 0; y < s; y += 2) {
+      ctx.fillStyle = `rgba(40,38,32,${0.03 + rand() * 0.05})`
+      ctx.fillRect(0, y, s, 1)
+    }
+    // Aggregate speckle.
+    for (let i = 0; i < 2600; i++) {
+      const v = rand() < 0.5 ? 70 + rand() * 40 : 190 + rand() * 50
+      ctx.fillStyle = `rgba(${v | 0},${(v * 0.97) | 0},${(v * 0.9) | 0},0.55)`
+      ctx.fillRect(rand() * s, rand() * s, 1 + rand() * 1.5, 1 + rand() * 1.5)
+    }
+    // Hairline cracks.
+    ctx.strokeStyle = 'rgba(45,42,36,0.55)'
+    ctx.lineWidth = 1
+    for (let i = 0; i < 4; i++) {
+      let x = rand() * s, y = rand() * s
+      ctx.beginPath()
+      ctx.moveTo(x, y)
+      for (let k = 0; k < 9; k++) { x += (rand() - 0.5) * 30; y += (rand() - 0.3) * 22; ctx.lineTo(x, y) }
+      ctx.stroke()
+    }
+  })
+}

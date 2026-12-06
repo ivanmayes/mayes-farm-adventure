@@ -12,7 +12,7 @@ import type { StuckReason } from '../vehicles/sim'
 export type CameraMode = 'walk' | 'free' | 'tour'
 
 /** What the character is doing, shown in the HUD. */
-export type PlayerStatus = 'idle' | 'walking' | 'jogging' | 'sprinting' | 'crouching' | 'jumping' | 'falling' | 'wading' | 'swimming' | 'flying' | 'emote' | 'driving'
+export type PlayerStatus = 'idle' | 'swinging' | 'walking' | 'jogging' | 'sprinting' | 'crouching' | 'jumping' | 'falling' | 'wading' | 'swimming' | 'flying' | 'emote' | 'driving' | 'burrowing' | 'scurrying' | 'digging'
 
 interface WorldState {
   heightmap: Heightmap | null
@@ -38,6 +38,8 @@ interface WorldState {
   flying: boolean
   /** On a trampoline: the HUD shows its controls. */
   bouncing: boolean
+  /** Playing the mole (src/games/mole): under the ground, up on top, or in the deep dig. */
+  mole: '' | 'under' | 'up' | 'deep'
   /** Show skeleton, capsule and nearby colliders. */
   debug: boolean
   toggleDebug: () => void
@@ -58,6 +60,10 @@ interface WorldState {
   character: string
   setCharacter: (id: string) => void
   nextCharacter: () => void
+  /** The animal you are (src/animals), or null for the human. Set on change, never per frame. */
+  animal: string | null
+  /** The animal picker: which entry is highlighted, or null when it's closed. */
+  animalPicker: number | null
 }
 
 const CHARACTER_KEY = 'farm-adventure.character'
@@ -93,6 +99,7 @@ export const useWorld = create<WorldState>((set) => ({
   status: 'idle',
   flying: false,
   bouncing: false,
+  mole: '',
   debug: false,
   toggleDebug: () => set((s) => ({ debug: !s.debug })),
   gamepad: '',
@@ -109,6 +116,8 @@ export const useWorld = create<WorldState>((set) => ({
       saveCharacter(character)
       return { character }
     }),
+  animal: null,
+  animalPicker: null,
   driving: null,
   dash: { speed: 0, fourWD: false, lowRange: false, hasRange: false, switchable: false, lights: false, stuck: '', surface: '' },
   prompt: '',

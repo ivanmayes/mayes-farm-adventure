@@ -2,12 +2,13 @@
  * Where the creek details go, worked out from the creek and pond data:
  *   low-water crossings  where a road or track fords a creek that holds water
  *   stepping stones      one line of flat rocks across the creek near the middle pasture
- *   gravel bars          on the inside of creek bends
+ *   gravel bars          where the 2019 winter photo shows them (creekbed.bin); without
+ *                        that data, on the inside of creek bends
  *   cattails             in the shallow margins of every pond
  * Pure data (no three.js) so physics can use it too. Call after prepareWater().
  */
 import type { Heightmap } from '../terrain/heightmap'
-import { sampleHeight } from '../terrain/heightmap'
+import { sampleCreekBed, sampleHeight } from '../terrain/heightmap'
 import { CREEK_WATER_FLOW, layout, type Vec2 } from './layout'
 import { getWater, waterLevelAt } from './water'
 import { mulberry32 } from './geometry'
@@ -51,6 +52,7 @@ export function creekFeatures(hm: Heightmap): CreekFeatures {
 
   // Low-water crossings: a concrete slab level with the water, long enough to span the channel.
   for (const path of layout.paths) {
+    if (path.ford === 'gravel') continue
     for (const creek of layout.creeks) {
       for (let i = 0; i < creek.points.length - 1; i++) {
         if (creek.flow[i] < CREEK_WATER_FLOW) continue
@@ -60,7 +62,12 @@ export function creekFeatures(hm: Heightmap): CreekFeatures {
           if (t === null) continue
           const at: Vec2 = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]
           const angle = Math.atan2(b[1] - a[1], b[0] - a[0])
-          const level = waterLevelAt(at[0], at[1])
+          // Highest water anywhere on the slab (the creek drops a little across it), so none of it is awash.
+          let level = -Infinity
+          for (let a2 = -6; a2 <= 6; a2 += 1) for (let s2 = -4; s2 <= 4; s2 += 1) {
+            const ca = Math.cos(angle), sa = Math.sin(angle)
+            level = Math.max(level, waterLevelAt(at[0] + ca * a2 - sa * s2, at[1] + sa * a2 + ca * s2))
+          }
           const top = (Number.isFinite(level) ? level : sampleHeight(hm, at[0], at[1])) + 0.05
           // Walk out both ways until the bank rises above the slab.
           let half = 2, bottom = top
@@ -74,6 +81,25 @@ export function creekFeatures(hm: Heightmap): CreekFeatures {
             if (h > top + 0.1 && d > 3) break
           }
           out.crossings.push({ at, angle, width: Math.max(6.5, path.width + 2), length: half * 2 + 2, top, bottom: bottom - 0.3 })
+        }
+      }
+    }
+  }
+
+  // Gravel fords: loose creek gravel across the wet stretch of the track, flat so wheels roll over it.
+  for (const path of layout.paths) {
+    if (path.ford !== 'gravel') continue
+    for (let k = 0; k < path.points.length - 1; k++) {
+      const [a, b] = [path.points[k], path.points[k + 1]]
+      const len = Math.hypot(b[0] - a[0], b[1] - a[1])
+      const nx = -(b[1] - a[1]) / len, nz = (b[0] - a[0]) / len
+      for (let d = 0; d < len; d += 0.7) {
+        const cx = a[0] + ((b[0] - a[0]) * d) / len, cz = a[1] + ((b[1] - a[1]) * d) / len
+        if (!Number.isFinite(waterLevelAt(cx, cz))) continue
+        for (let j = 0; j < 2; j++) {
+          const o = (rand() - 0.5) * (path.width + 4)
+          const x = cx + nx * o, z = cz + nz * o
+          out.gravel.push({ x, z, y: sampleHeight(hm, x, z), s: 0.5 + rand() * 0.8, rot: rand() * Math.PI * 2, k: Math.floor(rand() * 5) })
         }
       }
     }
@@ -104,8 +130,25 @@ export function creekFeatures(hm: Heightmap): CreekFeatures {
     }
   }
 
-  // Gravel bars: on the inside of each bend, just past the water's edge.
-  for (const c of water.creeks) {
+  // Gravel bars: the real ones from the winter photo, a few loose stones per 2 m cell.
+  const cb = hm.meta.creekbed
+  if (hm.creekbed && cb) {
+    for (let r = 0; r < cb.depth; r++) {
+      for (let c = 0; c < cb.width; c++) {
+        const share = hm.creekbed[(r * cb.width + c) * 2 + 1] / 255
+        if (share < 0.3) continue
+        const n = Math.round(share * 3 * rand() + 0.5)
+        for (let k = 0; k < n; k++) {
+          const x = cb.x0 + (c + rand()) * cb.cell, z = cb.z0 + (r + rand()) * cb.cell
+          if (sampleCreekBed(hm, x, z).bar < 0.25) continue
+          const lvl = waterLevelAt(x, z)
+          out.gravel.push({ x, z, y: Math.max(sampleHeight(hm, x, z), Number.isFinite(lvl) ? lvl - 0.04 : -Infinity), s: 0.6 + rand() * 1.4, rot: rand() * Math.PI * 2, k: Math.floor(rand() * 5) })
+        }
+      }
+    }
+  }
+  // Otherwise on the inside of each bend, just past the water's edge.
+  if (!hm.creekbed) for (const c of water.creeks) {
     for (let i = 2; i < c.points.length - 2; i += 2) {
       const [ax, az] = c.points[i - 2], [bx, bz] = c.points[i], [cx, cz] = c.points[i + 2]
       const turn = (bx - ax) * (cz - bz) - (bz - az) * (cx - bx)

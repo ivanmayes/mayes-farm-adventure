@@ -1,0 +1,283 @@
+{
+  "models": {
+    "deer": {
+      "file": "../animals/Deer.glb",
+      "clips": [
+        "Eating",
+        "Gallop",
+        "Idle",
+        "Idle_2",
+        "Idle_Headlow",
+        "Walk"
+      ],
+      "verbs": {
+        "idle": "Idle",
+        "eat": "Eating",
+        "walk": "Walk",
+        "run": "Gallop"
+      },
+      "length": 4.397,
+      "source": "Quaternius Ultimate Animated Animal Pack (CC0), see models/animals"
+    },
+    "stag": {
+      "file": "../animals/Stag.glb",
+      "clips": [
+        "Eating",
+        "Gallop",
+        "Idle",
+        "Idle_2",
+        "Idle_Headlow",
+        "Walk"
+      ],
+      "verbs": {
+        "idle": "Idle",
+        "eat": "Eating",
+        "walk": "Walk",
+        "run": "Gallop"
+      },
+      "length": 4.837,
+      "source": "Quaternius Ultimate Animated Animal Pack (CC0), see models/animals"
+    },
+    "fox": {
+      "file": "fox.glb",
+      "clips": [
+        "Eating",
+        "Gallop",
+        "Idle",
+        "Idle_2_HeadLow",
+        "Walk"
+      ],
+      "verbs": {
+        "idle": "Idle",
+        "eat": "Eating",
+        "walk": "Walk",
+        "run": "Gallop"
+      },
+      "length": 5.883,
+      "source": "Quaternius Ultimate Animated Animal Pack (CC0): Fox.gltf"
+    },
+    "wolf": {
+      "file": "wolf.glb",
+      "clips": [
+        "Eating",
+        "Gallop",
+        "Idle",
+        "Idle_2_HeadLow",
+        "Walk"
+      ],
+      "verbs": {
+        "idle": "Idle",
+        "eat": "Eating",
+        "walk": "Walk",
+        "run": "Gallop"
+      },
+      "length": 5.553,
+      "source": "Quaternius Ultimate Animated Animal Pack (CC0): Wolf.gltf"
+    },
+    "bat": {
+      "file": "bat.glb",
+      "clips": [
+        "Bat_Attack",
+        "Bat_Attack2",
+        "Bat_Death",
+        "Bat_Flying",
+        "Bat_Hit"
+      ],
+      "verbs": {
+        "eat": "Bat_Death",
+        "fly": "Bat_Flying",
+        "glide": "Bat_Flying",
+        "dead": "Bat_Death"
+      },
+      "length": 4.314,
+      "source": "Quaternius (CC0) via Poly Pizza: https://poly.pizza/m/hNO9XvjlKa"
+    },
+    "bear": {
+      "file": "bear.glb",
+      "clips": [
+        "Stand_Eating_01",
+        "Lying_Idle_01",
+        "Stand_Idle_01",
+        "Trot",
+        "Walk"
+      ],
+      "verbs": {
+        "idle": "Stand_Idle_01",
+        "eat": "Stand_Eating_01",
+        "walk": "Walk",
+        "run": "Trot",
+        "dead": "Lying_Idle_01"
+      },
+      "length": 0.026,
+      "source": "Bear Animated Cel Shading 3D Model by WildMesh 3D (https://sketchfab.com/WildMesh_3D), CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/): https://sketchfab.com/3d-models/bear-animated-cel-shading-3d-model-3befd34f44924848a75c3217c0bf3d3e"
+    },
+    "bird": {
+      "file": "bird.glb",
+      "clips": [
+        "fly",
+        "idle",
+        "landing"
+      ],
+      "verbs": {
+        "idle": "idle",
+        "fly": "fly",
+        "glide": "fly"
+      },
+      "length": 0.005,
+      "source": "Bird - Animated Low Poly by WildPoly3D (https://sketchfab.com/WildPoly3D), CC-BY-NC-4.0 (http://creativecommons.org/licenses/by-nc/4.0/): https://sketchfab.com/3d-models/bird-animated-low-poly-800edb7a0719485aad4b25b42d3f9f15"
+    },
+    "crow": {
+      "file": "crow.glb",
+      "clips": [
+        "flapping",
+        "idle_1",
+        "idle_2",
+        "sleep"
+      ],
+      "verbs": {
+        "idle": "idle_1",
+        "fly": "flapping",
+        "eat": "idle_2"
+      },
+      "length": 0.498,
+      "source": "Crow Baby - Animated Low Poly by WildPoly3D (https://sketchfab.com/WildPoly3D), CC-BY-NC-4.0 (http://creativecommons.org/licenses/by-nc/4.0/): https://sketchfab.com/3d-models/crow-baby-animated-low-poly-f19843602eaf4167a88ae792fbdc4290"
+    },
+    "elk": {
+      "file": "elk.glb",
+      "clips": [
+        "Stand_Eating_01",
+        "Lying_Idle_02",
+        "Walk",
+        "Trot",
+        "Stand_Breathing_01"
+      ],
+      "verbs": {
+        "idle": "Stand_Breathing_01",
+        "eat": "Stand_Eating_01",
+        "walk": "Walk",
+        "run": "Trot",
+        "dead": "Lying_Idle_02"
+      },
+      "length": 1.352,
+      "source": "Elk Animated Stylized by WildMesh 3D (https://sketchfab.com/WildMesh_3D), CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/): https://sketchfab.com/3d-models/elk-animated-stylized-26e54fa5c1d74edba61f5c5a97c95798"
+    },
+    "frog": {
+      "file": "frog.glb",
+      "clips": [
+        "Frog_Attack",
+        "Frog_Death",
+        "Frog_Idle",
+        "Frog_Jump"
+      ],
+      "verbs": {
+        "idle": "Frog_Idle",
+        "eat": "Frog_Death",
+        "run": "Frog_Jump",
+        "dead": "Frog_Death"
+      },
+      "length": 3.502,
+      "source": "Quaternius (CC0) via Poly Pizza: https://poly.pizza/m/9Z2V8fpazF"
+    },
+    "heron": {
+      "file": "heron.glb",
+      "clips": [
+        "Scene"
+      ],
+      "verbs": {
+        "idle": "Scene"
+      },
+      "length": 11.232,
+      "source": "Heron by nicolefh (https://sketchfab.com/nicolefh), CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/): https://sketchfab.com/3d-models/heron-4c3c3b9a064f4f89a867c6817ad0c9b0"
+    },
+    "owl": {
+      "file": "owl.glb",
+      "clips": [
+        "fly",
+        "headtwist",
+        "idle",
+        "landing",
+        "sleep"
+      ],
+      "verbs": {
+        "idle": "idle",
+        "fly": "fly",
+        "glide": "fly"
+      },
+      "length": 0.015,
+      "source": "Owl - Animated Low Poly by WildPoly3D (https://sketchfab.com/WildPoly3D), CC-BY-NC-4.0 (http://creativecommons.org/licenses/by-nc/4.0/): https://sketchfab.com/3d-models/owl-animated-low-poly-48db0c0e608741cf9132312fb61a7430"
+    },
+    "rat": {
+      "file": "rat.glb",
+      "clips": [
+        "Rat_Attack",
+        "Rat_Death",
+        "Rat_Idle",
+        "Rat_Jump",
+        "Rat_Run",
+        "Rat_Walk"
+      ],
+      "verbs": {
+        "idle": "Rat_Idle",
+        "eat": "Rat_Death",
+        "walk": "Rat_Walk",
+        "run": "Rat_Run",
+        "dead": "Rat_Death"
+      },
+      "length": 6.976,
+      "source": "Quaternius (CC0) via Poly Pizza: https://poly.pizza/m/iltq5bVNaV"
+    },
+    "skunk": {
+      "file": "skunk.glb",
+      "clips": [
+        "Idle",
+        "Run",
+        "walk"
+      ],
+      "verbs": {
+        "idle": "Idle",
+        "walk": "walk",
+        "run": "Run"
+      },
+      "length": 3.062,
+      "source": "Low Poly Skunk by Mysticreator (https://sketchfab.com/Mysticreator), CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/): https://sketchfab.com/3d-models/low-poly-skunk-790f37406e7843f3a40d1ecd2d7ad0ad"
+    },
+    "squirrel": {
+      "file": "squirrel.glb",
+      "clips": [
+        "Idle",
+        "lookaround",
+        "run",
+        "sleep",
+        "snow"
+      ],
+      "verbs": {
+        "idle": "Idle",
+        "run": "run",
+        "eat": "lookaround",
+        "walk": "run"
+      },
+      "length": 1.033,
+      "source": "Squirrel - Animated Low Poly by WildPoly3D (https://sketchfab.com/WildPoly3D), CC-BY-NC-4.0 (http://creativecommons.org/licenses/by-nc/4.0/): https://sketchfab.com/3d-models/squirrel-animated-low-poly-df896ee02a7a4592a5a544978d048440"
+    },
+    "vulture": {
+      "file": "vulture.glb",
+      "clips": [
+        "flapping",
+        "fly",
+        "gliding",
+        "idle",
+        "landing",
+        "leap",
+        "lookaround",
+        "sleep"
+      ],
+      "verbs": {
+        "idle": "idle",
+        "fly": "fly",
+        "glide": "fly"
+      },
+      "length": 6.239,
+      "source": "Volture - Animated Low Poly by WildPoly3D (https://sketchfab.com/WildPoly3D), CC-BY-NC-4.0 (http://creativecommons.org/licenses/by-nc/4.0/): https://sketchfab.com/3d-models/volture-animated-low-poly-8bc23c5b83b449c9919fba9f9f4085d6"
+    }
+  }
+}

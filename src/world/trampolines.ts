@@ -43,6 +43,12 @@ export const BOUNCE = {
   kick: 3.4,
   /** How early before touching the mat a jump press still counts, seconds. */
   window: 0.3,
+  /**
+   * How late after leaving the mat a jump press still counts as the pump (it adds the
+   * kick then), seconds. In that moment a press never starts a flip: playtest kids
+   * pressing a hair late got an unwanted front flip and flopped.
+   */
+  late: 0.12,
   /** Top speed (~5.5 m high). */
   max: 15.5,
   /** Horizontal speed kept through a bounce, so you stay over the mat. */

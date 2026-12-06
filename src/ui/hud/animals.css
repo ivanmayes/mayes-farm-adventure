@@ -1,0 +1,71 @@
+/* Animal picker: the same umber glass and cream as the mini-game cards. */
+.animal-picker {
+  position: absolute;
+  left: 50%;
+  bottom: 96px;
+  transform: translateX(-50%);
+  padding: 12px 16px 14px;
+  border-radius: 18px;
+  background: var(--umber-deep);
+  color: var(--cream);
+  box-shadow: 0 8px 22px rgb(20 12 4 / 0.35);
+  pointer-events: auto;
+  animation: toast-in 300ms var(--ease-out) both;
+  max-width: calc(100vw - 32px);
+}
+.animal-picker-title {
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--cream-soft);
+  margin-bottom: 8px;
+}
+.animal-picker-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.animal-picker-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  border: 2px solid transparent;
+  background: rgb(255 248 235 / 0.08);
+  color: inherit;
+  font: inherit;
+  font-weight: 800;
+  font-size: 16px;
+  cursor: pointer;
+}
+.animal-picker-item.is-current {
+  background: rgb(255 248 235 / 0.18);
+}
+.animal-picker-item.is-on {
+  border-color: var(--cream);
+}
+.animal-picker-blurb {
+  margin-top: 8px;
+  font-size: 15px;
+}
+.animal-picker-hint {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+  font-size: 13px;
+  color: var(--cream-soft);
+}
+.animal-picker-close {
+  margin-left: auto;
+  border: 0;
+  background: none;
+  color: inherit;
+  font-size: 20px;
+  cursor: pointer;
+}

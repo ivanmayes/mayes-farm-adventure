@@ -3,17 +3,27 @@
  * each other: the player says "flip", a mini game counts it.
  *   const off = onGameEvent('trampoline:flip', (e) => ...); off()
  */
-import type { LandedTrick } from './trampoline/tricks'
+import type { Grade, LandedTrick } from './trampoline/tricks'
 export interface GameEvents {
   'trampoline:bounce': { id: string; speed: number }
   'trampoline:flip': { id: string; dir: 1 | -1 }
   /** Every landing on the mat after a trick (or a wobble/flop): name is '' for a plain bounce. */
   'trampoline:trick': LandedTrick & { id: string; height: number }
+  /** Touched down after letting go of the tree swing: metres along the launch line from under the seat. */
+  'swing:landed': { distance: number; grade: Grade; slack: boolean }
   'activity:start': { id: string }
-  'activity:end': { id: string; value: number; completed: boolean; newBest: boolean }
+  'activity:end': { id: string; value: number; completed: boolean; newBest: boolean; level: string | null }
   'target:hit': { id: string; kind: string; points: number }
   'projectile:water': { kind: string; skips: number }
   'course:gate': { course: string; index: number; total: number }
+  /** You turned into an animal (or back: id null). */
+  'animal:change': { id: string | null }
+  /** An animal's jump verb (pounce, strike, flap, leap) left the ground here. */
+  'animal:jump': { id: string; x: number; z: number }
+  /** An animal came down from its jump verb here. */
+  'animal:land': { id: string; x: number; z: number }
+  /** A fish (or a boot) landed: species id, inches, pounds, and whether it beat the journal. */
+  'fishing:catch': { species: string; length: number; weight: number; newBest: boolean }
 }
 
 type Handler<K extends keyof GameEvents> = (e: GameEvents[K]) => void

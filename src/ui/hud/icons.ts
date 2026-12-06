@@ -2,9 +2,10 @@
  * Icon paths from Lucide (https://lucide.dev, ISC licence), 24 x 24, drawn as 2 px strokes.
  * Generated: circles, rects and lines are converted to path data so canvas Path2D can draw them too.
  */
-export type IconName = 'house' | 'warehouse' | 'fish' | 'waves' | 'mountain' | 'star' | 'flag' | 'map-pin' | 'tractor' | 'car-front' | 'target' | 'trophy' | 'drone' | 'footprints' | 'wheat' | 'trees' | 'chevrons-up' | 'droplet' | 'hammer' | 'timer' | 'tree-deciduous' | 'x' | 'plus' | 'minus' | 'map' | 'keyboard' | 'lock' | 'zap' | 'sun' | 'moon' | 'locate-fixed'
+export type IconName = 'house' | 'warehouse' | 'fish' | 'waves' | 'mountain' | 'star' | 'flag' | 'map-pin' | 'tractor' | 'car-front' | 'target' | 'trophy' | 'drone' | 'footprints' | 'wheat' | 'trees' | 'chevrons-up' | 'droplet' | 'hammer' | 'timer' | 'tree-deciduous' | 'x' | 'plus' | 'minus' | 'map' | 'keyboard' | 'lock' | 'zap' | 'sun' | 'moon' | 'locate-fixed' | 'paw-print'
 
 export const ICONS: Record<IconName, string[]> = {
+  'paw-print': ["M9.0 4.0a2.0 2.0 0 1 0 4.0 0a2.0 2.0 0 1 0 -4.0 0", "M16.0 8.0a2.0 2.0 0 1 0 4.0 0a2.0 2.0 0 1 0 -4.0 0", "M18.0 16.0a2.0 2.0 0 1 0 4.0 0a2.0 2.0 0 1 0 -4.0 0", "M9 10a5 5 0 0 1 5 5v3.5a3.5 3.5 0 0 1-6.84 1.045Q6.52 17.48 4.46 16.84A3.5 3.5 0 0 1 5.5 10Z"],
   'house': ["M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8", "M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"],
   'warehouse': ["M18 21V10a1 1 0 0 0-1-1H7a1 1 0 0 0-1 1v11", "M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 1.132-1.803l7.95-3.974a2 2 0 0 1 1.837 0l7.948 3.974A2 2 0 0 1 22 8z", "M6 13h12", "M6 17h12"],
   'fish': ["M6.5 12c.94-3.46 4.94-6 8.5-6s6.06 2.54 7 6c-.94 3.47-3.44 6-7 6s-7.56-2.53-8.5-6", "M18 12v.5", "M16 17.93a9.77 9.77 0 0 1 0-11.86", "M7 10.67C7 8 5.58 5.97 2.73 5.5c-1 1.5-1 5 .23 6.5-1.24 1.5-1.24 5-.23 6.5C5.58 18.03 7 16 7 13.33", "M10.46 7.26C10.2 5.88 9.17 4.24 8 3h5.8a2 2 0 0 1 1.98 1.67l.23 1.4", "m16.01 17.93-.23 1.4A2 2 0 0 1 13.8 21H9.5a5.96 5.96 0 0 0 1.49-3.98"],

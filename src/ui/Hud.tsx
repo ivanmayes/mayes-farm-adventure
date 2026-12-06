@@ -1,5 +1,7 @@
 import { Fragment, useEffect, useRef, useState } from 'react'
 import { ActivityPanel } from './ActivityPanel'
+import { DroneHud } from '../games/drone/DroneHud'
+import { AnimalPicker } from './AnimalPicker'
 import { useWorld, type PlayerStatus } from '../world/store'
 import type { StuckReason } from '../vehicles/sim'
 import { pushAction } from '../controls/input'
@@ -66,6 +68,7 @@ function LiftButton({ dir, label }: { dir: 1 | -1; label: string }) {
 
 const STATUS_LABEL: Record<PlayerStatus, string> = {
   idle: 'Standing',
+  swinging: 'Swinging',
   walking: 'Walking',
   jogging: 'Running',
   sprinting: 'Sprinting',
@@ -77,6 +80,9 @@ const STATUS_LABEL: Record<PlayerStatus, string> = {
   flying: 'Flying',
   emote: 'Animation test',
   driving: 'Driving',
+  burrowing: 'Burrowing',
+  scurrying: 'Scurrying',
+  digging: 'Digging deep',
 }
 
 const WALK_KEYS: [string, string][] = [
@@ -93,7 +99,8 @@ const WALK_KEYS: [string, string][] = [
   ['1-9', 'animation tests (dance, roll, sit, ...)'],
   ['P', 'switch character'],
   ['G', 'debug view: skeleton + colliders'],
-  ['E', 'get in / out of a vehicle'],
+  ['E', 'get in / out of a vehicle · ride a horse or the bull'],
+  ['B', 'be an animal (fox, eagle, horse, bull, bear, snake) · F back to you'],
   ['V', 'free camera · T tour · R respawn'],
   ['[ ]  ·  Y', 'time of day · season'],
   ['M  ·  `', 'sound on/off · performance readout'],
@@ -110,6 +117,7 @@ const PAD_KEYS: [string, string][] = [
   ['X', 'crouch'],
   ['LT / L3', 'sprint · fly fast'],
   ['LB / RB', 'camera in / out'],
+  ['D-pad ↓', 'be an animal · Y back to you'],
   ['D-pad', 'animation tests'],
   ['Start / Select', 'respawn / map'],
 ]
@@ -144,6 +152,7 @@ const STUCK_HINT: Record<Exclude<StuckReason, ''>, string> = {
   flooded: 'The engine drowned in deep water. Press R to tow it out.',
   'high-centered': "High-centred: the wheels can't reach the ground. Rock it with W and S, or press R to tow it out.",
   'too-steep': "Too steep to get any grip. Back down (S), or press R to tow it to the last flat spot.",
+  'deep-water': "Deep water: keep going! The engine is spluttering and will drown if you stay in too long.",
   mud: 'Stuck in the mud. Try 4WD (X), low range (Z), rocking it back and forth, or R to tow it out.',
   spinning: "Wheels are spinning without getting anywhere. Try 4WD (X), back up and take another line, or press R.",
 }
@@ -314,6 +323,8 @@ export function Hud() {
           <AreaBanner />
           <Toasts />
           <ActivityPanel />
+          <DroneHud />
+          {mode === 'walk' && <AnimalPicker />}
         </>
       )}
 

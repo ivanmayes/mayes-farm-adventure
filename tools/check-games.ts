@@ -22,13 +22,14 @@ const mem = new Map<string, string>()
 }
 ;(globalThis as unknown as { performance: unknown }).performance ??= { now: () => Date.now() }
 
-const { registerActivity, startActivity, tickActivities, addPoints, finishActivity, activityState, bestFor, cancelActivity, openBriefing, confirmBriefing, closeBriefing, useActivityHud, quitActivity, onQuit, quitSpot } = await import('../src/games/activities.ts')
+const { registerActivity, startActivity, tickActivities, addPoints, finishActivity, activityState, bestFor, cancelActivity, openBriefing, confirmBriefing, closeBriefing, useActivityHud, quitActivity, onQuit, quitSpot, cycleCardOption, stepCardLevel, setCardLevel, bestsByLevel, levelOf } = await import('../src/games/activities.ts')
 const { nearestInteractable } = await import('../src/games/interact.ts')
 const { initProjectiles, launch, tickProjectiles, liveProjectiles } = await import('../src/games/projectiles.ts')
 const { registerTarget, getTarget } = await import('../src/games/targets.ts')
 const { equipTool, updateAim, aimState } = await import('../src/games/aim.ts')
 const { CourseRun } = await import('../src/games/course.ts')
 const { onGameEvent } = await import('../src/games/events.ts')
+const { fxCount, liveFx } = await import('../src/games/fx.ts')
 
 await R.init()
 const meta = JSON.parse(readFileSync('public/terrain/meta.json', 'utf8'))
@@ -88,6 +89,32 @@ const q = quitTo as { x: number; z: number; yawDeg: number } | null
 check(activityState().running === null && !!q && Math.abs(q.x - 10) < 1e-6 && Math.abs(q.z - 16.8) < 1e-6 && Math.abs(Math.abs(q.yawDeg) - 180) < 1e-6,
   `quit lands on the far side of the ring, 1.2 m outside it, looking back at it (${JSON.stringify(q)})`)
 
+// ---- Bests per difficulty level ----
+let lvl = 'normal'
+const diff = { label: 'Who', levels: [{ id: 'little', name: 'Little' }, { id: 'normal', name: 'Normal' }, { id: 'pro', name: 'Pro' }], current: () => lvl, set: (id: string) => { lvl = id } }
+mem.set('farm-adventure:best:test-levels', '7') // a best from before the split
+const lvSpec = { id: 'test-levels', name: 'Levels', blurb: '', scoring: 'points' as const, duration: 5, countdown: 0, difficulty: diff }
+registerActivity(lvSpec)
+check(bestFor('test-levels', 'normal') === 7 && !mem.has('farm-adventure:best:test-levels'), 'an old best moves onto the level the game is on')
+const playOn = (level: string, pts: number) => { lvl = level; startActivity('test-levels'); addPoints(pts); run(6) }
+playOn('pro', 3)
+check(activityState().lastResult?.newBest === true && activityState().lastResult?.level === 'pro' && bestFor('test-levels', 'pro') === 3, 'a Pro run is a new Pro best even below the Normal best')
+playOn('little', 20)
+check(bestFor('test-levels', 'little') === 20 && bestFor('test-levels', 'normal') === 7 && bestFor('test-levels', 'pro') === 3, 'each level keeps its own best')
+check(bestFor('test-levels') === 20, 'bestFor without a level reads the level the game is on')
+check(JSON.stringify(bestsByLevel(lvSpec).map((r) => [r.level, r.best, r.current])) === '[["little",20,true],["normal",7,false],["pro",3,false]]', 'the score board lists every level, easiest first, the current one lit')
+lvl = 'little'; startActivity('test-levels'); addPoints(1); lvl = 'pro'; run(6)
+check(bestFor('test-levels', 'pro') === 3 && activityState().lastResult?.level === 'little', 'a run is scored on the level it started on')
+// The card: X cycles the level and wraps, the D-pad steps without wrapping.
+lvl = 'normal'; openBriefing('test-levels')
+cycleCardOption(); check(levelOf(lvSpec) === 'pro', 'X on the card: next level')
+cycleCardOption(); check(levelOf(lvSpec) === 'little', 'X wraps back to the easiest')
+stepCardLevel(-1); check(levelOf(lvSpec) === 'little', 'D-pad up at the easiest stays put')
+stepCardLevel(1); stepCardLevel(1); stepCardLevel(1); check(levelOf(lvSpec) === 'pro', 'D-pad down steps to the hardest and stops')
+setCardLevel('normal'); check(levelOf(lvSpec) === 'normal', 'clicking a board row picks that level')
+closeBriefing()
+check(nearestInteractable(1e4, 1e4) === null, 'no stray rings') // (the test game has no ring)
+
 // ---- Stones skip on a pond ----
 // The widest pond, so a skipping stone has room.
 const pond = [...layout.ponds].sort((a, b) => b.radius[0] - a.radius[0])[0]
@@ -102,6 +129,20 @@ let plunk = -1
 launch({ kind: 'stone', pos: start, vel: new THREE.Vector3(4, 6, 0), skip: true, onEvent: (e) => { if (e.type === 'water') plunk = e.skips } })
 run(3)
 check(plunk === 0, 'a lobbed stone just plunks in')
+
+// ---- A shot that misses leaves one ring where it first lands; a thrown stone doesn't ----
+{
+  const gx = -140, gz = -470, gy = sampleHeight(hm, gx, gz)
+  const before = fxCount.mark
+  launch({ kind: 'pellet', pos: new THREE.Vector3(gx, gy + 1.5, gz), vel: new THREE.Vector3(12, -2, 0), bounce: 0.2, life: 4 })
+  run(3)
+  const ring = liveFx().find((f) => f.kind === 'mark')
+  check(fxCount.mark === before + 1, `a pellet's miss leaves exactly one landing ring (${fxCount.mark - before})`)
+  check(!!ring && Math.abs(ring.y - sampleHeight(hm, ring.x, ring.z)) < 0.2 && ring.ny > 0.8, 'the ring lies on the ground, facing up')
+  launch({ kind: 'stone', pos: new THREE.Vector3(gx, gy + 1.5, gz), vel: new THREE.Vector3(8, 2, 0) })
+  run(3)
+  check(fxCount.mark === before + 1, 'a thrown stone leaves no ring')
+}
 
 // ---- A stone knocks a can off ----
 const cx = -140, cz = -470
@@ -128,6 +169,32 @@ check(!getTarget('can')!.up && hits === 1, 'the stone knocks the can down')
 offHit()
 equipTool(null)
 
+// ---- Near-miss pad, shorter aim arcs, a note on the results card ----
+const { segmentHitsTarget } = await import('../src/games/targets.ts')
+const offPad = registerTarget({ id: 'pad-can', kind: 'can', x: 0, y: 0, z: 0, radius: 0.1, height: 0.3, points: 10 })
+const past = (a: THREE.Vector3, b2: THREE.Vector3) => segmentHitsTarget(a, b2, 0)?.target.id === 'pad-can'
+const p0 = new THREE.Vector3(0.2, 0.15, 2), p1 = new THREE.Vector3(0.2, 0.15, -2)
+check(!past(p0, p1), 'a shot 10 cm wide of a can misses')
+getTarget('pad-can')!.hitPad = 0.15
+check(past(p0, p1), '...and hits with a 0.15 m helper pad')
+offPad()
+
+const full = { ...stones(), arc: true }
+equipTool(full)
+updateAim(1 / 60, { aim: true, fireHeld: false, firePressed: false }, hand, look)
+const fullLen = aimState.path.length
+equipTool({ ...full, arcLength: 0.5 })
+updateAim(1 / 60, { aim: true, fireHeld: false, firePressed: false }, hand, look)
+const halfLen = aimState.path.length
+equipTool({ ...full, arcLength: 0 })
+updateAim(1 / 60, { aim: true, fireHeld: false, firePressed: false }, hand, look)
+check(Math.abs(halfLen - Math.ceil(fullLen / 2)) <= 1 && aimState.path.length === 3, `arcLength trims the aim arc (${fullLen} -> ${halfLen}, never under 3: ${aimState.path.length})`)
+equipTool(null)
+
+registerActivity({ id: 'test-note', name: 'Note', blurb: '', scoring: 'points', countdown: 0, resultNote: (r) => `scored ${r.score}` })
+startActivity('test-note'); addPoints(7); finishActivity()
+check(useActivityHud.getState().result?.note === 'scored 7', `a game can add a note to its results card (${useActivityHud.getState().result?.note})`)
+
 // ---- Course ----
 const course = { id: 'test', name: 'Test', gates: [
   { x: 0, z: 0, heading: 0, width: 6, kind: 'gate' as const },
@@ -148,7 +215,7 @@ check(go(0, -45) === 'finish' && cr.done, 'through the last gate finishes')
   const { emitGameEvent } = await import('../src/games/events.ts')
   const { registerTrickStreak } = await import('../src/games/trampoline/trickStreak.ts')
   const { registerSkyStars, skyStars, catchStars, STAR_HEIGHTS } = await import('../src/games/trampoline/skyStars.ts')
-  const { registerCopyMe, copyMe } = await import('../src/games/trampoline/copyMe.ts')
+  const { registerCopyMe, copyMe, WIN_ROUNDS } = await import('../src/games/trampoline/copyMe.ts')
   const { TRAMPOLINES, matTop } = await import('../src/world/trampolines.ts')
   const tr = TRAMPOLINES[0]
   const trick = (name: string, grade: 'clean' | 'wobbly' | 'flop' = 'clean', points = 100) =>
@@ -171,17 +238,20 @@ check(go(0, -45) === 'finish' && cr.done, 'through the last gate finishes')
   const top = matTop(hm, tr)
   check(skyStars.list.length === STAR_HEIGHTS.length, 'sky stars: ten stars over the mat')
   check(catchStars(tr.x + 2, top + 0.1, tr.z) === 0, 'sky stars: nothing caught off to the side')
-  check(catchStars(tr.x, top + 0.1, tr.z) === 1, 'sky stars: hips at 1 m catch the lowest star')
+  check(catchStars(tr.x, top + 0.3, tr.z) === 1, 'sky stars: hips at 1.2 m catch the lowest star')
+  const third = skyStars.list[2]
+  check(catchStars(third.x, third.y - 0.9, third.z) === 0 && !third.got, 'sky stars: out of order does not count (only the lit star)')
   // The higher stars hang round the mat, out of reach from the middle: bouncing straight up misses them.
   const { player } = await import('../src/player/motor.ts')
   const fake = { pos: new THREE.Vector3(tr.x, top, tr.z) }
   player.motor = fake as unknown as typeof player.motor
   run(1, (dt) => { fake.pos.y += 6 * dt })
-  check(activityState().running?.id === 'sky-stars' && skyStars.list.filter((s) => !s.got).length >= 6, 'sky stars: straight up the middle misses the outer stars')
+  check(activityState().running?.id === 'sky-stars' && skyStars.list.filter((s) => !s.got).length >= 8, 'sky stars: straight up the middle misses the outer stars')
   // The game reads the player's motor each tick: steer the fake under each star in turn.
   for (const star of skyStars.list.slice()) { fake.pos.set(star.x, star.y - 0.9, star.z); run(1 / 60) }
   player.motor = null
-  check(activityState().lastResult?.name === 'Sky stars' && skyStars.list.length === 0, 'sky stars: catching the last star finishes, stars cleared')
+  const sky = activityState().lastResult
+  check(sky?.name === 'Sky stars' && skyStars.list.length === 0 && sky.value >= 10 + 50, `sky stars: the last star finishes, seconds left are bonus points (${sky?.value})`)
 
   startActivity('copy-me'); run(3.1)
   check(copyMe.seq.join() === 'Front flip', 'copy me: starts with one trick')
@@ -189,7 +259,31 @@ check(go(0, -45) === 'finish' && cr.done, 'through the last gate finishes')
   check(copyMe.round === 1 && copyMe.seq.length === 2 && copyMe.letters === 0, 'copy me: plain bounce ignored, landing it adds a round')
   for (let i = 0; i < 5; i++) trick('Seat drop')
   check(activityState().lastResult?.name === 'Copy me' && activityState().lastResult?.value === 1 && copyMe.letters === 5, 'copy me: five misses spell TRAMP and end it')
+  // A good player wins at WIN_ROUNDS: one letter on the way, so 10 rounds + 2 x 4 letters left.
+  startActivity('copy-me'); run(3.1)
+  trick('Seat drop')
+  for (let r = 0; r < WIN_ROUNDS && activityState().running; r++) for (const name of copyMe.seq.slice()) trick(name)
+  check(activityState().running === null && activityState().lastResult?.value === WIN_ROUNDS + 8 && activityState().lastResult?.completed === true, `copy me: ${WIN_ROUNDS} rounds wins, with 2 points per letter left (${activityState().lastResult?.value})`)
   offs.forEach((o) => o())
+}
+
+// ---- Every game in the catalog: nothing to shoot or throw before "Go!" ----
+// onStart runs when the countdown begins, not at Go, and the player can move then. A game that
+// equips its tool in onStart lets kids knock targets down for no points; equip it in the first onTick.
+{
+  equipTool(null)
+  const { registerCatalog } = await import('../src/games/catalog.ts')
+  const { listActivities } = await import('../src/games/activities.ts')
+  const offCatalog = registerCatalog(hm)
+  for (const spec of listActivities()) {
+    if (spec.id.startsWith('test-')) continue
+    startActivity(spec.id)
+    if (activityState().running?.phase === 'countdown') {
+      check(aimState.tool === null, `${spec.id}: no tool in hand during the countdown (equip it in onTick, not onStart)`)
+    }
+    cancelActivity()
+  }
+  offCatalog()
 }
 
 console.log(failed ? `${failed} failed` : 'all passed')

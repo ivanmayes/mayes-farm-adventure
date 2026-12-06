@@ -59,7 +59,7 @@ test('HUD: map opens with Tab and fast travels to a found place', async ({ page 
   expect(Math.hypot(after[0] - before[0], after[2] - before[2])).toBeLessThan(0.3)
 
   // Not found yet: can't travel.
-  await page.locator('.map-row', { hasText: 'East pond' }).click()
+  await page.locator('.map-row[data-id="east-pond"]').click()
   await expect(page.locator('.map-card .primary')).toBeDisabled()
 
   // Unlock everything (builder tool), then travel to the east pond.

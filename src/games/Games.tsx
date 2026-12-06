@@ -1,22 +1,38 @@
-import { useEffect, useMemo, useRef } from 'react'
-import { useFrame } from '@react-three/fiber'
+import { Suspense, useEffect, useMemo, useRef } from 'react'
+import { useFrame, useThree } from '@react-three/fiber'
+import { useGLTF } from '@react-three/drei'
 import { useRapier } from '@react-three/rapier'
 import * as THREE from 'three'
+import { modelPart } from '../scene/modelPart'
 import type { Heightmap } from '../terrain/heightmap'
 import { sampleHeight } from '../terrain/heightmap'
 import { frameInput } from '../controls/frameInput'
 import { player } from '../player/motor'
 import { garage } from '../vehicles/garage'
-import { registerGameState } from '../debug/testHooks'
-import { activeRun, activityState, closeBriefing, confirmBriefing, listActivities, onQuit, quitActivity, quitSpot, startOf, tickActivities, useActivityHud } from './activities'
-import { freezePlayer } from './playerApi'
+import { registerGameState, TEST_MODE } from '../debug/testHooks'
+import { activeRun, activityState, closeBriefing, confirmBriefing, cycleBriefing, cycleCardOption, stepCardLevel, listActivities, onQuit, ownsRing, quitActivity, quitSpot, startOf, tickActivities, useActivityHud } from './activities'
+import { freezePlayer, playerRequests } from './playerApi'
 import { useWorld } from '../world/store'
 import { initProjectiles, liveProjectiles, tickProjectiles } from './projectiles'
+import { Shots } from './ShotView'
 import { listTargets, targetsVersion, tickTargets, type Target } from './targets'
 import { liveFx, tickFx } from './fx'
 import { aimState } from './aim'
 import { shownCourse, travelDir } from './course'
 import { registerCatalog } from './catalog'
+import { allProps, propsVersion, type Prop } from './props'
+import { castAt, fishing, fishingState, tickFishing } from './fishing/fishing'
+import { FishingView } from './fishing/FishingView'
+import { pilot } from './drone/pilot'
+import { RaceView } from './race/RaceView'
+
+function hudOnScreen() {
+  const h = useActivityHud.getState()
+  return {
+    briefing: h.briefing, countdown: Math.ceil(h.countdown), timeLeft: h.timeLeft === null ? null : Math.round(h.timeLeft * 10) / 10,
+    status: h.status, callout: h.callout, controls: h.controls.map((c) => `${c.key}: ${c.label}`),
+  }
+}
 
 /**
  * The mini-game layer in the scene: ticks activities, projectiles, targets and
@@ -26,7 +42,8 @@ import { registerCatalog } from './catalog'
 export function Games({ hm }: { hm: Heightmap }) {
   const { world, rapier } = useRapier()
   useEffect(() => {
-    initProjectiles(rapier, world, hm, () => player.motor?.collider)
+    // Shots never hit whoever fires them: the drone while you fly it, else the character.
+    initProjectiles(rapier, world, hm, () => (pilot.active && pilot.sim ? pilot.sim.collider : player.motor?.collider))
   }, [rapier, world, hm])
   useEffect(() => registerCatalog(hm), [hm])
   useEffect(() => registerGameState('games', () => ({
@@ -37,7 +54,23 @@ export function Games({ hm }: { hm: Heightmap }) {
     aiming: aimState.aiming,
     shots: aimState.shots,
     course: shownCourse.run ? { id: shownCourse.run.course.id, passed: shownCourse.run.passed, total: shownCourse.run.total } : null,
+    // What the player can read on screen, for bots that play like one (tests/dogfood/).
+    hud: hudOnScreen(),
+    starts: Object.fromEntries(listActivities().map((a) => [a.id, startOf(a)])),
   })), [])
+
+  // Fishing: its state in render_game_to_text, and (in ?test) a way to cast and bite without a mouse.
+  useEffect(() => {
+    const off = registerGameState('fishing', fishingState)
+    if (TEST_MODE) {
+      window.__fishing = {
+        castAt: (x: number, z: number) => castAt(x, z, playerRequests.hand.lengthSq() ? playerRequests.hand : { x: fishing.at.x, y: sampleHeight(hm, fishing.at.x, fishing.at.z) + 1.5, z: fishing.at.z }),
+        forceBite: () => fishing.session.forceBite(),
+        holdReel: (on: boolean) => { fishing.testReel = on },
+      }
+    }
+    return () => { off(); delete window.__fishing }
+  }, [hm])
 
   // Quitting puts you just outside the game's start ring, not back at the respawn point.
   useEffect(() => {
@@ -57,14 +90,25 @@ export function Games({ hm }: { hm: Heightmap }) {
     if (useActivityHud.getState().briefing) {
       freezePlayer(0.2)
       if (cardFrames.current++ > 0) {
-        if (a.has('interact') || a.has('jump')) confirmBriefing()
+        if (a.has('interact') || a.has('jump')) {
+          confirmBriefing()
+          // The press that started the game is used up: it mustn't also get you off the horse it just put you on.
+          a.delete('interact')
+          a.delete('jump')
+        }
         else if (a.has('reset') || a.has('seatDrop')) closeBriefing()
+        else if (a.has('tabPrev')) cycleBriefing(-1)
+        else if (a.has('tabNext')) cycleBriefing(1)
+        else if (a.has('driveMode')) cycleCardOption()
+        else if (a.has('levelUp')) stepCardLevel(1)
+        else if (a.has('levelDown')) stepCardLevel(-1)
       }
     } else cardFrames.current = 0
     // R / Start during a game quits it (frameInput.ts skips the respawn then).
     if (a.has('reset') && activeRun()) quitActivity()
     const p = garage.driving?.pos ?? player.motor?.pos
     tickActivities(dt, p ? { x: p.x, z: p.z } : undefined)
+    tickFishing(dt, player.motor ? { x: player.motor.pos.x, z: player.motor.pos.z } : undefined)
     tickProjectiles(dt)
     tickTargets(dt)
     tickFx(dt)
@@ -73,13 +117,28 @@ export function Games({ hm }: { hm: Heightmap }) {
   return (
     <>
       <StartRings hm={hm} />
-      <Targets />
-      <Projectiles />
+      <Suspense fallback={null}>
+        <Targets />
+      </Suspense>
+      <Shots />
       <Effects />
       <AimArc />
       <CourseView hm={hm} />
+      {/* Blender models load here; until then these draw nothing (the rest of the games keep running). */}
+      <Suspense fallback={null}>
+        <Props />
+        <FishingView hm={hm} />
+      </Suspense>
+      <RaceView hm={hm} />
     </>
   )
+}
+
+declare global {
+  interface Window {
+    /** ?test only: cast the bobber at a point, make a fish bite now, hold the reel. */
+    __fishing?: { castAt: (x: number, z: number) => void; forceBite: () => void; holdReel: (on: boolean) => void }
+  }
 }
 
 const ringMat = new THREE.MeshBasicMaterial({ color: '#f0c86a', transparent: true, opacity: 0.85, depthWrite: false, side: THREE.DoubleSide })
@@ -97,7 +156,7 @@ function StartRings({ hm }: { hm: Heightmap }) {
       version.current = acts.length
       g.clear()
       for (const a of acts) {
-        const s = startOf(a)
+        const s = ownsRing(a) ? startOf(a) : null
         if (!s) continue
         const y = sampleHeight(hm, s.x, s.z)
         const ring = new THREE.Mesh(new THREE.RingGeometry(s.radius - 0.18, s.radius, 48), ringMat)
@@ -123,26 +182,79 @@ const targetMats = {
   red: new THREE.MeshStandardMaterial({ color: '#c8402f', roughness: 0.7 }),
 }
 
-function targetMesh(t: Target): THREE.Object3D {
+// Targets are rebuilt whenever the list changes (a game starts, a pyramid restocks), so meshes share
+// cached materials and geometries instead of allocating GPU buffers on every rebuild.
+const cached = <T,>(make: (key: string) => T) => {
+  const map = new Map<string, T>()
+  return (key: string) => {
+    let v = map.get(key)
+    if (v === undefined) map.set(key, (v = make(key)))
+    return v
+  }
+}
+const canMat = cached((colour) => new THREE.MeshStandardMaterial({ color: colour, metalness: 0.5, roughness: 0.4 }))
+const balloonMat = cached((colour) => new THREE.MeshStandardMaterial({ color: colour, roughness: 0.3 }))
+const geometry = cached((key) => {
+  const [shape, ...n] = key.split(':')
+  const [a, b] = n.map(Number)
+  if (shape === 'cylinder') return new THREE.CylinderGeometry(a, a, b, 12)
+  if (shape === 'sphere') return new THREE.SphereGeometry(a, 16, 12)
+  if (shape === 'capsule') return new THREE.CapsuleGeometry(a, b, 4, 12)
+  return new THREE.CircleGeometry(a, 32)
+})
+
+// Can, bottle, balloon and bullseye modelled in Blender (scripts/blender/props/targets.py):
+// unit-sized, light vertex colours that the target's colour tints. Code shapes stay as the fallback.
+const TARGETS_URL = '/models/props/targets.glb'
+useGLTF.preload(TARGETS_URL)
+type TargetModels = Map<string, THREE.BufferGeometry>
+const vcMat = cached((key) => {
+  const [kind, colour] = key.split('|')
+  const base = kind === 'bottle' ? targetMats.bottle : kind === 'balloon' ? (colour ? balloonMat(colour) : targetMats.balloon)
+    : kind === 'bullseye' ? targetMats.face : colour ? canMat(colour) : targetMats.can
+  const m = base.clone()
+  m.vertexColors = true
+  if (kind === 'bullseye') { m.color.set('#ffffff'); m.roughness = 0.75 }
+  return m
+})
+
+function modelTarget(t: Target, models: TargetModels): THREE.Object3D | null {
+  const geo = models.get(t.kind)
+  if (!geo) return null
+  const g = new THREE.Group()
+  const m = new THREE.Mesh(geo, vcMat(`${t.kind}|${t.colour ?? ''}`))
+  m.castShadow = true
+  const h = t.height ?? t.radius * 2
+  if (t.kind === 'can' || t.kind === 'bottle') m.scale.set(t.radius, h, t.radius)
+  else if (t.kind === 'balloon') m.scale.setScalar(t.radius)
+  else if (t.kind === 'bullseye') { m.scale.setScalar(t.radius); g.rotation.y = t.facing ?? 0 }
+  g.add(m)
+  return g
+}
+
+function targetMesh(t: Target, models?: TargetModels): THREE.Object3D {
+  const fromModel = models && modelTarget(t, models)
+  if (fromModel) return fromModel
   const g = new THREE.Group()
   const h = t.height ?? t.radius * 2
   if (t.kind === 'can' || t.kind === 'bottle') {
-    const m = new THREE.Mesh(new THREE.CylinderGeometry(t.radius, t.radius, h, 12), t.kind === 'can' ? targetMats.can : targetMats.bottle)
+    const mat = t.kind === 'bottle' ? targetMats.bottle : t.colour ? canMat(t.colour) : targetMats.can
+    const m = new THREE.Mesh(geometry(`cylinder:${t.radius}:${h}`), mat)
     m.position.y = h / 2
     m.castShadow = true
     g.add(m)
   } else if (t.kind === 'balloon') {
-    const m = new THREE.Mesh(new THREE.SphereGeometry(t.radius, 16, 12), t.colour ? new THREE.MeshStandardMaterial({ color: t.colour, roughness: 0.3 }) : targetMats.balloon)
+    const m = new THREE.Mesh(geometry(`sphere:${t.radius}`), t.colour ? balloonMat(t.colour) : targetMats.balloon)
     m.scale.y = 1.15
     g.add(m)
   } else if (t.kind === 'mole') {
-    const m = new THREE.Mesh(new THREE.CapsuleGeometry(t.radius, h - t.radius * 2, 4, 12), targetMats.mole)
+    const m = new THREE.Mesh(geometry(`capsule:${t.radius}:${h - t.radius * 2}`), targetMats.mole)
     m.position.y = h / 2
     g.add(m)
   } else if (t.kind === 'bullseye') {
     const rings = [1, 0.75, 0.5, 0.25]
     rings.forEach((k, i) => {
-      const m = new THREE.Mesh(new THREE.CircleGeometry(t.radius * k, 32), i % 2 ? targetMats.red : targetMats.face)
+      const m = new THREE.Mesh(geometry(`circle:${t.radius * k}`), i % 2 ? targetMats.red : targetMats.face)
       m.position.z = i * 0.002
       g.add(m)
     })
@@ -156,6 +268,16 @@ function Targets() {
   const group = useRef<THREE.Group>(null)
   const meshes = useMemo(() => new Map<string, THREE.Object3D>(), [])
   const version = useRef(-1)
+  const gltf = useGLTF(TARGETS_URL)
+  const models = useMemo(() => {
+    const out: TargetModels = new Map()
+    for (const k of ['can', 'bottle', 'balloon', 'bullseye']) {
+      const p = modelPart(gltf.scene, k)
+      if (p) out.set(k, p.geometry)
+    }
+    version.current = -1
+    return out
+  }, [gltf])
   useFrame(() => {
     const g = group.current
     if (!g) return
@@ -165,7 +287,7 @@ function Targets() {
       meshes.clear()
       for (const t of listTargets()) {
         if (t.kind === 'custom') continue
-        const m = targetMesh(t)
+        const m = targetMesh(t, models)
         meshes.set(t.id, m)
         g.add(m)
       }
@@ -184,56 +306,53 @@ function Targets() {
   return <group ref={group} />
 }
 
-const MAX_SHOTS = 64
-/** Every live projectile as one instanced mesh (stones grey, the rest bright). */
-function Projectiles() {
-  const mesh = useMemo(() => {
-    const m = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 10, 8), new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.8 }), MAX_SHOTS)
-    m.frustumCulled = false
-    m.count = 0
-    return m
-  }, [])
-  const colour = useMemo(() => ({ stone: new THREE.Color('#8a8580'), pellet: new THREE.Color('#5b4a3a'), dart: new THREE.Color('#f08a24'), ball: new THREE.Color('#e8e2d0'), lure: new THREE.Color('#e33b2e'), bolt: new THREE.Color('#7fe0ff') }), [])
-  const m4 = useMemo(() => new THREE.Matrix4(), [])
-  useFrame(() => {
-    const ps = liveProjectiles()
-    mesh.count = Math.min(ps.length, MAX_SHOTS)
-    for (let i = 0; i < mesh.count; i++) {
-      const p = ps[i]
-      const r = p.kind === 'stone' ? p.radius * 1.2 : p.radius
-      m4.makeScale(r * (p.kind === 'stone' ? 1.3 : 1), r * (p.kind === 'stone' ? 0.6 : 1), r).setPosition(p.pos)
-      mesh.setMatrixAt(i, m4)
-      mesh.setColorAt(i, colour[p.kind])
-    }
-    mesh.instanceMatrix.needsUpdate = true
-    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true
-  })
-  return <primitive object={mesh} />
-}
-
 /** Splash crowns, ripples, dust puffs and pops (fx.ts). */
 function Effects() {
   const group = useRef<THREE.Group>(null)
+  const camera = useThree((st) => st.camera)
   const pool = useMemo(() => {
     const ring = new THREE.RingGeometry(0.8, 1, 32)
     const ball = new THREE.SphereGeometry(1, 8, 6)
     const cone = new THREE.CylinderGeometry(0.4, 1, 1, 16, 1, true)
+    // A landing ring with a dot in the middle, lying in the XY plane (turned onto the surface normal).
+    const markGeo = mergeRingDot()
     return Array.from({ length: 64 }, () => {
       const mat = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide })
-      return { ring: new THREE.Mesh(ring, mat), ball: new THREE.Mesh(ball, mat), cone: new THREE.Mesh(cone, mat), mat }
+      // Drawn over the grass (no depth test): a ring hidden in tall grass tells you nothing.
+      const markMat = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, depthTest: false, side: THREE.DoubleSide })
+      return { ring: new THREE.Mesh(ring, mat), ball: new THREE.Mesh(ball, mat), cone: new THREE.Mesh(cone, mat), mark: Object.assign(new THREE.Mesh(markGeo, markMat), { renderOrder: 6 }), mat, markMat }
     })
   }, [])
+  const zAxis = useMemo(() => new THREE.Vector3(0, 0, 1), [])
+  const normal = useMemo(() => new THREE.Vector3(), [])
+  const toCam = useMemo(() => new THREE.Vector3(), [])
   useEffect(() => {
     const g = group.current!
-    for (const p of pool) { p.ring.rotation.x = -Math.PI / 2; g.add(p.ring, p.ball, p.cone) }
+    for (const p of pool) { p.ring.rotation.x = -Math.PI / 2; g.add(p.ring, p.ball, p.cone, p.mark) }
   }, [pool])
   useFrame(() => {
     const items = liveFx()
     pool.forEach((p, i) => {
       const it = items[i]
-      p.ring.visible = p.ball.visible = p.cone.visible = false
+      p.ring.visible = p.ball.visible = p.cone.visible = p.mark.visible = false
       if (!it) return
       const k = it.age / it.life
+      if (it.kind === 'mark') {
+        // Pops in, stays, fades over the last third.
+        p.mark.visible = true
+        p.markMat.color.set(it.colour)
+        p.markMat.opacity = Math.min(1, (1 - k) * 3) * 0.95
+        p.mark.position.set(it.x, it.y, it.z)
+        // Tipped part way toward the camera: flat on the grass it would be a thin line seen from the firing line.
+        toCam.subVectors(camera.position, p.mark.position)
+        const camDist = toCam.length()
+        normal.set(it.nx, it.ny, it.nz).addScaledVector(toCam, 1 / Math.max(camDist, 1e-3)).normalize()
+        p.mark.quaternion.setFromUnitVectors(zAxis, normal)
+        // Never smaller than about 1.4 degrees across, so a miss 25 m away still shows.
+        const far = Math.max(1, (camDist * 0.012) / it.size)
+        p.mark.scale.setScalar(it.size * far * Math.min(1, 0.4 + it.age * 6))
+        return
+      }
       p.mat.color.set(it.colour)
       p.mat.opacity = (1 - k) * 0.8
       if (it.kind === 'ripple') {
@@ -289,6 +408,12 @@ function AimArc() {
 
 const gateMat = new THREE.MeshStandardMaterial({ color: '#f6f1e4', roughness: 0.6 })
 const nextMat = new THREE.MeshStandardMaterial({ color: '#f0c86a', emissive: '#7a5410', roughness: 0.4 })
+/**
+ * The next ring in the air shows through leaves and hills as a faint ghost, so you can always find it.
+ * The ring itself is drawn normally (nextMat) on top of that, so you can still see whether the
+ * drone is in front of it, inside it or behind it.
+ */
+const nextRingGhostMat = new THREE.MeshBasicMaterial({ color: '#f0c86a', transparent: true, opacity: 0.4, depthTest: false, depthWrite: false })
 
 /** The shown course's gates and rings, the next one in gold. */
 function CourseView({ hm }: { hm: Heightmap }) {
@@ -312,8 +437,11 @@ function CourseView({ hm }: { hm: Heightmap }) {
           holder.rotation.y = Math.atan2(dir.x, dir.z)
           const meshes: THREE.Mesh[] = []
           if (gate.kind === 'ring') {
-            const ring = new THREE.Mesh(new THREE.TorusGeometry(gate.width / 2, 0.12, 8, 40), gateMat)
-            meshes.push(ring)
+            const geo = new THREE.TorusGeometry(gate.width / 2, 0.16, 8, 40)
+            const ghost = new THREE.Mesh(geo, nextRingGhostMat)
+            ghost.userData.ghost = true
+            ghost.renderOrder = 20
+            meshes.push(new THREE.Mesh(geo, gateMat), ghost)
           } else {
             const h = gate.height ?? 4
             for (const s of [-1, 1]) {
@@ -335,6 +463,7 @@ function CourseView({ hm }: { hm: Heightmap }) {
     parts.current.forEach((meshes, i) => {
       const isNext = i === run.next && !run.done
       for (const m of meshes) {
+        if (m.userData.ghost) { m.visible = isNext; continue }
         m.material = isNext ? nextMat : gateMat
         m.visible = !run.done && (isNext || i > run.next || (run.course.laps ?? 1) > 1)
       }
@@ -342,4 +471,106 @@ function CourseView({ hm }: { hm: Heightmap }) {
   })
   void hm
   return <group ref={group} />
+}
+
+const propMat = (color: string) => new THREE.MeshStandardMaterial({ color, roughness: 0.85, flatShading: true })
+const PROP_MATS = {
+  barrelRed: propMat('#b8432f'), barrelBand: propMat('#e8e2d0'), bale: propMat('#d6b25e'), baleEnd: propMat('#c49a45'),
+  hive: propMat('#b88a3a'), hiveDark: propMat('#7a5524'), mouse: propMat('#8a7f74'), ear: propMat('#d9a3a0'),
+}
+
+/** One prop as a little group of shapes, standing on its bottom centre. */
+/** Prop shapes, shared by every prop so rebuilding the props allocates no GPU buffers. */
+const PROP_GEOS = {
+  barrel: new THREE.CylinderGeometry(0.42, 0.42, 0.9, 14),
+  band: new THREE.CylinderGeometry(0.43, 0.43, 0.08, 14),
+  bale: new THREE.CylinderGeometry(0.75, 0.75, 1.2, 16),
+  comb: [0, 1, 2, 3].map((i) => new THREE.SphereGeometry(0.28 - i * 0.05, 10, 8)),
+  branch: new THREE.CylinderGeometry(0.04, 0.04, 1.2, 6),
+  mouse: new THREE.SphereGeometry(0.07, 8, 6),
+  ear: new THREE.SphereGeometry(0.025, 6, 4),
+}
+
+/** Blender models of the props (scripts/blender/props/farmprops.py): roots barrel, bale, hive, mouse. */
+const FARM_PROPS_URL = '/models/props/farmprops.glb'
+useGLTF.preload(FARM_PROPS_URL)
+
+function propMesh(p: Prop, models?: THREE.Object3D): THREE.Object3D {
+  const model = models?.getObjectByName(p.kind)
+  if (model) {
+    const g = new THREE.Group()
+    const m = model.clone(true)
+    m.position.set(0, 0, 0)
+    m.traverse((o) => { if ((o as THREE.Mesh).isMesh) o.castShadow = true })
+    g.add(m)
+    g.rotation.y = p.rot ?? 0
+    return g
+  }
+  const g = new THREE.Group()
+  const add = (geo: THREE.BufferGeometry, mat: THREE.Material, x = 0, y = 0, z = 0) => {
+    const m = new THREE.Mesh(geo, mat)
+    m.position.set(x, y, z)
+    m.castShadow = true
+    g.add(m)
+    return m
+  }
+  if (p.kind === 'barrel') {
+    add(PROP_GEOS.barrel, PROP_MATS.barrelRed, 0, 0.45)
+    add(PROP_GEOS.band, PROP_MATS.barrelBand, 0, 0.7)
+    add(PROP_GEOS.band, PROP_MATS.barrelBand, 0, 0.2)
+  } else if (p.kind === 'bale') {
+    // A round bale lying on its side, its flat ends facing along the ring.
+    const b = add(PROP_GEOS.bale, PROP_MATS.bale, 0, 0.75)
+    b.rotation.z = Math.PI / 2
+  } else if (p.kind === 'hive') {
+    // A wild hive hanging under a branch: stacked rounded combs.
+    for (let i = 0; i < 4; i++) add(PROP_GEOS.comb[i], i % 2 ? PROP_MATS.hiveDark : PROP_MATS.hive, 0, -i * 0.17, 0)
+    add(PROP_GEOS.branch, PROP_MATS.hiveDark, 0, 0.6, 0).rotation.z = 0.2
+  } else {
+    add(PROP_GEOS.mouse, PROP_MATS.mouse, 0, 0.06).scale.set(1, 0.8, 1.5)
+    for (const s of [-1, 1]) add(PROP_GEOS.ear, PROP_MATS.ear, s * 0.04, 0.12, 0.06)
+  }
+  g.rotation.y = p.rot ?? 0
+  return g
+}
+
+/** Game props (src/games/props.ts): barrels, bales, hives, mice. Mice only show when a game unhides them. */
+function Props() {
+  const models = useGLTF(FARM_PROPS_URL).scene
+  const group = useRef<THREE.Group>(null)
+  const version = useRef(-1)
+  const meshes = useRef<{ p: Prop; o: THREE.Object3D }[]>([])
+  useFrame(() => {
+    const g = group.current
+    if (!g) return
+    if (version.current !== propsVersion.n) {
+      version.current = propsVersion.n
+      g.clear()
+      meshes.current = allProps().map((p) => {
+        const o = propMesh(p, models)
+        g.add(o)
+        return { p, o }
+      })
+    }
+    for (const { p, o } of meshes.current) {
+      o.position.set(p.x, p.y, p.z)
+      o.visible = !p.hidden
+    }
+  })
+  return <group ref={group} />
+}
+
+/** A ring with a dot in its middle, in the XY plane, radius 1. */
+function mergeRingDot() {
+  const ring = new THREE.RingGeometry(0.72, 1, 28)
+  const dot = new THREE.CircleGeometry(0.28, 16)
+  const pos = [...ring.attributes.position.array, ...dot.attributes.position.array]
+  const off = ring.attributes.position.count
+  const index = [...ring.index!.array, ...Array.from(dot.index!.array, (i) => i + off)]
+  const g = new THREE.BufferGeometry()
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
+  g.setIndex(index)
+  ring.dispose()
+  dot.dispose()
+  return g
 }

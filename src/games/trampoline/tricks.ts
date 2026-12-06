@@ -8,7 +8,7 @@
  * comes round to upright, so letting go early is safe if there's time to come
  * round, and holding the tuck too long over-rotates.
  */
-import { GRAVITY } from '../../world/trampolines'
+import { BOUNCE, GRAVITY } from '../../world/trampolines'
 
 export type AssistLevel = 'little' | 'normal' | 'pro'
 export type Grade = 'clean' | 'wobbly' | 'flop'
@@ -59,8 +59,14 @@ export interface TrickAir {
 
 export const newAir = (): TrickAir => ({ dir: 0, spin: 0, twist: 0, twistDir: 1, seat: false, tucked: false, t: 0, autoDur: 0.6 })
 
-export function canStartFlip(air: TrickAir, vy: number, bounceSpeed: number) {
-  return air.dir === 0 && !air.seat && vy > 2 && bounceSpeed >= FLIP_MIN_SPEED
+/**
+ * `sinceBounce`: seconds since leaving the mat; `pumped`: that landing already got its pump.
+ * A press in the first BOUNCE.late after an unpumped landing is a late pump, not a flip
+ * (playtest: kids pressing the pump a hair late flipped and flopped). After a pumped landing
+ * the same press is a quick flip, as before.
+ */
+export function canStartFlip(air: TrickAir, vy: number, bounceSpeed: number, sinceBounce = Infinity, pumped = true) {
+  return air.dir === 0 && !air.seat && vy > 2 && bounceSpeed >= FLIP_MIN_SPEED && (pumped || sinceBounce >= BOUNCE.late)
 }
 
 export function startFlip(air: TrickAir, dir: 1 | -1, vy: number) {

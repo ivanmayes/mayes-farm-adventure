@@ -10,8 +10,9 @@ import { registerGameState } from '../debug/testHooks'
 import { player } from '../player/motor'
 import { PARKED, SPECS } from './specs'
 import { NO_CONTROLS, VehicleSim, type DriveControls } from './sim'
-import { buildVehicleModel, type VehicleModel } from './models'
-import { garage } from './garage'
+import { buildVehicleModel, useVehicleModels, type VehicleModel } from './models'
+import { driveHelp, garage } from './garage'
+import { activeRun } from '../games/activities'
 
 /**
  * The farm's vehicles: physics (src/vehicles/sim.ts), their models, the chase
@@ -32,7 +33,8 @@ export function Vehicles({ hm }: { hm: Heightmap }) {
     }),
     [rapier, physics, hm],
   )
-  const models = useMemo(() => sims.map((s) => buildVehicleModel(s.spec.kind, s.spec)), [sims])
+  const vehicleScene = useVehicleModels()
+  const models = useMemo(() => sims.map((s) => buildVehicleModel(s.spec.kind, s.spec, vehicleScene)), [sims, vehicleScene])
 
   useEffect(() => {
     garage.sims = sims
@@ -96,11 +98,13 @@ export function Vehicles({ hm }: { hm: Heightmap }) {
     // ---- Controls and one-shot actions for the vehicle you're in ----
     if (v && world().mode === 'walk') {
       controls.current = { throttle: inp.throttle, brake: inp.brake, steer: inp.steer, handbrake: inp.handbrake }
+      if (driveHelp.fn) controls.current = driveHelp.fn(v, controls.current)
       const a = inp.actions
       if (a.has('driveMode')) v.toggle4wd()
       if (a.has('toggleWalk')) v.toggleRange()
       if (a.has('lights')) lightsOn.current = !lightsOn.current
-      if (a.has('reset')) { v.recover(); c.snap = true }
+      // In a mini game R / Start quits it (Games.tsx); a race has its own "last gate" for getting unstuck.
+      if (a.has('reset') && !activeRun()) { v.recover(); c.snap = true }
     } else {
       controls.current = { ...NO_CONTROLS }
     }
@@ -184,7 +188,7 @@ export function Vehicles({ hm }: { hm: Heightmap }) {
 
   return (
     <>
-      {models.map((m, i) => <primitive key={sims[i].spec.kind} object={m.root} />)}
+      {models.map((m, i) => <primitive key={`${sims[i].spec.kind}-${m.root.uuid}`} object={m.root} />)}
     </>
   )
 }

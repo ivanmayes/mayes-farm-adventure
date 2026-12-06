@@ -1,0 +1,197 @@
+/**
+ * Garden Guard: whack-a-mole on the north hay field. Registers the game with
+ * the activity framework (start card, countdown, clock, per-level bests) and
+ * runs one WhackSession (rules.ts) per round, fed from the player's position
+ * and E / click / pad RT. The garden, moles and mallet are drawn by
+ * GardenScene.tsx, which reads `whack.session`.
+ */
+import type { Heightmap } from '../../terrain/heightmap'
+import { registerActivity, setScore, setStatus, shout, type Difficulty, type GameControl, type Run } from '../activities'
+import { playClip, freezePlayer, playerRequests } from '../playerApi'
+import { fx } from '../fx'
+import { sfx } from '../../audio/sfx'
+import { sampleHeight } from '../../terrain/heightmap'
+import { frameInput } from '../../controls/frameInput'
+import { player } from '../../player/motor'
+import { TEST_MODE } from '../../debug/testHooks'
+import {
+  BED, CARROTS, LEAVE_RADIUS, LEVELS, LEVEL_ORDER, POINTS, ROUND, START, WHACK_ID, WhackSession, holeAt, starsFor,
+  type LevelId, type WhackPlayer,
+} from './rules'
+
+const KEY = 'farm-adventure:whack:level'
+const storage = () => (typeof localStorage !== 'undefined' ? localStorage : null)
+function load(): LevelId {
+  const v = storage()?.getItem(KEY)
+  return v === 'little' || v === 'guard' || v === 'storm' ? v : 'guard'
+}
+let level: LevelId = load()
+export const whackLevel = () => level
+
+/** Little farmer, Garden guard, Mole storm: bests per level, X on the card changes it. */
+export const WHACK_DIFFICULTY: Difficulty = {
+  label: "Who's guarding",
+  levels: LEVEL_ORDER.map((id) => ({ id, name: LEVELS[id].name })),
+  current: () => level,
+  set: (id) => {
+    level = id as LevelId
+    try { storage()?.setItem(KEY, level) } catch { /* storage blocked */ }
+  },
+}
+
+export const WHACK_CONTROLS: GameControl[] = [
+  { key: 'E or click', pad: 'RT', label: 'swing the mallet' },
+  { key: 'Space, then E', pad: 'A, then RT', label: 'ground slam' },
+]
+
+/** The running round, for the scene and the test hooks. */
+export const whack = {
+  session: null as WhackSession | null,
+  hm: null as Heightmap | null,
+  /** Where the character is and which way it moves, updated each tick. */
+  facing: Math.PI,
+  /** Tests (Node) can set the player here instead of the character. */
+  testPlayer: null as WhackPlayer | null,
+}
+
+/** Swing on E (interact), a click or pad RT (fire). */
+const swingPressed = (a: ReadonlySet<string>) => a.has('fire') || a.has('interact')
+
+function playerNow(): WhackPlayer | null {
+  if (whack.testPlayer) return whack.testPlayer
+  const m = player.motor
+  if (!m) return null
+  const hv = Math.hypot(m.actualVel.x, m.actualVel.z)
+  if (hv > 0.3) whack.facing = Math.atan2(m.actualVel.x, m.actualVel.z)
+  return { x: m.pos.x, z: m.pos.z, facing: whack.facing, air: !m.grounded && m.airTime > 0.12 }
+}
+
+function onStart(run: Run) {
+  const s = new WhackSession(level, TEST_MODE ? 7 : (Math.random() * 2 ** 31) | 0)
+  whack.session = s
+  run.data.session = s
+  whack.facing = Math.PI // walking in from the north, looking south over the bed
+  // Look across the bed from the road side, a little higher than usual.
+  playerRequests.view = { yaw: Math.PI, pitch: -0.42 }
+}
+
+/** Sounds, dust and callouts for what the rules did this frame. */
+function play(s: WhackSession) {
+  const y = (i: number) => {
+    const c = holeAt(i)
+    return whack.hm ? sampleHeight(whack.hm, c.x, c.z) : 0
+  }
+  for (const e of s.events) {
+    switch (e.kind) {
+      case 'dust': { const c = holeAt(e.hole); fx.puff(c.x, y(e.hole) + 0.15, c.z, 0.35); sfx.dig(0.35); break }
+      case 'pop': sfx.popUp(); break
+      case 'peek': sfx.popUp(); break
+      case 'swing': sfx.whoosh(0.5); break
+      case 'slam': sfx.whoosh(0.9); break
+      case 'whiff': break
+      case 'clank': { const c = holeAt(e.hole); sfx.clank(0.9); fx.pop(c.x, y(e.hole) + 0.6, c.z, '#ffd23f', 0.4); shout('Clank! Again!'); break }
+      case 'bonk': {
+        const c = holeAt(e.hole)
+        sfx.thunk(0.9)
+        if (e.moleKind === 'gold') sfx.ding(1)
+        fx.pop(c.x, y(e.hole) + 0.5, c.z, e.moleKind === 'gold' ? '#ffd23f' : '#fff3c4', 0.5)
+        shout(e.moleKind === 'gold' ? `Gold mole! +${e.points}` : `Bonk! +${e.points}`)
+        break
+      }
+      case 'cat': {
+        sfx.yip(0.8)
+        shout(`Not the cat! ${POINTS.cat}`)
+        playClip('Hit_Chest')
+        freezePlayer(0.8)
+        break
+      }
+      case 'steal': { const c = CARROTS[e.carrot]; fx.puff(BED.x + c.dx, (whack.hm ? sampleHeight(whack.hm, BED.x + c.dx, BED.z + c.dz) : 0) + 0.1, BED.z + c.dz, 0.4); sfx.slurp(); shout('A carrot got took!'); break }
+      case 'escape': sfx.dig(0.25); break
+      case 'big': sfx.fanfare(); shout('Big mallet!'); break
+      case 'bigOver': break
+      case 'gone': break
+    }
+  }
+  s.events.length = 0
+}
+
+function onTick(run: Run, dt: number) {
+  const s = run.data.session as WhackSession | undefined
+  const p = playerNow()
+  if (!s || !p) return
+  if (swingPressed(frameInput.actions) && s.swing(p)) playClip(s.slamming ? 'Sword_Attack' : 'Melee_Hook')
+  // Turn to the mole while the swing's out.
+  if (s.swinging && !whack.testPlayer) playerRequests.face = s.swingHeading
+  s.tick(dt, run.elapsed, p)
+  play(s)
+  // The clock runs out this frame: carrots left are worth points.
+  const over = run.elapsed >= ROUND || s.lost
+  setScore(over ? s.finalScore() : s.score)
+  if (s.lost) { shout('The moles got every carrot!'); run.elapsed = ROUND; return }
+  setStatus(statusLine(s))
+}
+
+function statusLine(s: WhackSession) {
+  const parts = [`Carrots ${s.carrotsLeft}/${CARROTS.length}`]
+  if (s.big > 0) parts.push(`big mallet ${Math.ceil(s.big)}s`)
+  else if (s.combo >= 2) parts.push(`streak ${s.combo}`)
+  if (s.dizzy > 0) parts.push('dizzy!')
+  return parts.join(' · ')
+}
+
+function onEnd(run: Run) {
+  const s = run.data.session as WhackSession | undefined
+  if (whack.session === s) whack.session = null
+}
+
+export function registerWhack(hm: Heightmap): () => void {
+  whack.hm = hm
+  return registerActivity({
+    id: WHACK_ID,
+    name: 'Garden Guard',
+    blurb: 'Moles are after the carrots. Bonk them before they dive!',
+    place: 'whack',
+    start: { x: BED.x + START.dx, z: BED.z + START.dz, radius: START.radius },
+    leaveRadius: LEAVE_RADIUS,
+    scoring: 'points',
+    units: 'points',
+    duration: ROUND,
+    difficulty: WHACK_DIFFICULTY,
+    goal: 'Bonk moles for 45 seconds. Keep the carrots safe.',
+    rules: [
+      'Mole 10. Hard hat takes two bonks: 20. Gold mole 50.',
+      "Don't bonk the barn cat: -20, and you get dizzy.",
+      'Five bonks in a row: big mallet, double points.',
+      'A mole you miss takes a carrot. Each carrot left is 15 at the end.',
+    ],
+    controls: WHACK_CONTROLS,
+    onStart,
+    onTick,
+    onEnd,
+    resultNote: (run) => {
+      const s = run.data.session as WhackSession | undefined
+      if (!s) return ''
+      const stars = starsFor(s.levelId, run.score)
+      const bits = [`${s.bonks} ${s.bonks === 1 ? 'bonk' : 'bonks'}, ${s.carrotsLeft} ${s.carrotsLeft === 1 ? 'carrot' : 'carrots'} saved`]
+      bits.push(stars ? `${'★'.repeat(stars)}${'☆'.repeat(3 - stars)}` : `${LEVELS[s.levelId].stars[0] - run.score} more for a star`)
+      return bits.join(' · ')
+    },
+  })
+}
+
+/** For test hooks: what a player can see in the garden. */
+export function whackState() {
+  const s = whack.session
+  if (!s) return null
+  return {
+    level: s.levelId,
+    carrots: s.carrotsLeft,
+    combo: s.combo,
+    big: Math.round(s.big * 10) / 10,
+    dizzy: s.dizzy > 0,
+    bonks: s.bonks,
+    swings: s.swings,
+    swinging: s.swinging,
+    holes: s.holes.map((h, i) => ({ ...holeAt(i), up: h.phase === 'up' || h.phase === 'rise', kind: h.kind })),
+  }
+}
