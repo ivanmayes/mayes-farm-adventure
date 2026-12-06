@@ -201,6 +201,11 @@ function firstPad(): Gamepad | null {
   return null
 }
 
+/** True when the last input came from a gamepad (for button hints). */
+export function lastInputWasPad() {
+  return usingPad
+}
+
 /** Name of the connected controller, for the HUD. Empty when none. */
 export function gamepadName() {
   return padName
@@ -256,9 +261,9 @@ export function readInput(dt: number): InputFrame {
 
   const pad = firstPad()
   if (s.uiBlocking) {
-    // Map open: the pad only closes it (Select or B); nothing moves underneath.
+    // Map open: it reads the pad itself (src/ui/hud/mapPad.ts); nothing moves underneath.
     const b = pad ? pad.buttons.map((x) => x.pressed) : []
-    if (pad && ((b[PAD.SELECT] && !prevButtons[PAD.SELECT]) || (b[PAD.B] && !prevButtons[PAD.B]))) f.actions.add('map')
+    if (pad && b.some(Boolean)) usingPad = true
     prevButtons = b
     return { ...f, moveX: 0, moveY: 0, lookX: 0, lookY: 0, up: false, down: false, sprint: false, zoom: 0, throttle: 0, brake: 0, steer: 0, handbrake: false }
   }
