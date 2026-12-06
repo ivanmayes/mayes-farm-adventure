@@ -12,6 +12,7 @@
     "boundary": "tsx scripts/kml-to-boundary.ts",
     "creeks": "tsx scripts/extract-creeks.ts",
     "aerial": "tsx scripts/aerial-to-texture.ts",
+    "trees:sharp": "tsx scripts/sharp-trees.ts",
     "models:env": "tsx scripts/build-env-models.ts",
     "models:animals": "tsx scripts/build-animals.ts",
     "models:characters": "bash scripts/build-characters.sh",

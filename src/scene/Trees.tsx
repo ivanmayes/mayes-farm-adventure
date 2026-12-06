@@ -4,6 +4,7 @@ import { CREEK_TREE_FLOW, layout, type Vec2 } from '../world/layout'
 import { distToPolyline, distToSegment, mulberry32, pointInPolygon, smoothstep } from '../world/geometry'
 import { BLUFF_START } from './Terrain'
 import { PARKED } from '../vehicles/specs'
+import { LONE_TREES } from '../world/loneTrees'
 
 export interface TreeSpot {
   x: number
@@ -68,6 +69,11 @@ export function gladeAt(hm: Heightmap, x: number, z: number): number {
 /** Metres kept clear of trees ahead of each parked vehicle. */
 const PARK_RUN = 50
 
+/** Trees that must stay put whatever the cover map says: [x, z, scale] broadleaf. */
+const PINNED_TREES: [number, number, number][] = [
+  [-101.0, -517.3, 0.98], // the tree swing hangs from it (places.ts 'swing')
+]
+
 function scatterTrees(hm: Heightmap): TreeSpot[] {
   const rand = mulberry32(2024)
   const spots: TreeSpot[] = []
@@ -83,10 +89,10 @@ function scatterTrees(hm: Heightmap): TreeSpot[] {
       return distToSegment(p, a, b).dist < d
     })
 
-  const blocked = (p: Vec2) => {
+  const blocked = (p: Vec2, buildingGap = 22) => {
     if (layout.paths.some((path) => distToPolyline(p, path.points) < path.width / 2 + 2.5)) return true
     if (layout.ponds.some((pd) => Math.hypot((p[0] - pd.center[0]) / pd.radius[0], (p[1] - pd.center[1]) / pd.radius[1]) < 1.3)) return true
-    if (layout.buildings.some((b) => Math.hypot(p[0] - b.position[0], p[1] - b.position[1]) < 22)) return true
+    if (layout.buildings.some((b) => Math.hypot(p[0] - b.position[0], p[1] - b.position[1]) < buildingGap)) return true
     if (nearCreek(p, 5)) return true // keep the channel itself open
     // A clear run out of each vehicle's parking spot (heading 0 = north, -z).
     for (const v of PARKED) {
@@ -112,6 +118,16 @@ function scatterTrees(hm: Heightmap): TreeSpot[] {
     const k = cellKey(Math.floor(x / MIN_GAP), Math.floor(z / MIN_GAP))
     taken.set(k, [...(taken.get(k) ?? []), [x, z]])
     spots.push({ x, z, y: sampleHeight(hm, x, z), scale, conifer, tint, ...(creek ? { creek } : {}) })
+  }
+
+  for (const [x, z, scale] of PINNED_TREES) add(x, z, false, scale, 0.5)
+  // Lone yard and pasture trees seen in the sharp aerial: the 6 m grid below would often miss a single crown.
+  if (hm.treeCover) {
+    for (const [x, z, scale] of LONE_TREES) {
+      const h = Math.abs(Math.sin(x * 12.9898 + z * 78.233) * 43758.5453) % 1
+      if (slopeDegrees(hm, x, z) > BLUFF_START - 5 || blocked([x, z], 12)) continue
+      add(x, z, h < 0.15, scale, h, pointInPolygon([x, z], layout.boundary) && nearCreek([x, z], 22))
+    }
   }
 
   for (let gz = -sizeZ / 2; gz < sizeZ / 2; gz += SPACING) {
