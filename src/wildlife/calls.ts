@@ -31,8 +31,9 @@ export function playCalls(agents: readonly Agent[], px: number, pz: number, now:
     const calls = a.sp.calls
     if (!calls) continue
     const d = Math.hypot(a.x - px, a.z - pz)
+    const fleeCall = calls.flee ?? calls.alert
     if (a.event === 'alert' && calls.alert) play(calls.alert, a.sp, now, d, EVENT_RANGE)
-    else if (a.event === 'flee' && (calls.flee ?? calls.alert)) play((calls.flee ?? calls.alert)!, a.sp, now, d, EVENT_RANGE)
+    else if (a.event === 'flee' && fleeCall) play(fleeCall, a.sp, now, d, EVENT_RANGE)
     const idle = calls.idle
     if (!idle || a.meter > 0.3 || d > idle.range) continue
     if (idle.seasons && !idle.seasons.includes(season)) continue

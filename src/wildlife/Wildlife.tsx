@@ -98,6 +98,7 @@ interface Slot {
   actions: Map<string, THREE.AnimationAction>
   current: THREE.AnimationAction | null
   materials: THREE.MeshStandardMaterial[]
+  baseColors: THREE.Color[]
   agent: Agent | null
 }
 
@@ -207,6 +208,7 @@ function WildlifeScene({ hm, manifest }: { hm: Heightmap; manifest: Manifest }) 
   useEffect(() => () => pool.dispose(), [pool])
 
   const stats = useRef({ skinned: 0, instanced: 0, ready: false })
+  const lastCounts = useRef(new Map<THREE.InstancedMesh, number>())
   useEffect(() => {
     stats.current.ready = true
     return registerGameState('wildlife', () => {
@@ -287,6 +289,10 @@ function WildlifeScene({ hm, manifest }: { hm: Heightmap; manifest: Manifest }) 
     let inst = 0
     for (const m of instanced.values()) {
       inst += m.count
+      // An empty mesh that was already empty last frame has nothing new to upload.
+      const wasEmpty = lastCounts.current.get(m) === 0
+      lastCounts.current.set(m, m.count)
+      if (m.count === 0 && wasEmpty) continue
       m.instanceMatrix.needsUpdate = true
       if (m.instanceColor) m.instanceColor.needsUpdate = true
       const flap = m.geometry.getAttribute('aFlap') as THREE.InstancedBufferAttribute | undefined
@@ -340,11 +346,13 @@ class SkinnedPool {
     const s = this.sources.get(model)!
     const obj = cloneSkinned(s.scene)
     const materials: THREE.MeshStandardMaterial[] = []
+    const baseColors: THREE.Color[] = []
     obj.traverse((o) => {
       const m = o as THREE.Mesh
       if (!m.isMesh) return
       m.material = (m.material as THREE.MeshStandardMaterial).clone()
       materials.push(m.material as THREE.MeshStandardMaterial)
+      baseColors.push((m.material as THREE.MeshStandardMaterial).color.clone())
       m.frustumCulled = false
     })
     const root = new THREE.Group()
@@ -352,7 +360,7 @@ class SkinnedPool {
     const mixer = new THREE.AnimationMixer(obj)
     const actions = new Map(s.clips.map((c) => [c.name, mixer.clipAction(c)]))
     this.group.add(root)
-    return { model, root, mixer, actions, current: null, materials, agent: null }
+    return { model, root, mixer, actions, current: null, materials, baseColors, agent: null }
   }
 
   /** Give the animals in `keep` a slot (reusing theirs); `overflow` draws any that get none. Returns how many hold one. */
@@ -368,8 +376,7 @@ class SkinnedPool {
         if (slots.length >= SKINNED_CAP + 6) {
           const victim = slots.find((x) => !x.agent)
           if (!victim) { overflow(a); continue }
-          victim.mixer.stopAllAction()
-          victim.root.removeFromParent()
+          disposeSlot(victim)
           slots.splice(slots.indexOf(victim), 1)
         }
         slots.push((s = this.makeSlot(a.model)))
@@ -379,7 +386,8 @@ class SkinnedPool {
       s.current = null
       s.mixer.setTime(a.seed * 5)
       const tint = tints.get(a.sp)?.[a.tint]
-      for (const m of s.materials) m.color.set(tint ?? 0xffffff)
+      // Tint multiplies the model's own colours (frog, skunk and rat keep theirs in the material).
+      s.materials.forEach((m, k) => { m.color.copy(s.baseColors[k]); if (tint) m.color.multiply(tint) })
     }
     return slots.filter((s) => s.agent).length
   }
@@ -400,9 +408,18 @@ class SkinnedPool {
   }
 
   dispose() {
-    for (const s of this.slots) { s.mixer.stopAllAction(); s.root.removeFromParent() }
+    for (const s of this.slots) disposeSlot(s)
     this.slots = []
   }
+}
+
+/** Frees what a slot owns; the geometry is shared with the source model. */
+function disposeSlot(s: Slot) {
+  s.mixer.stopAllAction()
+  s.mixer.uncacheRoot(s.mixer.getRoot())
+  s.root.traverse((o) => { if ((o as THREE.SkinnedMesh).isSkinnedMesh) (o as THREE.SkinnedMesh).skeleton.dispose() })
+  for (const m of s.materials) m.dispose()
+  s.root.removeFromParent()
 }
 
 /** Cross-fade the slot to the clip for a verb; walking and running clips play at the animal's speed. */

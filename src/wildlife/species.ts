@@ -8,6 +8,7 @@
  */
 import type { Season } from '../world/time'
 import { Cls, FLAT_SLOPE, type Habitat } from './habitat'
+import { smoothstep as smooth } from '../world/geometry'
 
 /** When in the day a species is about. */
 export type Pattern = 'crep' | 'day' | 'night' | 'dusk'
@@ -191,15 +192,10 @@ export const SPECIES: Species[] = [
   },
 ]
 
-export const speciesById = (id: string) => SPECIES.find((s) => s.id === id)
 
 /** Procedural models, drawn without a file (Wildlife.tsx builds them). */
 export const PROCEDURAL_MODELS = new Set(['proc-bird', 'proc-bat'])
 
-const smooth = (a: number, b2: number, x: number) => {
-  const t = Math.min(1, Math.max(0, (x - a) / (b2 - a)))
-  return t * t * (3 - 2 * t)
-}
 /** Bell curve over the clock, wrapping at midnight. */
 const bell = (h: number, centre: number, width: number) => Math.exp(-(((h - centre + 36) % 24 - 12) ** 2) / (2 * width * width))
 

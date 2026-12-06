@@ -96,6 +96,8 @@ const ambient = () => amb.agents.filter((a) => !a.resident)
 const first = ambient().map((a) => `${a.sp.id}@${Math.round(a.x)},${Math.round(a.z)}`).sort()
 check(first.length > 3 && first.length <= AMBIENT_CAP, `${first.length} critters round the farmstead at 8 AM`)
 check(ambient().every((a) => { const d = Math.hypot(a.x - P[0], a.z - P[1]); return d > 20 && d < 170 }), 'critters spawn in the ring round the player')
+const west = ambient().filter((a) => a.x < P[0]).length
+check(west > first.length * 0.2 && west < first.length * 0.8, `critters on both sides of the player (${west} west of ${first.length})`)
 check(ambient().every(okSpot), 'no critter in water, on a bluff or a pad')
 amb.update(P[0] + 450, P[1] + 400, 8, 'summer', () => false)
 check(!amb.agents.some((a) => !a.resident && Math.hypot(a.x - P[0], a.z - P[1]) < 100), 'walking 600 m away drops them')
@@ -146,6 +148,7 @@ check(a.state !== 'flee', '...but not one 15 m away')
 const squirrel = SPECIES.find((s) => s.id === 'squirrel')!
 const woodsCell = (() => { for (const tr of treesNear(base.x, base.z)) return tr; return null })()
 function* treesNear(x: number, z: number) { for (let r = 10; r < 400; r += 10) { const t = trees.nearest(x, z, r); if (t) { yield t; return } } }
+check(!!woodsCell, "there is a tree near the deer bed for the squirrel check")
 if (woodsCell) {
   a = { ...fresh(squirrel), x: woodsCell.x + 6, z: woodsCell.z }
   let maxLift = 0

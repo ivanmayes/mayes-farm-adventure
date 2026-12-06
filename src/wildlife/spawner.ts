@@ -312,24 +312,29 @@ export class Population {
     const bucket = Math.floor(hour * 2) + (season === 'summer' ? 0 : season === 'fall' ? 100 : 200)
     const t0 = Math.floor((px - RING_MAX) / TILE), t1 = Math.floor((px + RING_MAX) / TILE)
     const u0 = Math.floor((pz - RING_MAX) / TILE), u1 = Math.floor((pz + RING_MAX) / TILE)
+    // Nearest tiles first, so a full cap leaves the far edge empty rather than one side.
+    const todo: { tx: number; tz: number; d: number }[] = []
     for (let tx = t0; tx <= t1; tx++) {
       for (let tz = u0; tz <= u1; tz++) {
-        const cx = (tx + 0.5) * TILE, cz = (tz + 0.5) * TILE
-        const d = Math.hypot(cx - px, cz - pz)
-        if (d < RING_MIN || d > RING_MAX) continue
-        const key = `${tx},${tz}`
-        let tile = this.tiles.get(key)
-        if (tile && tile.bucket === bucket) continue
-        if (inView(cx, cz) && d < 100) continue // appear out of sight (or far enough not to pop)
-        if (!tile) this.tiles.set(key, (tile = { key, tx, tz, spawned: new Set(), bucket }))
-        tile.bucket = bucket
-        this.syncTile(tile, season, hour)
+        const d = Math.hypot((tx + 0.5) * TILE - px, (tz + 0.5) * TILE - pz)
+        if (d >= RING_MIN && d <= RING_MAX) todo.push({ tx, tz, d })
       }
+    }
+    todo.sort((p, q) => p.d - q.d)
+    for (const { tx, tz, d } of todo) {
+      const key = `${tx},${tz}`
+      let tile = this.tiles.get(key)
+      if (tile && tile.bucket === bucket) continue
+      if (inView((tx + 0.5) * TILE, (tz + 0.5) * TILE) && d < 100) continue // appear out of sight (or far enough not to pop)
+      if (!tile) this.tiles.set(key, (tile = { key, tx, tz, spawned: new Set(), bucket }))
+      // A tile that ran into the cap is tried again on the next update.
+      tile.bucket = this.syncTile(tile, season, hour) ? bucket : -1
     }
   }
 
-  /** Spawn the critters a tile should hold now; let go of those whose time is over. */
-  private syncTile(tile: AmbientTile, season: Season, hour: number) {
+  /** Spawn the critters a tile should hold now; let go of those whose time is over. False when the cap cut it short. */
+  private syncTile(tile: AmbientTile, season: Season, hour: number): boolean {
+    let complete = true
     const scores = this.scoresFor(tile.tx, tile.tz, tile.key)
     this.species.forEach((sp, si) => {
       if (sp.resident || scores[si] <= 0) return
@@ -343,7 +348,8 @@ export class Population {
         tile.spawned.delete(si)
         return
       }
-      if (tile.spawned.has(si) || this.ambientCount >= AMBIENT_CAP) return
+      if (tile.spawned.has(si)) return
+      if (this.ambientCount >= AMBIENT_CAP) { complete = false; return }
       tile.spawned.add(si)
       const rand = mulberry32(Math.floor(hash3(tile.tx, tile.tz, si * 977 + 3) * 2 ** 31))
       // Group centre: a cell of the tile the species likes.
@@ -372,6 +378,7 @@ export class Population {
         this.agents.push(a)
       }
     })
+    return complete
   }
 
   /** Think: near animals every frame, far ones (past `farDist`) about twice a second. */
@@ -379,11 +386,12 @@ export class Population {
     for (const a of this.agents) {
       if (!a.present) continue
       a.owed += dt
-      const far = Math.hypot(a.x - px, a.z - pz) > farDist
+      const dx = a.x - px, dz = a.z - pz
+      const far = dx * dx + dz * dz > farDist * farDist
       if (far && a.owed < 0.5 && a.state !== 'flee') continue
-      const step_ = Math.min(a.owed, 1)
+      const dtStep = Math.min(a.owed, 1)
       a.owed = 0
-      step(a, step_, this.env, threats)
+      step(a, dtStep, this.env, threats)
     }
   }
 }

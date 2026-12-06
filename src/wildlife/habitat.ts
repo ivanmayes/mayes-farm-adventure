@@ -17,7 +17,6 @@ import { getWater, waterLevelAt } from '../world/water'
 export const CELL = 8
 
 export const Cls = { None: 0, Woods: 1, Edge: 2, Open: 3, Yard: 4, Creek: 5, Pond: 6, Bluff: 7, Water: 8 } as const
-export type ClsId = (typeof Cls)[keyof typeof Cls]
 export const CLASS_NAMES = ['none', 'woods', 'edge', 'open', 'yard', 'creek', 'pond', 'bluff', 'water'] as const
 
 /** Slope (degrees) past which a cell is a bluff face nothing walks on. */

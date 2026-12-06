@@ -92,6 +92,8 @@ export interface Tree {
 }
 
 /** Broadleaf trees bucketed on a 16 m grid, for squirrels and perching birds. */
+const NO_TREES: Tree[] = []
+
 export class TreeIndex {
   private grid = new Map<number, Tree[]>()
   constructor(trees: Tree[]) {
@@ -111,7 +113,7 @@ export class TreeIndex {
     const r0 = Math.floor((z - max) / 16), r1 = Math.floor((z + max) / 16)
     for (let c = c0; c <= c1; c++) {
       for (let r = r0; r <= r1; r++) {
-        for (const t of this.grid.get(this.key(c, r)) ?? []) {
+        for (const t of this.grid.get(this.key(c, r)) ?? NO_TREES) {
           const d = Math.hypot(t.x - x, t.z - z)
           if (d < bd) { bd = d; best = t }
         }
@@ -320,7 +322,7 @@ function move(a: Agent, dt: number, env: Env) {
       if (a.resident && a.home) {
         const up = awake(a, env)
         if (!up && a.state !== 'rest') return calm(a, env)
-        if (up && a.state === 'rest' && a.lift < 1) {
+        if (up && a.state === 'rest' && a.lift < 1 && sp.walk > 0) {
           // Wake up: off to a feeding spot.
           const f = a.home.feeds[Math.floor(env.rand() * a.home.feeds.length)]
           a.state = 'travel'; a.tx = f[0]; a.tz = f[1]; a.verb = 'walk'; a.timer = 120
@@ -363,6 +365,9 @@ function faceThreat(a: Agent, dt: number) {
   if (a.meter > 0.3) turnTowards(a, Math.atan2(a.thx - a.x, a.thz - a.z), dt)
 }
 
+/** Headings tried around a blocked direct line, radians off it. */
+const DETOURS = [0, 0.5, -0.5, 1, -1, 1.6, -1.6]
+
 /** Walk on the ground, turning aside from water, bluffs and buildings. */
 function walkTo(a: Agent, dt: number, speed: number, env: Env) {
   const dx = a.tx - a.x, dz = a.tz - a.z
@@ -370,7 +375,7 @@ function walkTo(a: Agent, dt: number, speed: number, env: Env) {
   const turn = turnTowards(a, Math.atan2(dx, dz), dt)
   const stepLen = Math.min(dist, speed * dt * Math.max(0.2, Math.cos(turn)))
   a.speed = stepLen / Math.max(dt, 1e-6)
-  for (const off of [0, 0.5, -0.5, 1, -1, 1.6, -1.6]) {
+  for (const off of DETOURS) {
     const h = a.heading + off
     const nx = a.x + Math.sin(h) * stepLen, nz = a.z + Math.cos(h) * stepLen
     if (canStand(env, nx, nz)) {
