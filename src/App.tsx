@@ -28,6 +28,7 @@ import { RockPond } from './scene/RockPond'
 import { Games } from './games/Games'
 import { Drone } from './games/drone/Drone'
 import { Swing } from './games/swing/Swing'
+import { MoleView } from './games/mole/MoleView'
 import { Fields } from './scene/Fields'
 import { Grass } from './scene/Grass'
 import { Entrance } from './scene/Entrance'
@@ -108,6 +109,7 @@ function World({ hm }: { hm: Heightmap }) {
         <Games hm={hm} />
         <Drone hm={hm} />
         <Swing hm={hm} />
+        <MoleView hm={hm} />
       </Physics>
       <CameraRig hm={hm} />
       <Readout hm={hm} />

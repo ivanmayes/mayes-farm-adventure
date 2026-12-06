@@ -79,6 +79,9 @@ const STATUS_LABEL: Record<PlayerStatus, string> = {
   flying: 'Flying',
   emote: 'Animation test',
   driving: 'Driving',
+  burrowing: 'Burrowing',
+  scurrying: 'Scurrying',
+  digging: 'Digging deep',
 }
 
 const WALK_KEYS: [string, string][] = [

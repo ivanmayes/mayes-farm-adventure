@@ -72,6 +72,9 @@ export const PLACES: Place[] = [
     blurb: 'Pump high, then fly off, or kick your boot at the hay bale. Free swing, Swing Jump, Shoe Kick.', game: { status: 'ready' } },
   { id: 'targets', name: 'Hay Bale Range', kind: 'game', icon: 'target', at: [-138, -610], arrive: [-138, -604, 0], discoverRadius: 30,
     blurb: 'Slingshot and foam blaster: cans, bullseyes, balloons. Win a ribbon.', game: { status: 'ready' } },
+  // Ivan (2026-12-06): too many games by the house, so the mole lives on the north hay field, south of the county road.
+  { id: 'mole', name: 'Molehill', kind: 'game', icon: 'footprints', at: [40, -440], arrive: [50, -452, 40], discoverRadius: 30,
+    blurb: 'Be the mole: burrow under the hay field, hunt worms, dig deep. Worm Hunt.', game: { status: 'ready' } },
   { id: 'whack', name: 'Whack-a-mole', kind: 'game', icon: 'hammer', at: [-60, -620], discoverRadius: 30, // PLACEHOLDER
     blurb: 'Coming soon.', game: { status: 'soon' } },
   // West bank of the big pond (Ivan, 2026-12-06): throw east along its 40 m length. Spots in src/games/rocks/layout.ts.

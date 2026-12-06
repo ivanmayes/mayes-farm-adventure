@@ -1,0 +1,447 @@
+import { useEffect, useMemo, useRef } from 'react'
+import { useFrame, useThree } from '@react-three/fiber'
+import * as THREE from 'three'
+import type { Heightmap } from '../../terrain/heightmap'
+import { sampleHeight } from '../../terrain/heightmap'
+import { frameInput } from '../../controls/frameInput'
+import { useWorld, world, type PlayerStatus } from '../../world/store'
+import { useFade } from '../../ui/hud/travel'
+import { registerGameState } from '../../debug/testHooks'
+import { activeRun } from '../activities'
+import { DEN, mole, moleMode, tickMole, type MoleMode } from './mole'
+import { MOLE } from './moleSim'
+import { HAWK } from './hawk'
+import { animateMole, buildMole } from './moleModel'
+import { DeepDigView } from './DeepDigView'
+
+/**
+ * The playable mole in the scene: the den molehill (a mole peeks out of it),
+ * the dirt ridge and molehills it leaves, the mole itself with an x-ray ghost
+ * while it's under the grass, worms, the hawk and its shadow, and the camera
+ * while you're the mole. The rules are in mole.ts; Player.tsx steps aside.
+ * Mount after <Player/> so it runs after the character each frame.
+ */
+export function MoleView({ hm }: { hm: Heightmap }) {
+  const camera = useThree((s) => s.camera)
+  const moleObj = useMemo(() => buildMole(), [])
+  const ghost = useMemo(() => ghostOf(moleObj), [moleObj])
+  const peeker = useMemo(() => buildMole(), [])
+  const hawk = useMemo(() => buildHawk(), [])
+  const shadow = useMemo(() => {
+    const m = new THREE.Mesh(new THREE.CircleGeometry(0.9, 24), new THREE.MeshBasicMaterial({ color: '#1e1a14', transparent: true, opacity: 0.35, depthWrite: false, depthTest: false }))
+    m.rotation.x = -Math.PI / 2
+    m.renderOrder = 2
+    return m
+  }, [])
+  const ridge = useMemo(() => new Ridge(hm), [hm])
+  const hills = useMemo(() => new Hills(hm), [hm])
+  const worms = useMemo(() => new WormsView(hm), [hm])
+  const den = useMemo(() => {
+    const m = new THREE.Mesh(hillGeo, dirtMat)
+    m.scale.set(1.6, 1.4, 1.6)
+    m.position.set(DEN.x, sampleHeight(hm, DEN.x, DEN.z) - 0.02, DEN.z)
+    m.receiveShadow = true
+    return m
+  }, [hm])
+  const cam = useRef({ pos: new THREE.Vector3(), target: new THREE.Vector3(), hud: 0, snap: true, mode: '' as MoleMode, t: 0 })
+
+  useEffect(() => registerGameState('mole', () => ({
+    mode: moleMode(),
+    x: mole.sim ? Math.round(mole.sim.x * 100) / 100 : null,
+    z: mole.sim ? Math.round(mole.sim.z * 100) / 100 : null,
+    eaten: mole.eaten,
+    hills: mole.sim?.hillCount ?? 0,
+    ridge: mole.sim?.trailCount ?? 0,
+    wormsAlive: mole.worms ? mole.worms.list.filter((w) => w.alive).length : 0,
+    nearestWorm: (() => {
+      const sim = mole.sim
+      if (!sim || !mole.worms) return null
+      let best: { dx: number; dz: number; d: number } | null = null
+      for (const w of mole.worms.list) {
+        const d = Math.hypot(w.x - sim.x, w.z - sim.z)
+        if (w.alive && (!best || d < best.d)) best = { dx: Math.round((w.x - sim.x) * 10) / 10, dz: Math.round((w.z - sim.z) * 10) / 10, d: Math.round(d * 10) / 10 }
+      }
+      return best
+    })(),
+    hawk: mole.hawk.state,
+    swoops: mole.hawk.swoops,
+    deep: mole.deep ? { r: mole.deep.mole.r, c: mole.deep.mole.c, eaten: mole.deep.eaten, found: mole.deep.found } : null,
+    message: mole.message,
+  })), [])
+
+  useFrame((_, rawDt) => {
+    const dt = Math.min(rawDt, 1 / 20)
+    const c = cam.current
+    c.t += dt
+    const sim = mole.sim
+    peeker.visible = !mole.active && !activeRun()
+    if (peeker.visible) {
+      // A mole peeking out of the den, sniffing, to say "come and play".
+      const y = sampleHeight(hm, DEN.x, DEN.z)
+      peeker.position.set(DEN.x, y + 0.02 + Math.max(0, Math.sin(c.t * 0.8)) * 0.06, DEN.z)
+      peeker.rotation.set(-0.5, c.t * 0.3, 0)
+      animateMole(peeker, c.t, { sniff: 1 })
+    }
+
+    if (mole.active && sim) {
+      const w = world()
+      const playing = w.mode === 'walk' && !w.uiBlocking
+      const inp = frameInput
+      if (playing) {
+        mole.camYaw -= inp.lookX
+        mole.camPitch = THREE.MathUtils.clamp(mole.camPitch - inp.lookY, -1.2, 0.15)
+      }
+      // The hawk is coming: tip the camera up so its shadow and the bird are in view.
+      if (mole.hawk.state === 'circling' && mole.camPitch < 0.1 && inp.lookY === 0) mole.camPitch += (0.1 - mole.camPitch) * (1 - Math.exp(-dt * 1.5))
+      const fx = -Math.sin(mole.camYaw), fz = -Math.cos(mole.camYaw)
+      const rx = Math.cos(mole.camYaw), rz = -Math.sin(mole.camYaw)
+      const mx = playing ? inp.moveX : 0, my = playing ? inp.moveY : 0
+      tickMole(dt, {
+        wishX: fx * my + rx * mx, wishZ: fz * my + rz * mx, fast: playing && inp.sprint,
+        actions: playing ? inp.actions : new Set(), stickX: mx, stickY: my,
+      })
+    }
+
+    // Fade through black going into or out of the deep dig.
+    const mode = moleMode()
+    if ((mode === 'deep') !== (c.mode === 'deep') && c.mode !== '' && mode !== '') {
+      useFade.setState({ on: true })
+      setTimeout(() => useFade.setState({ on: false }), 200)
+    }
+    if (mode !== c.mode) c.snap = true
+    c.mode = mode
+
+    // ---- The mole, its ghost, the ridge and the hills ----
+    ridge.update(sim)
+    hills.update(sim)
+    const showMole = mode === 'under' || mode === 'up'
+    moleObj.visible = ghost.visible = showMole
+    if (showMole && sim) {
+      const y = sim.y - (sim.under ? 0.1 : 0)
+      moleObj.position.set(sim.x, y, sim.z)
+      moleObj.rotation.set(0, sim.heading, 0)
+      ghost.position.copy(moleObj.position)
+      ghost.rotation.copy(moleObj.rotation)
+      const moving = sim.speed > 0.1 ? 1 : 0
+      animateMole(moleObj, c.t, { dig: moving, sniff: moving ? 0.3 : 1 })
+      animateMole(ghost, c.t, { dig: moving, sniff: moving ? 0.3 : 1 })
+    }
+    worms.update(mode === 'under' || mode === 'up', c.t)
+
+    // ---- The hawk ----
+    const hk = mole.hawk
+    hawk.visible = shadow.visible = showMole && hk.visible
+    if (hawk.visible && sim) {
+      const gy = sampleHeight(hm, hk.x, hk.z)
+      hawk.position.set(hk.x, gy + hk.alt, hk.z)
+      // Fly along the circle (tangent), wings flapping lazily.
+      hawk.rotation.y = Math.atan2(hk.x - sim.x, hk.z - sim.z)
+      const flap = Math.sin(c.t * (hk.state === 'swoop' ? 2 : 5)) * 0.35
+      hawk.children[1].rotation.x = -flap
+      hawk.children[2].rotation.x = flap
+      shadow.position.set(hk.x, gy + 0.04, hk.z)
+      const near = 1 - Math.min(1, hk.alt / HAWK.alt)
+      shadow.scale.setScalar(0.7 + near * 0.6)
+      ;(shadow.material as THREE.MeshBasicMaterial).opacity = 0.2 + near * 0.3
+    }
+
+    // ---- Camera (the deep dig has its own) ----
+    if ((mode === 'under' || mode === 'up') && sim) {
+      const target = new THREE.Vector3(sim.x, sim.ground() + 0.25, sim.z)
+      const cp = Math.cos(mole.camPitch)
+      const off = new THREE.Vector3(Math.sin(mole.camYaw) * cp, -Math.sin(mole.camPitch), Math.cos(mole.camYaw) * cp)
+      // Far and high enough to see over the standing hay (0.6-0.9 m) on the hay field.
+      const want = target.clone().addScaledVector(off, 3.6)
+      want.y = Math.max(want.y, sampleHeight(hm, want.x, want.z) + 0.35)
+      if (c.snap) { c.pos.copy(want); c.target.copy(target) }
+      else { c.pos.lerp(want, 1 - Math.exp(-dt * 12)); c.target.lerp(target, 1 - Math.exp(-dt * 16)) }
+      camera.position.copy(c.pos)
+      camera.lookAt(c.target)
+      c.snap = false
+    }
+
+    // ---- HUD, a few times a second ----
+    c.hud += dt
+    if (c.hud > 0.15) {
+      c.hud = 0
+      const w = world()
+      if (w.mole !== mode) useWorld.setState({ mole: mode })
+      if (mode) {
+        const status: PlayerStatus = mode === 'deep' ? 'digging' : mode === 'under' ? 'burrowing' : 'scurrying'
+        const hawkNote = hk.state === 'circling' ? 'A hawk! Dig back in!' : ''
+        const prompt = mole.message || (mode === 'deep' ? mole.deep?.message ?? '' : hawkNote)
+        if (w.status !== status || w.prompt !== prompt) useWorld.setState({ status, prompt })
+      }
+    }
+  })
+
+  return (
+    <>
+      <primitive object={den} />
+      <primitive object={peeker} />
+      <primitive object={moleObj} />
+      <primitive object={ghost} />
+      <primitive object={ridge.mesh} />
+      <primitive object={hills.mesh} />
+      <primitive object={worms.group} />
+      <primitive object={hawk} />
+      <primitive object={shadow} />
+      <DeepDigView hm={hm} />
+    </>
+  )
+}
+
+const dirtMat = new THREE.MeshLambertMaterial({ color: '#6e4b30', flatShading: true })
+/** A molehill: a squashed lumpy dome, ~0.6 m across. */
+const hillGeo = (() => {
+  const g = new THREE.SphereGeometry(0.3, 9, 5, 0, Math.PI * 2, 0, Math.PI / 2)
+  const p = g.attributes.position
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i)
+    const k = 1 + 0.12 * Math.sin(x * 23 + z * 17)
+    p.setXYZ(i, x * k, y * 0.55 * k, z * k)
+  }
+  g.computeVertexNormals()
+  return g
+})()
+
+/** The same mole drawn as a soft glow only where the ground hides it, so you can see it under the grass. */
+function ghostOf(src: THREE.Group) {
+  const mat = new THREE.MeshBasicMaterial({ color: '#ffe2b0', transparent: true, opacity: 0.45, depthWrite: false, depthFunc: THREE.GreaterDepth })
+  const g = src.clone(true)
+  g.userData = { ...src.userData }
+  g.traverse((o) => {
+    if ((o as THREE.Mesh).isMesh) {
+      const m = o as THREE.Mesh
+      m.material = mat
+      m.castShadow = false
+      m.renderOrder = 5
+    }
+  })
+  return g
+}
+/** A friendly round red-tailed hawk: body, two wings (children 1 and 2, flap about x), a tail fan, a head. Faces +x. */
+function buildHawk() {
+  const g = new THREE.Group()
+  const brown = new THREE.MeshLambertMaterial({ color: '#7a5634' })
+  const pale = new THREE.MeshLambertMaterial({ color: '#e6d3b0' })
+  const rust = new THREE.MeshLambertMaterial({ color: '#b5553a' })
+  const body = new THREE.Mesh(new THREE.SphereGeometry(0.25, 12, 8), pale)
+  body.scale.set(1.6, 0.8, 0.8)
+  const wingGeo = new THREE.SphereGeometry(1, 12, 6)
+  const wing = (side: 1 | -1) => {
+    const pivot = new THREE.Group()
+    const w = new THREE.Mesh(wingGeo, brown)
+    w.scale.set(0.28, 0.03, 0.55)
+    w.position.set(-0.05, 0, side * 0.55)
+    w.rotation.y = side * 0.25
+    pivot.add(w)
+    return pivot
+  }
+  // A rounded rust-red tail fan.
+  const tail = new THREE.Mesh(new THREE.CircleGeometry(0.22, 12, Math.PI * 0.7, Math.PI * 0.6), rust)
+  tail.rotation.x = -Math.PI / 2
+  tail.position.x = -0.2
+  ;(tail.material as THREE.Material).side = THREE.DoubleSide
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.13, 10, 8), brown)
+  head.position.x = 0.38
+  g.add(body, wing(1), wing(-1), tail, head)
+  return g
+}
+
+/**
+ * The raised dirt ridge behind a burrowing mole: a ribbon with a little hump
+ * profile following MoleSim's ring buffer of trail points, one segment per
+ * pair of points in the same run. Written incrementally.
+ */
+class Ridge {
+  static readonly PROFILE: [number, number][] = [[-0.2, -0.01], [-0.12, 0.04], [0, 0.065], [0.12, 0.04], [0.2, -0.01]]
+  readonly mesh: THREE.Mesh
+  private readonly pos: THREE.BufferAttribute
+  private readonly col: THREE.BufferAttribute
+  private written = 0
+  private readonly perSeg = (Ridge.PROFILE.length - 1) * 6
+
+  private readonly hm: Heightmap
+
+  constructor(hm: Heightmap) {
+    this.hm = hm
+    const n = MOLE.trailCap * this.perSeg
+    const geo = new THREE.BufferGeometry()
+    this.pos = new THREE.BufferAttribute(new Float32Array(n * 3), 3)
+    this.col = new THREE.BufferAttribute(new Float32Array(n * 3), 3)
+    this.pos.setUsage(THREE.DynamicDrawUsage)
+    this.col.setUsage(THREE.DynamicDrawUsage)
+    geo.setAttribute('position', this.pos)
+    geo.setAttribute('color', this.col)
+    geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e5)
+    this.mesh = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }))
+    this.mesh.frustumCulled = false
+    this.mesh.receiveShadow = true
+  }
+
+  update(sim: { trailCount: number; trailX: Float32Array; trailZ: Float32Array; trailRun: Int32Array } | null) {
+    if (!sim || sim.trailCount === this.written) return
+    const cap = MOLE.trailCap
+    const from = Math.max(this.written, sim.trailCount - cap + 1, 1)
+    // (three clears the update ranges once uploaded; more than one update can come before a render.)
+    for (let i = from; i < sim.trailCount; i++) this.writeSeg(sim, i)
+    this.written = sim.trailCount
+    this.pos.needsUpdate = true
+    this.col.needsUpdate = true
+  }
+
+  private writeSeg(sim: { trailX: Float32Array; trailZ: Float32Array; trailRun: Int32Array }, i: number) {
+    const cap = MOLE.trailCap
+    const a = (i - 1) % cap, b = i % cap
+    const slot = b * this.perSeg
+    const p = this.pos.array as Float32Array, c = this.col.array as Float32Array
+    const start = slot * 3, len = this.perSeg * 3
+    this.pos.addUpdateRange(start, len)
+    this.col.addUpdateRange(start, len)
+    if (sim.trailRun[a] !== sim.trailRun[b]) { p.fill(0, start, start + len); return }
+    const ax = sim.trailX[a], az = sim.trailZ[a], bx = sim.trailX[b], bz = sim.trailZ[b]
+    let dx = bx - ax, dz = bz - az
+    const l = Math.hypot(dx, dz) || 1
+    dx /= l; dz /= l
+    // Side vector, and a touch of overlap so segments join without gaps.
+    const sx = -dz, sz = dx
+    const ex = dx * 0.04, ez = dz * 0.04
+    const pt = (x: number, z: number, k: number, out: number[]) => {
+      const [o, h] = Ridge.PROFILE[k]
+      const px = x + sx * o, pz = z + sz * o
+      out.push(px, sampleHeight(this.hm, px, pz) + h + 0.01, pz)
+    }
+    const v: number[] = []
+    for (let k = 0; k < Ridge.PROFILE.length - 1; k++) {
+      const A: number[] = [], B: number[] = []
+      pt(ax - ex, az - ez, k, A); pt(ax - ex, az - ez, k + 1, A)
+      pt(bx + ex, bz + ez, k, B); pt(bx + ex, bz + ez, k + 1, B)
+      // Two triangles: a0 a1 b0, a1 b1 b0 (counter-clockwise from above, so they face up).
+      v.push(A[0], A[1], A[2], A[3], A[4], A[5], B[0], B[1], B[2])
+      v.push(A[3], A[4], A[5], B[3], B[4], B[5], B[0], B[1], B[2])
+    }
+    p.set(v, start)
+    // Fresh dark soil along the top, drier crumbs on the flanks, a little variation.
+    const tone = 0.85 + 0.3 * cellNoise(i)
+    for (let k = 0; k < this.perSeg; k++) {
+      const quad = Math.floor(k / 6)
+      const col = quad === 1 || quad === 2 ? RIDGE_TOP : RIDGE_FLANK
+      c[start + k * 3] = col.r * tone; c[start + k * 3 + 1] = col.g * tone; c[start + k * 3 + 2] = col.b * tone
+    }
+  }
+}
+
+const RIDGE_TOP = new THREE.Color('#4b3121')
+const RIDGE_FLANK = new THREE.Color('#6a4d33')
+const cellNoise = (i: number) => (Math.sin(i * 12.9898) * 43758.5453) % 1 * 0.5 + 0.5
+
+/** Every molehill the mole has made (pops, dives, the den), as one instanced mesh. */
+class Hills {
+  readonly mesh: THREE.InstancedMesh
+  private seen = -1
+  private readonly m = new THREE.Matrix4()
+  private readonly q = new THREE.Quaternion()
+  private readonly s = new THREE.Vector3()
+  private readonly p = new THREE.Vector3()
+
+  private readonly hm: Heightmap
+
+  constructor(hm: Heightmap) {
+    this.hm = hm
+    this.mesh = new THREE.InstancedMesh(hillGeo, dirtMat, MOLE.hillCap)
+    this.mesh.count = 0
+    this.mesh.frustumCulled = false
+    this.mesh.receiveShadow = true
+  }
+
+  update(sim: { hills: { x: number; z: number }[]; hillCount: number } | null) {
+    if (!sim || sim.hillCount === this.seen) return
+    this.seen = sim.hillCount
+    sim.hills.forEach((h, i) => {
+      const k = 0.85 + 0.3 * ((Math.sin(h.x * 12.9 + h.z * 78.2) + 1) / 2)
+      this.q.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, h.x * 3.1)
+      this.p.set(h.x, sampleHeight(this.hm, h.x, h.z) - 0.02, h.z)
+      this.s.setScalar(k)
+      this.mesh.setMatrixAt(i, this.m.compose(this.p, this.q, this.s))
+    })
+    this.mesh.count = sim.hills.length
+    this.mesh.instanceMatrix.needsUpdate = true
+  }
+}
+
+/**
+ * Worms that are close by (or sniffed out with worm sense) wriggle up out of
+ * the soil: pink, or gold for golden worms. Sensed worms further off get a
+ * soft glowing ring so you know which way to dig.
+ */
+class WormsView {
+  readonly group = new THREE.Group()
+  private readonly pink: THREE.InstancedMesh
+  private readonly gold: THREE.InstancedMesh
+  private readonly rings: THREE.InstancedMesh
+  /** A glowing bead over each worm you can see, above the standing hay. */
+  private readonly beads: THREE.InstancedMesh
+  private readonly m = new THREE.Matrix4()
+  private readonly e = new THREE.Euler()
+  private readonly q = new THREE.Quaternion()
+  private readonly s = new THREE.Vector3()
+  private readonly p = new THREE.Vector3()
+
+  private readonly hm: Heightmap
+
+  constructor(hm: Heightmap) {
+    this.hm = hm
+    const geo = new THREE.CapsuleGeometry(0.035, 0.16, 4, 8)
+    geo.translate(0, 0.08, 0)
+    this.pink = new THREE.InstancedMesh(geo, new THREE.MeshLambertMaterial({ color: '#e58c8c' }), 24)
+    this.gold = new THREE.InstancedMesh(geo, new THREE.MeshLambertMaterial({ color: '#f4c542', emissive: '#6b4c00' }), 8)
+    const ring = new THREE.RingGeometry(0.35, 0.5, 24)
+    ring.rotateX(-Math.PI / 2)
+    this.rings = new THREE.InstancedMesh(ring, new THREE.MeshBasicMaterial({ color: '#fff1a8', transparent: true, opacity: 0.6, depthWrite: false, depthTest: false }), 32)
+    this.beads = new THREE.InstancedMesh(new THREE.SphereGeometry(0.07, 10, 8), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.9 }), 32)
+    for (const m of [this.pink, this.gold, this.rings, this.beads]) { m.count = 0; m.frustumCulled = false }
+    this.group.add(this.pink, this.gold, this.rings, this.beads)
+  }
+
+  update(on: boolean, t: number) {
+    const sim = mole.sim
+    this.group.visible = on && !!sim
+    if (!this.group.visible || !sim || !mole.worms) return
+    let np = 0, ng = 0, nr = 0, nb = 0
+    for (const w of mole.worms.list) {
+      if (!mole.worms.shown(w, sim.x, sim.z)) continue
+      const y = sampleHeight(this.hm, w.x, w.z)
+      const d = Math.hypot(w.x - sim.x, w.z - sim.z)
+      if (d < 6) {
+        const mesh = w.gold ? this.gold : this.pink
+        const i = w.gold ? ng++ : np++
+        if (i >= mesh.instanceMatrix.count) continue
+        this.e.set(Math.sin(t * 6 + w.id) * 0.5, w.id, Math.cos(t * 5 + w.id) * 0.4)
+        this.p.set(w.x, y - 0.06 + 0.04 * Math.sin(t * 3 + w.id), w.z)
+        this.s.setScalar(1)
+        mesh.setMatrixAt(i, this.m.compose(this.p, this.q.setFromEuler(this.e), this.s))
+      }
+      if (nb < 32) {
+        this.p.set(w.x, y + 1.0 + 0.08 * Math.sin(t * 3 + w.id), w.z)
+        this.s.setScalar(w.gold ? 1.4 : 1)
+        this.beads.setMatrixAt(nb, this.m.compose(this.p, this.q.identity(), this.s))
+        this.beads.setColorAt(nb++, w.gold ? BEAD_GOLD : BEAD_PINK)
+      }
+      if (d >= 4 && nr < 32) {
+        this.p.set(w.x, y + 0.05, w.z)
+        this.s.setScalar(1 + 0.25 * Math.sin(t * 4 + w.id))
+        this.rings.setMatrixAt(nr++, this.m.compose(this.p, this.q.identity(), this.s))
+      }
+    }
+    this.pink.count = np
+    this.gold.count = ng
+    this.rings.count = nr
+    this.beads.count = nb
+    this.pink.instanceMatrix.needsUpdate = this.gold.instanceMatrix.needsUpdate = this.rings.instanceMatrix.needsUpdate = this.beads.instanceMatrix.needsUpdate = true
+    if (this.beads.instanceColor) this.beads.instanceColor.needsUpdate = true
+  }
+}
+
+const BEAD_PINK = new THREE.Color('#ff9fb0')
+const BEAD_GOLD = new THREE.Color('#ffd34d')

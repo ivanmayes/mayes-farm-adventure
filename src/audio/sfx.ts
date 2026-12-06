@@ -182,6 +182,42 @@ export const sfx = {
     const c = audio('pickup')
     if (c) tone(c, c.currentTime, 'sine', 600, 1200, 0.12, 0.08, 0.003)
   },
+  /** Mole: a soft scrape of dirt. */
+  dig(k = 0.6) {
+    const c = audio('dig')
+    if (!c) return
+    burst(c, c.currentTime, 'bandpass', 700, 300, 0.16, 0.05 * k + 0.02, 1.2)
+  },
+  /** Mole: a worm slurped up (golden worms ring higher). */
+  slurp(gold = false) {
+    const c = audio('slurp')
+    if (!c) return
+    const t = c.currentTime
+    tone(c, t, 'sine', 300, gold ? 1400 : 900, 0.18, 0.09, 0.005)
+    if (gold) tone(c, t + 0.12, 'triangle', 1400, 1800, 0.2, 0.06, 0.005)
+  },
+  /** Mole: nose meets a stone. */
+  clink() {
+    const c = audio('clink')
+    if (!c) return
+    tone(c, c.currentTime, 'triangle', 2200, 1900, 0.12, 0.06, 0.002)
+  },
+  /** The hawk calling, far off: a soft falling "kee-eer" (not scary). */
+  screech() {
+    const c = audio('screech')
+    if (!c) return
+    const t = c.currentTime
+    tone(c, t, 'sine', 2400, 1600, 0.5, 0.035, 0.06)
+    tone(c, t, 'triangle', 2420, 1620, 0.5, 0.015, 0.06)
+  },
+  /** Mole pops out of a molehill. */
+  popUp() {
+    const c = audio('popUp')
+    if (!c) return
+    const t = c.currentTime
+    burst(c, t, 'lowpass', 1200, 300, 0.12, 0.07, 0.8)
+    tone(c, t, 'sine', 400, 700, 0.1, 0.06, 0.004)
+  },
 
   // ---- Wildlife calls (src/wildlife/calls.ts); k is loudness 0..1 after distance ----
   /** Deer: a sharp blown snort. */
