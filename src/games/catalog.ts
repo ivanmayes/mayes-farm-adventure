@@ -5,8 +5,12 @@
  */
 import type { Heightmap } from '../terrain/heightmap'
 import { registerFlipChallenge } from './trampoline/flipChallenge'
+import { registerAssistSign } from './trampoline/assist'
+import { registerTrickStreak } from './trampoline/trickStreak'
+import { registerSkyStars } from './trampoline/skyStars'
+import { registerCopyMe } from './trampoline/copyMe'
 
 export function registerCatalog(hm: Heightmap): () => void {
-  const offs = [registerFlipChallenge(hm)]
+  const offs = [registerFlipChallenge(hm), registerAssistSign(), registerTrickStreak(), registerSkyStars(hm), registerCopyMe()]
   return () => offs.forEach((off) => off())
 }

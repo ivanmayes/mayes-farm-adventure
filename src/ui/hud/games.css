@@ -52,6 +52,13 @@
   font-variant-numeric: tabular-nums;
 }
 
+.minigame-status {
+  margin-top: 2px;
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--cream);
+}
+
 .minigame-best {
   font-size: 13px;
   font-weight: 700;

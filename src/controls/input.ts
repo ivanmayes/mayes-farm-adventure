@@ -21,6 +21,7 @@ export type Action =
   | 'lights'
   | 'fire' // left click (pointer locked) / RT: throw, shoot, cast (src/games/aim.ts)
   | 'map' // full map on / off
+  | 'seatDrop' // trampoline: land sitting (Q, pad B)
   | `emote${number}`
 
 export interface InputFrame {
@@ -102,6 +103,7 @@ export function attachInput(canvas: HTMLCanvasElement) {
       case 'KeyE': pending.add('interact'); break
       case 'KeyX': pending.add('driveMode'); break
       case 'KeyL': pending.add('lights'); break
+      case 'KeyQ': pending.add('seatDrop'); break
     }
     const digit = e.code.match(/^Digit([1-9])$/)
     if (digit) pending.add(`emote${Number(digit[1])}`)
@@ -289,7 +291,7 @@ export function readInput(dt: number): InputFrame {
     // Y gets in and out of vehicles next to you, and toggles flying anywhere else.
     if (pressed(PAD.Y)) { f.actions.add('interact'); f.actions.add('toggleFly') }
     if (pressed(PAD.X)) { f.actions.add('toggleCrouch'); f.actions.add('driveMode') }
-    if (pressed(PAD.B)) f.actions.add('lights')
+    if (pressed(PAD.B)) { f.actions.add('lights'); f.actions.add('seatDrop') }
     if (pressed(PAD.R3)) f.actions.add('toggleWalk')
     if (pressed(PAD.START)) f.actions.add('reset')
     if (pressed(PAD.SELECT)) f.actions.add('map')

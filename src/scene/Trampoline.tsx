@@ -1,9 +1,12 @@
 import { useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
-import type { Heightmap } from '../terrain/heightmap'
-import { TRAMPOLINES, matDip, matTop, trampolineFx, type Trampoline as Tramp } from '../world/trampolines'
+import { sampleHeight, type Heightmap } from '../terrain/heightmap'
+import { TRAMPOLINES, matDip, matTop, timeToLand, trampolineFx, type Trampoline as Tramp } from '../world/trampolines'
 import { player } from '../player/motor'
+import { ASSIST } from '../games/trampoline/tricks'
+import { assistLevel, ASSIST_SIGN } from '../games/trampoline/assist'
+import { skyStars, STAR_HEIGHTS } from '../games/trampoline/skyStars'
 
 /**
  * A round backyard trampoline, modelled in code in the chunky flat-shaded
@@ -16,7 +19,11 @@ const mat = {
   pad: new THREE.MeshStandardMaterial({ color: '#2f6fd0', roughness: 0.55, flatShading: true }),
   mat: new THREE.MeshStandardMaterial({ color: '#1d1f22', roughness: 0.85, side: THREE.DoubleSide }),
   spring: new THREE.MeshStandardMaterial({ color: '#c9cfd2', metalness: 0.7, roughness: 0.3 }),
+  /** The ring under a bouncer: pale while you wait, green when a jump press would pump you higher. */
+  ring: new THREE.MeshBasicMaterial({ color: '#000000', transparent: true, opacity: 0.3, depthWrite: false }),
 }
+const RING_WAIT = new THREE.Color('#e8e2cf')
+const RING_NOW = new THREE.Color('#3ad06b')
 
 const RINGS = 8
 const SEGS = 36
@@ -51,17 +58,35 @@ function TrampolineModel({ hm, t }: { hm: Heightmap; t: Tramp }) {
   }, [R])
   const base = useMemo(() => Float32Array.from(geo.attributes.position.array), [geo])
   const lastDip = useRef(0)
+  const ring = useRef<THREE.Mesh>(null)
 
   useFrame(() => {
     const m = player.motor
+    // Pump ring: under the bouncer, smaller the higher they are, green inside the pump window.
+    const r = ring.current
+    if (r) {
+      const on = !!m && m.bouncing && trampolineFx.id === t.id && ASSIST[assistLevel()].pumpRing
+      r.visible = on
+      if (on && m) {
+        const h = Math.max(0, m.pos.y - top)
+        const toLand = m.vel.y < 0 ? timeToLand(m.vel.y, h) : Infinity
+        r.position.set(m.pos.x - t.x, top + 0.02, m.pos.z - t.z)
+        r.scale.setScalar(THREE.MathUtils.clamp(1 - h / 7, 0.35, 1))
+        mat.ring.color.copy(toLand < m.pumpWindow ? RING_NOW : RING_WAIT)
+        mat.ring.opacity = toLand < m.pumpWindow ? 0.75 : 0.3
+      }
+    }
     const dip = m && trampolineFx.id === t.id ? matDip(trampolineFx.impact, m.time - trampolineFx.at) : 0
     if (Math.abs(dip - lastDip.current) < 1e-3) return
     lastDip.current = dip
+    // The mat dips around where the feet landed, and stays pinned at the springs.
+    const lx = trampolineFx.x, lz = trampolineFx.z
     const p = geo.attributes.position as THREE.BufferAttribute
     for (let i = 0; i < p.count; i++) {
       const x = base[i * 3], z = base[i * 3 + 2]
-      const k = 1 - (x * x + z * z) / (R * R)
-      p.setY(i, -dip * k * k)
+      const rim = 1 - (x * x + z * z) / (R * R)
+      const near = Math.max(0, 1 - Math.hypot(x - lx, z - lz) / (R * 1.3))
+      p.setY(i, -dip * rim * near * (1.6 - 0.6 * rim))
     }
     p.needsUpdate = true
     geo.computeVertexNormals()
@@ -70,6 +95,10 @@ function TrampolineModel({ hm, t }: { hm: Heightmap; t: Tramp }) {
   const legs = 6
   return (
     <group position={[t.x, 0, t.z]}>
+      {/* Pump ring (positioned each frame) */}
+      <mesh ref={ring} material={mat.ring} rotation-x={-Math.PI / 2} visible={false} renderOrder={1}>
+        <ringGeometry args={[0.32, 0.5, 32]} />
+      </mesh>
       {/* Mat */}
       <mesh geometry={geo} material={mat.mat} position-y={top} receiveShadow />
       {/* Springs: short spokes from the mat edge to the frame. */}
@@ -114,9 +143,75 @@ function TrampolineModel({ hm, t }: { hm: Heightmap; t: Tramp }) {
   )
 }
 
+/** The "who's bouncing" sign by the mat (src/games/trampoline/assist.ts): press E there to change level. */
+function AssistSign({ hm }: { hm: Heightmap }) {
+  const t = TRAMPOLINES[0]
+  const x = t.x + ASSIST_SIGN.dx, z = t.z + ASSIST_SIGN.dz
+  const y = sampleHeight(hm, x, z)
+  const face = useMemo(() => {
+    const c = document.createElement('canvas')
+    c.width = 256; c.height = 128
+    const g = c.getContext('2d')!
+    g.fillStyle = '#f3ead2'; g.fillRect(0, 0, 256, 128)
+    g.fillStyle = '#3b2a1a'; g.textAlign = 'center'
+    g.font = 'bold 34px sans-serif'; g.fillText("WHO'S", 128, 50); g.fillText('BOUNCING?', 128, 92)
+    const tex = new THREE.CanvasTexture(c)
+    tex.colorSpace = THREE.SRGBColorSpace
+    return new THREE.MeshStandardMaterial({ map: tex, roughness: 0.8 })
+  }, [])
+  // Face the trampoline.
+  const yaw = Math.atan2(t.x - x, t.z - z)
+  return (
+    <group position={[x, y, z]} rotation-y={yaw}>
+      <mesh material={signWood} position-y={0.55} castShadow>
+        <boxGeometry args={[0.08, 1.1, 0.08]} />
+      </mesh>
+      <mesh material={signWood} position={[0, 1.1, 0.02]} castShadow>
+        <boxGeometry args={[0.72, 0.4, 0.04]} />
+      </mesh>
+      <mesh material={face} position={[0, 1.1, 0.045]}>
+        <planeGeometry args={[0.66, 0.34]} />
+      </mesh>
+      <mesh material={face} position={[0, 1.1, -0.005]} rotation-y={Math.PI}>
+        <planeGeometry args={[0.66, 0.34]} />
+      </mesh>
+    </group>
+  )
+}
+const signWood = new THREE.MeshStandardMaterial({ color: '#7a5634', roughness: 0.9, flatShading: true })
+
+const starMat = new THREE.MeshStandardMaterial({ color: '#ffd23f', emissive: '#ffb000', emissiveIntensity: 0.6, flatShading: true })
+
+/** The Sky stars game's stars, spinning over the mat while the game runs; caught ones vanish. */
+function SkyStars() {
+  const meshes = useRef<(THREE.Mesh | null)[]>([])
+  useFrame((_, dt) => {
+    const list = skyStars.list
+    meshes.current.forEach((m, i) => {
+      if (!m) return
+      const s = list[i]
+      m.visible = !!s && !s.got
+      if (!s) return
+      m.position.set(s.x, s.y, s.z)
+      m.rotation.y += dt * 2
+    })
+  })
+  return (
+    <>
+      {STAR_HEIGHTS.map((_, i) => (
+        <mesh key={i} ref={(m) => { meshes.current[i] = m }} material={starMat} visible={false} scale={0.28}>
+          <octahedronGeometry args={[1, 0]} />
+        </mesh>
+      ))}
+    </>
+  )
+}
+
 export function Trampolines({ hm }: { hm: Heightmap }) {
   return (
     <>
+      <SkyStars />
+      <AssistSign hm={hm} />
       {TRAMPOLINES.map((t) => (
         <TrampolineModel key={t.id} hm={hm} t={t} />
       ))}
