@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import { useActivityHud, formatValue, dismissResult, quitActivity, briefingSpec, bestFor, confirmBriefing, closeBriefing, QUIT_CONTROL, type GameControl } from '../games/activities'
 import { BOUNCE_CONTROLS } from '../games/trampoline/controls'
+import { useRockHud } from '../games/rocks/rocks'
+import { ROCK_CONTROLS, HEAVE_CONTROLS } from '../games/rocks/controls'
 import { useWorld } from '../world/store'
 import './hud/games.css'
 
@@ -12,6 +14,7 @@ import './hud/games.css'
 export function ActivityPanel() {
   const h = useActivityHud()
   const bouncing = useWorld((s) => s.bouncing && s.mode === 'walk')
+  const rocks = useRockHud((s) => s.holding)
   const spec = { scoring: h.scoring, units: h.units }
   return (
     <>
@@ -30,7 +33,7 @@ export function ActivityPanel() {
       )}
       {h.phase === 'countdown' && h.countdown > 0 && <div className="minigame-countdown" key={h.countdown}>{h.countdown}</div>}
       <Callout text={h.callout} at={h.calloutAt} />
-      <GameKeys controls={h.controls.length ? h.controls : bouncing ? BOUNCE_CONTROLS : []} />
+      <GameKeys controls={h.controls.length ? h.controls : bouncing ? BOUNCE_CONTROLS : rocks === 'flat' ? ROCK_CONTROLS : rocks === 'big' ? HEAVE_CONTROLS : []} />
       {h.result && <ResultCard />}
       {h.briefing && <StartCard key={h.briefing} />}
     </>
