@@ -15,7 +15,9 @@ Easy/Pro rules differ enough that it re-registers the same ids with the new leve
 level changes. Fishing (`src/games/fishing/`) keeps a pure
 model (`species.ts`, `fight.ts`, `session.ts`) ticked from `<Games/>`, with the derby as a thin activity on top. Garden Guard
 (`src/games/whack/`) is the smallest timed game with three levels: a pure seeded session (`rules.ts`) the
-headless check plays with a bot and a kid-speed player, and `layout.bare` to clear grass from a game's ground.
+headless check plays with a bot and a kid-speed player, and `layout.bare` to clear grass from a game's ground. Its `feel.ts` is the
+pattern for game feel kept out of the rules: the activity pushes events (bonk, steal, slam), the scene turns them into
+hit-stop, dirt clods, rings and floating "+10" sprites, and `playerRequests.shake` kicks the camera.
 
 ## What every game gets for free
 

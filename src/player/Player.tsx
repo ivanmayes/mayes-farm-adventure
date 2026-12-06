@@ -972,6 +972,14 @@ export function Player({ hm }: { hm: Heightmap }) {
       if (s.snapCamera) s.camPos.copy(want)
       else s.camPos.lerp(want, 1 - Math.exp(-dt * 20))
       camera.position.copy(s.camPos)
+      // A game's camera shake (a mallet bonk): jitter, then die away fast.
+      if (playerRequests.shake > 0.002) {
+        const k = playerRequests.shake
+        camera.position.x += (Math.random() * 2 - 1) * k
+        camera.position.y += (Math.random() * 2 - 1) * k
+        camera.position.z += (Math.random() * 2 - 1) * k
+        playerRequests.shake = k * Math.exp(-dt * 16)
+      } else playerRequests.shake = 0
       camera.lookAt(s.camTarget)
       s.snapCamera = false
     }
