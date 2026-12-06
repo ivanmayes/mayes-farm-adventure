@@ -5,10 +5,12 @@ import type { Heightmap } from '../../terrain/heightmap'
 import { sampleHeight } from '../../terrain/heightmap'
 import { player } from '../../player/motor'
 import { registerGameState } from '../../debug/testHooks'
+import { fx } from '../fx'
 import { playerRequests } from '../playerApi'
 import { buildMole, animateMole, isMoleFur, useMoleModel } from '../mole/moleModel'
 import { whack, whackState } from './whack'
-import { BED, CARROTS, HOLES, START, SWING, holeAt, type HoleState } from './rules'
+import { BED, CARROTS, HOLES, SLAM, START, SWING, holeAt, type HoleState, type WhackSession } from './rules'
+import { feel, type FeelEvent } from './feel'
 
 /**
  * Garden Guard's garden on the north hay field: a plank-edged bed of tilled
@@ -41,6 +43,10 @@ const mat = {
   handle: new THREE.MeshStandardMaterial({ color: '#a8743f', roughness: 0.8 }),
   head: new THREE.MeshStandardMaterial({ color: '#c58b52', roughness: 0.75, flatShading: true }),
   band: new THREE.MeshStandardMaterial({ color: '#5d3d22', roughness: 0.8 }),
+  clod: new THREE.MeshStandardMaterial({ color: '#7a5232', roughness: 1, flatShading: true }),
+  ring: new THREE.MeshBasicMaterial({ color: '#fff3c4', transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide }),
+  ghost: new THREE.MeshBasicMaterial({ color: '#fff3c4', transparent: true, opacity: 0.25, depthWrite: false }),
+  bigHead: new THREE.MeshStandardMaterial({ color: '#f2c230', roughness: 0.3, metalness: 0.5, emissive: '#5a3c00' }),
 }
 
 /** The mole is storybook size; in the garden it's scaled up a bit so it reads at a game's distance. */
@@ -55,6 +61,147 @@ const mesh = (geo: THREE.BufferGeometry, m: THREE.Material, x = 0, y = 0, z = 0)
   o.position.set(x, y, z)
   o.castShadow = o.receiveShadow = true
   return o
+}
+
+const MOUND_GEO = moundGeometry()
+const HOLE_GEO = new THREE.CircleGeometry(0.27, 14).rotateX(-Math.PI / 2)
+
+const easeOutBack = (x: number) => 1 + 2.4 * Math.pow(x - 1, 3) + 1.4 * Math.pow(x - 1, 2)
+
+/** Flying dirt: a pool of clods with gravity, drawn as one instanced mesh. */
+const CLODS = 64
+function clodPool() {
+  const geo = new THREE.DodecahedronGeometry(0.055, 0)
+  const im = new THREE.InstancedMesh(geo, mat.clod, CLODS)
+  im.castShadow = true
+  im.frustumCulled = false
+  const live = Array.from({ length: CLODS }, () => ({ p: new THREE.Vector3(), v: new THREE.Vector3(), life: 0, spin: 0, s: 1, floor: 0 }))
+  let next = 0
+  const o = new THREE.Object3D()
+  const burst = (x: number, y: number, z: number, n: number, speed: number) => {
+    for (let k = 0; k < n; k++) {
+      const c = live[next]
+      next = (next + 1) % CLODS
+      const a = Math.random() * Math.PI * 2
+      const r = speed * (0.5 + Math.random() * 0.7)
+      c.p.set(x + Math.cos(a) * 0.15, y, z + Math.sin(a) * 0.15)
+      c.v.set(Math.cos(a) * r, speed * (1.4 + Math.random()), Math.sin(a) * r)
+      c.life = 0.9 + Math.random() * 0.4
+      c.spin = Math.random() * 10
+      c.s = 0.6 + Math.random() * 0.8
+      c.floor = y - 0.05
+    }
+    feel.shown.clods += n
+  }
+  const update = (dt: number) => {
+    live.forEach((c, i) => {
+      if (c.life > 0) {
+        c.life -= dt
+        c.v.y -= 9.8 * dt
+        c.p.addScaledVector(c.v, dt)
+        if (c.p.y < c.floor) { c.p.y = c.floor; c.v.multiplyScalar(0.3); c.v.y = Math.abs(c.v.y) * 0.4 }
+        c.spin += dt * 8
+      }
+      const sc = c.life > 0 ? c.s * Math.min(1, c.life * 3) : 0
+      o.position.copy(c.p)
+      o.rotation.set(c.spin, c.spin * 0.7, 0)
+      o.scale.setScalar(sc)
+      o.updateMatrix()
+      im.setMatrixAt(i, o.matrix)
+    })
+    im.instanceMatrix.needsUpdate = true
+  }
+  return { im, burst, update }
+}
+
+/** Flat shockwave rings on the soil: a bonk, a big slam. */
+function ringPool() {
+  const geo = new THREE.RingGeometry(0.82, 1, 40).rotateX(-Math.PI / 2)
+  const rings = Array.from({ length: 5 }, () => {
+    const m = new THREE.Mesh(geo, mat.ring.clone())
+    m.visible = false
+    m.renderOrder = 2
+    return { m, t: 0, life: 0, size: 1 }
+  })
+  let next = 0
+  const spawn = (x: number, y: number, z: number, size: number, colour: string) => {
+    const r = rings[next]
+    next = (next + 1) % rings.length
+    r.m.position.set(x, y + 0.08, z)
+    ;(r.m.material as THREE.MeshBasicMaterial).color.set(colour)
+    r.t = 0
+    r.life = 0.35 + size * 0.12
+    r.size = size
+    r.m.visible = true
+    feel.shown.rings++
+  }
+  const update = (dt: number) => {
+    for (const r of rings) {
+      if (!r.m.visible) continue
+      r.t += dt
+      const k = r.t / r.life
+      if (k >= 1) { r.m.visible = false; continue }
+      r.m.scale.setScalar(r.size * (0.25 + 0.75 * (1 - Math.pow(1 - k, 3))))
+      ;(r.m.material as THREE.MeshBasicMaterial).opacity = 0.85 * (1 - k)
+    }
+  }
+  return { meshes: rings.map((r) => r.m), spawn, update }
+}
+
+/** "+10" floating up from a bonked mole: canvas sprites, reused. */
+function popupPool() {
+  const items = Array.from({ length: 8 }, () => {
+    const canvas = document.createElement('canvas')
+    canvas.width = 256
+    canvas.height = 128
+    const tex = new THREE.CanvasTexture(canvas)
+    tex.colorSpace = THREE.SRGBColorSpace
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, depthTest: false }))
+    sp.visible = false
+    sp.renderOrder = 10
+    return { sp, canvas, tex, t: 0, y0: 0 }
+  })
+  let next = 0
+  const spawn = (x: number, y: number, z: number, text: string, sub: string, colour: string) => {
+    const it = items[next]
+    next = (next + 1) % items.length
+    const g = it.canvas.getContext('2d')
+    if (!g) return
+    g.clearRect(0, 0, 256, 128)
+    g.textAlign = 'center'
+    g.lineJoin = 'round'
+    g.font = '900 64px Nunito, system-ui, sans-serif'
+    g.lineWidth = 12
+    g.strokeStyle = '#3a2412'
+    g.strokeText(text, 128, sub ? 66 : 84)
+    g.fillStyle = colour
+    g.fillText(text, 128, sub ? 66 : 84)
+    if (sub) {
+      g.font = '800 30px Nunito, system-ui, sans-serif'
+      g.lineWidth = 8
+      g.strokeText(sub, 128, 110)
+      g.fillStyle = '#fff3c4'
+      g.fillText(sub, 128, 110)
+    }
+    it.tex.needsUpdate = true
+    it.sp.position.set(x, y, z)
+    it.y0 = y
+    it.t = 0
+    it.sp.visible = true
+    feel.shown.popups++
+  }
+  const update = (dt: number) => {
+    for (const it of items) {
+      if (!it.sp.visible) continue
+      it.t += dt
+      if (it.t > 0.95) { it.sp.visible = false; continue }
+      const pop = it.t < 0.12 ? 0.6 + (it.t / 0.12) * 0.6 : 1.2 - Math.min(0.2, (it.t - 0.12) * 0.8)
+      it.sp.scale.set(1.3 * pop, 0.65 * pop, 1)
+      it.sp.position.y = it.y0 + it.t * 0.9
+      it.sp.material.opacity = it.t > 0.6 ? 1 - (it.t - 0.6) / 0.35 : 1
+    }
+  }
+  return { sprites: items.map((i) => i.sp), spawn, update }
 }
 
 /** A raised ring of dirt with a dark opening. */
@@ -133,6 +280,8 @@ interface MoleRig {
   cat: THREE.Group
   stars: THREE.Group
   ground: number
+  mound: THREE.Group
+  loot: THREE.Group
 }
 
 function moleRig(hm: Heightmap, i: number, model: THREE.Object3D | null): MoleRig {
@@ -183,7 +332,21 @@ function moleRig(hm: Heightmap, i: number, model: THREE.Object3D | null): MoleRi
   }
   stars.position.y = 0.72
   pop.add(stars)
-  return { base, pop, mole, moleMeshes, hat, cat, stars, ground }
+  // The mound is its own object (always shown) so it can shake before a mole comes up.
+  const mound = new THREE.Group()
+  mound.position.set(c.x, ground, c.z)
+  mound.add(mesh(MOUND_GEO, mat.mound))
+  const d = new THREE.Mesh(HOLE_GEO, mat.hole)
+  d.position.y = 0.105
+  mound.add(d)
+  // A thief dives with a carrot in its paws.
+  const loot = carrot()
+  loot.scale.setScalar(0.9)
+  loot.rotation.x = -1.9
+  loot.position.set(0, 0.5, 0.2)
+  loot.visible = false
+  pop.add(loot)
+  return { base, pop, mole, moleMeshes, hat, cat, stars, ground, mound, loot }
 }
 
 function mallet() {
@@ -193,12 +356,25 @@ function mallet() {
   arm.add(mesh(new THREE.CylinderGeometry(0.022, 0.026, 0.7, 8), mat.handle, 0, 0.3, 0))
   const head = new THREE.Group()
   head.position.y = 0.66
-  head.add(mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.3, 14), mat.head))
+  const headMesh = mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.3, 14), mat.head)
+  head.add(headMesh)
   for (const s of [-1, 1]) head.add(mesh(new THREE.CylinderGeometry(0.115, 0.115, 0.03, 14), mat.band, 0, s * 0.12, 0))
   head.rotation.z = Math.PI / 2
   arm.add(head)
+  // Motion smear: two faint copies of the head that trail it on the way down.
+  const ghostGeo = new THREE.CylinderGeometry(0.12, 0.12, 0.32, 10)
+  const ghosts = [0, 1].map(() => {
+    const gh = new THREE.Group()
+    const m = new THREE.Mesh(ghostGeo, mat.ghost)
+    m.position.y = 0.66
+    m.rotation.z = Math.PI / 2
+    gh.add(m)
+    gh.visible = false
+    g.add(gh)
+    return gh
+  })
   g.visible = false
-  return { g, arm, head }
+  return { g, arm, head, headMesh, ghosts }
 }
 
 export function GardenScene({ hm }: { hm: Heightmap }) {
@@ -225,17 +401,6 @@ export function GardenScene({ hm }: { hm: Heightmap }) {
       const x = BED.x + sx * BED.half, z = BED.z + sz * BED.half
       g.add(mesh(new THREE.BoxGeometry(0.16, 0.5, 0.16), mat.post, x, h(x, z) + 0.2, z))
     }
-    // Mounds.
-    const mg = moundGeometry()
-    const disc = new THREE.CircleGeometry(0.27, 14)
-    disc.rotateX(-Math.PI / 2)
-    HOLES.forEach((_, i) => {
-      const c = holeAt(i), y = h(c.x, c.z)
-      g.add(mesh(mg, mat.mound, c.x, y, c.z))
-      const d = new THREE.Mesh(disc, mat.hole)
-      d.position.set(c.x, y + 0.105, c.z)
-      g.add(d)
-    })
     // Scarecrow in the south-east corner, sign by the start ring.
     const sc = scarecrow()
     const sx = BED.x + BED.half + 1.3, sz = BED.z + BED.half - 0.5
@@ -262,6 +427,11 @@ export function GardenScene({ hm }: { hm: Heightmap }) {
   const model = useMoleModel()
   const rigs = useMemo(() => HOLES.map((_, i) => moleRig(hm, i, model)), [hm, model])
   const hammer = useMemo(() => mallet(), [])
+  const clods = useMemo(() => clodPool(), [])
+  const rings = useMemo(() => ringPool(), [])
+  const popups = useMemo(() => popupPool(), [])
+  // Per-carrot tug (seconds since a mole grabbed it), per-hole cat puff, the round they belong to.
+  const anim = useMemo(() => ({ session: null as WhackSession | null, tug: CARROTS.map(() => -1), puff: HOLES.map(() => 0), dust: HOLES.map(() => 0), arm: 0.35 }), [])
 
   useEffect(() => registerGameState('whack', whackState), [])
   useEffect(() => () => {
@@ -276,34 +446,124 @@ export function GardenScene({ hm }: { hm: Heightmap }) {
   useFrame(({ clock }, dt) => {
     const s = whack.session
     const t = clock.elapsedTime
-    // Carrots: all in the ground between rounds; stolen ones are gone until the next.
-    carrots.forEach((c, i) => { c.visible = !s || s.carrots[i] })
+    const gy = (x: number, z: number) => sampleHeight(hm, x, z)
+    if (anim.session !== s) {
+      anim.session = s
+      anim.tug.fill(-1)
+      anim.puff.fill(0)
+      anim.dust.fill(0)
+    }
+
+    // What happened this frame: dirt, rings, pop-ups.
+    for (const e of feel.queue.splice(0)) onFeel(e)
+    function onFeel(e: FeelEvent) {
+      if (e.kind === 'slam' || e.kind === 'whiff') {
+        const p = player.motor?.pos
+        if (!p || !s) return
+        if (e.kind === 'slam') {
+          rings.spawn(p.x, gy(p.x, p.z), p.z, SLAM.radius, '#fff3c4')
+          clods.burst(p.x, gy(p.x, p.z) + 0.1, p.z, 14, 2.2)
+        } else {
+          const hx = p.x + Math.sin(s.swingHeading) * 0.9, hz = p.z + Math.cos(s.swingHeading) * 0.9
+          clods.burst(hx, gy(hx, hz) + 0.08, hz, 4, 1.2)
+        }
+        return
+      }
+      if (e.kind === 'steal') { anim.tug[e.carrot] = 0; feel.shown.tugs++; return }
+      if (!('hole' in e)) return
+      const c = holeAt(e.hole), y = gy(c.x, c.z)
+      if (e.kind === 'dust') anim.dust[e.hole] = 0.35
+      else if (e.kind === 'pop') clods.burst(c.x, y + 0.2, c.z, 6, 1.6)
+      else if (e.kind === 'clank') rings.spawn(c.x, y, c.z, 0.7, '#ffcf2e')
+      else if (e.kind === 'cat') {
+        anim.puff[e.hole] = 0.6
+        popups.spawn(c.x, y + 1.3, c.z, '-20', 'mrrow!', '#ff8a7a')
+      } else if (e.kind === 'bonk') {
+        const gold = e.moleKind === 'gold'
+        clods.burst(c.x, y + 0.2, c.z, gold ? 14 : 9, 2)
+        rings.spawn(c.x, y, c.z, gold ? 1.4 : 0.9, gold ? '#ffd23f' : '#fff3c4')
+        const sub = s && s.big > 0 ? 'big mallet x2' : e.combo >= 3 ? `${e.combo} in a row!` : ''
+        popups.spawn(c.x, y + 1.4, c.z, `+${e.points}`, sub, gold ? '#ffd23f' : e.moleKind === 'hat' ? '#ffcf2e' : '#ffffff')
+      }
+    }
+    clods.update(dt)
+    rings.update(dt)
+    popups.update(dt)
+
+    // Carrots: a grabbed one shivers, then gets yanked down into the dirt.
+    carrots.forEach((c, i) => {
+      const base = CARROTS[i]
+      const x = BED.x + base.dx, z = BED.z + base.dz, y = gy(x, z) + 0.04
+      const tg = anim.tug[i]
+      if (!s || s.carrots[i]) {
+        c.visible = true
+        c.position.y = y
+        c.rotation.z = s && feel.rush ? Math.sin(t * 30 + i) * 0.05 : 0
+        return
+      }
+      if (tg < 0) { c.visible = false; return }
+      anim.tug[i] = tg + dt
+      c.visible = tg < 0.75
+      if (tg < 0.3) { c.rotation.z = Math.sin(tg * 60) * 0.25; c.position.y = y }
+      else {
+        const k = (tg - 0.3) / 0.45
+        c.rotation.z = 0
+        c.position.y = y - k * k * 0.9
+        if (tg - dt < 0.3) { clods.burst(x, y + 0.05, z, 7, 1.4); fx.puff(x, y + 0.1, z, 0.4) }
+      }
+    })
 
     const p = player.motor?.pos
+    const frozen = feel.hitStop > 0
     rigs.forEach((r, i) => {
       const h: HoleState | undefined = s?.holes[i]
-      const out = h ? h.h : 0
+      // The mound: shakes before a mole comes up, rumbles in the rush.
+      if (anim.dust[i] > 0) anim.dust[i] = Math.max(0, anim.dust[i] - dt)
+      const quake = (anim.dust[i] > 0 ? 0.04 : 0) + (s && feel.rush ? 0.012 : 0) + (h && h.phase === 'pre' ? 0.03 : 0)
+      r.mound.position.x = holeAt(i).x + (quake ? Math.sin(t * 61 + i) * quake : 0)
+      r.mound.position.z = holeAt(i).z + (quake ? Math.cos(t * 53 + i * 2) * quake : 0)
+      r.mound.scale.y = 1 + (h && (h.phase === 'pre' || h.phase === 'rise') ? 0.25 : 0)
+      const out = h ? (h.phase === 'rise' ? easeOutBack(h.h) : h.h) : 0
       r.base.visible = out > 0.001
       if (!r.base.visible || !h) return
-      // Look at the player.
-      if (p) {
-        const want = Math.atan2(p.x - r.base.position.x, p.z - r.base.position.z)
+      if (frozen && h.phase === 'bonk') return // hit-stop: hold the squash
+      const leaving = h.phase === 'up' && h.kind !== 'cat' && h.up - h.t < 0.45
+      // Look at the player; a mole about to leave glances back at the carrots.
+      const wantAt = leaving ? { x: BED.x, z: BED.z + 6 } : p
+      if (wantAt) {
+        const want = Math.atan2(wantAt.x - r.base.position.x, wantAt.z - r.base.position.z)
         let d = want - r.base.rotation.y
         d = Math.atan2(Math.sin(d), Math.cos(d))
-        r.base.rotation.y += d * Math.min(1, dt * 8)
+        r.base.rotation.y += d * Math.min(1, dt * (leaving ? 14 : 8))
       }
       const bonked = h.phase === 'bonk'
       r.pop.position.y = -HIDE + out * HIDE
-      // Squash on a bonk, a little wobble while up.
-      const sq = bonked ? Math.max(0, 1 - h.t / 0.15) : 0
-      r.pop.scale.set(1 + 0.25 * (bonked ? 1 : 0) - 0.1 * sq, bonked ? 0.68 : 1, 1 + 0.25 * (bonked ? 1 : 0))
-      r.pop.rotation.z = h.phase === 'up' ? Math.sin(t * 7 + i) * 0.08 : 0
+      if (bonked) {
+        // Squashed flat, then a wobbly spring back while the stars go round.
+        const k = h.t
+        const wob = Math.exp(-k * 7) * Math.sin(k * 30)
+        r.pop.scale.set(1.25 + wob * 0.15, 0.62 - wob * 0.18, 1.25 + wob * 0.15)
+        r.pop.rotation.z = Math.sin(k * 18) * 0.25 * Math.exp(-k * 3)
+      } else {
+        // Landing settle after the pop, a little wobble while up, a fast jitter just before it goes.
+        const settle = h.phase === 'up' && h.t < 0.3 ? Math.exp(-h.t * 12) * Math.sin(h.t * 40) * 0.12 : 0
+        r.pop.scale.set(1 - settle * 0.5, 1 + settle, 1 - settle * 0.5)
+        r.pop.rotation.z = h.phase === 'up' ? Math.sin(t * (leaving ? 30 : 7) + i) * (leaving ? 0.06 : 0.08) : 0
+      }
       const isCat = h.kind === 'cat'
       r.mole.visible = !isCat
       r.cat.visible = isCat
+      if (isCat) {
+        // Ears twitch; a bonked cat puffs up, offended.
+        if (anim.puff[i] > 0) anim.puff[i] = Math.max(0, anim.puff[i] - dt)
+        const pf = anim.puff[i] > 0 ? 1 + 0.25 * Math.sin((anim.puff[i] / 0.6) * Math.PI) : 1
+        r.cat.scale.setScalar(pf)
+        r.cat.children.forEach((ch, k) => { if (k === 2 || k === 4) ch.rotation.x = Math.max(0, Math.sin(t * 5 + k)) * 0.3 })
+      }
       r.hat.visible = h.kind === 'hat' && h.hp > 1
+      r.loot.visible = h.thief && h.phase === 'dive'
       for (const { m, fur } of r.moleMeshes) m.material = h.kind === 'gold' ? ((fur as THREE.MeshStandardMaterial).color.getHexString() === '4a4048' ? mat.gold : mat.goldLight) : fur
-      if (!isCat) animateMole(r.mole, t + i, { dig: h.phase === 'rise' || h.phase === 'dive' ? 1 : 0.15, sniff: 1 })
+      if (!isCat) animateMole(r.mole, t + i, { dig: h.phase === 'rise' || h.phase === 'dive' || leaving ? 1 : 0.15, sniff: 1 })
       r.stars.visible = bonked
       if (bonked) r.stars.rotation.y = t * 9
     })
@@ -313,12 +573,21 @@ export function GardenScene({ hm }: { hm: Heightmap }) {
     if (s && p) {
       hammer.g.position.copy(playerRequests.hand)
       hammer.g.rotation.y = s.swinging ? s.swingHeading : whack.facing
-      // Raised behind the shoulder, then down in front at the hit.
+      // Raised behind the shoulder, then down in front at the hit; held still in a hit-stop.
       const k = s.swinging ? 1 - s.swingLeft / SWING.time : 0
       const hit = SWING.hitAt / SWING.time
       const a = !s.swinging ? 0.35 : k < hit ? -1.6 + (k / hit) * 0.4 : -1.2 + Math.min(1, (k - hit) / 0.25) * 3
-      hammer.arm.rotation.x = a
-      hammer.g.scale.setScalar(s.big > 0 ? 1.5 + Math.sin(t * 12) * 0.05 : 1)
+      if (!frozen) anim.arm = a
+      hammer.arm.rotation.x = anim.arm
+      // Smear: ghost heads trail the head on the way down.
+      const down = s.swinging && k >= hit && k < hit + 0.45
+      hammer.ghosts.forEach((gh, n) => {
+        gh.visible = down
+        gh.rotation.x = anim.arm - (n + 1) * 0.28
+      })
+      const big = s.big > 0
+      hammer.g.scale.setScalar(big ? 1.5 + Math.sin(t * 12) * 0.05 : 1)
+      hammer.headMesh.material = big ? mat.bigHead : mat.head
     }
   })
 
@@ -327,7 +596,11 @@ export function GardenScene({ hm }: { hm: Heightmap }) {
       <primitive object={statics} />
       {carrots.map((c, i) => <primitive key={`c${i}`} object={c} />)}
       {rigs.map((r, i) => <primitive key={`m${i}`} object={r.base} />)}
+      {rigs.map((r, i) => <primitive key={`h${i}`} object={r.mound} />)}
       <primitive object={hammer.g} />
+      <primitive object={clods.im} />
+      {rings.meshes.map((m, i) => <primitive key={`r${i}`} object={m} />)}
+      {popups.sprites.map((sp, i) => <primitive key={`p${i}`} object={sp} />)}
     </>
   )
 }

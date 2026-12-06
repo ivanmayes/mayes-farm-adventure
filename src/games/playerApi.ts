@@ -30,6 +30,8 @@ export const playerRequests = {
   showcase: null as THREE.Vector3 | null,
   /** Turn the third-person camera to this view once (Player clears it): yaw as the camera's, pitch in radians. */
   view: null as { yaw: number; pitch: number } | null,
+  /** Camera shake, metres; Player.tsx jitters the camera by it and lets it die away. A mallet bonk. */
+  shake: 0,
 }
 
 export function playClip(name: string) {

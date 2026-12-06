@@ -111,6 +111,7 @@ export function Understory({ hm }: { hm: Heightmap }) {
           if (near.some((p) => distToPolyline([x, z], p.points) < p.width / 2 + 0.8)) continue
           if (layout.ponds.some((pd) => Math.hypot((x - pd.center[0]) / pd.radius[0], (z - pd.center[1]) / pd.radius[1]) < 1.1)) continue
           if (layout.buildings.some((b) => Math.hypot(x - b.position[0], z - b.position[1]) < 14)) continue
+          if (layout.bare.some((b) => Math.abs(x - b.center[0]) < b.half[0] + 1 && Math.abs(z - b.center[1]) < b.half[1] + 1)) continue
           // Nothing grows on a trodden trail or in the mud.
           const mk = marksAt(hm, x, z)
           if (mk.dirt > 0.3 || mk.mud > 0.3) continue

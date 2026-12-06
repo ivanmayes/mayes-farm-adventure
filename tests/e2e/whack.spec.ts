@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test'
 import { openAt, advance, state } from './game'
 
 /** Garden Guard, the whack-a-mole bed on the north hay field (src/games/whack). */
-interface Whack { level: string; carrots: number; bonks: number; swings: number; swinging: boolean; holes: { x: number; z: number; up: boolean; kind: string }[] }
+interface Whack { level: string; carrots: number; bonks: number; swings: number; swinging: boolean; rush: boolean; shown: { clods: number; popups: number; rings: number; tugs: number }; holes: { x: number; z: number; up: boolean; kind: string }[] }
 interface Games { running: { id: string; phase: string; score: number; level: string | null } | null; lastResult: { value: number; level: string | null } | null }
 const read = async (page: import('@playwright/test').Page) => {
   const s = await state(page)
@@ -59,6 +59,13 @@ test('Garden Guard: card with a board per level, swing the mallet, bonk a mole, 
     s = await read(page)
     if (i === 6) await page.screenshot({ path: 'test-results/whack-play.png' })
   }
+  // The bonk lands: dirt flies, a ring spreads, "+10" floats up.
+  await advance(page, 60)
+  await page.screenshot({ path: 'test-results/whack-bonk.png' })
+  s = await read(page)
+  expect(s.whack!.shown.popups).toBeGreaterThan(0)
+  expect(s.whack!.shown.rings).toBeGreaterThan(0)
+  expect(s.whack!.shown.clods).toBeGreaterThan(0)
   expect(s.whack!.swings).toBeGreaterThan(0)
   expect(swings).toBeGreaterThan(0)
   expect(s.whack!.bonks).toBeGreaterThan(0)
@@ -75,4 +82,30 @@ test('Garden Guard: card with a board per level, swing the mallet, bonk a mole, 
   const d = Math.hypot(p.position[0] - 62, p.position[2] + 486.6)
   expect(d).toBeGreaterThan(1.6)
   expect(d).toBeLessThan(5)
+})
+
+test('Garden Guard: an unguarded garden loses carrots to tugging moles, then the mole rush', async ({ page }) => {
+  test.setTimeout(300_000)
+  await openAt(page, 62, -487.4, 180)
+  await advance(page, 500)
+  await page.keyboard.press('KeyE')
+  await advance(page, 200)
+  // The card remembers the last level (Little farmer from the other test, or Garden guard): pick Garden guard.
+  const card = page.locator('.minigame-card')
+  await card.locator('[role=radio]', { hasText: 'Garden guard' }).click()
+  await advance(page, 100)
+  await page.keyboard.press('KeyE')
+  await advance(page, 3500)
+  let s = await read(page)
+  expect(s.games.running?.id).toBe('garden-guard')
+  expect(s.games.running?.level).toBe('guard')
+  // Stand still for most of the round: moles get away with carrots.
+  for (let i = 0; i < 30 && s.whack && s.whack.shown.tugs === 0; i++) { await advance(page, 500); s = await read(page) }
+  expect(s.whack!.shown.tugs).toBeGreaterThan(0)
+  expect(s.whack!.carrots).toBeLessThan(6)
+  await advance(page, 300)
+  await page.screenshot({ path: 'test-results/whack-tug.png' })
+  for (let i = 0; i < 90 && s.whack && !s.whack.rush; i++) { await advance(page, 500); s = await read(page) }
+  expect(s.whack === null || s.whack.rush).toBe(true)
+  if (s.whack) await page.screenshot({ path: 'test-results/whack-rush.png' })
 })
