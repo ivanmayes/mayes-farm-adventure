@@ -13,7 +13,6 @@ import { Mist } from './scene/Mist'
 import { Props } from './scene/Props'
 import { Fireflies } from './scene/Fireflies'
 import { Water } from './scene/Water'
-import { Paths } from './scene/Paths'
 import { Fences } from './scene/Fences'
 import { CreekDetails } from './scene/CreekDetails'
 import { WoodsFloor } from './scene/WoodsFloor'
@@ -72,7 +71,6 @@ function World({ hm }: { hm: Heightmap }) {
       <Terrain hm={hm} />
       <Bluffs hm={hm} />
       <Water hm={hm} />
-      <Paths hm={hm} />
       <Fences hm={hm} />
       <CreekDetails hm={hm} />
       <Fields hm={hm} />
