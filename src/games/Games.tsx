@@ -15,6 +15,8 @@ import { freezePlayer, playerRequests } from './playerApi'
 import { useWorld } from '../world/store'
 import { initProjectiles, liveProjectiles, tickProjectiles } from './projectiles'
 import { Shots } from './ShotView'
+import { ScopeView, scopeState } from './ScopeView'
+import { WorldText } from './WorldText'
 import { listTargets, targetsVersion, tickTargets, type Target } from './targets'
 import { liveFx, tickFx } from './fx'
 import { aimState } from './aim'
@@ -67,6 +69,7 @@ export function Games({ hm }: { hm: Heightmap }) {
     targetsUp: listTargets().filter((t) => t.up).length,
     tool: aimState.tool?.id ?? null,
     aiming: aimState.aiming,
+    scope: scopeState.on ? { zoom: Math.round(scopeState.zoom * 100) / 100, range: scopeState.range === null ? null : Math.round(scopeState.range * 10) / 10, lit: scopeState.lit, breath: Math.round(scopeState.breath * 100) / 100, sway: [scopeState.swayYaw, scopeState.swayPitch].map((v) => Math.round(v * 10000) / 10000), marks: aimState.marks.filter((m) => m.at).map((m) => m.d) } : null,
     shots: aimState.shots,
     course: shownCourse.run ? { id: shownCourse.run.course.id, passed: shownCourse.run.passed, total: shownCourse.run.total } : null,
     // What the player can read on screen, for bots that play like one (tests/dogfood/).
@@ -136,6 +139,8 @@ export function Games({ hm }: { hm: Heightmap }) {
         <Targets />
       </Suspense>
       <Shots />
+      <ScopeView />
+      <WorldText />
       <Effects />
       <JuiceView />
       <AimArc />
@@ -374,7 +379,7 @@ function Effects() {
     pool.forEach((p, i) => {
       const it = items[i]
       p.ring.visible = p.ball.visible = p.cone.visible = p.mark.visible = p.puff.visible = false
-      if (!it) return
+      if (!it || it.kind === 'text') return // text is drawn by <WorldText/>
       const k = it.age / it.life
       if (it.kind === 'mark') {
         // Pops in, stays, fades over the last third.
