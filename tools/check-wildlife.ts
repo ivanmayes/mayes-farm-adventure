@@ -174,6 +174,14 @@ for (let f = 0; f < 60; f++) for (const m of many) step(m, 1 / 60, env, threats)
 const per = (performance.now() - tt) / 60
 check(per < 1, `500 animals think in ${per.toFixed(3)} ms a frame (< 1)`)
 
+// Calls: a deer that spots you snorts (once), frogs call at night.
+const { playCalls } = await import('../src/wildlife/calls.ts')
+const { sfxLog } = await import('../src/audio/sfx.ts')
+;(globalThis as unknown as { localStorage: unknown }).localStorage ??= { getItem: () => null }
+const caller = fresh(); caller.event = 'alert'
+playCalls([caller, { ...caller, id: 999 }], caller.x + 20, caller.z, 100, 1 / 60, 7.5, 'fall', () => 1)
+check(sfxLog.filter((n) => n === 'snort').length === 1, `an alerted deer snorts once (${sfxLog.join(' ')})`)
+
 // Activity curves.
 const sp = (id: string) => SPECIES.find((s) => s.id === id)!
 check(activity(sp('deer'), 7.4, 'fall') > 0.9 && activity(sp('deer'), 12, 'fall') < 0.3, 'deer are out at dawn, bedded at noon')
