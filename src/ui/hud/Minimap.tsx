@@ -6,7 +6,7 @@ import { garage } from '../../vehicles/garage'
 import { getMapArt } from './mapArt'
 import { nav, trackedTarget } from './nav'
 import { hud, useHud, toggleMap } from './hudStore'
-import { drawGoalPin, drawPlacePin, drawPlayer, fitCanvas, fmtDist, INK } from './draw'
+import { drawCourse, drawGoalPin, drawNextGate, drawPlacePin, drawPlayer, fitCanvas, fmtDist, INK } from './draw'
 import { Icon } from './Icon'
 import { distTo } from './nav'
 
@@ -101,7 +101,19 @@ export function Minimap() {
         const isTracked = tracked?.kind === 'place' && tracked.id === p.id
         drawPlacePin(ctx, p, sx, sy, 8.5, h.found.includes(p.id), isTracked)
       }
+      // A race or flight: its line and gates, over the pins.
+      const nextGate = drawCourse(ctx, toScreen, 0.8)
       ctx.restore()
+
+      // The next gate: on the map, or pinned to the rim pointing at it.
+      if (nextGate) {
+        let [sx, sy] = nextGate
+        const dx = sx - R, dy = sy - R
+        const d = Math.hypot(dx, dy)
+        const edge = R - 13
+        if (d > edge) { sx = R + (dx / d) * edge; sy = R + (dy / d) * edge }
+        drawNextGate(ctx, sx, sy, 8)
+      }
 
       // Tracked target: on the map, or pinned to the rim pointing at it.
       const t = trackedTarget()

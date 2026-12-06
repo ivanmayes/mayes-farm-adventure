@@ -102,3 +102,43 @@ test('Dirt Rally on foot: the track is built, no flying in a race, auto sprint',
   await advance(page, 500)
   expect((await games(page)).running).toBeNull()
 })
+
+test('Dirt Rally on the ATV, Easy, gas held: race HUD, gate split, map line, dust and a landing off the crest jump', async ({ page }) => {
+  test.setTimeout(300_000)
+  await openAt(page, 143, 341, 30)
+  await advance(page, 400)
+  await page.keyboard.press('KeyE')
+  await advance(page, 200)
+  // → (RB) to the ATV tab; Easy is the level on a fresh browser.
+  await page.keyboard.press('ArrowRight')
+  await advance(page, 100)
+  await expect(page.locator('.minigame-card')).toContainText(/ATV/)
+  await page.keyboard.press('KeyE')
+  await advance(page, 3600)
+  expect((await games(page)).running?.id).toBe('race-rally-atv')
+  // Pips for one lap (16 gates), the lap counter and the progress strip.
+  await expect(page.locator('.race-hud')).toBeVisible()
+  await expect(page.locator('.race-lap')).toHaveText('Lap 1/2')
+  expect(await page.locator('.race-pip').count()).toBe(16)
+  // The player's view (builder layer off) for the screenshots.
+  await page.keyboard.press('F3')
+  // Gas held, Easy's hand on the wheel steers; wait for the crest jump's landing and the gate after it.
+  await page.keyboard.down('KeyW')
+  let r = await race(page) as RaceState & { landings: number; hud: { you: number } }
+  for (let i = 0; i < 60 && !(r.passed >= 2 && r.landings >= 1); i++) {
+    await advance(page, 500)
+    r = await race(page) as typeof r
+    if (r.landings >= 1 && i % 2 === 0) await page.screenshot({ path: 'test-results/race-rally-landing.png' })
+  }
+  await page.keyboard.up('KeyW')
+  expect(r.landings).toBeGreaterThanOrEqual(1)
+  expect(r.passed).toBeGreaterThanOrEqual(2)
+  expect(r.hud.you).toBeGreaterThan(0.02)
+  await expect(page.locator('.race-pip.is-done')).toHaveCount(r.passed)
+  await advance(page, 200)
+  await page.screenshot({ path: 'test-results/race-rally-hud.png' })
+  // Quit: the HUD goes.
+  await page.keyboard.press('KeyR')
+  await advance(page, 600)
+  await expect(page.locator('.race-hud')).toHaveCount(0)
+})

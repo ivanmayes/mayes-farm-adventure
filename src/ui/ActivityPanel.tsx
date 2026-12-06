@@ -216,7 +216,8 @@ function ResultCard() {
     return gameTimeout(dismissResult, 7000)
   }, [r])
   return (
-    <section className={`minigame-result ${r.newBest ? 'is-best' : ''}`} role="status" onClick={dismissResult}>
+    <section className={`minigame-result ${r.newBest ? 'is-best' : ''} ${r.badge ? 'has-medal' : ''}`} role="status" onClick={dismissResult}>
+      {r.badge && <div className={`minigame-medal is-${r.badge}`} aria-label={`${r.badge} medal`}><span>{r.badge === 'gold' ? '1' : r.badge === 'silver' ? '2' : '3'}</span></div>}
       <div className="minigame-name">{r.name}{r.levelName && <span className="minigame-level"> · {r.levelName}</span>}</div>
       <div className="minigame-result-value">{r.completed ? formatValue(spec, r.value) : 'Not finished'}</div>
       {r.note && <div className="minigame-result-note">{r.note}</div>}
