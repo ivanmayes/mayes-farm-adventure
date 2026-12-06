@@ -10,7 +10,7 @@ import { registerTrickStreak } from './trampoline/trickStreak'
 import { registerSkyStars } from './trampoline/skyStars'
 import { registerCopyMe } from './trampoline/copyMe'
 import { registerDroneGames } from './drone/droneGames'
-import { registerSwing } from './swing/swing'
+import { registerSwing } from './swing/registerSwing'
 
 export function registerCatalog(hm: Heightmap): () => void {
   const offs = [registerFlipChallenge(hm), registerAssistSign(), registerTrickStreak(), registerSkyStars(hm), registerCopyMe(), registerDroneGames(hm), registerSwing(hm)]
