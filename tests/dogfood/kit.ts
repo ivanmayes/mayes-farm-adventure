@@ -75,7 +75,18 @@ export interface PressOptions {
   why?: string
 }
 
-export interface ClipOptions { dir: string; fps?: number }
+export interface ClipOptions {
+  dir: string
+  fps?: number
+}
+export interface SessionOptions {
+  /**
+   * Draw the picture only every n-th frame (game logic still runs every frame). Software
+   * rendering in the cloud takes about a second a frame, so a clip there is drawn at 60 / n fps.
+   * Default 1, or 60 / fps when recording.
+   */
+  drawEvery?: number
+}
 
 export class Session {
   /** Game time, ms since the session started. */
@@ -95,8 +106,11 @@ export class Session {
   private intent = ''
   private overlayDirty = true
 
-  constructor(readonly page: Page, readonly skill: Skill, seed = 1, readonly clip?: ClipOptions) {
+  private drawEvery: number
+
+  constructor(readonly page: Page, readonly skill: Skill, seed = 1, readonly clip?: ClipOptions, o: SessionOptions = {}) {
     this.rand = rng(seed)
+    this.drawEvery = o.drawEvery ?? (clip ? Math.round(60 / (clip.fps ?? 30)) : 1)
     if (clip) {
       rmSync(join(clip.dir, 'frames'), { recursive: true, force: true })
       mkdirSync(join(clip.dir, 'frames'), { recursive: true })
@@ -179,16 +193,17 @@ export class Session {
     this.due.sort((a, b) => a.at - b.at)
     while (this.due.length && this.due[0].at <= this.now) await this.due.shift()!.run()
     await this.syncMove()
-    const json = await this.page.evaluate((ms) => {
-      window.advanceTime!(ms)
+    const draw = (this.frame + 1) % this.drawEvery === 0
+    const json = await this.page.evaluate(([ms, draw]) => {
+      window.advanceTime!(ms, draw)
       return window.render_game_to_text!()
-    }, FRAME_MS)
+    }, [FRAME_MS, draw] as const)
     this.now += FRAME_MS
     this.frame++
     this.latest = { ...JSON.parse(json), t: this.now }
     this.history.push(this.latest)
     while (this.history.length > 2 && this.history[1].t < this.now - 2000) this.history.shift()
-    if (this.clip && this.frame % Math.round(60 / (this.clip.fps ?? 30)) === 0) await this.capture()
+    if (this.clip && draw) await this.capture()
     return this.latest
   }
 
@@ -257,7 +272,7 @@ export class Session {
     if (!this.clip || !this.shot) return null
     const out = join(this.clip.dir, 'clip.mp4')
     try {
-      execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-framerate', String(this.clip.fps ?? 30), '-i', join(this.clip.dir, 'frames', '%06d.jpg'),
+      execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-framerate', String(60 / this.drawEvery), '-i', join(this.clip.dir, 'frames', '%06d.jpg'),
         '-vf', 'scale=960:-2', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '30', '-movflags', '+faststart', out])
       rmSync(join(this.clip.dir, 'frames'), { recursive: true, force: true })
       return out
