@@ -98,12 +98,12 @@ export const sfx = {
     if (c) tone(c, c.currentTime, 'square', 990, 990, 0.35, 0.1, 0.003)
   },
   /** A point scored / a gate passed. */
-  ding(k = 0.6) {
+  ding(k = 0.6, pitch = 1) {
     const c = audio('ding')
     if (!c) return
     const t = c.currentTime
-    tone(c, t, 'sine', 1320, 1320, 0.4, 0.12 * k + 0.04, 0.003)
-    tone(c, t, 'sine', 1980, 1980, 0.25, 0.05 * k, 0.003)
+    tone(c, t, 'sine', 1320 * pitch, 1320 * pitch, 0.4, 0.12 * k + 0.04, 0.003)
+    tone(c, t, 'sine', 1980 * pitch, 1980 * pitch, 0.25, 0.05 * k, 0.003)
   },
   /** New best: a little rising arpeggio. */
   fanfare() {
