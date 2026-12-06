@@ -13,6 +13,7 @@
  * them from photos.
  */
 import boundaryJson from './farm-boundary.json'
+import { FIELD_FENCES } from './fieldFences'
 import creeksJson from './creeks.json'
 
 export type Vec2 = [x: number, z: number]
@@ -178,12 +179,9 @@ export const layout: FarmLayout = {
   // Hedgerows and yard trees now come from the aerial photo's tree cover (trees.bin).
   treeLines: [],
 
-  // Cross fences splitting the valley into hay ground and pastures (placeholders until we walk them).
-  // Each is clipped to the property line; gaps for roads, gates and creeks are cut in world/fences.ts.
-  fences: [
-    { id: 'north-cross', points: [[-620, -372], [300, -372]] },
-    { id: 'south-cross', points: [[-140, 58], [460, 58]] },
-  ],
+  // Pasture fences along the tree lines, traced from the sharp aerial (scripts/field-fences.ts).
+  // Each is clipped to the property line; gates and cattle guards are cut where roads cross (world/fences.ts).
+  fences: FIELD_FENCES,
 
   clearings: [],
 }
