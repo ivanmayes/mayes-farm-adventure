@@ -171,6 +171,97 @@ export const sfx = {
     const c = audio('pickup')
     if (c) tone(c, c.currentTime, 'sine', 600, 1200, 0.12, 0.08, 0.003)
   },
+
+  // ---- Wildlife calls (src/wildlife/calls.ts); k is loudness 0..1 after distance ----
+  /** Deer: a sharp blown snort. */
+  snort(k = 1) {
+    const c = audio('snort')
+    if (c) burst(c, c.currentTime, 'bandpass', 900, 500, 0.28, 0.12 * k, 1.5)
+  },
+  /** Elk bugle: a rising whistle that breaks and falls, then a grunt. */
+  bugle(k = 1) {
+    const c = audio('bugle')
+    if (!c) return
+    const t = c.currentTime
+    tone(c, t, 'sine', 600, 1700, 0.9, 0.06 * k, 0.15)
+    tone(c, t + 0.9, 'sine', 1700, 900, 0.7, 0.05 * k, 0.02)
+    tone(c, t + 1.7, 'sawtooth', 120, 90, 0.3, 0.03 * k)
+  },
+  /** Squirrel: a rapid chatter. */
+  chatter(k = 1) {
+    const c = audio('chatter')
+    if (!c) return
+    const t = c.currentTime
+    for (let i = 0; i < 9; i++) tone(c, t + i * 0.07, 'square', 2400, 1900, 0.04, 0.025 * k, 0.003)
+  },
+  /** Crow: two hoarse caws. */
+  caw(k = 1) {
+    const c = audio('caw')
+    if (!c) return
+    const t = c.currentTime
+    for (let i = 0; i < 2; i++) {
+      tone(c, t + i * 0.35, 'sawtooth', 620, 480, 0.22, 0.05 * k, 0.02)
+      burst(c, t + i * 0.35, 'bandpass', 1400, 1000, 0.22, 0.04 * k, 2)
+    }
+  },
+  /** Red-tailed hawk: a falling, hoarse scream. */
+  scream(k = 1) {
+    const c = audio('scream')
+    if (!c) return
+    const t = c.currentTime
+    tone(c, t, 'sawtooth', 2600, 1500, 1.1, 0.035 * k, 0.08)
+    burst(c, t, 'bandpass', 3000, 1800, 1.1, 0.03 * k, 3)
+  },
+  /** Heron flushing: a deep croak. */
+  croak(k = 1) {
+    const c = audio('croak')
+    if (!c) return
+    const t = c.currentTime
+    tone(c, t, 'sawtooth', 220, 160, 0.35, 0.07 * k, 0.02)
+    burst(c, t, 'lowpass', 700, 300, 0.35, 0.05 * k)
+  },
+  /** Frogs at night: a bullfrog "jug-o-rum" or a peeper's peep. */
+  peep(k = 1) {
+    const c = audio('peep')
+    if (!c) return
+    const t = c.currentTime
+    if (Math.random() < 0.4) {
+      for (let i = 0; i < 3; i++) tone(c, t + i * 0.28, 'sine', 140, 110, 0.22, 0.08 * k, 0.03)
+    } else tone(c, t, 'sine', 2600, 3200, 0.12, 0.03 * k, 0.01)
+  },
+  /** Opossum: a hiss. */
+  hiss(k = 1) {
+    const c = audio('hiss')
+    if (c) burst(c, c.currentTime, 'highpass', 3000, 2500, 0.6, 0.05 * k, 0.7)
+  },
+  /** Coyotes: a run of yips sliding into a short howl. */
+  yip(k = 1) {
+    const c = audio('yip')
+    if (!c) return
+    const t = c.currentTime
+    for (let i = 0; i < 5; i++) tone(c, t + i * 0.16, 'triangle', 900 + Math.random() * 300, 1300, 0.09, 0.04 * k, 0.01)
+    tone(c, t + 0.9, 'sine', 700, 1100, 1.0, 0.035 * k, 0.2)
+  },
+  /** Barred owl: "who cooks for you". */
+  hoot(k = 1) {
+    const c = audio('hoot')
+    if (!c) return
+    const t = c.currentTime
+    ;[0, 0.35, 0.7, 1.4, 1.75, 2.1].forEach((d, i) => tone(c, t + d, 'sine', i === 5 ? 380 : 340, i === 5 ? 260 : 320, i === 5 ? 0.6 : 0.25, 0.07 * k, 0.04))
+  },
+  /** Fox: a short sharp bark. */
+  bark(k = 1) {
+    const c = audio('bark')
+    if (!c) return
+    const t = c.currentTime
+    tone(c, t, 'sawtooth', 700, 400, 0.12, 0.06 * k, 0.005)
+    burst(c, t, 'bandpass', 1200, 700, 0.12, 0.05 * k, 1.5)
+  },
+  /** Bear: a deep huff. */
+  huff(k = 1) {
+    const c = audio('huff')
+    if (c) burst(c, c.currentTime, 'lowpass', 500, 150, 0.4, 0.15 * k, 0.7)
+  },
 }
 
 /** Older name, kept for the trampoline. */
