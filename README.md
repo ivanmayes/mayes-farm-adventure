@@ -148,6 +148,15 @@ hawk circles in; dig in or it swoops (no harm, it just sends you under). **Worm 
 beside the den): 90 s to eat as many worms as you can, golden ones count 3, the hawk takes 2.
 `npm run check:mole` checks it all headless; `tests/e2e/mole.spec.ts` plays it.
 
+**Garden Guard** (whack-a-mole, `src/games/whack/`): a garden bed on the north hay field, 60 m
+from the mole's den. Moles pop out of nine mounds; E, a click or pad RT swings the mallet, and
+Space then E slams the ground. Hard hats take two bonks, gold moles are 50, don't bonk the barn
+cat, five in a row grows a big mallet, and a mole you miss takes a carrot. Levels: Little farmer
+(no thieves, long reach), Garden guard, Mole storm. The rules are pure (`rules.ts`), the scene
+is `GardenScene.tsx` and uses the mole from `mole/moleModel.ts`. `layout.bare` keeps grass and
+hay out of the bed. `npm run check:whack` plays whole rounds headless (bot and kid speed);
+`tests/e2e/whack.spec.ts` plays it in the browser.
+
 ### Mini games (src/games)
 
 Shared pieces every mini game builds on. Walk into a game's glowing start ring and press E: a card
