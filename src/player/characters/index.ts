@@ -26,6 +26,7 @@ export const CHARACTERS: CharacterDef[] = [
   { id: 'explorer', name: 'Explorer', url: MANNEQUIN_URL, scale: 1, tintMannequin: true },
   { id: 'cora', name: 'Cora', url: `${base}models/characters/cora.glb`, scale: 1, ownSkeleton: true },
   { id: 'cora-a', name: 'Cora (3D scan)', url: `${base}models/characters/cora-a.glb`, scale: 1, ownSkeleton: true, painted: true },
+  { id: 'roland', name: 'Roland', url: `${base}models/characters/roland.glb`, scale: 1, ownSkeleton: true, painted: true },
 ]
 
 export const characterById = (id: string) => CHARACTERS.find((c) => c.id === id) ?? CHARACTERS[0]

@@ -81,13 +81,23 @@ _fi = np.where(facev)[0]
 _k0 = _KD0(len(_fi))
 for j, i in enumerate(_fi): _k0.insert((V[i, 0], 0.0, V[i, 2]), j)
 _k0.balance()
+_SLK = float(os.environ.get('FACE_SIDE_SLACK', '0'))  # wide faces: the cheeks fall away steeply at the sides, allow for it
 for i in _fi:
     nb = _k0.find_range((V[i, 0], 0.0, V[i, 2]), 0.012)
-    if V[i, 1] > min(V[_fi[j], 1] for _, j, _ in nb) + 0.02: facev[i] = False
+    if V[i, 1] > min(V[_fi[j], 1] for _, j, _ in nb) + 0.02 + _SLK * max(0.0, abs(V[i, 0]) - 0.045): facev[i] = False
 _behind = np.zeros(len(V), bool); _behind[_fi] = True; _behind &= ~facev
 _bm = bmesh.new(); _bm.from_mesh(body.data); _bm.verts.ensure_lookup_table()
 _del = [f for f in _bm.faces if all(_behind[v.index] for v in f.verts)]
-bmesh.ops.delete(_bm, geom=_del, context='FACES_ONLY'); _bm.to_mesh(body.data); _bm.free(); body.data.update()
+bmesh.ops.delete(_bm, geom=_del, context='FACES_ONLY')
+# triangles on the front of the head wound the wrong way are culled in the game and show as dark holes: turn them
+_nfl = 0
+for f in _bm.faces:
+    c = f.calc_center_median()
+    if abs(c.x) < 0.13 and c.z > H * 0.76 and c.y < _hc[1] - 0.02:
+        f.normal_update()
+        if f.normal.dot((c - Vector(_hc)).normalized()) < -0.15: f.normal_flip(); _nfl += 1
+print('front head faces turned outward', _nfl, flush=True)
+_bm.to_mesh(_b_me := body.data); _bm.free(); body.data.update()
 print('inner faces behind the face removed', len(_del), flush=True)
 _e = np.array([tuple(e.vertices) for e in body.data.edges])
 print('face verts on the front surface', int(facev.sum()), 'of', len(_fi), flush=True)
@@ -561,6 +571,10 @@ for g in list(body.vertex_groups):
     if g.name not in bone_names: body.vertex_groups.remove(g)
 EXTRA = []
 if os.environ.get('LONGHAIR'): exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'longhair.py')).read())
+if os.environ.get('TEX_OUT'):  # masks above were computed on TEX; ship a recoloured copy (hair tint)
+    _i2 = bpy.data.images.load(os.path.abspath(os.environ['TEX_OUT'])); _i2.pack()
+    for _n in body.data.materials[0].node_tree.nodes:
+        if _n.type == 'TEX_IMAGE': _n.image = _i2
 for x in bpy.context.selected_objects: x.select_set(False)
 src.select_set(True); body.select_set(True)
 for x in EXTRA: x.select_set(True)

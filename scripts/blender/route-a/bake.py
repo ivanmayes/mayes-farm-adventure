@@ -18,8 +18,8 @@ def head_center_col(mask,x0,x1,y0,y1):
 # view: (image, mask, axis_u (vec3), u0 col for mesh coord 0 along axis, scale px/m, ybot row, dir to camera)
 views=[]
 # front image: u=+X, camera at -Y
-fy0,fy1=16,2024; fs=(fy1-fy0)/H
-views.append(dict(name='front',img=front,mask=fmask,u=np.array([1,0,0]),uc=(143+1897)/2,hu=0.0,s=fs,ybot=fy1,cam=np.array([0,-1,0]),w=1.6))
+fy0,fy1=26,2022; fs=(fy1-fy0)/H
+views.append(dict(name='front',img=front,mask=fmask,u=np.array([1,0,0]),uc=(145+1900)/2,hu=0.0,s=fs,ybot=fy1,cam=np.array([0,-1,0]),w=1.6))
 for name,(x0,x1,y0,y1),u,cam,w in [
   ('t_front',(290,1295,53,2101),[1,0,0],[0,-1,0],0.0),
   ('t_side',(1580,2210,49,2099),[0,-1,0],[1,0,0],0.0),
@@ -184,6 +184,8 @@ if os.environ.get('REJECT', '0')=='1':
     rej=good&((ph&hs)|(ps&hh_))&~((X[:,2]>1.0)&(np.abs(X[:,0])<0.075)&(X[:,1]<-0.06))
     good&=~rej
     print('rejected',int(rej.sum()),flush=True)
+np.savez('/tmp/ro-bake.npz',X=X,Nn=Nn,TX=TX,col=col,good=good,hyc=hyc,wmax=wmax)
+if os.environ.get('CACHE_ONLY'): raise SystemExit
 # Fill everything unseen from seen texels that are close in space AND look alike in the Hunyuan paint.
 from scipy.spatial import cKDTree
 SX=float(os.environ.get('FILL_X','0.025')); SC=float(os.environ.get('FILL_C','0.10'))

@@ -30,7 +30,7 @@ def _back(x, z):
     fx = np.clip((x + 0.2) / 0.01, 0, 39.999); fz = np.clip((z - _gz[0]) / (_gz[1] - _gz[0]), 0, 79.999)
     i0, j0 = int(fz), int(fx); a, b = fz - i0, fx - j0
     return (_by[i0, j0] * (1 - a) * (1 - b) + _by[i0, j0 + 1] * (1 - a) * b + _by[i0 + 1, j0] * a * (1 - b) + _by[i0 + 1, j0 + 1] * a * b)
-_rng = np.random.default_rng(11)
+_rng = np.random.default_rng(11); _WV = float(os.environ.get('LH_WAVE', '1'))
 _P = []; _F = []; _UV = []
 def _lock(x_bot, x_top, length_k, off, phase, wscale, ucol):
     base = len(_P)
@@ -40,8 +40,8 @@ def _lock(x_bot, x_top, length_k, off, phase, wscale, ucol):
     for r in range(R + 1):
         s = r / R
         z = _LH['z_top'] + (zb - _LH['z_top']) * s
-        x = x_top + (x_bot - x_top) * (s ** 0.8) + 0.011 * math.sin(2 * math.pi * 3.2 * s + phase) * min(1, s * 3)
-        y = _back(x, z) + off * min(1.0, 0.15 + s * 5) - 0.012 * max(0.0, 1 - s * 8) + 0.006 * math.sin(2 * math.pi * 3.2 * s + phase + 1.6) * min(1, s * 3)
+        x = x_top + (x_bot - x_top) * (s ** 0.8) + 0.011 * _WV * math.sin(2 * math.pi * 3.2 * s + phase) * min(1, s * 3)
+        y = _back(x, z) + off * min(1.0, 0.15 + s * 5) - 0.012 * max(0.0, 1 - s * 8) + 0.006 * _WV * math.sin(2 * math.pi * 3.2 * s + phase + 1.6) * min(1, s * 3)
         cen.append((x, y, z))
     for r in range(R + 1):
         s = r / R
@@ -78,6 +78,7 @@ for p in _me.polygons: p.use_smooth = True
 # strand texture: hair colour sampled from the scan's own hair, streaked along the lock
 _hairv = hair & (V[:, 2] > ZC + 0.05)
 _hc_ = px[_hairv].mean(0) if _hairv.sum() > 50 else np.array([0.68, 0.32, 0.11])
+if os.environ.get('HAIR_TINT'): _hc_ = np.array([float(v) for v in os.environ['HAIR_TINT'].split(',')])
 TW, TH = 256, 256
 _u = _rng.random(TW); 
 for _ in range(3): _u = (_u + np.roll(_u, 1) + np.roll(_u, -1)) / 3

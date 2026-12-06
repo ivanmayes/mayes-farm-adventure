@@ -37,3 +37,18 @@ Do this for any long hair instead of scanning it.
 
 Run the Blender scripts with the venv from scripts/build-characters.sh (`.cache/characters/venv/bin/python`); bake.py
 needs numpy and Pillow (system python).
+
+## A second character (Roland)
+
+`build.sh` now reads its settings from `char.env` in the working folder (copy `cora.env` or `roland.env` there).
+What changed for a clothed boy with brown hair:
+- `bake.py`: the concept's bounds (`fy0, fy1`, `uc`) are per image; measure them from the non-white mask. Run it with
+  `CACHE_ONLY=1`, then `fill2.py 2048 albedo.png`: texels the front art never saw get one flat colour per material
+  (k-means on the Hunyuan paint, colour from the projected art) with the Hunyuan shading. The old nearest-neighbour
+  fill left blotches on the back. fill2 also paints out a print the scan repeats on the back, and the under-chin.
+- `NO_BARE_SKIN=1`: long sleeves and trousers, so skip the bare arm/leg blotch fix.
+- `HAIR_TINT=r,g,b` (`tint.py`): the masks need the scan's reddish hair, so brown is applied last, to the shipped
+  texture and the long hair piece. `FACE_BROW`, `FACE_IRIS*`, `FACE_FRECKLES` set the painted face colours.
+- `FACE_SIDE_SLACK`: on a wide face the cheeks fall away steeply; without slack the inner-face removal deletes real
+  cheek triangles and leaves dark holes. `FACE_HAIR_EDGE=1` makes the hairline follow the smoothed hair zone.
+- `LH_BOT`, `LH_WAVE`: length and waviness of the long hair piece.
