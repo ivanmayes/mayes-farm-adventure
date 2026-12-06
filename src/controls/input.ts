@@ -25,6 +25,8 @@ export type Action =
   | 'seatDrop' // trampoline: land sitting (Q, pad B)
   | 'tabPrev' // start card: previous tab (ArrowLeft, pad LB)
   | 'tabNext' // start card: next tab (ArrowRight, pad RB)
+  | 'levelUp' // start card: harder level on the score board (ArrowDown, pad D-pad down)
+  | 'levelDown' // start card: easier level (ArrowUp, pad D-pad up)
   | 'swingPump' // tree swing: pump (Space, pad RT)
   | 'swingRelease' // tree swing: let go / kick (Enter, pad A)
   | `emote${number}`
@@ -100,6 +102,8 @@ export function attachInput(canvas: HTMLCanvasElement) {
       case 'Enter': case 'NumpadEnter': pending.add('swingRelease'); break
       case 'ArrowLeft': pending.add('tabPrev'); break
       case 'ArrowRight': pending.add('tabNext'); break
+      case 'ArrowUp': pending.add('levelDown'); break
+      case 'ArrowDown': pending.add('levelUp'); break
       case 'KeyF': pending.add('toggleFly'); break
       case 'KeyZ': pending.add('toggleWalk'); break
       case 'KeyC': pending.add('toggleCrouch'); break
@@ -310,7 +314,8 @@ export function readInput(dt: number): InputFrame {
     if (pressed(PAD.R3)) f.actions.add('toggleWalk')
     if (pressed(PAD.START)) f.actions.add('reset')
     if (pressed(PAD.SELECT)) f.actions.add('map')
-    if (pressed(PAD.UP)) f.actions.add('emote1')
+    if (pressed(PAD.UP)) { f.actions.add('emote1'); f.actions.add('levelDown') }
+    if (pressed(PAD.DOWN)) f.actions.add('levelUp')
     if (pressed(PAD.LEFT)) f.actions.add('emote2')
     if (pressed(PAD.RIGHT)) f.actions.add('emote3')
     prevButtons = b

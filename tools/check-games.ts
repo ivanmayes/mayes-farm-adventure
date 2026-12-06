@@ -22,7 +22,7 @@ const mem = new Map<string, string>()
 }
 ;(globalThis as unknown as { performance: unknown }).performance ??= { now: () => Date.now() }
 
-const { registerActivity, startActivity, tickActivities, addPoints, finishActivity, activityState, bestFor, cancelActivity, openBriefing, confirmBriefing, closeBriefing, useActivityHud, quitActivity, onQuit, quitSpot } = await import('../src/games/activities.ts')
+const { registerActivity, startActivity, tickActivities, addPoints, finishActivity, activityState, bestFor, cancelActivity, openBriefing, confirmBriefing, closeBriefing, useActivityHud, quitActivity, onQuit, quitSpot, cycleCardOption, stepCardLevel, setCardLevel, bestsByLevel, levelOf } = await import('../src/games/activities.ts')
 const { nearestInteractable } = await import('../src/games/interact.ts')
 const { initProjectiles, launch, tickProjectiles, liveProjectiles } = await import('../src/games/projectiles.ts')
 const { registerTarget, getTarget } = await import('../src/games/targets.ts')
@@ -87,6 +87,32 @@ startActivity('test-ring'); run(1); quitActivity(); onQuit(null)
 const q = quitTo as { x: number; z: number; yawDeg: number } | null
 check(activityState().running === null && !!q && Math.abs(q.x - 10) < 1e-6 && Math.abs(q.z - 16.8) < 1e-6 && Math.abs(Math.abs(q.yawDeg) - 180) < 1e-6,
   `quit lands on the far side of the ring, 1.2 m outside it, looking back at it (${JSON.stringify(q)})`)
+
+// ---- Bests per difficulty level ----
+let lvl = 'normal'
+const diff = { label: 'Who', levels: [{ id: 'little', name: 'Little' }, { id: 'normal', name: 'Normal' }, { id: 'pro', name: 'Pro' }], current: () => lvl, set: (id: string) => { lvl = id } }
+mem.set('farm-adventure:best:test-levels', '7') // a best from before the split
+const lvSpec = { id: 'test-levels', name: 'Levels', blurb: '', scoring: 'points' as const, duration: 5, countdown: 0, difficulty: diff }
+registerActivity(lvSpec)
+check(bestFor('test-levels', 'normal') === 7 && !mem.has('farm-adventure:best:test-levels'), 'an old best moves onto the level the game is on')
+const playOn = (level: string, pts: number) => { lvl = level; startActivity('test-levels'); addPoints(pts); run(6) }
+playOn('pro', 3)
+check(activityState().lastResult?.newBest === true && activityState().lastResult?.level === 'pro' && bestFor('test-levels', 'pro') === 3, 'a Pro run is a new Pro best even below the Normal best')
+playOn('little', 20)
+check(bestFor('test-levels', 'little') === 20 && bestFor('test-levels', 'normal') === 7 && bestFor('test-levels', 'pro') === 3, 'each level keeps its own best')
+check(bestFor('test-levels') === 20, 'bestFor without a level reads the level the game is on')
+check(JSON.stringify(bestsByLevel(lvSpec).map((r) => [r.level, r.best, r.current])) === '[["little",20,true],["normal",7,false],["pro",3,false]]', 'the score board lists every level, easiest first, the current one lit')
+lvl = 'little'; startActivity('test-levels'); addPoints(1); lvl = 'pro'; run(6)
+check(bestFor('test-levels', 'pro') === 3 && activityState().lastResult?.level === 'little', 'a run is scored on the level it started on')
+// The card: X cycles the level and wraps, the D-pad steps without wrapping.
+lvl = 'normal'; openBriefing('test-levels')
+cycleCardOption(); check(levelOf(lvSpec) === 'pro', 'X on the card: next level')
+cycleCardOption(); check(levelOf(lvSpec) === 'little', 'X wraps back to the easiest')
+stepCardLevel(-1); check(levelOf(lvSpec) === 'little', 'D-pad up at the easiest stays put')
+stepCardLevel(1); stepCardLevel(1); stepCardLevel(1); check(levelOf(lvSpec) === 'pro', 'D-pad down steps to the hardest and stops')
+setCardLevel('normal'); check(levelOf(lvSpec) === 'normal', 'clicking a board row picks that level')
+closeBriefing()
+check(nearestInteractable(1e4, 1e4) === null, 'no stray rings') // (the test game has no ring)
 
 // ---- Stones skip on a pond ----
 // The widest pond, so a skipping stone has room.

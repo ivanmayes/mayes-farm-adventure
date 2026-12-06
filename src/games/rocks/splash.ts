@@ -7,6 +7,7 @@ import { onRockThrow, dropRocks, handOutOnGo, thrownInRun } from './rocks'
 import { recordBest } from './board'
 import { HEAVE_CONTROLS } from './controls'
 import type { RockPondLayout } from './layout'
+import { ROCK_DIFFICULTY } from './assist'
 
 export const SPLASH_ROCKS = 5
 
@@ -16,6 +17,7 @@ export const splashPoints = (size: number, buoyDist: number) => Math.round(size 
 export function registerSplash(l: RockPondLayout): () => void {
   let off: (() => void) | null = null
   return registerActivity({
+    difficulty: ROCK_DIFFICULTY,
     id: 'big-splash',
     name: 'Big splash',
     blurb: 'Five big rocks. Make the biggest splash by the buoy.',

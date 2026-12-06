@@ -11,6 +11,7 @@ import { TRAMPOLINES } from '../../world/trampolines'
 import { assistLevel } from './assist'
 import type { AssistLevel } from './tricks'
 import { BOUNCE_CONTROLS } from './controls'
+import { BOUNCE_DIFFICULTY } from './assist'
 
 export const WORD = 'TRAMP'
 /** Rounds to win (the list is this many tricks long plus one by then). */
@@ -40,6 +41,7 @@ export function registerCopyMe(pick: (pool: string[]) => string = (p) => p[Math.
     setStatus(`Next: ${copyMe.seq[copyMe.next]}${step}${letters}`)
   }
   return registerActivity({
+    difficulty: BOUNCE_DIFFICULTY,
     id: 'copy-me',
     name: 'Copy me',
     blurb: 'Land the tricks in order. Each round adds one. Eight rounds wins; spell TRAMP and you are out.',

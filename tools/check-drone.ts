@@ -202,7 +202,14 @@ function autopilot(target: THREE.Vector3, after: THREE.Vector3 | null): Ctl {
 
 const { guideTarget } = await import('../src/games/drone/droneGames.ts')
 pilot.sim = sim
+// Bests from before the split by level: Easy was `<id>`, Pro `<id>-pro`.
+mem.set('farm-adventure:best:drone-balloons', '120')
+mem.set('farm-adventure:best:drone-balloons-pro', '90')
 const offGames = registerDroneGames(hm)
+check(bestFor('drone-balloons', 'easy') === 120 && bestFor('drone-balloons', 'pro') === 90 && !mem.has('farm-adventure:best:drone-balloons-pro') && !mem.has('farm-adventure:best:drone-balloons'),
+  'old Easy and Pro bests move onto their levels')
+mem.delete('farm-adventure:best:drone-balloons@easy')
+mem.delete('farm-adventure:best:drone-balloons@pro')
 const tick = (secs: number, ctlFn: () => Ctl, assist: 'easy' | 'pro' = 'easy', stop?: () => boolean) => {
   for (let i = 0; i < secs / DT; i++) {
     const running = activityState().running?.phase === 'running'
@@ -252,18 +259,20 @@ check(pilot.active && sim.aboveGround > 1, 'mid-run: piloting, drone in the air'
 quitActivity()
 check(!pilot.active && Math.hypot(sim.pos.x - PAD.x, sim.pos.z - PAD.z) < 0.1 && sim.aboveGround < 0.1, 'R mid-run: stops piloting and the drone is back on the pad')
 
-// Pro: separate ids and bests, bumps cost time.
-const easyBest = bestFor('drone-hay')
+// Pro: the same ids with Pro rules, a best of its own, bumps cost time.
+const easyBest = bestFor('drone-hay', 'easy')
 setDroneAssist('pro')
-check(listActivities().some((a) => a.id === 'drone-hay-pro') && !listActivities().some((a) => a.id === 'drone-hay'), 'Pro sign: the games re-register under -pro ids')
-startActivity('drone-hay-pro')
+const proHay = listActivities().find((a) => a.id === 'drone-hay')
+check(!!proHay && !listActivities().some((a) => a.id.endsWith('-pro')) && !!proHay.rules?.some((r) => r.startsWith('Pro')), 'Pro sign: the same games re-register with Pro rules')
+startActivity('drone-hay')
+check(activityState().running?.level === 'pro', 'a run started on Pro is a Pro run')
 tick(3.2, () => NO_CONTROLS)
 const e0 = activityState().running!.elapsed
 sim.bumps++ // as if it just hit something
 tick(DT, () => NO_CONTROLS)
 check(activityState().running!.elapsed - e0 > 1.9, `Pro: a bump adds 2 s to the clock (+${r1(activityState().running!.elapsed - e0)} s)`)
 quitActivity()
-check(bestFor('drone-hay') === easyBest && bestFor('drone-hay-pro') === null, 'Pro runs leave the Easy best alone')
+check(bestFor('drone-hay', 'easy') === easyBest && bestFor('drone-hay', 'pro') === null && bestFor('drone-hay') === null, 'Pro runs leave the Easy best alone')
 setDroneAssist('easy')
 
 // Pad layout: nothing you press E at overlaps anything else, and none sit on the pad.

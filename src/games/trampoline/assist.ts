@@ -5,7 +5,7 @@
 import { create } from 'zustand'
 import { ASSIST, ASSIST_ORDER, type AssistLevel } from './tricks'
 import { registerInteractable } from '../interact'
-import { shout } from '../activities'
+import { shout, type Difficulty } from '../activities'
 import { TRAMPOLINES } from '../../world/trampolines'
 import { sfx } from '../../audio/sfx'
 
@@ -23,6 +23,14 @@ export const assistLevel = () => useAssist.getState().level
 export function setAssistLevel(level: AssistLevel) {
   storage()?.setItem(KEY, level)
   useAssist.setState({ level })
+}
+
+/** Every trampoline game's levels: bests are kept per level, and X on the start card changes it. */
+export const BOUNCE_DIFFICULTY: Difficulty = {
+  label: "Who's bouncing",
+  levels: ASSIST_ORDER.map((id) => ({ id, name: ASSIST[id].name })),
+  current: () => assistLevel(),
+  set: (id) => setAssistLevel(id as AssistLevel),
 }
 
 export function cycleAssistLevel() {
