@@ -131,8 +131,8 @@ if os.environ.get('FACE_MASK'):
     hz = ndi.map_coordinates(_ratio, [((zz - 0.94) / 0.002), ((xx + 0.16) / 0.002)], order=1, mode='nearest') > 0.5
     inn = (xx / g['in_rx']) ** 2 + ((zz - g['in_c']) / g['in_rz']) ** 2 < 1
     ms = float(os.environ.get('FACE_MASK_SHRINK', '0.94'))
-    outr = (xx / (g['out_rx'] * ms)) ** 2 + ((zz - g['out_c']) / (g['out_rz'] * ms)) ** 2 < 1
-    al = ndi.binary_fill_holes(ndi.binary_opening((inn | (outr & ~hz)).reshape(MW, MW), iterations=6)).astype(np.float32)
+    outr = (xx / float(os.environ.get('FACE_MASK_RX', '0.082'))) ** 2 + ((zz - g['out_c']) / (g['out_rz'] * ms)) ** 2 < 1
+    al = ndi.binary_fill_holes(ndi.binary_opening(((inn | ~hz) & outr).reshape(MW, MW), iterations=6)).astype(np.float32)
     al = ndi.gaussian_filter(al, 5)
     rgba = np.concatenate([c2, al[..., None]], 2)
     Image.fromarray((np.clip(np.nan_to_num(rgba), 0, 1) * 255).astype(np.uint8), 'RGBA').save('/tmp/facemask.png')
