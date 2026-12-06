@@ -70,6 +70,10 @@ test('Hay Field Dash on the ATV: tabs, level, fetched to the line, a gate, last 
   expect(r.course).toBeNull()
   const p = (await playerState(page)).position
   expect(Math.hypot(p[0] + 88, p[2] + 383)).toBeLessThan(8)
+  // The ATV went back where it was parked before the race.
+  v = await vehicles(page)
+  expect(v.driving).toBeNull()
+  expect(Math.hypot(atv().position[0] + 146.5, atv().position[2] + 538)).toBeLessThan(1.5)
 })
 
 test('Dirt Rally on foot: the track is built, no flying in a race, auto sprint', async ({ page }) => {

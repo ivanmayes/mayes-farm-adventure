@@ -24,6 +24,8 @@ export const playerRequests = {
   autoSprint: false,
   /** Put the player in this vehicle (out of any other) on the next frame; Player clears it. */
   enter: null as VehicleSim | null,
+  /** Get out of whatever vehicle you're in on the next frame (a race's ride going home); Player clears it. */
+  exit: false,
   /** Show this point off: the camera swings round in front of the player and looks at it, this frame (Player clears it). A caught fish. */
   showcase: null as THREE.Vector3 | null,
   /** Turn the third-person camera to this view once (Player clears it): yaw as the camera's, pitch in radians. */

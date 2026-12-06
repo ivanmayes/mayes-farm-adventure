@@ -13,7 +13,7 @@ import { sampleHeight } from '../../terrain/heightmap'
 import { activeRun } from '../activities'
 import { COURSES, drivenLine } from './courses'
 import { buildRallyColliders, rallyPieces, TRACK_WIDTH } from './props'
-import { raceState } from './race'
+import { raceState, tickRaceReturn } from './race'
 import { ghostAt } from './ghost'
 import { registerGameState } from '../../debug/testHooks'
 
@@ -111,6 +111,7 @@ export function RaceView({ hm }: { hm: Heightmap }) {
   const held = useRef(false)
 
   useFrame(() => {
+    tickRaceReturn(hm)
     const run = activeRun()
     const racing = !!run && !!raceState.course && run.spec.id.startsWith('race-')
     // Hold the ride on the line through the countdown.

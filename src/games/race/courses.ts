@@ -169,3 +169,8 @@ export function ringSpot(spec: CourseSpec): P {
   const s = startPose(spec)
   return [s.x + Math.sin(s.heading) * 8, s.z + Math.cos(s.heading) * 8]
 }
+
+/** Ground the grass leaves bare (Grass.tsx): the Dirt Rally loop, a little wider than its ramps. */
+export function bareTracks(): { points: P[]; half: number }[] {
+  return [{ points: drivenLine(courseById('rally')), half: 4 }]
+}

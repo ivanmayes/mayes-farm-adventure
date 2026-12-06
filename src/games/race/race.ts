@@ -13,16 +13,18 @@
 import * as THREE from 'three'
 import type { Heightmap } from '../../terrain/heightmap'
 import { sampleHeight } from '../../terrain/heightmap'
-import { failActivity, finishActivity, registerActivity, setStatus, shout, type ActivitySpec, type Difficulty, type GameControl, type Run } from '../activities'
+import { activeRun, failActivity, finishActivity, registerActivity, setStatus, shout, type ActivitySpec, type Difficulty, type GameControl, type Run } from '../activities'
 import { CourseRun, showCourse } from '../course'
 import { freezePlayer, playerRequests } from '../playerApi'
 import { player } from '../../player/motor'
-import { garage } from '../../vehicles/garage'
-import type { VehicleSim } from '../../vehicles/sim'
+import { driveHelp, garage } from '../../vehicles/garage'
+import type { DriveControls, VehicleSim } from '../../vehicles/sim'
+import { bendAhead, cornerSpeed, fullLine, lookahead, nearestIndex } from './line'
 import { frameInput } from '../../controls/frameInput'
 import { useWorld } from '../../world/store'
 import { sfx } from '../../audio/sfx'
-import { COURSES, RIDES, raceCourse, ringSpot, startPose, type CourseSpec, type RaceLevel, type Ride } from './courses'
+import { fx } from '../fx'
+import { COURSES, RIDES, angleDiff, raceCourse, ringSpot, startPose, type CourseSpec, type RaceLevel, type Ride } from './courses'
 import { medalFor, medalTimes } from './medals'
 import { loadGhost, saveGhost, type Ghost } from './ghost'
 
@@ -81,6 +83,22 @@ export const raceState = {
   elapsed: 0,
   phase: null as 'countdown' | 'running' | null,
   start: null as { x: number; z: number; heading: number } | null,
+  /** The ride and where it was before the race; `returning` once the race is over and it's on its way back. */
+  home: null as { sim: VehicleSim; x: number; z: number; heading: number } | null,
+  returning: null as { sim: VehicleSim; x: number; z: number; heading: number } | null,
+}
+
+/**
+ * Once a frame (RaceView): after a race, as soon as you're out of the ride, it vanishes in a puff
+ * and is back where it was before the race, so race vehicles don't pile up on the courses.
+ */
+export function tickRaceReturn(hm: Heightmap) {
+  const r = raceState.returning
+  if (!r || garage.driving === r.sim) return
+  raceState.returning = null
+  fx.puff(r.sim.pos.x, r.sim.pos.y + 0.4, r.sim.pos.z, 2)
+  r.sim.place(r.x, r.z, r.heading)
+  void hm
 }
 
 const raceId = (c: CourseSpec, r: Ride) => `race-${c.id}-${r.id}`
@@ -114,6 +132,42 @@ function putRacer(hm: Heightmap, x: number, z: number, heading: number) {
 
 const prevPos = new THREE.Vector3()
 
+/** Easy's drive help: where along the course line you are. */
+const assist = { line: [] as [number, number][], i: 0 }
+/** How much of the wheel Easy's steering help may take; your own steering always comes first. */
+export const STEER_HELP = 0.85
+/** Easy's auto gas tops out at this share of the ride's top speed. */
+export const AUTO_GAS_TOP = 0.45
+
+/**
+ * Easy in a vehicle: gas on by itself (easing off before bends) unless you touch the pedals,
+ * and a hand on the wheel toward the line. Only while the clock runs.
+ */
+export function easyDrive(v: VehicleSim, c: DriveControls): DriveControls {
+  const run = activeRun()
+  if (!run || run.phase !== 'running' || v !== raceState.sim || assist.line.length < 2) return c
+  const line = assist.line
+  // Find yourself on the line again after a last gate or a wide moment.
+  if (Math.hypot(line[assist.i][0] - v.pos.x, line[assist.i][1] - v.pos.z) > 15) assist.i = nearestIndex(line, v.pos.x, v.pos.z, assist.i - 150, assist.i + 150)
+  const la = lookahead(line, assist.i, v.pos.x, v.pos.z, THREE.MathUtils.clamp(Math.abs(v.speed) * 0.5, 4, 8))
+  assist.i = la.i
+  const out = { ...c }
+  const pedals = c.throttle > 0.05 || c.brake > 0.05 || c.handbrake
+  if (!pedals) {
+    // Steady, not flat out: hold the gas yourself to go faster.
+    const vmax = Math.min(AUTO_GAS_TOP * v.spec.engine.topSpeed, 0.75 * cornerSpeed(bendAhead(line, assist.i, Math.max(15, v.speed * 3)), v.spec.engine.topSpeed))
+    out.throttle = v.speed < vmax ? 1 : 0
+    out.brake = v.speed > vmax + 3 ? 0.5 : 0
+  }
+  // Going forward: steer a little toward the line (none when reversing).
+  if (v.speed > -0.5 && !(c.brake > 0.05 && v.speed < 1)) {
+    const err = angleDiff(Math.atan2(-(la.p[0] - v.pos.x), -(la.p[1] - v.pos.z)), v.heading)
+    const help = THREE.MathUtils.clamp(-err * 2, -1, 1) * STEER_HELP * (1 - Math.min(1, Math.abs(c.steer)))
+    out.steer = THREE.MathUtils.clamp(c.steer + help, -1, 1)
+  }
+  return out
+}
+
 function raceSpec(hm: Heightmap, c: CourseSpec, ride: Ride, order: number): ActivitySpec {
   const laps = c.laps ?? 1
   return {
@@ -131,10 +185,11 @@ function raceSpec(hm: Heightmap, c: CourseSpec, ride: Ride, order: number): Acti
     get rules() {
       const m = medalTimes(c.id, ride.id)
       return [
+        'Pick your ride with the tabs (LB / RB). It comes to the start line, and goes home after.',
         'The yellow gate is next. Miss one and the clock keeps going till you go back through it.',
-        'Easy: wide gates, last gate is free. Normal: last gate +3 s. Hard: tight gates, no last gate.',
+        'Easy: wide gates, free last gate, and in a vehicle the gas and a hand on the wheel are done for you. Normal: last gate +3 s. Hard: tight gates, no last gate.',
         'No flying and no fast travel in a race.',
-        `Medals: gold ${fmt(m.gold)}, silver ${fmt(m.silver)}, bronze ${fmt(m.bronze)}.`,
+        `Medals: gold ${fmt(m.gold)}, silver ${fmt(m.silver)}, bronze ${fmt(m.bronze)}. Dad's time: ${fmt(m.dad)}.`,
       ]
     },
     onStart: (run) => startRace(hm, run, c, ride),
@@ -143,7 +198,8 @@ function raceSpec(hm: Heightmap, c: CourseSpec, ride: Ride, order: number): Acti
       if (!result.completed) return ''
       const medal = medalFor(c.id, ride.id, result.value)
       const m = medalTimes(c.id, ride.id)
-      if (medal === 'gold') return `Gold medal! (gold is ${fmt(m.gold)})`
+      if (result.value <= m.dad) return `Gold, and you beat Dad's time (${fmt(m.dad)})!`
+      if (medal === 'gold') return `Gold medal! Dad's time is ${fmt(m.dad)}`
       if (medal) return `${MEDAL_NAMES[medal]} medal. ${medal === 'silver' ? 'Gold' : 'Silver'} is ${fmt(medal === 'silver' ? m.gold : m.silver)}`
       return `Bronze is ${fmt(m.bronze)}. Keep going!`
     },
@@ -169,8 +225,18 @@ function startRace(hm: Heightmap, run: Run, c: CourseSpec, ride: Ride) {
     failActivity(`No ${ride.name} on the farm`)
     return
   }
-  if (raceState.sim?.spec.switchable4wd) raceState.sim.fourWD = true
+  if (raceState.sim) {
+    const v = raceState.sim
+    if (v.spec.switchable4wd) v.fourWD = true
+    // The ride appears on the line for the race and goes back where it was after it (endRace).
+    raceState.home = { sim: v, x: v.pos.x, z: v.pos.z, heading: v.heading }
+    raceState.returning = null
+  }
   putRacer(hm, st.x, st.z, st.heading)
+  assist.line = fullLine(c)
+  assist.i = 0
+  driveHelp.fn = lv === 'easy' && ride.vehicle ? easyDrive : null
+  if (raceState.sim) fx.puff(st.x, sampleHeight(hm, st.x, st.z) + 0.6, st.z, 2)
   if (!ride.vehicle && garage.driving) playerRequests.enter = null
   playerRequests.noFly = true
   playerRequests.autoSprint = !ride.vehicle
@@ -266,6 +332,13 @@ function endRace(run: Run, bestTime: number | null) {
   const c = raceState.course, ride = raceState.ride
   if (c && ride && bestTime !== null) saveGhost(raceId(c, ride), raceState.level, { time: bestTime, every: GHOST_EVERY, path: raceState.rec.path, splits: raceState.rec.splits })
   showCourse(null)
+  driveHelp.fn = null
+  // Out of the ride, and it goes home (tickRaceReturn, once you're out).
+  if (raceState.home) {
+    raceState.returning = raceState.home
+    raceState.home = null
+    playerRequests.exit = true
+  }
   playerRequests.noFly = false
   playerRequests.autoSprint = false
   raceState.course = raceState.ride = null

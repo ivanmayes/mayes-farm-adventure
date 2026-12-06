@@ -1,6 +1,7 @@
 import { useEffect, useMemo } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
+import { bareTracks } from '../games/race/courses'
 import type { Heightmap } from '../terrain/heightmap'
 import { computeTerrainColors } from '../terrain/terrainColors'
 import { layout } from '../world/layout'
@@ -192,6 +193,32 @@ function grassTextures(hm: Heightmap) {
         hd[i * 2 + 1] *= k
         cd[i * 4 + 3] = Math.round(cd[i * 4 + 3] * k)
       }
+    }
+  }
+
+  // Bare tracks (the Dirt Rally loop): no grass along a line, fading out past its edge.
+  for (const t of bareTracks()) {
+    const pts = t.points, near = new Float32Array(W * D).fill(Infinity)
+    const touched: number[] = []
+    for (let i = 1; i < pts.length; i++) {
+      const [ax, az] = pts[i - 1], [bx, bz] = pts[i]
+      const ex = bx - ax, ez = bz - az, l2 = ex * ex + ez * ez || 1, pad = t.half + 3
+      for (let rr = Math.max(0, row(Math.min(az, bz) - pad)); rr <= Math.min(D - 1, row(Math.max(az, bz) + pad)); rr++) {
+        for (let c = Math.max(0, col(Math.min(ax, bx) - pad)); c <= Math.min(W - 1, col(Math.max(ax, bx) + pad)); c++) {
+          const x = -sizeX / 2 + c * cx, z = -sizeZ / 2 + rr * cz
+          const u = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / l2))
+          const d = Math.hypot(ax + ex * u - x, az + ez * u - z)
+          const i2 = rr * W + c
+          if (near[i2] === Infinity) touched.push(i2)
+          if (d < near[i2]) near[i2] = d
+        }
+      }
+    }
+    for (const i2 of touched) {
+      const k = smoothstep(-0.5, 2, near[i2] - t.half)
+      if (k >= 1) continue
+      hd[i2 * 2 + 1] *= k
+      cd[i2 * 4 + 3] = Math.round(cd[i2 * 4 + 3] * k)
     }
   }
 
