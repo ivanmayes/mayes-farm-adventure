@@ -242,6 +242,44 @@ export const sfx = {
     tone(c, t, 'sine', 2400, 1600, 0.5, 0.035 * k, 0.06)
     tone(c, t, 'triangle', 2420, 1620, 0.5, 0.015 * k, 0.06)
   },
+  /** Garden Guard: a cartoon squeak from a bonked mole; pitch climbs with the streak. */
+  squeak(pitch = 1) {
+    const c = audio('squeak')
+    if (!c) return
+    const t = c.currentTime
+    tone(c, t, 'triangle', 900 * pitch, 1500 * pitch, 0.09, 0.07, 0.003)
+    tone(c, t + 0.08, 'sine', 1500 * pitch, 700 * pitch, 0.14, 0.05, 0.003)
+  },
+  /** Garden Guard: a carrot yanked down into the dirt. */
+  tug() {
+    const c = audio('tug')
+    if (!c) return
+    const t = c.currentTime
+    tone(c, t, 'sine', 520, 140, 0.32, 0.08, 0.01)
+    burst(c, t + 0.18, 'lowpass', 900, 200, 0.2, 0.06, 0.8)
+  },
+  /** Garden Guard: the ground grumbling as the mole rush starts. */
+  rumble() {
+    const c = audio('rumble')
+    if (!c) return
+    const t = c.currentTime
+    burst(c, t, 'lowpass', 260, 90, 1.1, 0.16, 1)
+    tone(c, t, 'sine', 70, 45, 1.0, 0.1, 0.08)
+  },
+  /** Garden Guard: the barn cat's offended "mrrow" (cute, not scary). */
+  mrrow() {
+    const c = audio('mrrow')
+    if (!c) return
+    const t = c.currentTime
+    tone(c, t, 'triangle', 620, 880, 0.12, 0.06, 0.01)
+    tone(c, t + 0.11, 'triangle', 880, 520, 0.3, 0.06, 0.01)
+  },
+  /** Garden Guard: three rising notes as saved carrots are counted. */
+  tally(n = 0) {
+    const c = audio('tally')
+    if (!c) return
+    tone(c, c.currentTime, 'sine', 660 * Math.pow(1.122, n), 660 * Math.pow(1.122, n), 0.16, 0.07, 0.003)
+  },
   /** Mole pops out of a molehill. */
   popUp() {
     const c = audio('popUp')

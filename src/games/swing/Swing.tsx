@@ -32,7 +32,38 @@ const mats = {
   twine: new THREE.MeshStandardMaterial({ color: '#c8402f', roughness: 0.8 }),
   mown: new THREE.MeshStandardMaterial({ color: '#9bb86a', roughness: 1, transparent: true, opacity: 0.55, depthWrite: false }),
   boot: new THREE.MeshStandardMaterial({ color: '#6b4426', roughness: 0.85 }),
+  stake: new THREE.MeshStandardMaterial({ color: '#e9e1cc', roughness: 0.7 }),
+  bestArc: new THREE.MeshBasicMaterial({ color: '#ffd45a', transparent: true, opacity: 0.45, depthWrite: false }),
 }
+
+/** A distance label that always faces the camera: "5.9 m" on a rounded tag in the medal colour. */
+function labelSprite(text: string, colour: string) {
+  const c = document.createElement('canvas')
+  c.width = 256
+  c.height = 112
+  const ctx = c.getContext('2d')!
+  ctx.fillStyle = 'rgba(20, 24, 20, 0.72)'
+  ctx.beginPath()
+  ctx.roundRect(8, 8, 240, 96, 28)
+  ctx.fill()
+  ctx.lineWidth = 8
+  ctx.strokeStyle = colour
+  ctx.stroke()
+  ctx.fillStyle = '#fff'
+  ctx.font = 'bold 60px system-ui, sans-serif'
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'middle'
+  ctx.fillText(text, 128, 60)
+  const tex = new THREE.CanvasTexture(c)
+  tex.colorSpace = THREE.SRGBColorSpace
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false }))
+  sprite.scale.set(0.8, 0.35, 1)
+  sprite.renderOrder = 2
+  return sprite
+}
+
+/** Seconds the last flight's path stays up after you land. */
+const TRAIL_HOLD = 2.5
 
 /** Points a unit-height cylinder from a to b. */
 function stretch(m: THREE.Mesh, a: THREE.Vector3, b: THREE.Vector3, radius: number) {
@@ -75,6 +106,17 @@ export function Swing({ hm }: { hm: Heightmap }) {
   }, [pivot, limb])
   const props = useRef<THREE.Group>(null)
   const shown = useRef('')
+  // This flight's path, drawn as you fly and held a moment after you land.
+  const trail = useMemo(() => {
+    const geo = new THREE.BufferGeometry()
+    geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(240 * 3), 3))
+    geo.setDrawRange(0, 0)
+    const mat = new THREE.LineDashedMaterial({ color: '#fffbe8', dashSize: 0.3, gapSize: 0.2, transparent: true, opacity: 0.8, depthWrite: false })
+    const line = new THREE.Line(geo, mat)
+    line.frustumCulled = false
+    line.position.y = 0.9 // the path of your middle, not your feet
+    return { line, mat, shownLen: -1, landedAt: -1 }
+  }, [])
 
   useFrame(() => {
     const { theta } = swingRider.state
@@ -98,7 +140,24 @@ export function Swing({ hm }: { hm: Heightmap }) {
       seat.material = releaseGlow() ? mats.glow : mats.plank
     }
 
-    const key = `${parts.version}|${swingScene.lines}|${swingScene.bestFlag}|${swingScene.bale}|${swingScene.bootsOnTop}`
+    const t = swingRider.trail
+    const n = Math.min(240, Math.floor(t.length / 3))
+    if (swingRider.inFlight) trail.landedAt = -1
+    else if (trail.landedAt < 0 && n > 0) trail.landedAt = swingRider.time
+    const fade = swingRider.inFlight ? 1 : trail.landedAt < 0 ? 0 : Math.max(0, 1 - (swingRider.time - trail.landedAt) / TRAIL_HOLD)
+    trail.line.visible = swingScene.lines && n > 1 && fade > 0
+    trail.mat.opacity = 0.8 * fade
+    if (trail.line.visible && n !== trail.shownLen) {
+      trail.shownLen = n
+      const pos = trail.line.geometry.getAttribute('position') as THREE.BufferAttribute
+      ;(pos.array as Float32Array).set(t.slice(0, n * 3))
+      pos.needsUpdate = true
+      trail.line.geometry.setDrawRange(0, n)
+      trail.line.geometry.computeBoundingSphere()
+      trail.line.computeLineDistances()
+    }
+
+    const key = `${parts.version}|${swingScene.pegs.length}|${swingScene.bestTrail?.length ?? 0}|${swingScene.lines}|${swingScene.bestFlag}|${swingScene.bale}|${swingScene.bootsOnTop}`
     if (props.current && key !== shown.current) {
       shown.current = key
       buildProps(props.current, hm, launch, parts)
@@ -116,6 +175,7 @@ export function Swing({ hm }: { hm: Heightmap }) {
         <SwingModel parts={parts} pivot={pivot} limb={limb} />
       </Suspense>
       <group ref={props} />
+      <primitive object={trail.line} />
     </>
   )
 }
@@ -199,7 +259,10 @@ function SwingModel({ parts, pivot, limb }: { parts: SwingParts; pivot: { x: num
 
 /** Swing Jump's lines and flags, Shoe Kick's bale: rebuilt only when what's shown changes. */
 function buildProps(g: THREE.Group, hm: Heightmap, launch: { x: number; z: number }, parts: SwingParts) {
-  for (const c of g.children) c.traverse((o) => { if ((o as THREE.Mesh).isMesh && !o.userData.shared) (o as THREE.Mesh).geometry.dispose() })
+  for (const c of g.children) c.traverse((o) => {
+    if ((o as THREE.Mesh).isMesh && !o.userData.shared) (o as THREE.Mesh).geometry.dispose()
+    if ((o as THREE.Sprite).isSprite) { const m = (o as THREE.Sprite).material; m.map?.dispose(); m.dispose() }
+  })
   g.clear()
   const across = { x: -launch.z, z: launch.x }
   const yaw = Math.atan2(launch.x, launch.z)
@@ -230,6 +293,32 @@ function buildProps(g: THREE.Group, hm: Heightmap, launch: { x: number; z: numbe
     }
     for (const md of MEDALS) flag(md.at, 1.3, md.colour, 0.9)
     if (swingScene.bestFlag) flag(swingScene.bestFlag, -1.3, '#e0443a', 1.4)
+
+    // Where each jump came down: a stake with a medal-coloured top, a ring on the grass and the distance.
+    for (const pg of swingScene.pegs) {
+      const y = ground(pg.x, pg.z)
+      const stake = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.03, 0.45, 6), mats.stake)
+      stake.position.set(pg.x, y + 0.2, pg.z)
+      stake.castShadow = true
+      const knob = new THREE.Mesh(new THREE.SphereGeometry(0.06, 10, 8), new THREE.MeshStandardMaterial({ color: pg.colour, roughness: 0.5 }))
+      knob.position.set(pg.x, y + 0.45, pg.z)
+      const ring = new THREE.Mesh(new THREE.RingGeometry(0.22, 0.3, 24), new THREE.MeshBasicMaterial({ color: pg.colour, transparent: true, opacity: 0.8, depthWrite: false }))
+      ring.rotation.x = -Math.PI / 2
+      ring.position.set(pg.x, y + 0.035, pg.z)
+      const tag = labelSprite(`${pg.dist.toFixed(1)} m`, pg.colour)
+      tag.position.set(pg.x, y + 0.8, pg.z)
+      g.add(stake, knob, ring, tag)
+    }
+
+    // The best jump's flight, a faint golden arc to beat.
+    const bt = swingScene.bestTrail
+    if (bt && bt.length >= 12) {
+      const pts: THREE.Vector3[] = []
+      for (let i = 0; i < bt.length; i += 3) pts.push(new THREE.Vector3(bt[i], bt[i + 1] + 0.9, bt[i + 2]))
+      const arc = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), Math.min(80, pts.length * 2), 0.03, 6), mats.bestArc)
+      arc.renderOrder = 1
+      g.add(arc)
+    }
   }
 
   if (swingScene.bale !== null) {

@@ -115,6 +115,41 @@ setCardLevel('normal'); check(levelOf(lvSpec) === 'normal', 'clicking a board ro
 closeBriefing()
 check(nearestInteractable(1e4, 1e4) === null, 'no stray rings') // (the test game has no ring)
 
+// ---- Family boards: names, places, records ----
+{
+  const { readBoard, fileScore, OLD_RECORD, BOARD_SIZE, SCORES_KEY, ordinal, lastPlayed } = await import('../src/games/scoreboard.ts')
+  const { useWorld } = await import('../src/world/store.ts')
+  const { CHARACTERS } = await import('../src/player/characters/index.ts')
+  const { boardFor } = await import('../src/games/activities.ts')
+  // An old nameless best becomes an "Old record" row, and a better run takes first place from it.
+  check(readBoard('t', 'pro', 'points', 9)[0]?.name === OLD_RECORD && readBoard('t', 'pro', 'points').length === 0, 'an old best shows as one "Old record" row until a board exists')
+  let f = fileScore('t', 'pro', 'points', 'Cora', 12, 1, 9)
+  check(f.rank === 1 && f.record && f.rows.length === 2 && f.rows[1].name === OLD_RECORD, `beating the old best is a farm record (${JSON.stringify(f.rows.map((r) => r.name))})`)
+  f = fileScore('t', 'pro', 'points', 'Roland', 10, 2)
+  check(f.rank === 2 && !f.record && f.personalBest, 'a second player lands 2nd')
+  f = fileScore('t', 'pro', 'points', 'Roland', 8, 3)
+  check(f.rank === 2 && !f.personalBest && f.rows.filter((r) => r.name === 'Roland').length === 1 && f.rows[1].value === 10, 'a worse run keeps your best and one row per player')
+  f = fileScore('t', 'pro', 'points', 'Roland', 15, 4)
+  check(f.rank === 1 && f.record && f.previous === 10, 'Roland passes Cora: a new record')
+  for (const [i, n] of ['A', 'B', 'C', 'D'].entries()) fileScore('t', 'pro', 'points', n, 1 + i, 10 + i)
+  const rows = readBoard('t', 'pro', 'points')
+  check(rows.length === BOARD_SIZE && !rows.some((r) => r.name === 'A'), `only the top ${BOARD_SIZE} stay (${rows.map((r) => r.name).join(', ')})`)
+  check(fileScore('t', 'pro', 'points', 'Z', 0.5, 20).rank === null, 'a run below the top 5 is not on the board')
+  f = fileScore('tt', null, 'time', 'Cora', 30, 1)
+  f = fileScore('tt', null, 'time', 'Haw', 25, 2)
+  check(f.rank === 1 && f.record && readBoard('tt', null, 'time')[1].name === 'Cora', 'time games: the lower time is first')
+  mem.set(SCORES_KEY('tt', null), '{broken')
+  check(readBoard('tt', null, 'time').length === 0, 'a corrupt board is ignored')
+  check(['1st', '2nd', '3rd', '4th', '11th', '12th', '21st', '22nd'].join() === [1, 2, 3, 4, 11, 12, 21, 22].map(ordinal).join(), 'ordinals read right')
+  // Through the activity layer: the run is filed under the character you play as.
+  const who = CHARACTERS[0]
+  useWorld.setState({ character: who.id })
+  lvl = 'pro'; startActivity('test-levels'); addPoints(50); run(6)
+  const res = useActivityHud.getState().result!
+  check(res.player === who.name && res.rank === 1 && res.record && boardFor(lvSpec, 'pro')[0].name === who.name, `a finished run lands on the family board under ${who.name}`)
+  check(lastPlayed()?.id === 'test-levels' && lastPlayed()?.level === 'pro', 'the Records room will open on the game and level just played')
+}
+
 // ---- Stones skip on a pond ----
 // The widest pond, so a skipping stone has room.
 const pond = [...layout.ponds].sort((a, b) => b.radius[0] - a.radius[0])[0]

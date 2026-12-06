@@ -8,14 +8,15 @@
 import type { Heightmap } from '../../terrain/heightmap'
 import { registerActivity, setScore, setStatus, shout, type Difficulty, type GameControl, type Run } from '../activities'
 import { playClip, freezePlayer, playerRequests } from '../playerApi'
-import { fx } from '../fx'
+import { fx, juiceState } from '../fx'
+import { feel, pushFeel } from './feel'
 import { sfx } from '../../audio/sfx'
 import { sampleHeight } from '../../terrain/heightmap'
 import { frameInput } from '../../controls/frameInput'
 import { player } from '../../player/motor'
 import { TEST_MODE } from '../../debug/testHooks'
 import {
-  BED, CARROTS, LEAVE_RADIUS, LEVELS, LEVEL_ORDER, POINTS, ROUND, START, WHACK_ID, WhackSession, holeAt, starsFor,
+  BED, CARROTS, LEAVE_RADIUS, LEVELS, LEVEL_ORDER, POINTS, ROUND, RUSH, START, WHACK_ID, WhackSession, holeAt, starsFor,
   type LevelId, type WhackPlayer,
 } from './rules'
 
@@ -70,6 +71,9 @@ function onStart(run: Run) {
   const s = new WhackSession(level, TEST_MODE ? 7 : (Math.random() * 2 ** 31) | 0)
   whack.session = s
   run.data.session = s
+  feel.queue.length = 0
+  feel.hitStop = 0
+  feel.rush = false
   whack.facing = Math.PI // walking in from the north, looking south over the bed
   // Look across the bed from the road side, a little higher than usual.
   playerRequests.view = { yaw: Math.PI, pitch: -0.42 }
@@ -83,29 +87,34 @@ function play(s: WhackSession) {
   }
   for (const e of s.events) {
     switch (e.kind) {
-      case 'dust': { const c = holeAt(e.hole); fx.puff(c.x, y(e.hole) + 0.15, c.z, 0.35); sfx.dig(0.35); break }
-      case 'pop': sfx.popUp(); break
+      case 'dust': { const c = holeAt(e.hole); fx.puff(c.x, y(e.hole) + 0.15, c.z, 0.35); sfx.dig(0.35); pushFeel({ kind: 'dust', hole: e.hole }); break }
+      case 'pop': sfx.popUp(); pushFeel({ kind: 'pop', hole: e.hole }); break
       case 'peek': sfx.popUp(); break
       case 'swing': sfx.whoosh(0.5); break
-      case 'slam': sfx.whoosh(0.9); break
-      case 'whiff': break
-      case 'clank': { const c = holeAt(e.hole); sfx.clank(0.9); fx.pop(c.x, y(e.hole) + 0.6, c.z, '#ffd23f', 0.4); shout('Clank! Again!'); break }
+      case 'slam': sfx.whoosh(0.9); sfx.thunk(1); playerRequests.shake = 0.12; pushFeel({ kind: 'slam' }); break
+      case 'whiff': sfx.thunk(0.25); pushFeel({ kind: 'whiff' }); break
+      case 'clank': { sfx.clank(0.9); shout('Clank! Again!'); playerRequests.shake = Math.max(playerRequests.shake, 0.03); feel.hitStop = 0.05; pushFeel({ kind: 'clank', hole: e.hole }); break }
       case 'bonk': {
-        const c = holeAt(e.hole)
         sfx.thunk(0.9)
+        sfx.squeak(1 + Math.min(s.combo, 8) * 0.07)
         if (e.moleKind === 'gold') sfx.ding(1)
-        fx.pop(c.x, y(e.hole) + 0.5, c.z, e.moleKind === 'gold' ? '#ffd23f' : '#fff3c4', 0.5)
+        // Hit-stop and a camera kick: the bonk lands.
+        feel.hitStop = e.moleKind === 'gold' ? 0.12 : 0.08
+        playerRequests.shake = Math.max(playerRequests.shake, e.moleKind === 'gold' ? 0.07 : 0.045)
+        pushFeel({ kind: 'bonk', hole: e.hole, points: e.points, moleKind: e.moleKind, combo: s.combo })
         shout(e.moleKind === 'gold' ? `Gold mole! +${e.points}` : `Bonk! +${e.points}`)
         break
       }
       case 'cat': {
-        sfx.yip(0.8)
+        sfx.mrrow()
         shout(`Not the cat! ${POINTS.cat}`)
+        playerRequests.shake = Math.max(playerRequests.shake, 0.03)
+        pushFeel({ kind: 'cat', hole: e.hole })
         playClip('Hit_Chest')
         freezePlayer(0.8)
         break
       }
-      case 'steal': { const c = CARROTS[e.carrot]; fx.puff(BED.x + c.dx, (whack.hm ? sampleHeight(whack.hm, BED.x + c.dx, BED.z + c.dz) : 0) + 0.1, BED.z + c.dz, 0.4); sfx.slurp(); shout('A carrot got took!'); break }
+      case 'steal': { const c = CARROTS[e.carrot]; fx.puff(BED.x + c.dx, (whack.hm ? sampleHeight(whack.hm, BED.x + c.dx, BED.z + c.dz) : 0) + 0.1, BED.z + c.dz, 0.4); sfx.tug(); shout('A mole grabbed a carrot!'); pushFeel({ kind: 'steal', hole: e.hole, carrot: e.carrot }); break }
       case 'escape': sfx.dig(0.25); break
       case 'big': sfx.fanfare(); shout('Big mallet!'); break
       case 'bigOver': break
@@ -124,9 +133,22 @@ function onTick(run: Run, dt: number) {
   if (s.swinging && !whack.testPlayer) playerRequests.face = s.swingHeading
   s.tick(dt, run.elapsed, p)
   play(s)
+  if (feel.hitStop > 0) feel.hitStop = Math.max(0, feel.hitStop - dt)
+  // The last seconds: the ground grumbles and the moles come faster.
+  if (!feel.rush && run.elapsed >= ROUND - RUSH) {
+    feel.rush = true
+    sfx.rumble()
+    shout('Mole rush!')
+    playerRequests.shake = Math.max(playerRequests.shake, 0.05)
+  }
   // The clock runs out this frame: carrots left are worth points.
   const over = run.elapsed >= ROUND || s.lost
   setScore(over ? s.finalScore() : s.score)
+  if (over && !s.lost && s.carrotsLeft > 0 && !run.data.tallied) {
+    run.data.tallied = true
+    shout(`${s.carrotsLeft} ${s.carrotsLeft === 1 ? 'carrot' : 'carrots'} saved! +${s.carrotsLeft * POINTS.carrot}`)
+    for (let i = 0; i < Math.min(3, s.carrotsLeft); i++) setTimeout(() => sfx.tally(i), i * 140)
+  }
   if (s.lost) { shout('The moles got every carrot!'); run.elapsed = ROUND; return }
   setStatus(statusLine(s))
 }
@@ -142,6 +164,8 @@ function statusLine(s: WhackSession) {
 function onEnd(run: Run) {
   const s = run.data.session as WhackSession | undefined
   if (whack.session === s) whack.session = null
+  feel.rush = false
+  feel.hitStop = 0
 }
 
 export function registerWhack(hm: Heightmap): () => void {
@@ -192,6 +216,8 @@ export function whackState() {
     bonks: s.bonks,
     swings: s.swings,
     swinging: s.swinging,
+    rush: feel.rush,
+    shown: { clods: juiceState.count.clod, popups: juiceState.count.popup, rings: juiceState.count.ring, tugs: feel.shown.tugs },
     holes: s.holes.map((h, i) => ({ ...holeAt(i), up: h.phase === 'up' || h.phase === 'rise', kind: h.kind })),
   }
 }

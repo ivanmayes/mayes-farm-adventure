@@ -10,7 +10,7 @@ import { frameInput } from '../controls/frameInput'
 import { player } from '../player/motor'
 import { garage } from '../vehicles/garage'
 import { registerGameState, TEST_MODE } from '../debug/testHooks'
-import { activeRun, activityState, closeBriefing, confirmBriefing, cycleBriefing, cycleCardOption, stepCardLevel, listActivities, onQuit, ownsRing, quitActivity, quitSpot, startOf, tickActivities, useActivityHud } from './activities'
+import { activeRun, activityState, addPoints, finishActivity, closeBriefing, confirmBriefing, cycleBriefing, cycleCardOption, stepCardLevel, listActivities, onQuit, ownsRing, quitActivity, quitSpot, startOf, tickActivities, useActivityHud } from './activities'
 import { freezePlayer, playerRequests } from './playerApi'
 import { useWorld } from '../world/store'
 import { initProjectiles, liveProjectiles, tickProjectiles } from './projectiles'
@@ -25,6 +25,7 @@ import { castAt, fishing, fishingState, tickFishing } from './fishing/fishing'
 import { FishingView } from './fishing/FishingView'
 import { pilot } from './drone/pilot'
 import { RaceView } from './race/RaceView'
+import { JuiceView } from './JuiceView'
 
 function hudOnScreen() {
   const h = useActivityHud.getState()
@@ -46,6 +47,12 @@ export function Games({ hm }: { hm: Heightmap }) {
     initProjectiles(rapier, world, hm, () => (pilot.active && pilot.sim ? pilot.sim.collider : player.motor?.collider))
   }, [rapier, world, hm])
   useEffect(() => registerCatalog(hm), [hm])
+  // ?test only: let a browser test score and finish a run without playing it (tests/e2e/records.spec.ts).
+  useEffect(() => {
+    if (!TEST_MODE) return
+    ;(window as unknown as { __games__?: unknown }).__games__ = { addPoints, finishActivity }
+    return () => { delete (window as unknown as { __games__?: unknown }).__games__ }
+  }, [])
   useEffect(() => registerGameState('games', () => ({
     ...activityState(),
     projectiles: liveProjectiles().length,
@@ -122,6 +129,7 @@ export function Games({ hm }: { hm: Heightmap }) {
       </Suspense>
       <Shots />
       <Effects />
+      <JuiceView />
       <AimArc />
       <CourseView hm={hm} />
       {/* Blender models load here; until then these draw nothing (the rest of the games keep running). */}
