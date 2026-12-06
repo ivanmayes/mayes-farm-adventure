@@ -145,6 +145,7 @@ const STUCK_HINT: Record<Exclude<StuckReason, ''>, string> = {
   flooded: 'The engine drowned in deep water. Press R to tow it out.',
   'high-centered': "High-centred: the wheels can't reach the ground. Rock it with W and S, or press R to tow it out.",
   'too-steep': "Too steep to get any grip. Back down (S), or press R to tow it to the last flat spot.",
+  'deep-water': "Deep water: keep going! The engine is spluttering and will drown if you stay in too long.",
   mud: 'Stuck in the mud. Try 4WD (X), low range (Z), rocking it back and forth, or R to tow it out.',
   spinning: "Wheels are spinning without getting anywhere. Try 4WD (X), back up and take another line, or press R.",
 }
