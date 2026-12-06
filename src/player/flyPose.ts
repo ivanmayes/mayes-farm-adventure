@@ -39,7 +39,7 @@ const FORWARD: Pose = {
   upperarmL: [0.22, -1, -0.12], lowerarmL: [0.12, -1, 0.05],
   thighR: [-0.06, -1, -0.04], calfR: [-0.03, -1, -0.12],
   thighL: [0.06, -1, 0.02], calfL: [0.03, -1, -0.02],
-  neck: [0, 0.55, 0.85],
+  neck: [0, 0.5, -0.85],
 }
 const UP: Pose = {
   upperarmR: [-0.15, 1, 0.08], lowerarmR: [-0.05, 1, 0.05],
