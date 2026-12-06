@@ -73,8 +73,9 @@ export const PLACES: Place[] = [
     blurb: 'Coming soon.', game: { status: 'soon' } },
   { id: 'whack', name: 'Whack-a-mole', kind: 'game', icon: 'hammer', at: [-60, -620], discoverRadius: 30, // PLACEHOLDER
     blurb: 'Coming soon.', game: { status: 'soon' } },
-  { id: 'rocks', name: 'Rock throwing', kind: 'game', icon: 'waves', at: [-140, -150], arrive: [-122, -160, 70], discoverRadius: 30, // PLACEHOLDER
-    blurb: 'Coming soon: skip rocks on the creek.', game: { status: 'soon' } },
+  // West bank of the big pond (Ivan, 2026-12-06): throw east along its 40 m length. Spots in src/games/rocks/layout.ts.
+  { id: 'rocks', name: 'Rock throwing', kind: 'game', icon: 'waves', at: [342, 505], arrive: [338, 505, 270], discoverRadius: 35,
+    blurb: 'Skip flat stones, knock cans off, make big splashes.', game: { status: 'ready' } },
   { id: 'race', name: 'Race start', kind: 'game', icon: 'timer', at: [40, -545], discoverRadius: 30, // PLACEHOLDER
     blurb: 'Coming soon: time trial down the hay track.', game: { status: 'soon' } },
   { id: 'drone', name: 'Drone course', kind: 'game', icon: 'drone', at: [104, -350], discoverRadius: 40, // PLACEHOLDER

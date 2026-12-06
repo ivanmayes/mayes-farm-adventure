@@ -1,0 +1,61 @@
+/**
+ * Big splash: five big rocks. Each splash scores by its size and how close it
+ * lands to the red buoy. No way to lose.
+ */
+import { registerActivity, addPoints, finishActivity, setStatus } from '../activities'
+import { onRockThrow, giveRocks, dropRocks } from './rocks'
+import { recordBest } from './board'
+import { HEAVE_CONTROLS } from './controls'
+import type { RockPondLayout } from './layout'
+
+export const SPLASH_ROCKS = 5
+
+/** Points for one splash: up to 10 for size, up to 20 for landing by the buoy. */
+export const splashPoints = (size: number, buoyDist: number) => Math.round(size * 10 + Math.max(0, 20 - buoyDist * 2.5))
+
+export function registerSplash(l: RockPondLayout): () => void {
+  let off: (() => void) | null = null
+  return registerActivity({
+    id: 'big-splash',
+    name: 'Big splash',
+    blurb: 'Five big rocks. Make the biggest splash by the buoy.',
+    goal: 'Heave five big rocks and splash as close to the red buoy as you can.',
+    rules: [
+      'Bigger, harder throws make bigger splashes.',
+      'Landing near the red buoy scores up to 20 more.',
+      'Every rock scores something. Have fun.',
+    ],
+    place: 'rocks',
+    start: { x: l.starts.splash.x, z: l.starts.splash.z, radius: 1.4 },
+    leaveRadius: 30,
+    scoring: 'points',
+    units: 'pts',
+    duration: 120,
+    controls: HEAVE_CONTROLS,
+    onStart: (run) => {
+      run.data.done = 0
+      dropRocks() // a fresh hand, whatever you picked up before
+      giveRocks('big', SPLASH_ROCKS)
+      setStatus(`Rocks left: ${SPLASH_ROCKS}`)
+      off = onRockThrow({
+        onDone: (r) => {
+          if (r.kind !== 'big') return
+          const done = (run.data.done as number) + 1
+          run.data.done = done
+          const pts = r.splash ? splashPoints(r.splash.size, r.splash.buoyDist) : 0
+          addPoints(pts, pts >= 25 ? `Kersploosh! +${pts}` : pts ? `Splash! +${pts}` : 'Missed the water')
+          setStatus(`Rocks left: ${SPLASH_ROCKS - done}`)
+          if (done >= SPLASH_ROCKS) {
+            recordBest('splash', run.score)
+            finishActivity()
+          }
+        },
+      })
+    },
+    onEnd: () => {
+      off?.()
+      off = null
+      dropRocks()
+    },
+  })
+}
