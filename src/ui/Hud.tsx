@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useRef, useState } from 'react'
 import { ActivityPanel } from './ActivityPanel'
+import { AnimalPicker } from './AnimalPicker'
 import { useWorld, type PlayerStatus } from '../world/store'
 import type { StuckReason } from '../vehicles/sim'
 import { pushAction } from '../controls/input'
@@ -97,7 +98,8 @@ const WALK_KEYS: [string, string][] = [
   ['1-9', 'animation tests (dance, roll, sit, ...)'],
   ['P', 'switch character'],
   ['G', 'debug view: skeleton + colliders'],
-  ['E', 'get in / out of a vehicle'],
+  ['E', 'get in / out of a vehicle · ride a horse or the bull'],
+  ['B', 'be an animal (fox, eagle, horse, bull, bear, snake) · F back to you'],
   ['V', 'free camera · T tour · R respawn'],
   ['[ ]  ·  Y', 'time of day · season'],
   ['M  ·  `', 'sound on/off · performance readout'],
@@ -114,6 +116,7 @@ const PAD_KEYS: [string, string][] = [
   ['X', 'crouch'],
   ['LT / L3', 'sprint · fly fast'],
   ['LB / RB', 'camera in / out'],
+  ['D-pad ↓', 'be an animal · Y back to you'],
   ['D-pad', 'animation tests'],
   ['Start / Select', 'respawn / map'],
 ]
@@ -319,6 +322,7 @@ export function Hud() {
           <AreaBanner />
           <Toasts />
           <ActivityPanel />
+          {mode === 'walk' && <AnimalPicker />}
         </>
       )}
 

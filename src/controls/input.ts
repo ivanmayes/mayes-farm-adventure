@@ -22,7 +22,8 @@ export type Action =
   | 'lights'
   | 'fire' // left click (pointer locked) / RT: throw, shoot, cast (src/games/aim.ts)
   | 'map' // full map on / off
-  | 'seatDrop' // trampoline: land sitting (Q, pad B)
+  | 'seatDrop' // trampoline: land sitting (Q, pad B); an animal's sense
+  | 'animalPicker' // open / close the animal picker (B, pad d-pad down)
   | 'tabPrev' // start card: previous tab (ArrowLeft, pad LB)
   | 'tabNext' // start card: next tab (ArrowRight, pad RB)
   | 'levelUp' // start card: harder level on the score board (ArrowDown, pad D-pad down)
@@ -116,6 +117,7 @@ export function attachInput(canvas: HTMLCanvasElement) {
       case 'KeyX': pending.add('driveMode'); break
       case 'KeyL': pending.add('lights'); break
       case 'KeyQ': pending.add('seatDrop'); break
+      case 'KeyB': pending.add('animalPicker'); break
     }
     const digit = e.code.match(/^Digit([1-9])$/)
     if (digit) pending.add(`emote${Number(digit[1])}`)
@@ -314,8 +316,10 @@ export function readInput(dt: number): InputFrame {
     if (pressed(PAD.R3)) f.actions.add('toggleWalk')
     if (pressed(PAD.START)) f.actions.add('reset')
     if (pressed(PAD.SELECT)) f.actions.add('map')
+    // D-pad down: the animal picker, or a harder level on a start card (the player sorts out which;
+    // still "down" when flying).
     if (pressed(PAD.UP)) { f.actions.add('emote1'); f.actions.add('levelDown') }
-    if (pressed(PAD.DOWN)) f.actions.add('levelUp')
+    if (pressed(PAD.DOWN)) { f.actions.add('animalPicker'); f.actions.add('levelUp') }
     if (pressed(PAD.LEFT)) f.actions.add('emote2')
     if (pressed(PAD.RIGHT)) f.actions.add('emote3')
     prevButtons = b

@@ -5,7 +5,14 @@
  */
 import type { Document, Primitive } from '@gltf-transform/core'
 
-export function joinQuaternius(doc: Document, name: string) {
+export interface JoinOptions {
+  /** Replace a material's colour by material name (e.g. the Wolf's grey for a brown bear). */
+  recolour?: Record<string, number[]>
+  /** Runs on each joined primitive (the bear reshapes the Wolf here). */
+  after?: (doc: Document, joined: Primitive) => void
+}
+
+export function joinQuaternius(doc: Document, name: string, opts: JoinOptions = {}) {
   const root = doc.getRoot()
   for (const mesh of root.listMeshes()) {
     const prims = mesh.listPrimitives()
@@ -26,7 +33,7 @@ export function joinQuaternius(doc: Document, name: string) {
         const el = new Array<number>(acc.getElementSize()).fill(0)
         for (let i = 0; i < n; i++) out[a].data.push(...acc.getElement(i, el))
       }
-      const c = p.getMaterial()?.getBaseColorFactor() ?? [1, 1, 1, 1]
+      const c = opts.recolour?.[p.getMaterial()?.getName() ?? ''] ?? p.getMaterial()?.getBaseColorFactor() ?? [1, 1, 1, 1]
       for (let i = 0; i < n; i++) colors.push(c[0], c[1], c[2])
       const idx = p.getIndices()!.getArray()!
       for (const i of idx) indices.push(i + base)
@@ -45,6 +52,7 @@ export function joinQuaternius(doc: Document, name: string) {
     joined.setMaterial(mat)
     for (const p of prims) p.dispose()
     mesh.addPrimitive(joined)
+    opts.after?.(doc, joined)
     console.log(`${name}: ${prims.length} parts -> 1, ${total} vertices, ${indices.length / 3} triangles`)
   }
 }

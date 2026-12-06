@@ -20,7 +20,8 @@ import { registerGameState } from '../debug/testHooks'
  * a handful of draw calls), and very far ones aren't drawn at all.
  */
 
-const url = (name: string) => `${import.meta.env.BASE_URL}models/animals/${name}.glb`
+export const animalModelUrl = (name: string) => `${import.meta.env.BASE_URL}models/animals/${name}.glb`
+const url = animalModelUrl
 const KINDS = {
   Cow: { length: 2.3, walk: 1.1 },
   Bull: { length: 2.6, walk: 1.0 },
@@ -52,7 +53,31 @@ const HERDS: Herd[] = [
 
 type State = 'graze' | 'idle' | 'walk'
 
-interface Animal {
+/**
+ * A herd animal you can ride (src/animals/state.ts). While it's claimed the herd copy
+ * is hidden and stands still; releasing it puts it where you got off.
+ */
+export interface Rideable {
+  kind: string
+  root: THREE.Group
+  heading: number
+  claimed: boolean
+}
+/** The live herd animals, for riding. Filled when <Animals/> mounts. */
+export const herdAnimals: Rideable[] = []
+
+/** The closest unclaimed herd animal of these kinds within reach, or null. */
+export function nearestRideable(kinds: readonly string[], x: number, z: number, within = Infinity): Rideable | null {
+  let best: Rideable | null = null, bd = within
+  for (const a of herdAnimals) {
+    if (a.claimed || !kinds.includes(a.kind)) continue
+    const d = Math.hypot(a.root.position.x - x, a.root.position.z - z)
+    if (d < bd) { bd = d; best = a }
+  }
+  return best
+}
+
+interface Animal extends Rideable {
   kind: Kind
   herd: Herd
   root: THREE.Group
@@ -155,7 +180,7 @@ export function Animals({ hm }: { hm: Heightmap }) {
         for (const clip of src.clips) actions[clip.name] = mixer.clipAction(clip)
         // Herd animals keep close together.
         const p = randomSpot(hm, herd, start, rand, 25)
-        const a: Animal = { kind, herd, root, mixer, actions, state: 'graze', timer: rand() * 10, target: p, speed: 0, heading: rand() * Math.PI * 2 }
+        const a: Animal = { kind, herd, root, mixer, actions, claimed: false, state: 'graze', timer: rand() * 10, target: p, speed: 0, heading: rand() * Math.PI * 2 }
         root.position.set(p[0], sampleHeight(hm, p[0], p[1]), p[1])
         root.rotation.y = a.heading
         play(a, 'Eating', 0)
@@ -166,7 +191,13 @@ export function Animals({ hm }: { hm: Heightmap }) {
     return list
   }, [hm, sources])
 
-  useEffect(() => () => animals.forEach((a) => a.mixer.stopAllAction()), [animals])
+  useEffect(() => {
+    herdAnimals.push(...animals)
+    return () => {
+      animals.forEach((a) => a.mixer.stopAllAction())
+      herdAnimals.length = 0
+    }
+  }, [animals])
   useEffect(
     () =>
       registerGameState('animals', () =>
@@ -183,6 +214,10 @@ export function Animals({ hm }: { hm: Heightmap }) {
     for (const m of Object.values(far)) m.count = 0
     for (const a of animals) {
       const pos = a.root.position
+      if (a.claimed) {
+        a.root.visible = false
+        continue
+      }
       const dCam = Math.hypot(camera.position.x - pos.x, camera.position.z - pos.z, camera.position.y - pos.y)
       a.root.visible = dCam < LOD_DIST
 
@@ -275,7 +310,7 @@ function bakePose(scene: THREE.Object3D, clips: THREE.AnimationClip[]) {
  * Black Angus: the pack's brown cow (and its bull) recoloured to a solid black
  * coat with a slight sheen, black polled-looking horns and a dark muzzle. Eyes stay.
  */
-function angus(geo: THREE.BufferGeometry, mat: THREE.MeshStandardMaterial) {
+export function angus(geo: THREE.BufferGeometry, mat: THREE.MeshStandardMaterial) {
   if (geo.userData.angus) return
   geo.userData.angus = true
   const c = geo.getAttribute('color') as THREE.BufferAttribute

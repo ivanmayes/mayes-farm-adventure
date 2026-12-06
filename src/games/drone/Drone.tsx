@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, type RefObject } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import { useRapier } from '@react-three/rapier'
 import * as THREE from 'three'
@@ -19,6 +19,8 @@ import { PAD, DRONE_COURSES } from './courses'
 import { droneAssist } from './assist'
 import { droneRun, droneShooting, guideTarget, DART } from './droneGames'
 import { gateCentre, travelDir } from '../course'
+import { BoostOrbs, DepthAids, DroneModel, DroneParticles, GhostDrone, ringAim, type RingAim } from './DroneVisuals'
+import { droneBoosts } from './boosts'
 
 /** Chase camera: metres behind and above the drone. */
 const CHASE = { dist: 4.2, height: 1.2 }
@@ -49,7 +51,8 @@ export function Drone({ hm }: { hm: Heightmap }) {
   }, [sim, world])
 
   const tmpTarget = useMemo(() => new THREE.Vector3(), [])
-  const st = useRef({ pitch: -CHASE_PITCH, camPos: new THREE.Vector3(), snap: true, bumps: 0, leafHits: 0, homing: false, ceiling: false, flash: 0, wasActive: false })
+  const tmpAim = useMemo<RingAim>(() => ({ hit: new THREE.Vector3(), off: 0, ahead: 0, inside: false }), [])
+  const st = useRef({ pitch: -CHASE_PITCH, camPos: new THREE.Vector3(), snap: true, bumps: 0, leafHits: 0, homing: false, ceiling: false, flash: 0, wasActive: false, baseFov: 0 })
   useEffect(() => registerGameState('drone', () => {
     const r2 = (n: number) => Math.round(n * 100) / 100
     return {
@@ -70,8 +73,17 @@ export function Drone({ hm }: { hm: Heightmap }) {
       target: guideTarget(hm, tmpTarget)?.toArray().map(r2) ?? null,
       leafHits: sim.leafHits,
       homing: sim.homing,
+      boosting: sim.boosting,
+      turbo: r2(sim.turboT),
+      tilt: [r2(sim.pitch), r2(sim.roll)],
+      boosts: droneBoosts.list.map((b) => [r2(b.x), r2(b.y), r2(b.z), b.away > 0 ? 0 : 1]),
+      boostsTaken: droneBoosts.taken,
+      ghost: !!droneRun.best,
+      fov: r2((camera as THREE.PerspectiveCamera).fov),
+      // The flight-path marker on the next ring: lined up (inside) or not, and how far off.
+      aim: (() => { const a = ringAim(sim, tmpAim); return a ? { inside: a.inside, off: r2(a.off), ahead: r2(a.ahead) } : null })(),
     }
-  }), [sim, hm, tmpTarget])
+  }), [sim, hm, tmpTarget, camera, tmpAim])
 
   // Tests: put the drone just before a ring of the running course (window.__drone.toRing(i)).
   useEffect(() => {
@@ -143,9 +155,17 @@ export function Drone({ hm }: { hm: Heightmap }) {
   // ---- Camera and see-through (the player leaves the camera alone while piloting) ----
   const tmp = useMemo(() => ({ fwd: new THREE.Vector3(), want: new THREE.Vector3(), look: new THREE.Vector3(), near: new THREE.Vector3() }), [])
   useFrame((_, rawDt) => {
-    if (!pilot.active) return
     const dt = Math.min(rawDt, 1 / 20)
     const s = st.current
+    // Speed feel: the view widens with speed, and a lot on boost.
+    const cam = camera as THREE.PerspectiveCamera
+    if (!s.baseFov) s.baseFov = cam.fov
+    const wantFov = pilot.active && pilot.camera === 'chase' ? s.baseFov + Math.min(sim.speed, 30) * 0.15 + (sim.boosting ? 12 : 0) : s.baseFov
+    if (Math.abs(cam.fov - wantFov) > 0.05) {
+      cam.fov += (wantFov - cam.fov) * (1 - Math.exp(-5 * dt))
+      cam.updateProjectionMatrix()
+    }
+    if (!pilot.active) return
     const fwd = aimDir(sim.yaw, s.pitch, tmp.fwd)
     if (pilot.camera === 'fpv') {
       camera.position.copy(sim.pos).addScaledVector(fwd, 0.3)
@@ -176,6 +196,10 @@ export function Drone({ hm }: { hm: Heightmap }) {
     <>
       <Pad hm={hm} />
       <DroneModel sim={sim} flash={st} />
+      <GhostDrone />
+      <BoostOrbs />
+      <DepthAids hm={hm} sim={sim} />
+      <DroneParticles hm={hm} sim={sim} />
       <GuideLine hm={hm} sim={sim} />
       <Crosshair sim={sim} />
     </>
@@ -196,55 +220,6 @@ function Pad({ hm }: { hm: Heightmap }) {
           <planeGeometry args={[w, d]} />
           <meshBasicMaterial color="#f6f1e4" />
         </mesh>
-      ))}
-    </group>
-  )
-}
-
-const DRONE_SCALE = 1.4
-
-/** A small grey quad: body, four arms, spinning prop discs, red lights at the front, green at the back. */
-function DroneModel({ sim, flash }: { sim: DroneSim; flash: RefObject<{ flash: number }> }) {
-  const group = useRef<THREE.Group>(null)
-  const props = useRef<THREE.Mesh[]>([])
-  const body = useMemo(() => new THREE.MeshStandardMaterial({ color: '#6c7176', roughness: 0.5, metalness: 0.2 }), [])
-  const arms = useMemo(() => [[1, 1], [1, -1], [-1, 1], [-1, -1]] as const, [])
-  useFrame((_, dt) => {
-    const g = group.current
-    if (!g) return
-    g.position.copy(sim.pos)
-    g.rotation.set(0, 0, 0)
-    g.rotateY(sim.yaw)
-    g.rotateX(sim.pitch)
-    g.rotateZ(sim.roll)
-    const spin = pilot.active ? 60 : 0
-    for (const p of props.current) if (p) p.rotation.y += spin * dt
-    body.emissive.setRGB((flash.current?.flash ?? 0) * 2, 0, 0)
-    g.visible = !(pilot.active && pilot.camera === 'fpv')
-  })
-  return (
-    <group ref={group} scale={DRONE_SCALE}>
-      <mesh material={body} castShadow>
-        <boxGeometry args={[0.16, 0.07, 0.24]} />
-      </mesh>
-      <mesh position={[0, -0.01, -0.13]}>
-        <boxGeometry args={[0.06, 0.05, 0.04]} />
-        <meshStandardMaterial color="#1d2024" roughness={0.3} />
-      </mesh>
-      {arms.map(([x, z], i) => (
-        <group key={i} position={[x * 0.13, 0.01, z * 0.13]}>
-          <mesh material={body} rotation-y={Math.atan2(x, z)} position={[-x * 0.05, 0, -z * 0.05]}>
-            <boxGeometry args={[0.025, 0.02, 0.16]} />
-          </mesh>
-          <mesh ref={(m) => { if (m) props.current[i] = m }} position={[0, 0.03, 0]}>
-            <cylinderGeometry args={[0.075, 0.075, 0.004, 20]} />
-            <meshBasicMaterial color="#d9dde0" transparent opacity={0.35} depthWrite={false} />
-          </mesh>
-          <mesh position={[0, -0.02, 0]}>
-            <sphereGeometry args={[0.012, 8, 6]} />
-            <meshBasicMaterial color={z < 0 ? '#ff3b30' : '#34e05a'} />
-          </mesh>
-        </group>
       ))}
     </group>
   )

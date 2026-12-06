@@ -434,7 +434,7 @@ export function addPoints(n: number, callout?: string) {
 }
 
 export function setScore(n: number) {
-  if (!run) return
+  if (!run || run.score === n) return
   run.score = n
   useActivityHud.setState({ score: n })
 }

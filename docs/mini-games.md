@@ -57,6 +57,10 @@ Share one object between a game's modes (see `BOUNCE_DIFFICULTY` in `trampoline/
 - e2e: `tests/e2e/games.spec.ts` "the start card keeps a best per level" is the pattern.
 - Aim and throw, projectiles, targets, courses, events, effects and player clips: see the
   table in README "Mini games".
+- **Playing as an animal** (`src/games/animals/` are the examples): call `becomeAnimal(id)` in
+  `onStart`, use `animalGameControls(id)` as the strip (free play uses `animalControls(id)`, which adds the "be you again" and "animals" buttons), and listen for `animal:jump` / `animal:land`
+  (where a pounce, flap or strike left the ground and came down). `animalState.senseT > 0` while the
+  player senses (Q / pad B). Simple props (barrels, bales, hives, mice) come from `props.ts`.
 
 ## Several games on one ring
 
