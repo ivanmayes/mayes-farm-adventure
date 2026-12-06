@@ -1,0 +1,138 @@
+/**
+ * Builds public/models/wildlife/<id>.glb and manifest.json for the wildlife
+ * system (src/wildlife/). Works with whatever sources are present; species whose
+ * model isn't built are simply not seeded in the game.
+ *
+ *   npm run models:wildlife -- --quaternius "<Ultimate Animated Animals>/glTF" --downloads ~/Downloads/wildlife
+ *
+ * Sources:
+ *   --quaternius  Quaternius Ultimate Animated Animal Pack glTF folder (CC0): Fox.gltf -> fox,
+ *                 Wolf.gltf -> wolf (tinted tan in the game for the coyote).
+ *   --downloads   a folder of free downloads named after the model id, .glb or .gltf:
+ *                 elk, squirrel, bird, crow, vulture, owl, bear, skunk, heron (Sketchfab WildPoly3D,
+ *                 WildMesh_3D and others) and rabbit, raccoon, frog, bat, rat (Quaternius on Poly Pizza).
+ * The deer and stag reuse public/models/animals/Deer.glb and Stag.glb (no copy).
+ *
+ * The manifest keeps earlier entries, so the two kinds of source can be built on different days.
+ * For each model it records the clips and which clip plays each shared verb (idle, eat, walk, run,
+ * fly, glide, dead), and the body length.
+ */
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { basename, extname, join, resolve } from 'node:path'
+import { NodeIO, type Document } from '@gltf-transform/core'
+import { ALL_EXTENSIONS } from '@gltf-transform/extensions'
+import { dedup, getBounds, prune, resample } from '@gltf-transform/functions'
+import { MeshoptDecoder, MeshoptEncoder } from 'meshoptimizer'
+import { joinQuaternius } from './quaternius'
+
+const VERBS = ['idle', 'eat', 'walk', 'run', 'fly', 'glide', 'dead'] as const
+type Verb = (typeof VERBS)[number]
+/** Clip-name patterns per verb, first match wins. */
+const VERB_PATTERNS: Record<Verb, RegExp[]> = {
+  idle: [/^idle$/i, /^idle[_ ]?0?1$/i, /idle(?!.*(hit|react|jump))/i, /stand/i],
+  eat: [/eat/i, /graze/i, /peck/i, /idle[_ ]?2.*low|headlow/i],
+  walk: [/^walk$/i, /walk(?!.*back)/i, /hop/i],
+  run: [/gallop$/i, /^run$/i, /run|gallop|trot/i, /jump/i],
+  fly: [/^fly$/i, /fly|flap|flight/i],
+  glide: [/glide|soar/i, /fly/i],
+  dead: [/death|dead|die|lie/i],
+}
+/** Quaternius pack animals built here, and the clips kept. */
+const QUATERNIUS: Record<string, string> = { Fox: 'fox', Wolf: 'wolf' }
+const QUATERNIUS_CLIPS = new Set(['Eating', 'Walk', 'Idle', 'Idle_2_HeadLow', 'Gallop'])
+/** Ids accepted from the downloads folder. */
+const DOWNLOAD_IDS = ['elk', 'squirrel', 'bird', 'crow', 'eagle', 'vulture', 'owl', 'bear', 'skunk', 'heron', 'rabbit', 'raccoon', 'frog', 'bat', 'rat']
+/** Models already in the game, used as they are. */
+const EXISTING: Record<string, string> = { deer: '../animals/Deer.glb', stag: '../animals/Stag.glb' }
+
+interface ManifestModel {
+  file: string
+  clips: string[]
+  verbs: Partial<Record<Verb, string>>
+  /** Longest horizontal size of the model as built, metres (before the game scales it). */
+  length: number
+  source: string
+}
+
+const args = process.argv.slice(2)
+const arg = (name: string) => {
+  const i = args.findIndex((a) => a === `--${name}` || a.startsWith(`--${name}=`))
+  if (i < 0) return undefined
+  return args[i].includes('=') ? args[i].split('=')[1] : args[i + 1]
+}
+const outDir = resolve(arg('out') ?? 'public/models/wildlife')
+mkdirSync(outDir, { recursive: true })
+const manifestPath = join(outDir, 'manifest.json')
+const manifest: { models: Record<string, ManifestModel> } = existsSync(manifestPath) ? JSON.parse(readFileSync(manifestPath, 'utf8')) : { models: {} }
+
+await MeshoptEncoder.ready
+await MeshoptDecoder.ready
+const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.encoder': MeshoptEncoder, 'meshopt.decoder': MeshoptDecoder })
+
+function verbsFor(clips: string[]) {
+  const verbs: Partial<Record<Verb, string>> = {}
+  for (const v of VERBS) {
+    for (const re of VERB_PATTERNS[v]) {
+      const hit = clips.find((c) => re.test(c))
+      if (hit) { verbs[v] = hit; break }
+    }
+  }
+  return verbs
+}
+
+function describe(doc: Document, file: string, source: string): ManifestModel {
+  const root = doc.getRoot()
+  const clips = root.listAnimations().map((a) => a.getName())
+  const scene = root.getDefaultScene() ?? root.listScenes()[0]
+  const { min, max } = getBounds(scene)
+  return { file, clips, verbs: verbsFor(clips), length: +Math.max(max[0] - min[0], max[2] - min[2]).toFixed(3), source }
+}
+
+// ---- Existing farm models ----
+for (const [id, file] of Object.entries(EXISTING)) {
+  const path = join(outDir, file)
+  if (!existsSync(path)) continue
+  manifest.models[id] = describe(await io.read(path), file, 'Quaternius Ultimate Animated Animal Pack (CC0), see models/animals')
+}
+
+// ---- Quaternius pack ----
+const qDir = arg('quaternius')
+if (qDir) {
+  for (const [name, id] of Object.entries(QUATERNIUS)) {
+    const src = join(qDir, `${name}.gltf`)
+    if (!existsSync(src)) { console.log(`skip ${id}: no ${src}`); continue }
+    const doc = await io.read(src)
+    for (const a of doc.getRoot().listAnimations()) if (!QUATERNIUS_CLIPS.has(a.getName())) a.dispose()
+    joinQuaternius(doc, name)
+    // No meshopt quantization: it moves positions into the node transform, which skinning ignores.
+    await doc.transform(resample(), prune(), dedup())
+    await io.write(join(outDir, `${id}.glb`), doc)
+    manifest.models[id] = describe(doc, `${id}.glb`, `Quaternius Ultimate Animated Animal Pack (CC0): ${name}.gltf`)
+    console.log(`${id}: ${manifest.models[id].clips.join(', ')}`)
+  }
+}
+
+// ---- Free downloads (Sketchfab, Poly Pizza) ----
+const dlDir = arg('downloads')
+if (dlDir) {
+  for (const f of readdirSync(dlDir)) {
+    const ext = extname(f).toLowerCase()
+    const id = basename(f, extname(f)).toLowerCase()
+    if ((ext !== '.glb' && ext !== '.gltf') || !DOWNLOAD_IDS.includes(id)) continue
+    const doc = await io.read(join(dlDir, f))
+    const root = doc.getRoot()
+    // Keep the clips the game can use when there are many.
+    const anims = root.listAnimations()
+    if (anims.length > 12) {
+      const keep = new Set(Object.values(verbsFor(anims.map((a) => a.getName()))))
+      for (const a of anims) if (!keep.has(a.getName())) a.dispose()
+    }
+    await doc.transform(resample(), prune(), dedup())
+    await io.write(join(outDir, `${id}.glb`), doc)
+    manifest.models[id] = describe(doc, `${id}.glb`, `free download: ${f}`)
+    console.log(`${id}: ${manifest.models[id].clips.join(', ')}`)
+  }
+}
+
+writeFileSync(manifestPath, JSON.stringify(manifest, null, 2) + '\n')
+console.log(`manifest: ${Object.keys(manifest.models).join(', ')}`)

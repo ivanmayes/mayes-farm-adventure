@@ -1,0 +1,78 @@
+{
+  "models": {
+    "deer": {
+      "file": "../animals/Deer.glb",
+      "clips": [
+        "Eating",
+        "Gallop",
+        "Idle",
+        "Idle_2",
+        "Idle_Headlow",
+        "Walk"
+      ],
+      "verbs": {
+        "idle": "Idle",
+        "eat": "Eating",
+        "walk": "Walk",
+        "run": "Gallop"
+      },
+      "length": 4.397,
+      "source": "Quaternius Ultimate Animated Animal Pack (CC0), see models/animals"
+    },
+    "stag": {
+      "file": "../animals/Stag.glb",
+      "clips": [
+        "Eating",
+        "Gallop",
+        "Idle",
+        "Idle_2",
+        "Idle_Headlow",
+        "Walk"
+      ],
+      "verbs": {
+        "idle": "Idle",
+        "eat": "Eating",
+        "walk": "Walk",
+        "run": "Gallop"
+      },
+      "length": 4.837,
+      "source": "Quaternius Ultimate Animated Animal Pack (CC0), see models/animals"
+    },
+    "fox": {
+      "file": "fox.glb",
+      "clips": [
+        "Eating",
+        "Gallop",
+        "Idle",
+        "Idle_2_HeadLow",
+        "Walk"
+      ],
+      "verbs": {
+        "idle": "Idle",
+        "eat": "Eating",
+        "walk": "Walk",
+        "run": "Gallop"
+      },
+      "length": 5.883,
+      "source": "Quaternius Ultimate Animated Animal Pack (CC0): Fox.gltf"
+    },
+    "wolf": {
+      "file": "wolf.glb",
+      "clips": [
+        "Eating",
+        "Gallop",
+        "Idle",
+        "Idle_2_HeadLow",
+        "Walk"
+      ],
+      "verbs": {
+        "idle": "Idle",
+        "eat": "Eating",
+        "walk": "Walk",
+        "run": "Gallop"
+      },
+      "length": 5.553,
+      "source": "Quaternius Ultimate Animated Animal Pack (CC0): Wolf.gltf"
+    }
+  }
+}
