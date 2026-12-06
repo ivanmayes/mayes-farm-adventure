@@ -50,6 +50,14 @@ export interface DroneControls {
 
 export const NO_CONTROLS: DroneControls = { moveX: 0, moveY: 0, turn: 0, vertical: 0, boost: false }
 
+/** Unit look direction for a heading (yaw, 0 = north) tipped up by `pitch` radians. */
+export function aimDir(yaw: number, pitch: number, out = new THREE.Vector3()) {
+  const cp = Math.cos(pitch)
+  return out.set(-Math.sin(yaw) * cp, Math.sin(pitch), -Math.cos(yaw) * cp)
+}
+
+const DRONE_GROUPS = groups(GROUP_DRONE, GROUP_WORLD | GROUP_VEHICLE)
+
 export class DroneSim {
   readonly collider: RAPIER.Collider
   readonly controller: RAPIER.KinematicCharacterController
@@ -78,11 +86,14 @@ export class DroneSim {
   readonly home = new THREE.Vector2()
   private readonly hm: Heightmap
   private readonly crowns: CrownIndex
+  private readonly notSelf: (c: RAPIER.Collider) => boolean
 
   constructor(R: Rapier, world: RAPIER.World, hm: Heightmap, home: { x: number; z: number }) {
     this.hm = hm
     this.home.set(home.x, home.z)
-    this.collider = world.createCollider(R.ColliderDesc.ball(DRONE.radius).setCollisionGroups(groups(GROUP_DRONE, GROUP_WORLD | GROUP_VEHICLE)))
+    this.collider = world.createCollider(R.ColliderDesc.ball(DRONE.radius).setCollisionGroups(DRONE_GROUPS))
+    const self = this.collider
+    this.notSelf = (h) => h.handle !== self.handle
     const c = world.createCharacterController(0.02)
     c.setUp({ x: 0, y: 1, z: 0 })
     c.setSlideEnabled(true)
@@ -145,7 +156,8 @@ export class DroneSim {
       this.vel.x += ((hx / hl) * DRONE.homeSpeed - this.vel.x) * k
       this.vel.z += ((hz / hl) * DRONE.homeSpeed - this.vel.z) * k
       this.vel.y += (0 - this.vel.y) * k
-      this.yaw += Math.atan2(Math.sin(Math.atan2(-hx, -hz) - this.yaw), Math.cos(Math.atan2(-hx, -hz) - this.yaw)) * k
+      const homeYaw = Math.atan2(-hx, -hz)
+      this.yaw += Math.atan2(Math.sin(homeYaw - this.yaw), Math.cos(homeYaw - this.yaw)) * k
     } else if (assist === 'easy') {
       const E = DRONE.easy
       const top = (c.boost ? E.boost : E.speed) * slow
@@ -161,8 +173,9 @@ export class DroneSim {
     } else {
       const P = DRONE.pro
       // The sticks tilt the drone; tilt pushes it along, drag slows it a little.
-      const ax = (fwd.x * c.moveY + right.x * c.moveX) * 9.81 * Math.tan(P.maxTilt) * (c.boost ? 1.4 : 1)
-      const az = (fwd.z * c.moveY + right.z * c.moveX) * 9.81 * Math.tan(P.maxTilt) * (c.boost ? 1.4 : 1)
+      const push = 9.81 * Math.tan(P.maxTilt) * (c.boost ? 1.4 : 1)
+      const ax = (fwd.x * c.moveY + right.x * c.moveX) * push
+      const az = (fwd.z * c.moveY + right.z * c.moveX) * push
       this.vel.x += (ax - this.vel.x * P.drag) * dt
       this.vel.z += (az - this.vel.z * P.drag) * dt
       this.vel.y += (c.vertical * P.climbAccel - this.vel.y * P.climbDrag) * dt
@@ -177,8 +190,7 @@ export class DroneSim {
 
     // Move, sliding along whatever it touches.
     const want = tmp.want.copy(this.vel).multiplyScalar(dt)
-    const self = this.collider
-    this.controller.computeColliderMovement(self, want, undefined, groups(GROUP_DRONE, GROUP_WORLD | GROUP_VEHICLE), (h) => h.handle !== self.handle)
+    this.controller.computeColliderMovement(this.collider, want, undefined, DRONE_GROUPS, this.notSelf)
     const mv = this.controller.computedMovement()
     this.pos.x += mv.x
     this.pos.y += mv.y
@@ -245,15 +257,18 @@ const CONIFER = new Set(TREE_MODELS.map((n, i) => (n.startsWith('Pine') ? i : -1
 export function crownIndex(hm: Heightmap): CrownIndex {
   let idx = crownCache.get(hm)
   if (idx) return idx
-  const grid = new Map<string, [cx: number, cy: number, cz: number, rh: number, rv: number][]>()
+  type Crown = [cx: number, cy: number, cz: number, rh: number, rv: number]
+  const grid = new Map<number, Crown[]>()
+  const EMPTY: Crown[] = []
+  const key = (gx: number, gz: number) => (gx + 2048) * 4096 + (gz + 2048)
   for (const t of placeTrees(treeSpots(hm))) {
     if (BARE.has(t.model)) continue
     const h = 7 * t.scale
     const conifer = CONIFER.has(t.model)
-    const crown: [number, number, number, number, number] = conifer
+    const crown: Crown = conifer
       ? [t.spot.x, t.spot.y + h * 0.5, t.spot.z, h * 0.16, h * 0.4]
       : [t.spot.x, t.spot.y + h * 0.68, t.spot.z, h * 0.24 * t.spread, h * 0.28]
-    const k = `${Math.floor(t.spot.x / CELL)},${Math.floor(t.spot.z / CELL)}`
+    const k = key(Math.floor(t.spot.x / CELL), Math.floor(t.spot.z / CELL))
     let cell = grid.get(k)
     if (!cell) grid.set(k, (cell = []))
     cell.push(crown)
@@ -262,7 +277,7 @@ export function crownIndex(hm: Heightmap): CrownIndex {
     inside(x, y, z) {
       const gx = Math.floor(x / CELL), gz = Math.floor(z / CELL)
       for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
-        for (const [cx, cy, cz, rh, rv] of grid.get(`${gx + dx},${gz + dz}`) ?? []) {
+        for (const [cx, cy, cz, rh, rv] of grid.get(key(gx + dx, gz + dz)) ?? EMPTY) {
           const u = (x - cx) / rh, v = (y - cy) / rv, w = (z - cz) / rh
           if (u * u + v * v + w * w < 1) return true
         }

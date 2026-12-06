@@ -10,7 +10,7 @@ import { seeThrough } from '../../scene/seeThrough'
 import { sfx } from '../../audio/sfx'
 import { activeRun, shout } from '../activities'
 import { fx } from '../fx'
-import { DroneSim, NO_CONTROLS, type DroneControls } from './sim'
+import { DroneSim, aimDir, NO_CONTROLS, type DroneControls } from './sim'
 import { pilot } from './pilot'
 import { PAD, DRONE_COURSES } from './courses'
 import { droneAssist } from './assist'
@@ -19,6 +19,8 @@ import { gateCentre, travelDir } from '../course'
 
 /** Chase camera: metres behind and above the drone. */
 const CHASE = { dist: 4.2, height: 1.2 }
+/** Chase cam looks down this much (rad); the aim pitch adds it back so darts fly where the camera points. */
+const CHASE_PITCH = 0.18
 /** See-through hole radius around the line from the camera to the drone, metres. */
 const CUTOUT = 1.6
 /** The crosshair sits where a dart would be this far out. */
@@ -43,7 +45,7 @@ export function Drone({ hm }: { hm: Heightmap }) {
     }
   }, [sim, world])
 
-  const st = useRef({ pitch: -0.18, camPos: new THREE.Vector3(), snap: true, bumps: 0, leafHits: 0, homing: false, ceiling: false, flash: 0, wasActive: false })
+  const st = useRef({ pitch: -CHASE_PITCH, camPos: new THREE.Vector3(), snap: true, bumps: 0, leafHits: 0, homing: false, ceiling: false, flash: 0, wasActive: false })
   useEffect(() => registerGameState('drone', () => {
     const r2 = (n: number) => Math.round(n * 100) / 100
     return {
@@ -91,7 +93,7 @@ export function Drone({ hm }: { hm: Heightmap }) {
       droneShooting.held = false
       return
     }
-    if (!s.wasActive) { s.wasActive = true; s.snap = true; s.pitch = -0.18; s.bumps = sim.bumps; s.leafHits = sim.leafHits }
+    if (!s.wasActive) { s.wasActive = true; s.snap = true; s.pitch = -CHASE_PITCH; s.bumps = sim.bumps; s.leafHits = sim.leafHits }
     const inp = frameInput
     const a = inp.actions
     // F / pad Y: chase or nose camera. (A quick double tap of Space or A also sends it: that's just climbing.)
@@ -103,7 +105,7 @@ export function Drone({ hm }: { hm: Heightmap }) {
       : NO_CONTROLS
     sim.step(dt, c, droneAssist())
     droneShooting.held = running && inp.fireHeld
-    droneShooting.pitch = pilot.camera === 'fpv' ? s.pitch : s.pitch + 0.18
+    droneShooting.pitch = pilot.camera === 'fpv' ? s.pitch : s.pitch + CHASE_PITCH
 
     // Feedback: knocks, leaves, limits.
     if (sim.bumps > s.bumps) { sfx.thunk(0.8); s.flash = 0.35 }
@@ -123,8 +125,7 @@ export function Drone({ hm }: { hm: Heightmap }) {
     if (!pilot.active) return
     const dt = Math.min(rawDt, 1 / 20)
     const s = st.current
-    const cp = Math.cos(s.pitch)
-    const fwd = tmp.fwd.set(-Math.sin(sim.yaw) * cp, Math.sin(s.pitch), -Math.cos(sim.yaw) * cp)
+    const fwd = aimDir(sim.yaw, s.pitch, tmp.fwd)
     if (pilot.camera === 'fpv') {
       camera.position.copy(sim.pos).addScaledVector(fwd, 0.3)
       camera.lookAt(tmp.look.copy(camera.position).add(fwd))
@@ -155,7 +156,7 @@ export function Drone({ hm }: { hm: Heightmap }) {
       <Pad hm={hm} />
       <DroneModel sim={sim} flash={st} />
       <GuideLine hm={hm} sim={sim} />
-      <Crosshair sim={sim} pitch={st} />
+      <Crosshair sim={sim} />
     </>
   )
 }
@@ -238,15 +239,16 @@ function GuideLine({ hm, sim }: { hm: Heightmap; sim: DroneSim }) {
     l.renderOrder = 21
     return l
   }, [])
-  const target = useMemo(() => new THREE.Vector3(), [])
+  const v = useMemo(() => ({ target: new THREE.Vector3(), d: new THREE.Vector3(), from: new THREE.Vector3() }), [])
   useFrame(() => {
+    const target = v.target
     const t = pilot.active ? guideTarget(hm, target) : null
     line.visible = !!t && pilot.camera === 'chase'
     if (!t) return
     const pos = line.geometry.attributes.position as THREE.BufferAttribute
     // Start a little ahead of the drone so the line doesn't sit on top of it.
-    const d = t.clone().sub(sim.pos)
-    const from = sim.pos.clone().addScaledVector(d, Math.min(0.9, 0.8 / Math.max(d.length(), 0.01)))
+    const d = v.d.copy(t).sub(sim.pos)
+    const from = v.from.copy(sim.pos).addScaledVector(d, Math.min(0.9, 0.8 / Math.max(d.length(), 0.01)))
     pos.setXYZ(0, from.x, from.y, from.z)
     pos.setXYZ(1, t.x, t.y, t.z)
     pos.needsUpdate = true
@@ -256,21 +258,19 @@ function GuideLine({ hm, sim }: { hm: Heightmap; sim: DroneSim }) {
 }
 
 /** Balloon Pop: a ring where the darts are going. */
-function Crosshair({ sim, pitch }: { sim: DroneSim; pitch: RefObject<{ pitch: number }> }) {
+function Crosshair({ sim }: { sim: DroneSim }) {
   const mesh = useMemo(() => {
     const m = new THREE.Mesh(new THREE.RingGeometry(0.35, 0.5, 32), new THREE.MeshBasicMaterial({ color: '#f6f1e4', depthTest: false, transparent: true, opacity: 0.9, side: THREE.DoubleSide }))
     m.renderOrder = 22
     m.frustumCulled = false
     return m
   }, [])
+  const aim = useMemo(() => new THREE.Vector3(), [])
   const camera = useThree((s) => s.camera)
   useFrame(() => {
-    const id = activeRun()?.spec.id ?? ''
-    mesh.visible = pilot.active && id.startsWith('drone-balloons')
+    mesh.visible = pilot.active && (activeRun()?.spec.id ?? '').startsWith('drone-balloons')
     if (!mesh.visible) return
-    const p = pilot.camera === 'fpv' ? (pitch.current?.pitch ?? 0) : (pitch.current?.pitch ?? 0) + 0.18
-    const cp = Math.cos(p)
-    const fwd = new THREE.Vector3(-Math.sin(sim.yaw) * cp, Math.sin(p), -Math.cos(sim.yaw) * cp)
+    const fwd = aimDir(sim.yaw, droneShooting.pitch, aim)
     const time = CROSSHAIR_AT / DART.speed
     mesh.position.copy(sim.pos).addScaledVector(fwd, CROSSHAIR_AT)
     mesh.position.y -= 0.5 * DART.gravity * time * time

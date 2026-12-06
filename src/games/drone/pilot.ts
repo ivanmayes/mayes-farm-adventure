@@ -11,8 +11,6 @@ export const pilot = {
   active: false,
   sim: null as DroneSim | null,
   camera: 'chase' as DroneCamera,
-  /** Where the character looks while piloting: the drone. */
-  lookAt: { x: 0, z: 0 },
 }
 
 export function startPiloting() {

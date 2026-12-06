@@ -20,7 +20,7 @@ import { mulberry32 } from '../../world/geometry'
 import { DRONE_COURSES, PAD, RING_RADIUS, droneCourse, type DroneCourseSpec } from './courses'
 import { pilot, startPiloting, stopPiloting } from './pilot'
 import { droneAssist, registerDroneAssistSign, useDroneAssist } from './assist'
-import type { Assist, DroneSim } from './sim'
+import { aimDir, type Assist, type DroneSim } from './sim'
 
 /** Start rings around the pad, metres from its centre. */
 export const START_RING_RADIUS = 1.6
@@ -55,6 +55,9 @@ export const droneRun = {
   /** All rings done: land on the pad to stop the clock. */
   landing: false,
 }
+
+/** Set by Drone.tsx (or a test) each frame: fire held, and the aim pitch. */
+export const droneShooting = { held: false, pitch: 0 }
 
 /** Where the guide line points: the next ring, or the pad when it's time to land. */
 export function guideTarget(hm: Heightmap, out = new THREE.Vector3()): THREE.Vector3 | null {
@@ -175,7 +178,7 @@ const BALLOON_COLOURS = ['#e04a6a', '#f0c86a', '#4aa3e0', '#7ac35a', '#c46ae0', 
  * degrees of a balloon goes to it.
  */
 export function fireDart(sim: DroneSim, pitch: number, assist: Assist) {
-  const fwd = new THREE.Vector3(-Math.sin(sim.yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(sim.yaw) * Math.cos(pitch))
+  const fwd = aimDir(sim.yaw, pitch)
   const origin = sim.pos.clone().addScaledVector(fwd, 0.4)
   let dir = fwd
   if (assist === 'easy') {
@@ -247,8 +250,6 @@ function balloonPop(hm: Heightmap, assist: Assist): ActivitySpec {
   }
 }
 
-/** Set by Drone.tsx (or a test) each frame: fire held, and the aim pitch. */
-export const droneShooting = { held: false, pitch: 0 }
 
 /** The sign and the four drone games, re-registered under Pro ids when the sign switches to Pro. */
 export function registerDroneGames(hm: Heightmap): () => void {
