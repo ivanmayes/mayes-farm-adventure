@@ -28,7 +28,7 @@ export function MoleView({ hm }: { hm: Heightmap }) {
   const peeker = useMemo(() => buildMole(), [])
   const hawk = useMemo(() => buildHawk(), [])
   const shadow = useMemo(() => {
-    const m = new THREE.Mesh(new THREE.CircleGeometry(0.9, 24), new THREE.MeshBasicMaterial({ color: '#1e1a14', transparent: true, opacity: 0.35, depthWrite: false }))
+    const m = new THREE.Mesh(new THREE.CircleGeometry(0.9, 24), new THREE.MeshBasicMaterial({ color: '#1e1a14', transparent: true, opacity: 0.35, depthWrite: false, depthTest: false }))
     m.rotation.x = -Math.PI / 2
     m.renderOrder = 2
     return m
@@ -53,6 +53,16 @@ export function MoleView({ hm }: { hm: Heightmap }) {
     hills: mole.sim?.hillCount ?? 0,
     ridge: mole.sim?.trailCount ?? 0,
     wormsAlive: mole.worms ? mole.worms.list.filter((w) => w.alive).length : 0,
+    nearestWorm: (() => {
+      const sim = mole.sim
+      if (!sim || !mole.worms) return null
+      let best: { dx: number; dz: number; d: number } | null = null
+      for (const w of mole.worms.list) {
+        const d = Math.hypot(w.x - sim.x, w.z - sim.z)
+        if (w.alive && (!best || d < best.d)) best = { dx: Math.round((w.x - sim.x) * 10) / 10, dz: Math.round((w.z - sim.z) * 10) / 10, d: Math.round(d * 10) / 10 }
+      }
+      return best
+    })(),
     hawk: mole.hawk.state,
     swoops: mole.hawk.swoops,
     deep: mole.deep ? { r: mole.deep.mole.r, c: mole.deep.mole.c, eaten: mole.deep.eaten, found: mole.deep.found } : null,
@@ -140,7 +150,8 @@ export function MoleView({ hm }: { hm: Heightmap }) {
       const target = new THREE.Vector3(sim.x, sim.ground() + 0.25, sim.z)
       const cp = Math.cos(mole.camPitch)
       const off = new THREE.Vector3(Math.sin(mole.camYaw) * cp, -Math.sin(mole.camPitch), Math.cos(mole.camYaw) * cp)
-      const want = target.clone().addScaledVector(off, 2.8)
+      // Far and high enough to see over the standing hay (0.6-0.9 m) on the hay field.
+      const want = target.clone().addScaledVector(off, 3.6)
       want.y = Math.max(want.y, sampleHeight(hm, want.x, want.z) + 0.35)
       if (c.snap) { c.pos.copy(want); c.target.copy(target) }
       else { c.pos.lerp(want, 1 - Math.exp(-dt * 12)); c.target.lerp(target, 1 - Math.exp(-dt * 16)) }
@@ -244,7 +255,7 @@ function buildHawk() {
  * pair of points in the same run. Written incrementally.
  */
 class Ridge {
-  static readonly PROFILE: [number, number][] = [[-0.25, -0.01], [-0.15, 0.05], [0, 0.085], [0.15, 0.05], [0.25, -0.01]]
+  static readonly PROFILE: [number, number][] = [[-0.2, -0.01], [-0.12, 0.04], [0, 0.065], [0.12, 0.04], [0.2, -0.01]]
   readonly mesh: THREE.Mesh
   private readonly pos: THREE.BufferAttribute
   private readonly col: THREE.BufferAttribute
@@ -369,6 +380,8 @@ class WormsView {
   private readonly pink: THREE.InstancedMesh
   private readonly gold: THREE.InstancedMesh
   private readonly rings: THREE.InstancedMesh
+  /** A glowing bead over each worm you can see, above the standing hay. */
+  private readonly beads: THREE.InstancedMesh
   private readonly m = new THREE.Matrix4()
   private readonly e = new THREE.Euler()
   private readonly q = new THREE.Quaternion()
@@ -385,16 +398,17 @@ class WormsView {
     this.gold = new THREE.InstancedMesh(geo, new THREE.MeshLambertMaterial({ color: '#f4c542', emissive: '#6b4c00' }), 8)
     const ring = new THREE.RingGeometry(0.35, 0.5, 24)
     ring.rotateX(-Math.PI / 2)
-    this.rings = new THREE.InstancedMesh(ring, new THREE.MeshBasicMaterial({ color: '#fff1a8', transparent: true, opacity: 0.6, depthWrite: false }), 32)
-    for (const m of [this.pink, this.gold, this.rings]) { m.count = 0; m.frustumCulled = false }
-    this.group.add(this.pink, this.gold, this.rings)
+    this.rings = new THREE.InstancedMesh(ring, new THREE.MeshBasicMaterial({ color: '#fff1a8', transparent: true, opacity: 0.6, depthWrite: false, depthTest: false }), 32)
+    this.beads = new THREE.InstancedMesh(new THREE.SphereGeometry(0.07, 10, 8), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.9 }), 32)
+    for (const m of [this.pink, this.gold, this.rings, this.beads]) { m.count = 0; m.frustumCulled = false }
+    this.group.add(this.pink, this.gold, this.rings, this.beads)
   }
 
   update(on: boolean, t: number) {
     const sim = mole.sim
     this.group.visible = on && !!sim
     if (!this.group.visible || !sim || !mole.worms) return
-    let np = 0, ng = 0, nr = 0
+    let np = 0, ng = 0, nr = 0, nb = 0
     for (const w of mole.worms.list) {
       if (!mole.worms.shown(w, sim.x, sim.z)) continue
       const y = sampleHeight(this.hm, w.x, w.z)
@@ -408,6 +422,12 @@ class WormsView {
         this.s.setScalar(1)
         mesh.setMatrixAt(i, this.m.compose(this.p, this.q.setFromEuler(this.e), this.s))
       }
+      if (nb < 32) {
+        this.p.set(w.x, y + 1.0 + 0.08 * Math.sin(t * 3 + w.id), w.z)
+        this.s.setScalar(w.gold ? 1.4 : 1)
+        this.beads.setMatrixAt(nb, this.m.compose(this.p, this.q.identity(), this.s))
+        this.beads.setColorAt(nb++, w.gold ? BEAD_GOLD : BEAD_PINK)
+      }
       if (d >= 4 && nr < 32) {
         this.p.set(w.x, y + 0.05, w.z)
         this.s.setScalar(1 + 0.25 * Math.sin(t * 4 + w.id))
@@ -417,6 +437,11 @@ class WormsView {
     this.pink.count = np
     this.gold.count = ng
     this.rings.count = nr
-    this.pink.instanceMatrix.needsUpdate = this.gold.instanceMatrix.needsUpdate = this.rings.instanceMatrix.needsUpdate = true
+    this.beads.count = nb
+    this.pink.instanceMatrix.needsUpdate = this.gold.instanceMatrix.needsUpdate = this.rings.instanceMatrix.needsUpdate = this.beads.instanceMatrix.needsUpdate = true
+    if (this.beads.instanceColor) this.beads.instanceColor.needsUpdate = true
   }
 }
+
+const BEAD_PINK = new THREE.Color('#ff9fb0')
+const BEAD_GOLD = new THREE.Color('#ffd34d')

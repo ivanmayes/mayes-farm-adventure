@@ -68,7 +68,7 @@ export const mole = {
   skipInput: false,
   /** Camera yaw the view keeps (radians, as Player's camYaw), and pitch (negative looks down). */
   camYaw: 0,
-  camPitch: -0.35,
+  camPitch: -0.6,
   /** A short line for the prompt ("Too hard: gravel"), and how long it stays. */
   message: '',
   messageT: 0,
@@ -122,7 +122,7 @@ export function becomeMole(x: number, z: number) {
   mole.deep = null
   mole.active = true
   mole.skipInput = true
-  mole.camPitch = -0.35
+  mole.camPitch = -0.6
   say('You are the mole! Find the worms.', 3)
   mole.host?.become()
   sfx.dig()
@@ -209,7 +209,7 @@ export function tickMole(dt: number, inp: MoleTickInput) {
 
   // Worms: round the den during the hunt, round the mole otherwise.
   const away = { x: sim.x, z: sim.z, minR: 3 }
-  if (mole.hunt) mole.worms.maintain(DEN.x, DEN.z, 30, 16, 2, away)
+  if (mole.hunt) mole.worms.maintain(DEN.x, DEN.z, 24, 20, 3, away)
   else mole.worms.maintain(sim.x, sim.z, 25, 10, 0, away)
   mole.worms.tick(dt)
   if (sim.under) {
@@ -230,7 +230,7 @@ export function tickMole(dt: number, inp: MoleTickInput) {
     const run = activeRun()
     const lose = mole.hunt && run ? Math.min(2, run.score) : 0
     if (lose > 0) addPoints(-lose, `The hawk snatched ${lose} worm${lose > 1 ? 's' : ''}!`)
-    say('Swoosh! Dig in when you see the shadow.', 3)
+    say(mole.dig!.at(sim.x, sim.z).level < 2 ? 'Swoosh! Dig in when you see the shadow.' : 'Swoosh! Scurry onto the grass and dig in.', 3)
     fx.puff(sim.x, sim.ground(), sim.z, 0.4)
     if (mole.dig!.at(sim.x, sim.z).level < 2) sim.dive()
     else sim.upFor = 0 // on gravel you can't dive: give a moment to scurry off before it comes back

@@ -8,7 +8,7 @@ export interface Worm { id: number; x: number; z: number; gold: boolean; alive: 
 
 export const WORMS = {
   /** A burrowing mole eats a worm this close, metres (storybook mole, generous). */
-  eatRadius: 0.9,
+  eatRadius: 1.0,
   /** Worms closer than this wiggle faintly on the soil. */
   nearRadius: 4,
   /** Worm sense shows every worm within this for `senseTime` seconds. */
