@@ -19,6 +19,7 @@ import { freezePlayer, playerRequests } from '../playerApi'
 import { player } from '../../player/motor'
 import { driveHelp, garage } from '../../vehicles/garage'
 import type { DriveControls, VehicleSim } from '../../vehicles/sim'
+import { stepGates } from './gates'
 import { bendAhead, cornerSpeed, fullLine, lookahead, nearestIndex } from './line'
 import { frameInput } from '../../controls/frameInput'
 import { useWorld } from '../../world/store'
@@ -131,6 +132,8 @@ function putRacer(hm: Heightmap, x: number, z: number, heading: number) {
 }
 
 const prevPos = new THREE.Vector3()
+/** When the last "missed gate" callout went up (run seconds). */
+let missAt = -9
 
 /** Easy's drive help: where along the course line you are. */
 const assist = { line: [] as [number, number][], i: 0 }
@@ -245,6 +248,7 @@ function startRace(hm: Heightmap, run: Run, c: CourseSpec, ride: Ride) {
   showCourse(raceState.cr)
   setStatus(statusLine())
   prevPos.set(NaN, NaN, NaN)
+  missAt = -9
 }
 
 function statusLine() {
@@ -293,9 +297,18 @@ function tickRace(hm: Heightmap, run: Run) {
   }
 
   if (Number.isFinite(prevPos.x)) {
-    const e = cr.update(prevPos, p)
-    if (e === 'gate' || e === 'lap' || e === 'finish') {
-      rec.splits.push(Math.round(run.elapsed * 100) / 100)
+    const e = stepGates(cr, prevPos, p, raceState.level, raceState.ride!.half)
+    if (e === 'miss') {
+      // Once every couple of seconds, so circling back by the gate doesn't spam it.
+      if (run.elapsed - missAt >= 2) {
+        missAt = run.elapsed
+        shout(`Missed gate ${cr.passed + 1}! Go back through it`)
+        sfx.thunk(0.3)
+      }
+    } else if (e) {
+      const t = Math.round(run.elapsed * 100) / 100
+      rec.splits.push(t)
+      if (e === 'skip') rec.splits.push(t)
       const split = raceState.ghost?.splits[rec.splits.length - 1]
       const vs = split !== undefined ? ` ${run.elapsed <= split ? '-' : '+'}${Math.abs(run.elapsed - split).toFixed(1)} s` : ''
       if (e === 'finish') {
