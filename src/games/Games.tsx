@@ -27,6 +27,7 @@ import { FishingView } from './fishing/FishingView'
 import { pilot } from './drone/pilot'
 import { RaceView } from './race/RaceView'
 import { JuiceView } from './JuiceView'
+import { setCelebrationAnchor } from './celebrate'
 
 function hudOnScreen() {
   const h = useActivityHud.getState()
@@ -48,6 +49,11 @@ export function Games({ hm }: { hm: Heightmap }) {
     initProjectiles(rapier, world, hm, () => (pilot.active && pilot.sim ? pilot.sim.collider : player.motor?.collider))
   }, [rapier, world, hm])
   useEffect(() => registerCatalog(hm), [hm])
+  // Board celebrations go off where you are (or your vehicle / drone).
+  useEffect(() => setCelebrationAnchor(() => {
+    const p = (pilot.active && pilot.sim ? pilot.sim.pos : null) ?? garage.driving?.pos ?? player.motor?.pos
+    return p ? { x: p.x, y: p.y, z: p.z } : null
+  }), [])
   // ?test only: let a browser test score and finish a run without playing it (tests/e2e/records.spec.ts).
   useEffect(() => {
     if (!TEST_MODE) return

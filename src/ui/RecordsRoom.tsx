@@ -3,6 +3,7 @@ import { create } from 'zustand'
 import { boardFor, formatValue, levelOf, scoredActivities, type ActivitySpec } from '../games/activities'
 import { BOARD_SIZE, OLD_RECORD, lastPlayed } from '../games/scoreboard'
 import { playerName } from '../games/players'
+import { UNLOCKS, unlockedBy } from '../games/unlocks'
 import { readPad, heldNow, BTN } from './hud/mapPad'
 import { useWorld } from '../world/store'
 import { sfx } from '../audio/sfx'
@@ -178,6 +179,13 @@ function Room() {
             </div>
           </div>
         )}
+        <footer className="records-unlocks" aria-label={`${me}'s unlocks`}>
+          <span className="records-unlocks-who">{me}</span>
+          {UNLOCKS.map((u) => {
+            const got = unlockedBy(me).includes(u.id)
+            return <span key={u.id} className={`records-unlock${got ? ' is-got' : ''}`} title={u.how}>{got ? u.name : `🔒 ${u.how}`}</span>
+          })}
+        </footer>
       </section>
     </div>
   )

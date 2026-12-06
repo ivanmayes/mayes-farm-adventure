@@ -148,6 +148,29 @@ check(nearestInteractable(1e4, 1e4) === null, 'no stray rings') // (the test gam
   const res = useActivityHud.getState().result!
   check(res.player === who.name && res.rank === 1 && res.record && boardFor(lvSpec, 'pro')[0].name === who.name, `a finished run lands on the family board under ${who.name}`)
   check(lastPlayed()?.id === 'test-levels' && lastPlayed()?.level === 'pro', 'the Records room will open on the game and level just played')
+  const { unlockedBy } = await import('../src/games/unlocks.ts')
+  check(['scarf-red', 'cape-blue', 'scarf-blue', 'cape-red', 'scarf-gold'].every((id) => unlockedBy(who.name).includes(id)), `records unlock rewards (${unlockedBy(who.name).join(', ')})`)
+  lvl = 'pro'; startActivity('test-levels'); addPoints(60); run(6)
+  check(useActivityHud.getState().result!.unlocked.length === 0, 'an unlock is only announced once')
+
+  // The chase line: what it takes to pass the leader on this level, then "New record!".
+  mem.set(SCORES_KEY('test-chase', null), JSON.stringify([{ name: 'Cora', value: 20, at: 1 }]))
+  registerActivity({ id: 'test-chase', name: 'Chase', blurb: '', scoring: 'points', duration: 10, countdown: 0, units: 'pts' })
+  startActivity('test-chase')
+  check(useActivityHud.getState().chase === '20 pts to beat Cora', `starts with the leader to chase ("${useActivityHud.getState().chase}")`)
+  addPoints(20)
+  check(useActivityHud.getState().chase === 'Tied with Cora!', 'level with the leader: tied')
+  addPoints(1)
+  check(useActivityHud.getState().chase === 'New record!' && useActivityHud.getState().chaseWon, 'passing the leader flips it to "New record!"')
+  cancelActivity()
+  check(useActivityHud.getState().chase === '', 'the chase line clears when the game ends')
+  registerActivity({ id: 'test-chase-t', name: 'ChaseT', blurb: '', scoring: 'time', duration: 60, countdown: 0 })
+  mem.set(SCORES_KEY('test-chase-t', null), JSON.stringify([{ name: 'Haw', value: 5, at: 1 }]))
+  startActivity('test-chase-t'); run(2)
+  check(/left to beat Haw$/.test(useActivityHud.getState().chase), `time games count down to the record ("${useActivityHud.getState().chase}")`)
+  run(4)
+  check(useActivityHud.getState().chase === 'Keep going!', 'past the record time: keep going')
+  cancelActivity()
 }
 
 // ---- Stones skip on a pond ----
