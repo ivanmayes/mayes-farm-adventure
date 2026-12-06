@@ -15,7 +15,7 @@ import { bluffRocks } from '../scene/Bluffs'
 import { baleTransforms } from '../scene/Fields'
 import { propPlacements } from '../scene/Props'
 import { TRAMPOLINES, matTop } from '../world/trampolines'
-import { powerPoles, POLE, GRAVEL_PILE, gravelPileBase } from '../world/farmDetails'
+import { powerPoles, POLE, GRAVEL_PILE, gravelPileBase, CLUTTER, HAY_RING, STOCK_TANK, STOCK_TRAILER, WRAPPED_BALE } from '../world/farmDetails'
 
 type Rapier = typeof RAPIER
 
@@ -153,6 +153,22 @@ export function buildStaticColliders(R: Rapier, world: RAPIER.World, hm: Heightm
     const [gx, gz] = GRAVEL_PILE.at
     const gy = gravelPileBase(hm)
     add('prop', R.ColliderDesc.cone(GRAVEL_PILE.height / 2, GRAVEL_PILE.radius).setTranslation(gx, gy + GRAVEL_PILE.height / 2, gz))
+  }
+
+  // Farm clutter placed from the aerial: ring feeders, the stock tank, the trailer, wrapped bales.
+  for (const c of CLUTTER) {
+    const [cx, cz] = c.at
+    const cy = sampleHeight(hm, cx, cz)
+    rq.setFromAxisAngle(new THREE.Vector3(0, 1, 0), -(c.heading ?? 0))
+    if (c.kind === 'hayRing') add('prop', R.ColliderDesc.cylinder(HAY_RING.height / 2, HAY_RING.radius + 0.05).setTranslation(cx, cy + HAY_RING.height / 2, cz))
+    else if (c.kind === 'stockTank') add('prop', R.ColliderDesc.cylinder(STOCK_TANK.height / 2, STOCK_TANK.radius).setTranslation(cx, cy + STOCK_TANK.height / 2, cz))
+    else if (c.kind === 'stockTrailer') {
+      const { length: L, width: W, height: H } = STOCK_TRAILER
+      add('prop', R.ColliderDesc.cuboid(L / 2 + 0.6, (H + 0.1) / 2, W / 2).setTranslation(cx, cy + 0.45 + (H + 0.1) / 2, cz).setRotation(rq))
+    } else {
+      const n = c.count ?? 3
+      add('prop', R.ColliderDesc.cuboid((n * WRAPPED_BALE.length) / 2, WRAPPED_BALE.radius, WRAPPED_BALE.radius).setTranslation(cx, cy + WRAPPED_BALE.radius, cz).setRotation(rq))
+    }
   }
 
   // Trampolines: a solid drum up to the mat, so you jump on and can't walk underneath.

@@ -3,7 +3,7 @@ import * as THREE from 'three'
 import { useLoader } from '@react-three/fiber'
 import type { Heightmap } from '../terrain/heightmap'
 import { sampleHeight } from '../terrain/heightmap'
-import { GRAVEL_PILE, gravelPileBase, HAY_GEAR, POLE, pipePanels, powerPoles } from '../world/farmDetails'
+import { CLUTTER, GRAVEL_PILE, gravelPileBase, HAY_GEAR, HAY_RING, POLE, pipePanels, powerPoles, STOCK_TANK, STOCK_TRAILER, WRAPPED_BALE } from '../world/farmDetails'
 import { mulberry32 } from '../world/geometry'
 
 /**
@@ -24,6 +24,12 @@ const M = {
   tine: new THREE.MeshStandardMaterial({ color: '#d6d2c4', roughness: 0.5, metalness: 0.4 }),
   teal: new THREE.MeshStandardMaterial({ color: '#2fa3a8', roughness: 0.5 }),
   yellow: new THREE.MeshStandardMaterial({ color: '#f2c12e', roughness: 0.5 }),
+  galv: new THREE.MeshStandardMaterial({ color: '#a7acad', roughness: 0.45, metalness: 0.6, flatShading: true, side: THREE.DoubleSide }),
+  water: new THREE.MeshStandardMaterial({ color: '#3d5a52', roughness: 0.1, metalness: 0.1 }),
+  hay: new THREE.MeshStandardMaterial({ color: '#b59b5a', roughness: 1, flatShading: true }),
+  hayEnd: new THREE.MeshStandardMaterial({ color: '#9c8447', roughness: 1, flatShading: true }),
+  wrap: new THREE.MeshStandardMaterial({ color: '#eeeeea', roughness: 0.35, flatShading: true }),
+  trailer: new THREE.MeshStandardMaterial({ color: '#d9dcdc', roughness: 0.4, metalness: 0.5, flatShading: true }),
 }
 
 // ------------------------------------------------------------------ power line
@@ -269,6 +275,133 @@ function PipeLots({ hm }: { hm: Heightmap }) {
   )
 }
 
+// ------------------------------------------------------------------ farm clutter
+
+function HayRing({ bale }: { bale?: boolean }) {
+  const { radius: r, height: h } = HAY_RING
+  const bars = 16
+  return (
+    <group>
+      {/* Two hoops of pipe and slanted bars between them, like a cattle ring feeder. */}
+      {[0.35, h].map((y) => (
+        <mesh key={y} position-y={y} rotation-x={Math.PI / 2} material={M.red} castShadow>
+          <torusGeometry args={[r, 0.04, 6, 24]} />
+        </mesh>
+      ))}
+      {Array.from({ length: bars }, (_, i) => {
+        const a = (i / bars) * Math.PI * 2
+        return (
+          <mesh key={i} position={[Math.cos(a) * r, h / 2 + 0.05, Math.sin(a) * r]} rotation={[0, -a, 0.25]} material={M.red}>
+            <cylinderGeometry args={[0.025, 0.025, h, 5]} />
+          </mesh>
+        )
+      })}
+      {bale && (
+        <mesh position-y={0.7} material={M.hay} castShadow receiveShadow>
+          <cylinderGeometry args={[0.85, 0.9, 1.3, 16]} />
+        </mesh>
+      )}
+      {/* Trampled hay round the ring. */}
+      <mesh position-y={0.03} rotation-x={-Math.PI / 2} material={M.hayEnd} receiveShadow>
+        <circleGeometry args={[r + 0.9, 20]} />
+      </mesh>
+    </group>
+  )
+}
+
+function StockTank() {
+  const { radius: r, height: h } = STOCK_TANK
+  return (
+    <group>
+      <mesh position-y={h / 2} material={M.galv} castShadow receiveShadow>
+        <cylinderGeometry args={[r, r, h, 24, 1, true]} />
+      </mesh>
+      <mesh position-y={h - 0.08} rotation-x={-Math.PI / 2} material={M.water}>
+        <circleGeometry args={[r - 0.02, 24]} />
+      </mesh>
+      <mesh position-y={h} rotation-x={Math.PI / 2} material={M.galv}>
+        <torusGeometry args={[r, 0.035, 5, 24]} />
+      </mesh>
+    </group>
+  )
+}
+
+function StockTrailer() {
+  const { length: L, width: W, height: H } = STOCK_TRAILER
+  const slats = 9
+  return (
+    <group>
+      {/* Box on the axles, slatted sides, gooseneck reaching forward over the hitch. */}
+      <mesh position={[0, 0.55, 0]} material={M.trailer} castShadow>
+        <boxGeometry args={[L, 0.2, W]} />
+      </mesh>
+      <mesh position={[0, H + 0.45, 0]} material={M.trailer} castShadow>
+        <boxGeometry args={[L, 0.08, W]} />
+      </mesh>
+      {[-1, 1].map((s) => (
+        <group key={s}>
+          <mesh position={[0, 1.1, s * (W / 2)]} material={M.trailer} castShadow>
+            <boxGeometry args={[L, 0.9, 0.05]} />
+          </mesh>
+          {Array.from({ length: slats }, (_, i) => (
+            <mesh key={i} position={[-L / 2 + ((i + 0.5) * L) / slats, 2.0, s * (W / 2)]} material={M.trailer}>
+              <boxGeometry args={[L / slats - 0.25, 0.5, 0.05]} />
+            </mesh>
+          ))}
+          <mesh position={[0, H + 0.2, s * (W / 2)]} material={M.trailer}>
+            <boxGeometry args={[L, 0.5, 0.05]} />
+          </mesh>
+        </group>
+      ))}
+      <mesh position={[-L / 2, 1.5, 0]} material={M.trailer} castShadow>
+        <boxGeometry args={[0.06, 1.9, W]} />
+      </mesh>
+      <mesh position={[L / 2, 1.5, 0]} material={M.trailer} castShadow>
+        <boxGeometry args={[0.06, 1.9, W]} />
+      </mesh>
+      <mesh position={[L / 2 + 1.0, 1.45, 0]} material={M.trailer} castShadow>
+        <boxGeometry args={[2.0, 0.5, 1.4]} />
+      </mesh>
+      <mesh position={[L / 2 + 1.7, 0.75, 0]} material={M.dark}>
+        <boxGeometry args={[0.15, 1.0, 0.15]} />
+      </mesh>
+      {[-0.6, 0.6].map((x) =>
+        [-1, 1].map((s) => (
+          <mesh key={`${x}${s}`} position={[x - 0.8, 0.38, s * (W / 2 - 0.05)]} rotation-x={Math.PI / 2} material={M.tyre}>
+            <cylinderGeometry args={[0.38, 0.38, 0.25, 12]} />
+          </mesh>
+        )),
+      )}
+    </group>
+  )
+}
+
+function WrappedBales({ count = 3 }: { count?: number }) {
+  const { radius: r, length: l } = WRAPPED_BALE
+  return (
+    <group>
+      {/* Tube-wrapped: bales touching end to end along the row, ends a little pinched. */}
+      {Array.from({ length: count }, (_, i) => (
+        <mesh key={i} position={[(i - (count - 1) / 2) * l, r, 0]} rotation-z={Math.PI / 2} material={M.wrap} castShadow receiveShadow>
+          <cylinderGeometry args={[r * 0.97, r * 0.97, l, 16]} />
+        </mesh>
+      ))}
+    </group>
+  )
+}
+
+function Clutter({ hm }: { hm: Heightmap }) {
+  return (
+    <group>
+      {CLUTTER.map((c, i) => (
+        <group key={i} position={[c.at[0], sampleHeight(hm, c.at[0], c.at[1]) - 0.04, c.at[1]]} rotation-y={-(c.heading ?? 0)}>
+          {c.kind === 'hayRing' ? <HayRing bale={c.bale} /> : c.kind === 'stockTank' ? <StockTank /> : c.kind === 'stockTrailer' ? <StockTrailer /> : <WrappedBales count={c.count} />}
+        </group>
+      ))}
+    </group>
+  )
+}
+
 export function FarmDetails({ hm }: { hm: Heightmap }) {
   return (
     <group>
@@ -276,6 +409,7 @@ export function FarmDetails({ hm }: { hm: Heightmap }) {
       <GravelPile hm={hm} />
       <HayGear hm={hm} />
       <PipeLots hm={hm} />
+      <Clutter hm={hm} />
     </group>
   )
 }

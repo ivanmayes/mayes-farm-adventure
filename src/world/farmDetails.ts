@@ -158,3 +158,29 @@ export function pipePanels(): { panels: PipePanel[]; gates: { hinge: Vec2; angle
   }
   return { panels, gates }
 }
+
+// ---------------------------------------------------------------- farm clutter (aerial)
+
+/**
+ * Small things that stand where the hi-res aerial (aerial-hi/mosaic-0.4m.jpg) shows them.
+ * `heading` is the long axis as an angle in the x/z plane (atan2(dz, dx)), 0 = east.
+ * Left out on purpose: a feeder frame (-141,-545) and a trailer (-171,-559) that sit in the
+ * lane ahead of the parked vehicles, and the vehicles the photo caught around the yard.
+ */
+export type ClutterKind = 'hayRing' | 'stockTank' | 'stockTrailer' | 'wrappedBales'
+export const CLUTTER: { kind: ClutterKind; at: Vec2; heading?: number; count?: number; bale?: boolean }[] = [
+  // Ring feeders, each with a round bale in it: one in the barn lot, one in the bare west lot.
+  { kind: 'hayRing', at: [-165.5, -580.5], bale: true },
+  { kind: 'hayRing', at: [-209, -577], bale: true },
+  // Round galvanized water tank on the barn lot's east side.
+  { kind: 'stockTank', at: [-143, -577] },
+  // White gooseneck stock trailer parked on the grass west of the house, nose (gooseneck) to the south-east.
+  { kind: 'stockTrailer', at: [-201, -513.5], heading: Math.atan2(1, 1) },
+  // Two short rows of white tube-wrapped bales beside it.
+  { kind: 'wrappedBales', at: [-206.1, -528.3], heading: Math.atan2(4.5, 1.8), count: 3 },
+  { kind: 'wrappedBales', at: [-204.1, -528.7], heading: Math.atan2(4.5, 1.8), count: 3 },
+]
+export const HAY_RING = { radius: 1.25, height: 1.2 }
+export const STOCK_TANK = { radius: 1.2, height: 0.7 }
+export const STOCK_TRAILER = { length: 7.5, width: 2.3, height: 2.2 }
+export const WRAPPED_BALE = { radius: 0.72, length: 1.45 }
