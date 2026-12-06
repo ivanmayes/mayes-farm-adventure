@@ -4,6 +4,7 @@
  *   Easy    guide arc, tilt locked flat at 20°, always a perfect flick, steep throws still skip
  *   Normal  guide arc, you set the tilt, the release timing sets the spin
  *   Pro     no arc, tighter entry angle
+ * Easy and Normal also bend a throw that would just miss a can onto it (canHelp, metres).
  */
 import { create } from 'zustand'
 import { registerInteractable } from '../interact'
@@ -12,10 +13,10 @@ import { sfx } from '../../audio/sfx'
 import type { RockPondLayout } from './layout'
 
 export type RockAssist = 'easy' | 'normal' | 'pro'
-export const ROCK_ASSIST: Record<RockAssist, { name: string; arc: boolean; lockTilt: boolean; autoSpin: boolean; window: number; note: string }> = {
-  easy: { name: 'Easy', arc: true, lockTilt: true, autoSpin: true, window: 45, note: 'flat and spinning every time' },
-  normal: { name: 'Normal', arc: true, lockTilt: false, autoSpin: false, window: 32, note: 'you set the tilt and the flick' },
-  pro: { name: 'Pro', arc: false, lockTilt: false, autoSpin: false, window: 25, note: 'no arc, keep it low' },
+export const ROCK_ASSIST: Record<RockAssist, { name: string; arc: boolean; lockTilt: boolean; autoSpin: boolean; window: number; canHelp: number; note: string }> = {
+  easy: { name: 'Easy', arc: true, lockTilt: true, autoSpin: true, window: 45, canHelp: 1.0, note: 'flat and spinning every time' },
+  normal: { name: 'Normal', arc: true, lockTilt: false, autoSpin: false, window: 32, canHelp: 0.5, note: 'you set the tilt and the flick' },
+  pro: { name: 'Pro', arc: false, lockTilt: false, autoSpin: false, window: 25, canHelp: 0, note: 'no arc, keep it low' },
 }
 const ORDER: RockAssist[] = ['easy', 'normal', 'pro']
 

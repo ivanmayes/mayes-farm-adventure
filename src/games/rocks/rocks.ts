@@ -16,6 +16,7 @@ import type { Heightmap } from '../../terrain/heightmap'
 import { equipTool, heldTool, aimState, type Tool } from '../aim'
 import { launch, type ProjectileEvent, type Projectile } from '../projectiles'
 import { registerInteractable } from '../interact'
+import { listTargets } from '../targets'
 import { activeRun, shout, type Run } from '../activities'
 import { playClip, freezePlayer } from '../playerApi'
 import { sfx } from '../../audio/sfx'
@@ -98,6 +99,35 @@ export function rocksTool(kind: RockKind, ammo?: number): Tool {
   }
 }
 
+const G = 9.81
+
+/**
+ * Aim help for cans: if this throw would pass within `reach` metres of a standing
+ * can before it meets the water, send it at that can instead, same speed, low arc.
+ * Returns the new velocity, or null to leave the throw alone.
+ */
+export function canHelp(origin: THREE.Vector3, vel: THREE.Vector3, reach: number, waterY: number): THREE.Vector3 | null {
+  if (reach <= 0) return null
+  let best: { d: number; x: number; y: number; z: number } | null = null
+  for (const t of listTargets()) {
+    if (!t.up || t.kind !== 'can') continue
+    const cy = t.y + (t.height ?? 0) / 2
+    for (let s = 0; s < 4; s += 0.01) {
+      const y = origin.y + vel.y * s - (G / 2) * s * s
+      if (y < waterY) break
+      const d = Math.hypot(origin.x + vel.x * s - t.x, y - cy, origin.z + vel.z * s - t.z)
+      if (d < reach && (!best || d < best.d)) best = { d, x: t.x, y: cy, z: t.z }
+    }
+  }
+  if (!best) return null
+  const speed = vel.length()
+  const dx = best.x - origin.x, dz = best.z - origin.z, h = Math.hypot(dx, dz), dy = best.y - origin.y
+  const disc = speed ** 4 - G * (G * h * h + 2 * dy * speed * speed)
+  if (disc < 0 || h < 0.5) return null
+  const pitch = Math.atan((speed * speed - Math.sqrt(disc)) / (G * h))
+  return new THREE.Vector3((dx / h) * Math.cos(pitch), Math.sin(pitch), (dz / h) * Math.cos(pitch)).multiplyScalar(speed)
+}
+
 /** Throws one rock (the tool's fire; tests call it directly). */
 export function throwRock(kind: RockKind, origin: THREE.Vector3, velocity: THREE.Vector3, power = 1, overHold = 0): Projectile {
   const a = rockAssist()
@@ -105,6 +135,8 @@ export function throwRock(kind: RockKind, origin: THREE.Vector3, velocity: THREE
   // Crouching lets go lower, so the stone comes in flatter.
   if (player.motor?.crouching) pos.y -= 0.55
   const flat = kind === 'flat'
+  const helped = layout ? canHelp(pos, velocity, a.canHelp, layout.level) : null
+  if (helped) velocity = helped
   const spin = a.autoSpin ? MAX_SPIN : spinFromRelease(overHold, power)
   const tilt = a.lockTilt ? BEST_TILT : rockHand.tilt
   const state = { skips: 0, rings: new Set<number>(), far: false, splash: null as ThrowResult['splash'], done: false }

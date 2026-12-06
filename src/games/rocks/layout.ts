@@ -21,8 +21,9 @@ export interface RockPondLayout {
   piles: { flat: Spot; big: Spot }
   board: Spot & { yaw: number }
   sign: Spot & { yaw: number }
-  /** Cans: four on posts along the north edge, five on a log at the east end. */
+  /** Cans: four on posts along the north edge, five on a log floating out in the pond. */
   posts: Spot[]
+  /** The floating log: y is its centre, sitting a little proud of the water. */
   log: Spot & { length: number }
   cans: { x: number; y: number; z: number }[]
   /** Floating rings to skip through, in front of the start. */
@@ -48,8 +49,9 @@ export function rockPondLayout(hm: Heightmap): RockPondLayout {
   const west = cx - rx // water's west edge
   const east = cx + rx
   const posts = [-11, -5, 1, 7].map((dx) => at(cx + dx, cz - 13.5))
-  const log = { ...at(east + 2.5, cz), length: 6 }
-  const logTop = Math.max(log.y, level) + LOG_R * 2
+  // Out in the pond, in throwing range from the bank (a lob reaches it, a skip can too).
+  const log = { x: cx + 3, z: cz + 2, y: level + LOG_R * 0.3, length: 6 }
+  const logTop = log.y + LOG_R
   const cans = [
     ...posts.map((p) => ({ x: p.x, y: p.y + POST_H, z: p.z })),
     ...[-2, -1, 0, 1, 2].map((k) => ({ x: log.x, y: logTop, z: log.z + k * 1.1 })),
@@ -64,7 +66,7 @@ export function rockPondLayout(hm: Heightmap): RockPondLayout {
     posts,
     log,
     cans,
-    rings: [8, 16, 24].map((d, i) => ({ x: west + d, z: cz + (i - 1) * 1.5, r: 1.3 })),
+    rings: [8, 16, 24].map((d, i) => ({ x: west + d, z: cz - 5 + (i - 1) * 1.2, r: 1.3 })), // on the Skip it throwing line
     buoy: { x: west + 10, z: cz + 3 },
     farX: east - 1.5,
   }

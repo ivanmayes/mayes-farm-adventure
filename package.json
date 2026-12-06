@@ -29,7 +29,8 @@
     "check:rocks": "node tools/run-in-vite.mjs tools/check-rocks.ts",
     "check:drone": "node tools/run-in-vite.mjs tools/check-drone.ts",
     "dogfood": "tsx tools/dogfood.ts",
-    "dogfood:drone": "node tools/run-in-vite.mjs tools/dogfood-drone.ts"
+    "dogfood:drone": "node tools/run-in-vite.mjs tools/dogfood-drone.ts",
+    "dogfood:rocks": "node tools/run-in-vite.mjs tools/dogfood-rocks.ts"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "0.19.2",

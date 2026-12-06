@@ -1,6 +1,6 @@
 /**
  * Knock the cans: nine cans (four on posts along the north edge, five on a log
- * at the far end), 60 seconds, as many flat stones as you like. 10 a can, 20 if
+ * floating in the pond), 60 seconds, as many flat stones as you like. 10 a can, 20 if
  * the stone skipped first. All nine down ends it with a second-per-point bonus.
  */
 import { registerActivity, addPoints, finishActivity, setStatus } from '../activities'
@@ -10,8 +10,8 @@ import { recordBest } from './board'
 import { ROCK_CONTROLS } from './controls'
 import type { RockPondLayout } from './layout'
 
-export const CAN_RADIUS = 0.09
-export const CAN_HEIGHT = 0.2
+export const CAN_RADIUS = 0.14 // big coffee cans: small ones were near impossible past 15 m (dogfood)
+export const CAN_HEIGHT = 0.3
 
 export function registerCans(l: RockPondLayout): () => void {
   let offs: (() => void)[] = []
@@ -22,7 +22,7 @@ export function registerCans(l: RockPondLayout): () => void {
     goal: 'Knock down all nine cans before the 60 seconds run out.',
     rules: [
       'Each can is 10 points, 20 if your stone skipped first.',
-      'Four cans sit on posts, five on the log at the far end.',
+      'Four cans sit on posts, five on the floating log.',
       'Get them all and every second left is a bonus point.',
     ],
     place: 'rocks',

@@ -31,7 +31,7 @@ const { throwRock, rockHand, rocksInHand, giveRocks, tickRocks } = await import(
 const { rockPondLayout } = await import('../src/games/rocks/layout.ts')
 const { setRockAssist } = await import('../src/games/rocks/assist.ts')
 const { recordBest, boardRows, bestOf, BOARD_KEY, clearBoard } = await import('../src/games/rocks/board.ts')
-const { medalFor } = await import('../src/games/rocks/skipIt.ts')
+const { medalFor, FAR_BONUS } = await import('../src/games/rocks/skipIt.ts')
 const { splashPoints } = await import('../src/games/rocks/splash.ts')
 const { PLACES } = await import('../src/world/places.ts')
 
@@ -134,7 +134,7 @@ for (let i = 0; i < 5; i++) {
   throwRock('flat', from, east(15 - i, -1), 1, 0.1)
   run(7)
   const r = rockHand.last!
-  total += r.skips + 3 * r.rings.length + (r.far ? 5 : 0)
+  total += r.skips + 3 * r.rings.length + (r.far ? FAR_BONUS : 0)
 }
 const st = activityState()
 check(st.running === null, 'Skip it ends after the fifth stone')
@@ -159,7 +159,7 @@ for (let i = 1; i < l.cans.length; i++) {
 check(activityState().running === null && (bestFor('knock-cans') ?? 0) > 90, `all nine down ends it early with a time bonus (${bestFor('knock-cans')})`)
 
 // ---- Big splash ----
-check(splashPoints(1, 0) === 30 && splashPoints(0.5, 10) === 5, 'splash points: size up to 10, near the buoy up to 20')
+check(splashPoints(1, 0) === 30 && splashPoints(0.5, 10) === 5 && splashPoints(1, 2) === 18, 'splash points: size up to 10, near the buoy up to 20')
 startActivity('big-splash')
 run(3.1)
 check(heldTool()?.id === 'rocks-big', 'Big splash hands you big rocks')
@@ -170,6 +170,20 @@ for (let i = 0; i < 5; i++) {
   run(4)
 }
 check(activityState().running === null && (bestFor('big-splash') ?? 0) >= 50, `five big rocks by the buoy score well (${bestFor('big-splash')})`)
+
+// ---- Can help: Normal bends a near miss onto a can, Pro doesn't ----
+{
+  const { canHelp } = await import('../src/games/rocks/rocks.ts')
+  const { registerTarget } = await import('../src/games/targets.ts')
+  const c = l.cans[0]
+  const offCan = registerTarget({ id: 'help-test', kind: 'can', x: c.x, y: c.y, z: c.z, radius: 0.14, height: 0.3, points: 0 })
+  const o = new THREE.Vector3(c.x - 10, c.y + 1, c.z + 0.4) // aimed 0.4 m to the side
+  const v = new THREE.Vector3(12, 3.1, 0) // drops onto the can's height as it passes it
+  const bent = canHelp(o, v, 0.5, l.level)
+  check(!!bent && Math.abs(bent.length() - v.length()) < 1e-6 && bent.z < 0, 'Normal: a throw 0.4 m off a can is sent at it, same speed')
+  check(canHelp(o, v, 0, l.level) === null && canHelp(o.clone().setZ(c.z + 3), v, 0.5, l.level) === null, 'Pro, or a clear miss: the throw is left alone')
+  offCan()
+}
 
 // ---- Countdown, stray stones, the clock, empty hands ----
 startActivity('skip-it')

@@ -14,7 +14,7 @@ import { aimState } from '../games/aim'
 
 /**
  * The rock games' pieces at the big pond (logic in src/games/rocks): two rock
- * piles, can posts along the north edge, a log at the far end, three floating
+ * piles, can posts along the north edge, a floating log, three floating
  * rings that flash when a skip goes through, a red buoy, the help sign and the
  * skip board, a painted plank with each player's bests.
  */
@@ -70,7 +70,7 @@ export function RockPond({ hm }: { hm: Heightmap }) {
           <cylinderGeometry args={[0.07, 0.09, ROCK_POST_HEIGHT + 0.6, 6]} />
         </mesh>
       ))}
-      <mesh material={mat.log} position={[l.log.x, Math.max(l.log.y, l.level) + ROCK_LOG_RADIUS, l.log.z]} rotation={[Math.PI / 2, 0, 0]} castShadow>
+      <mesh material={mat.log} position={[l.log.x, l.log.y, l.log.z]} rotation={[Math.PI / 2, 0, 0]} castShadow>
         <cylinderGeometry args={[ROCK_LOG_RADIUS, ROCK_LOG_RADIUS * 1.15, l.log.length, 8]} />
       </mesh>
       {l.rings.map((g, i) => (

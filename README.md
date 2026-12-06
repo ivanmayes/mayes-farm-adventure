@@ -104,7 +104,9 @@ is full, mouse wheel / LB-RB tilts the stone (about 20 degrees skips best), C / 
 throw. The "Rock help" sign (E) switches Easy / Normal / Pro. Three games start from the rings on the
 bank: Skip it, Knock the cans and Big splash. The skip board beside them keeps each player's bests in the
 browser (`farm-adventure:board:rocks`), named after the character you play. `npm run check:rocks` checks
-the skip physics, layout, board and games headless; `tests/e2e/rocks.spec.ts` in the browser.
+the skip physics, layout, board and games headless; `tests/e2e/rocks.spec.ts` in the browser;
+`npm run dogfood:rocks` (`--assist easy|normal|pro`) plays all three as a bot, an adult and a kid through the
+real aim and throw and writes scores to `dogfood-runs/`. Easy and Normal bend a throw that just misses a can onto it.
 
 ### Mini games (src/games)
 

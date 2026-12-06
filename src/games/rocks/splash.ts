@@ -10,8 +10,8 @@ import type { RockPondLayout } from './layout'
 
 export const SPLASH_ROCKS = 5
 
-/** Points for one splash: up to 10 for size, up to 20 for landing by the buoy. */
-export const splashPoints = (size: number, buoyDist: number) => Math.round(size * 10 + Math.max(0, 20 - buoyDist * 2.5))
+/** Points for one splash: up to 10 for size, up to 20 for landing by the buoy (nothing past 3.3 m). */
+export const splashPoints = (size: number, buoyDist: number) => Math.round(size * 10 + Math.max(0, 20 - buoyDist * 6))
 
 export function registerSplash(l: RockPondLayout): () => void {
   let off: (() => void) | null = null
