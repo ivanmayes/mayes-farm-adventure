@@ -8,23 +8,31 @@ import { NATURE_URL, WIND, applySeasonToPlants, extractModels, type ModelLods, t
 import { lightingAt, useTime, type Season } from '../world/time'
 import { registerGameState } from '../debug/testHooks'
 import { patchSeeThrough } from './seeThrough'
+import { fadeGeometry, patchDistanceFade, type FadeBands } from './distanceFade'
 
 /**
  * Stylized forest from the Quaternius models, in three detail levels:
  *
  *   near (< NEAR m)  full models with every leaf card, casting shadows
- *   mid  (< MID m)   reduced models (_LOD1)
+ *   mid  (< MID m)   reduced models (_LOD1), casting shadows too so a tree's
+ *                    shadow doesn't vanish when it changes level
  *   far              one camera-facing card per tree, painted at load time
  *                    from the model itself, so the far forest matches up close
  *
  * Near and mid instances are re-sorted from a coarse grid whenever the camera
- * has moved a few meters; the far cards are static and hide themselves
- * (in the vertex shader) inside the mid radius.
+ * has moved a few meters; the far cards are static. Each level dissolves into
+ * the next over a band of distance (distanceFade.ts), so trees never pop from
+ * one level to the next as you drive up to the woods.
  */
 
-const NEAR = 45
-const MID = 160
+/** Near models dissolve into mid ones between these distances (m). */
+const NEAR_BAND: [number, number] = [42, 58]
+/** Mid models dissolve into the far cards between these distances (m). */
+const MID_BAND: [number, number] = [160, 200]
 const REBUILD_MOVE = 8
+/** Bucket reach: a tree belongs to a level wherever the camera may be before the next rebuild. */
+const NEAR = NEAR_BAND[1] + REBUILD_MOVE
+const MID = MID_BAND[1] + REBUILD_MOVE
 const GRID = 50
 
 const BROADLEAF = ['CommonTree_1', 'CommonTree_2', 'CommonTree_3', 'CommonTree_4', 'CommonTree_5']
@@ -195,15 +203,18 @@ const cardVertex = /* glsl */ `
   attribute vec3 iSize; // width, height, bottom offset (world)
   attribute vec3 iTint;
   attribute float iCell;
-  uniform vec3 uCenter;
-  uniform float uHideRadius;
+  uniform vec2 uFadeBand;
+  varying float vFade;
   uniform vec2 uGrid;
   varying vec2 vUv;
   varying vec3 vTint;
   #include <fog_pars_vertex>
   void main() {
     vec3 toCam = cameraPosition - iPos;
-    if (length(iPos - uCenter) < uHideRadius) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+    // Dissolve in as the mid models dissolve out (same band, complementary dither).
+    float fd = length(iPos - cameraPosition);
+    if (fd < uFadeBand.x) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+    vFade = smoothstep(uFadeBand.x, uFadeBand.y, fd);
     vec2 d = normalize(toCam.xz + 1e-4);
     vec3 right = vec3(d.y, 0.0, -d.x);
     vec3 wp = iPos + right * position.x * iSize.x + vec3(0.0, iSize.z + position.y * iSize.y, 0.0);
@@ -221,8 +232,13 @@ const cardFragment = /* glsl */ `
   uniform vec3 uLight;
   varying vec2 vUv;
   varying vec3 vTint;
+  varying float vFade;
   #include <fog_pars_fragment>
   void main() {
+    if (vFade < 0.999) {
+      float fn = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+      if (vFade <= 1.0 - fn) discard;
+    }
     vec4 c = texture2D(uAtlas, vUv);
     // Same mip-level alpha boost as the leaf materials, so distant crowns stay full.
     vec2 texel = vUv * vec2(textureSize(uAtlas, 0));
@@ -262,11 +278,10 @@ function FarCards({ trees, atlas, center, season }: { trees: PlacedTree[]; atlas
       fog: true,
       uniforms: THREE.UniformsUtils.merge([
         THREE.UniformsLib.fog,
-        { uCenter: { value: center }, uHideRadius: { value: MID }, uGrid: { value: new THREE.Vector2(ATLAS_COLS, atlas.rows) }, uAtlas: { value: null }, uLight: { value: new THREE.Color(1, 1, 1) } },
+        { uFadeBand: { value: new THREE.Vector2(...MID_BAND) }, uGrid: { value: new THREE.Vector2(ATLAS_COLS, atlas.rows) }, uAtlas: { value: null }, uLight: { value: new THREE.Color(1, 1, 1) } },
       ]),
     })
     mat.uniforms.uAtlas.value = atlas.texture
-    mat.uniforms.uCenter.value = center
     return { geometry: geo, material: mat }
   }, [trees, atlas, center, season])
   // The cards were painted in daylight; dim and tint them with the time of day.
@@ -304,11 +319,13 @@ interface Bucket {
   count: number
 }
 
-function makeBuckets(models: ModelLods[], level: 'near' | 'mid', capacity: number[], shadows: boolean) {
+function makeBuckets(models: ModelLods[], level: 'near' | 'mid', capacity: number[], shadows: boolean, bands: FadeBands) {
   return models.map((m, i) => ({
     count: 0,
     meshes: m[level].map((p) => {
-      const mesh = new THREE.InstancedMesh(p.geometry, p.material, Math.max(1, capacity[i]))
+      patchDistanceFade(p.material)
+      const n = Math.max(1, capacity[i])
+      const mesh = new THREE.InstancedMesh(fadeGeometry(p.geometry, n, bands), p.material, n)
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
       mesh.castShadow = shadows
       mesh.receiveShadow = true
@@ -358,7 +375,7 @@ export function Forest({ hm }: { hm: Heightmap }) {
     const area = hm.meta.sizeX * hm.meta.sizeZ
     // Size for whichever season needs more of each model (winter turns hardwoods into bare trees).
     const cap = (r: number) => perModel.map((c0, i) => Math.max(c0, perModelWinter[i])).map((c) => Math.min(c, Math.ceil(((c / total) * total * Math.PI * r * r) / area * 3 + 50)))
-    return { grid, near: makeBuckets(models, 'near', cap(NEAR), true), mid: makeBuckets(models, 'mid', cap(MID), false) }
+    return { grid, near: makeBuckets(models, 'near', cap(NEAR), true, { far: NEAR_BAND }), mid: makeBuckets(models, 'mid', cap(MID), false, { near: NEAR_BAND, far: MID_BAND }) }
   }, [trees, models, hm])
 
   const group = useRef<THREE.Group>(null)
@@ -369,7 +386,7 @@ export function Forest({ hm }: { hm: Heightmap }) {
     all.forEach((m) => g.add(m))
     center.set(1e9, 0, 1e9)
     return () => {
-      all.forEach((m) => { g.remove(m); m.dispose() })
+      all.forEach((m) => { g.remove(m); m.dispose(); m.geometry.dispose() })
     }
   }, [near, mid, center])
 
@@ -411,16 +428,21 @@ export function Forest({ hm }: { hm: Heightmap }) {
           const d = tmp.p.distanceTo(center)
           if (d >= MID) continue
           const v = inSeason(t, season)
-          const b = (d < NEAR ? near : mid)[v.model]
-          const i = b.count
-          if (i >= b.meshes[0].instanceMatrix.count) { stats.dropped++; continue }
           tmp.q.setFromAxisAngle(tmp.up, t.rot)
           tmp.m.compose(tmp.p, tmp.q, tmp.s.set(v.scale * v.spread, v.scale, v.scale * v.spread))
-          for (const mesh of b.meshes) {
-            mesh.setMatrixAt(i, tmp.m)
-            if (mesh.instanceColor) mesh.setColorAt(i, v.tint)
+          // Inside the near band's reach a tree is in the near level; past its start, in the mid
+          // level too (the shader dissolves one into the other by the camera's actual distance).
+          for (const level of [d < NEAR ? near : null, d > NEAR_BAND[0] - REBUILD_MOVE ? mid : null]) {
+            if (!level) continue
+            const b = level[v.model]
+            const i = b.count
+            if (i >= b.meshes[0].instanceMatrix.count) { stats.dropped++; continue }
+            for (const mesh of b.meshes) {
+              mesh.setMatrixAt(i, tmp.m)
+              if (mesh.instanceColor) mesh.setColorAt(i, v.tint)
+            }
+            b.count++
           }
-          b.count++
         }
       }
     }

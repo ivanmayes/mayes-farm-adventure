@@ -10,6 +10,8 @@ import { distToPolyline } from '../world/geometry'
 import { treeSpots } from './Trees'
 import { NATURE_URL, extractModels } from './natureModels'
 import { marksAt } from '../world/groundMarks'
+import { fadeGeometry, patchDistanceFade } from './distanceFade'
+import { ringFade } from './NearInstances'
 
 /**
  * Small plants around the camera only: ferns and bushes under the trees,
@@ -20,7 +22,9 @@ import { marksAt } from '../world/groundMarks'
  * the same plant; only cells within RADIUS of the camera are drawn.
  */
 
-const RADIUS = 60
+const RADIUS = 95
+/** Most plants of one kind within RADIUS (woods: about a third of ~4,500 cells). */
+const CAP = 9000
 const CELL = 2.5
 const REBUILD_MOVE = 5
 const COVER_CELL = 10
@@ -64,7 +68,8 @@ export function Understory({ hm }: { hm: Heightmap }) {
       // Grass and ferns are cheap enough at full detail; the bush uses its lighter copy.
       const parts = k.model.startsWith('Bush') ? m.mid : m.near
       return parts.map((p) => {
-        const mesh = new THREE.InstancedMesh(p.geometry, p.material, 4000)
+        patchDistanceFade(p.material)
+        const mesh = new THREE.InstancedMesh(fadeGeometry(p.geometry, CAP, { far: ringFade(RADIUS) }), p.material, CAP)
         mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
         mesh.frustumCulled = false
         mesh.receiveShadow = true
@@ -80,12 +85,42 @@ export function Understory({ hm }: { hm: Heightmap }) {
     if (!g) return
     const all = meshes.flat()
     all.forEach((m) => g.add(m))
-    return () => all.forEach((m) => { g.remove(m); m.dispose() })
+    return () => all.forEach((m) => { g.remove(m); m.dispose(); m.geometry.dispose() })
   }, [meshes])
 
   const last = useMemo(() => new THREE.Vector3(1e9, 0, 1e9), [])
+  // What grows in each cell never changes, so decide it once (null = nothing grows there).
+  const cells = useMemo(() => new Map<number, { kind: number; m: THREE.Matrix4 } | null>(), [hm])
   const tmp = useMemo(() => ({ m: new THREE.Matrix4(), q: new THREE.Quaternion(), p: new THREE.Vector3(), s: new THREE.Vector3(), up: new THREE.Vector3(0, 1, 0) }), [])
   const { sizeX, sizeZ } = hm.meta
+
+  const plantAt = (c: number, r: number, x: number, z: number): { kind: number; m: THREE.Matrix4 } | null => {
+    if (Math.abs(x) > sizeX / 2 - 2 || Math.abs(z) > sizeZ / 2 - 2) return null
+    const trees = cover(x, z)
+    const woods = trees >= 2
+    const roll = hash(c, r, 3)
+    // Woods: about a third of cells get a fern or bush. Pasture: a fifth get a tuft.
+    if (roll > (woods ? 0.34 : trees === 1 ? 0.12 : 0.2)) return null
+    const kind = woods ? (roll < 0.22 ? 0 : 1) : roll < 0.14 ? 2 : 3
+    if (slopeDegrees(hm, x, z) > 30) return null
+    if (layout.paths.some((p) => distToPolyline([x, z], p.points) < p.width / 2 + 0.8)) return null
+    if (layout.ponds.some((pd) => Math.hypot((x - pd.center[0]) / pd.radius[0], (z - pd.center[1]) / pd.radius[1]) < 1.1)) return null
+    if (layout.buildings.some((b) => Math.hypot(x - b.position[0], z - b.position[1]) < 14)) return null
+    if (layout.bare.some((b) => Math.abs(x - b.center[0]) < b.half[0] + 1 && Math.abs(z - b.center[1]) < b.half[1] + 1)) return null
+    // Nothing grows on a trodden trail or in the mud.
+    const mk = marksAt(hm, x, z)
+    if (mk.dirt > 0.3 || mk.mud > 0.3) return null
+    // Nor in the creek, on its bed or its gravel bars.
+    if (waterLevelAt(x, z) > sampleHeight(hm, x, z) - 0.1) return null
+    const cb = sampleCreekBed(hm, x, z)
+    if (cb.bed + cb.bar > 0.25) return null
+    const k = KINDS[kind]
+    const h = hash(c, r, 4)
+    tmp.p.set(x, sampleHeight(hm, x, z) - 0.05, z)
+    tmp.q.setFromAxisAngle(tmp.up, h * Math.PI * 2)
+    tmp.m.compose(tmp.p, tmp.q, tmp.s.setScalar(k.scale[0] + (k.scale[1] - k.scale[0]) * hash(c, r, 5)))
+    return { kind, m: new THREE.Matrix4().copy(tmp.m) }
+  }
 
   useFrame(({ camera }) => {
     if (camera.position.distanceTo(last) < REBUILD_MOVE) return
@@ -93,40 +128,24 @@ export function Understory({ hm }: { hm: Heightmap }) {
     const counts = KINDS.map(() => 0)
     // Too high up to see small plants: draw none.
     if (camera.position.y - sampleHeight(hm, camera.position.x, camera.position.z) < RADIUS) {
-      const near = layout.paths.filter((p) => p.points.some(([x, z]) => Math.hypot(x - last.x, z - last.z) < RADIUS + 400))
       const c0 = Math.floor((last.x - RADIUS) / CELL), c1 = Math.ceil((last.x + RADIUS) / CELL)
       const r0 = Math.floor((last.z - RADIUS) / CELL), r1 = Math.ceil((last.z + RADIUS) / CELL)
       for (let r = r0; r <= r1; r++) {
         for (let c = c0; c <= c1; c++) {
           const x = (c + hash(c, r, 1)) * CELL, z = (r + hash(c, r, 2)) * CELL
-          if (Math.abs(x) > sizeX / 2 - 2 || Math.abs(z) > sizeZ / 2 - 2) continue
           if (Math.hypot(x - last.x, z - last.z) > RADIUS) continue
-          const trees = cover(x, z)
-          const woods = trees >= 2
-          const roll = hash(c, r, 3)
-          // Woods: about a third of cells get a fern or bush. Pasture: a fifth get a tuft.
-          if (roll > (woods ? 0.34 : trees === 1 ? 0.12 : 0.2)) continue
-          const kind = woods ? (roll < 0.22 ? 0 : 1) : roll < 0.14 ? 2 : 3
-          if (slopeDegrees(hm, x, z) > 30) continue
-          if (near.some((p) => distToPolyline([x, z], p.points) < p.width / 2 + 0.8)) continue
-          if (layout.ponds.some((pd) => Math.hypot((x - pd.center[0]) / pd.radius[0], (z - pd.center[1]) / pd.radius[1]) < 1.1)) continue
-          if (layout.buildings.some((b) => Math.hypot(x - b.position[0], z - b.position[1]) < 14)) continue
-          if (layout.bare.some((b) => Math.abs(x - b.center[0]) < b.half[0] + 1 && Math.abs(z - b.center[1]) < b.half[1] + 1)) continue
-          // Nothing grows on a trodden trail or in the mud.
-          const mk = marksAt(hm, x, z)
-          if (mk.dirt > 0.3 || mk.mud > 0.3) continue
-          // Nor in the creek, on its bed or its gravel bars.
-          if (waterLevelAt(x, z) > sampleHeight(hm, x, z) - 0.1) continue
-          const cb = sampleCreekBed(hm, x, z)
-          if (cb.bed + cb.bar > 0.25) continue
-          const k = KINDS[kind]
+          const key = c * 65536 + r
+          let spot = cells.get(key)
+          if (spot === undefined) {
+            spot = plantAt(c, r, x, z)
+            if (cells.size > 400_000) cells.clear()
+            cells.set(key, spot)
+          }
+          if (!spot) continue
+          const kind = spot.kind
           const i = counts[kind]
-          if (i >= 4000) continue
-          const h = hash(c, r, 4)
-          tmp.p.set(x, sampleHeight(hm, x, z) - 0.05, z)
-          tmp.q.setFromAxisAngle(tmp.up, h * Math.PI * 2)
-          tmp.m.compose(tmp.p, tmp.q, tmp.s.setScalar(k.scale[0] + (k.scale[1] - k.scale[0]) * hash(c, r, 5)))
-          for (const mesh of meshes[kind]) mesh.setMatrixAt(i, tmp.m)
+          if (i >= CAP) continue
+          for (const mesh of meshes[kind]) mesh.setMatrixAt(i, spot.m)
           counts[kind]++
         }
       }
