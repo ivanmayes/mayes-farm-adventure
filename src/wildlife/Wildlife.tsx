@@ -210,7 +210,6 @@ function WildlifeScene({ hm, manifest }: { hm: Heightmap; manifest: Manifest }) 
   const stats = useRef({ skinned: 0, instanced: 0, ready: false })
   const lastCounts = useRef(new Map<THREE.InstancedMesh, number>())
   useEffect(() => {
-    stats.current.ready = true
     return registerGameState('wildlife', () => {
       const p = player.motor?.pos
       const counts: Record<string, number> = {}
@@ -261,6 +260,8 @@ function WildlifeScene({ hm, manifest }: { hm: Heightmap; manifest: Manifest }) 
       tmp.m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
       frustum.setFromProjectionMatrix(tmp.m)
       pop.update(px, pz, hour, season, (x, z) => frustum.containsPoint(tmp.v.set(x, sampleHeight(hm, x, z) + 1, z)))
+      // Ready once the population has rolled the day and placed everyone, not merely mounted.
+      stats.current.ready = true
     }
     pop.tick(dt, px, pz, collectThreats(hm, threats.current))
     playCalls(pop.agents, px, pz, elapsed.current, dt, hour, season, callRand)
