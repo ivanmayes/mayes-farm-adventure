@@ -218,5 +218,24 @@ check(go(0, -45) === 'finish' && cr.done, 'through the last gate finishes')
   offs.forEach((o) => o())
 }
 
+// ---- Every game in the catalog: nothing to shoot or throw before "Go!" ----
+// onStart runs when the countdown begins, not at Go, and the player can move then. A game that
+// equips its tool in onStart lets kids knock targets down for no points; equip it in the first onTick.
+{
+  equipTool(null)
+  const { registerCatalog } = await import('../src/games/catalog.ts')
+  const { listActivities } = await import('../src/games/activities.ts')
+  const offCatalog = registerCatalog(hm)
+  for (const spec of listActivities()) {
+    if (spec.id.startsWith('test-')) continue
+    startActivity(spec.id)
+    if (activityState().running?.phase === 'countdown') {
+      check(aimState.tool === null, `${spec.id}: no tool in hand during the countdown (equip it in onTick, not onStart)`)
+    }
+    cancelActivity()
+  }
+  offCatalog()
+}
+
 console.log(failed ? `${failed} failed` : 'all passed')
 if (failed) process.exitCode = 1
