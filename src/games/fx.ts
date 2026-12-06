@@ -2,8 +2,9 @@
  * Little effects any game can fire: splash rings, ripples, dust puffs and
  * confetti pops. Pooled and drawn by <Fx/>; this module is pure data.
  *   fx.splash(x, y, z, 0.6)    fx.puff(x, y, z)    fx.pop(x, y, z, '#e33')
+ *   fx.mark(x, y, z, nx, ny, nz, '#fc3')   a ring on the surface where a shot landed, for a couple of seconds
  */
-export type FxKind = 'splash' | 'ripple' | 'puff' | 'pop'
+export type FxKind = 'splash' | 'ripple' | 'puff' | 'pop' | 'mark'
 
 export interface FxItem {
   kind: FxKind
@@ -14,17 +15,21 @@ export interface FxItem {
   age: number
   life: number
   colour: string
+  /** Surface normal (marks lie flat on it). */
+  nx: number
+  ny: number
+  nz: number
 }
 
 const items: FxItem[] = []
 const MAX = 64
 /** Total fired, by kind (tests read this). */
-export const fxCount: Record<FxKind, number> = { splash: 0, ripple: 0, puff: 0, pop: 0 }
+export const fxCount: Record<FxKind, number> = { splash: 0, ripple: 0, puff: 0, pop: 0, mark: 0 }
 
-function add(kind: FxKind, x: number, y: number, z: number, size: number, life: number, colour: string) {
+function add(kind: FxKind, x: number, y: number, z: number, size: number, life: number, colour: string, nx = 0, ny = 1, nz = 0) {
   fxCount[kind]++
   if (items.length >= MAX) items.shift()
-  items.push({ kind, x, y, z, size, age: 0, life, colour })
+  items.push({ kind, x, y, z, size, age: 0, life, colour, nx, ny, nz })
 }
 
 export const fx = {
@@ -32,6 +37,8 @@ export const fx = {
   ripple: (x: number, y: number, z: number, size = 0.4) => add('ripple', x, y, z, size, 1.2, '#e8f2f4'),
   puff: (x: number, y: number, z: number, size = 0.5) => add('puff', x, y, z, size, 0.7, '#b59a76'),
   pop: (x: number, y: number, z: number, colour = '#f0c86a', size = 0.6) => add('pop', x, y, z, size, 0.8, colour),
+  mark: (x: number, y: number, z: number, nx: number, ny: number, nz: number, colour = '#ffd23a', size = 0.25) =>
+    add('mark', x, y, z, size, 2.5, colour, nx, ny, nz),
 }
 
 export function tickFx(dt: number) {

@@ -60,8 +60,17 @@ export interface Projectile extends Required<Omit<LaunchOptions, 'onEvent' | 'po
   resting: boolean
   floating: boolean
   alive: boolean
+  /** It has left its landing ring (only the first landing gets one). */
+  marked: boolean
   onEvent?: LaunchOptions['onEvent']
 }
+
+/** How each kind is drawn (Games.tsx) and the colour of the ring it leaves where it lands. */
+export const SHOT_COLOUR: Record<ProjectileKind, string> = {
+  stone: '#8a8580', pellet: '#ffd23a', dart: '#ff7a1a', ball: '#e8e2d0', lure: '#e33b2e', bolt: '#7fe0ff', boot: '#6b4426',
+}
+/** Shots (not throws) leave a ring where they first land, so you can see where a miss went. */
+const MARKS: Partial<Record<ProjectileKind, true>> = { pellet: true, dart: true, bolt: true }
 
 const DEFAULT_RADIUS: Record<ProjectileKind, number> = { stone: 0.05, pellet: 0.015, dart: 0.02, ball: 0.12, lure: 0.03, bolt: 0.05, boot: 0.1 }
 
@@ -82,7 +91,7 @@ export function launch(o: LaunchOptions): Projectile {
     id: nextId++, kind: o.kind, pos: o.pos.clone(), vel: o.vel.clone(),
     gravity: o.gravity ?? 9.81, radius: o.radius ?? DEFAULT_RADIUS[o.kind], bounce: o.bounce ?? 0.3,
     skip: o.skip ?? false, skipper: o.skipper ? { ...o.skipper } : undefined, floats: o.floats ?? false, life: o.life ?? 8,
-    age: 0, skips: 0, resting: false, floating: false, alive: true, onEvent: o.onEvent,
+    age: 0, skips: 0, resting: false, floating: false, alive: true, marked: false, onEvent: o.onEvent,
   }
   live.push(p)
   return p
@@ -109,7 +118,7 @@ export function predictPath(pos: THREE.Vector3, vel: THREE.Vector3, gravity = 9.
   return out
 }
 
-const seg = { a: new THREE.Vector3(), b: new THREE.Vector3(), d: new THREE.Vector3(), n: new THREE.Vector3() }
+const seg = { a: new THREE.Vector3(), b: new THREE.Vector3(), d: new THREE.Vector3(), n: new THREE.Vector3(), p: new THREE.Vector3() }
 
 /** Moves every projectile forward. Called by <Games/> each frame (sub-stepped for fast shots). */
 export function tickProjectiles(dt: number) {
@@ -157,6 +166,8 @@ function step(p: Projectile, dt: number) {
         emit(p, { type: 'solid', point, speed, collider: hit.collider.handle })
         sfx.thunk(Math.min(1, speed / 25))
         const n = seg.n.set(hit.normal.x, hit.normal.y, hit.normal.z)
+        landed(p, point, n)
+        if (speed > 4) fx.puff(point.x, point.y, point.z, 0.25)
         p.vel.reflect(n).multiplyScalar(p.bounce)
         p.pos.copy(point)
         if (p.bounce === 0 || p.vel.length() < 0.5) settle(p, point)
@@ -206,17 +217,27 @@ function step(p: Projectile, dt: number) {
   if (physics && b.y - p.radius < ground) {
     const point = b.clone().setY(ground + p.radius)
     emit(p, { type: 'ground', point, speed })
-    if (speed > 4) fx.puff(point.x, ground, point.z, Math.min(1, speed / 20))
+    // Shots get a small puff and a ring (landed); a big dust cloud hides where they went.
+    if (speed > 4) fx.puff(point.x, ground, point.z, MARKS[p.kind] && !p.marked ? 0.25 : Math.min(1, speed / 20))
+    const e = 0.02
+    const nx = sampleHeight(physics.hm, b.x - e, b.z) - sampleHeight(physics.hm, b.x + e, b.z)
+    const nz = sampleHeight(physics.hm, b.x, b.z - e) - sampleHeight(physics.hm, b.x, b.z + e)
+    seg.n.set(nx, 2 * e, nz).normalize()
+    landed(p, seg.p.set(point.x, ground, point.z), seg.n)
     if (p.bounce > 0 && speed > 2) {
-      const e = 0.02
-      const nx = sampleHeight(physics.hm, b.x - e, b.z) - sampleHeight(physics.hm, b.x + e, b.z)
-      const nz = sampleHeight(physics.hm, b.x, b.z - e) - sampleHeight(physics.hm, b.x, b.z + e)
-      p.vel.reflect(seg.n.set(nx, 2 * e, nz).normalize()).multiplyScalar(p.bounce)
+      p.vel.reflect(seg.n).multiplyScalar(p.bounce)
       p.pos.copy(point)
     } else settle(p, point)
     return
   }
   p.pos.copy(b)
+}
+
+/** First landing of a shot: a ring on the surface, so a miss shows where it went. */
+function landed(p: Projectile, point: THREE.Vector3, n: THREE.Vector3) {
+  if (p.marked || !MARKS[p.kind]) return
+  p.marked = true
+  fx.mark(point.x + n.x * 0.02, point.y + n.y * 0.02, point.z + n.z * 0.02, n.x, n.y, n.z, SHOT_COLOUR[p.kind])
 }
 
 function settle(p: Projectile, point: THREE.Vector3) {
