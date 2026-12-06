@@ -133,13 +133,13 @@ export function Player({ hm }: { hm: Heightmap }) {
     return map
   }, [animations, mixer])
 
-  const motor = useMemo(() => {
+  const { motor, staticWorld } = useMemo(() => {
     // Static colliders for the whole farm are built once, together with the character.
     const t = performance.now()
-    const sw = buildStaticColliders(rapier, physics, hm)
+    const sw = buildStaticColliders(rapier, physics, hm, { stream: true })
     console.info('[physics] colliders', sw.counts, `${Math.round(performance.now() - t)} ms`)
     const [x, z] = SPAWN
-    return new PlayerMotor(rapier, physics, hm, new THREE.Vector3(x, sampleHeight(hm, x, z) + 0.3, z))
+    return { motor: new PlayerMotor(rapier, physics, hm, new THREE.Vector3(x, sampleHeight(hm, x, z) + 0.3, z)), staticWorld: sw }
   }, [rapier, physics, hm])
   useEffect(() => {
     player.motor = motor
@@ -322,6 +322,9 @@ export function Player({ hm }: { hm: Heightmap }) {
   }, [travel, motor, hm])
 
   useFrame((_, rawDt) => {
+    // Trees and rocks only have colliders near the character and whatever it's driving.
+    const drivingAt = garage.driving?.pos
+    staticWorld.streamAround(drivingAt ? [motor.pos, drivingAt] : [motor.pos])
     const dt = Math.min(rawDt, 1 / 20)
     const s = st.current
     const inp = frameInput

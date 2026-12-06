@@ -44,6 +44,7 @@ export const PLAYERS: Record<string, Skill> = {
 export type Seen = Record<string, unknown> & { t: number }
 
 export const FRAME_MS = 1000 / 60
+const MOVE = ['KeyW', 'KeyA', 'KeyS', 'KeyD']
 
 /** Small seeded random numbers, so runs repeat. */
 function rng(seed: number) {
@@ -85,6 +86,9 @@ export class Session {
   private due: Due[] = []
   private held = new Set<string>()
   private moveKeys = new Set<string>()
+  private moveAt = 0
+  /** Keys down because of press(), not move(). */
+  private pressHeld = new Set<string>()
   private rand: ReturnType<typeof rng>
   private frame = 0
   private shot = 0
@@ -128,36 +132,45 @@ export class Session {
     const at = this.now + (o.inMs ?? 0) + (o.react ? this.skill.reactMs : 0) + err
     const hold = Math.max(FRAME_MS, (o.holdMs ?? 70) + this.skill.jitterMs * 0.7 * this.rand.gauss())
     const keys = o.with ?? []
-    this.schedule(at - FRAME_MS, async () => { for (const k of keys) await this.down(k) })
+    this.schedule(at - FRAME_MS, async () => { for (const k of keys) { this.pressHeld.add(k); await this.down(k) } })
     this.schedule(at, async () => {
+      this.pressHeld.add(key)
       await this.down(key)
       this.note(`${key}${keys.length ? `+${keys.join('+')}` : ''} down${o.why ? ` (${o.why})` : ''}, hold ${Math.round(hold)} ms`)
     })
     this.schedule(at + hold, async () => {
-      await this.up(key)
-      for (const k of keys) await this.up(k)
+      for (const k of [key, ...keys]) {
+        this.pressHeld.delete(k)
+        await this.up(k)
+      }
     })
     return true
   }
 
-  /** Holds exactly these movement keys (W/A/S/D) from about now, after the player's lag. */
+  /**
+   * Holds exactly these movement keys (W/A/S/D) from about now, with the player's timing
+   * error. While a press holds a movement key (the S of a back flip), movement waits for it.
+   */
   move(keys: string[]) {
     const want = new Set(keys)
-    if ([...want].every((k) => this.moveKeys.has(k)) && want.size === this.moveKeys.size) return
+    if (want.size === this.moveKeys.size && [...want].every((k) => this.moveKeys.has(k))) return
     this.moveKeys = want
-    const err = Math.abs(this.skill.jitterMs * this.rand.gauss())
-    this.schedule(this.now + err, async () => {
-      for (const k of ['KeyW', 'KeyA', 'KeyS', 'KeyD']) {
-        if (this.moveKeys.has(k)) await this.down(k)
-        else if (this.held.has(k)) await this.up(k)
-      }
-    })
+    this.moveAt = this.now + Math.abs(this.skill.jitterMs * this.rand.gauss())
+  }
+
+  private async syncMove() {
+    if (this.now < this.moveAt || MOVE.some((k) => this.pressHeld.has(k))) return
+    for (const k of MOVE) {
+      if (this.moveKeys.has(k)) await this.down(k)
+      else if (this.held.has(k)) await this.up(k)
+    }
   }
 
   /** Lets go of everything. */
   async release() {
     this.due = []
     this.moveKeys.clear()
+    this.pressHeld.clear()
     for (const k of [...this.held]) await this.up(k)
   }
 
@@ -165,6 +178,7 @@ export class Session {
   async step(): Promise<Seen> {
     this.due.sort((a, b) => a.at - b.at)
     while (this.due.length && this.due[0].at <= this.now) await this.due.shift()!.run()
+    await this.syncMove()
     const json = await this.page.evaluate((ms) => {
       window.advanceTime!(ms)
       return window.render_game_to_text!()

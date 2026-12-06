@@ -50,7 +50,7 @@ const browser = await chromium.launch({
   channel: arg('channel', process.platform === 'darwin' ? 'chrome' : undefined),
   executablePath: process.env.PW_CHROMIUM_PATH || undefined,
   headless: HEADLESS,
-  args: ['--disable-gpu-vsync', '--disable-frame-rate-limit', '--enable-unsafe-webgpu', '--ignore-gpu-blocklist'],
+  args: ['--disable-gpu-vsync', '--disable-frame-rate-limit', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-background-timer-throttling', '--enable-unsafe-webgpu', '--ignore-gpu-blocklist'],
 })
 const page = await browser.newPage({ viewport: { width: 1600, height: 900 } })
 page.on('console', (m) => m.type() === 'error' && console.error('  page:', m.text()))
