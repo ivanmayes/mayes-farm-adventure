@@ -135,7 +135,7 @@ check(far < DRONE.range + 10 && far > DRONE.range - 5, `range: turns back at ${D
 
 // ---- Courses and corridors ----
 const legsByCourse = DRONE_COURSES.map((c) => ({ c, legs: courseLegs(hm, c) }))
-check(DRONE_COURSES.map((c) => c.rings.length).join(',') === '8,12,15', 'rings per course: Hay 8, Creek 12, Bluff 15')
+check(DRONE_COURSES.map((c) => c.rings.length).join(',') === '8,12,16', 'rings per course: Hay 8, Creek 12, Bluff 16')
 let worstGate = Infinity
 for (const c of DRONE_COURSES) for (const [x, z] of c.rings) worstGate = Math.min(worstGate, DRONE.range - Math.hypot(x - PAD.x, z - PAD.z))
 check(worstGate >= 20, `every ring is at least 20 m inside the range (closest ${r1(worstGate)} m)`)

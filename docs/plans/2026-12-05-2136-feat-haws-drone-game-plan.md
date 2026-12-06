@@ -41,7 +41,7 @@ The kids' list asks for "Haw hee's drone: flying time trial / shooting". The pit
 
 **Courses**
 
-- R6. Three ring time trials use the pitched gates: Hay Field Hop (8 rings, then land on the pad), Creek Tunnel (12 rings, last one is the finish) and Bluff Line (15 rings, last one is the finish).
+- R6. Three ring time trials use the pitched gates: Hay Field Hop (8 rings, then land on the pad), Creek Tunnel (12 rings, last one is the finish) and Bluff Line (16 rings, last one is the finish).
 - R7. Every ring on the two tree courses has an open flight line to the next ring: no trunk or bluff rock stands within the corridor, and the ring itself is clear of the ground.
 - R8. Easy and Pro runs keep separate saved bests.
 

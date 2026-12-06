@@ -103,7 +103,8 @@ function timeTrial(hm: Heightmap, spec: DroneCourseSpec, assist: Assist): Activi
     place: 'drone',
     start: startSpot(spec.id),
     scoring: 'time',
-    duration: 300,
+    // Ivan 2026-12-06: kids couldn't finish Pro Bluff Line in 5 minutes.
+    duration: 600,
     controls: FLY_CONTROLS,
     goal: spec.land ? `Fly through all ${total} rings, then land on the orange pad` : `Fly through all ${total} rings, fastest wins`,
     rules: [
