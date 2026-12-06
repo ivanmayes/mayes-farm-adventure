@@ -1,4 +1,5 @@
 import type { Heightmap } from '../terrain/heightmap'
+import { cedarChance } from '../world/treeKinds'
 import { sampleHeight, sampleTreeCover, slopeDegrees } from '../terrain/heightmap'
 import { CREEK_TREE_FLOW, layout, type Vec2 } from '../world/layout'
 import { distToPolyline, distToSegment, mulberry32, pointInPolygon, smoothstep } from '../world/geometry'
@@ -132,7 +133,7 @@ function scatterTrees(hm: Heightmap): TreeSpot[] {
     for (const [x, z, scale] of LONE_TREES) {
       const h = Math.abs(Math.sin(x * 12.9898 + z * 78.233) * 43758.5453) % 1
       if (slopeDegrees(hm, x, z) > BLUFF_START - 5 || blocked([x, z], 12)) continue
-      add(x, z, h < 0.15, scale, h, pointInPolygon([x, z], layout.boundary) && nearCreek([x, z], 22))
+      add(x, z, h < (cedarChance(hm.cedar, x, z) ?? 0.15), scale, h, pointInPolygon([x, z], layout.boundary) && nearCreek([x, z], 22))
     }
   }
 
@@ -162,7 +163,8 @@ function scatterTrees(hm: Heightmap): TreeSpot[] {
       if (!fromPhoto) cover *= 1 - glade * 0.7
       if (roll > cover || blocked(p)) continue
       // Ozark hardwoods (oak/hickory) with scattered cedars; glades are mostly cedar.
-      add(p[0], p[1], kind < 0.12 + glade * 0.75, (0.75 + size * 0.55) * (1 - glade * 0.25), tint, creek)
+      // Where the leaf-off aerial shows them (cedar.bin), the real cedars.
+      add(p[0], p[1], kind < (cedarChance(hm.cedar, p[0], p[1]) ?? 0.12 + glade * 0.75), (0.75 + size * 0.55) * (1 - glade * 0.25), tint, creek)
     }
   }
 
