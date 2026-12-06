@@ -139,11 +139,11 @@ function CattleGuard({ hm, gap }: { hm: Heightmap; gap: Gap }) {
     for (let i = 0; i < 9; i++) parts.push(new THREE.CylinderGeometry(0.05, 0.05, w, 8).rotateX(Math.PI / 2).translate(-1.2 + i * 0.3, 0.04, 0))
     return mergeGeometries(parts)!
   }, [gap])
-  // Sits on the road surface (roads are drawn 0.15 m above the terrain).
-  const y = sampleHeight(hm, gap.at[0], gap.at[1]) + 0.17
+  // Pipes flush with the road (roads are painted on the graded terrain); the pit box stays under the ground.
+  const y = sampleHeight(hm, gap.at[0], gap.at[1]) + 0.02
   return (
     <group position={[gap.at[0], y, gap.at[1]]} rotation-y={-gap.roadAngle}>
-      <mesh material={mats.pit} position-y={-0.3} receiveShadow>
+      <mesh material={mats.pit} position-y={-0.33} receiveShadow>
         <boxGeometry args={[2.6, 0.6, gap.width - 0.2]} />
       </mesh>
       <mesh geometry={geo} material={mats.galv} castShadow receiveShadow />
@@ -215,7 +215,7 @@ export function Fences({ hm }: { hm: Heightmap }) {
       <Instanced geometry={geos.wood} material={mats.wood} matrices={woodPosts} />
       <Instanced geometry={geos.rail} material={mats.wood} matrices={rails} />
       <mesh geometry={wires} material={wireMat} />
-      {fl.gaps.map((g, i) => (g.kind === 'gate' ? <PipeGate key={i} hm={hm} gap={g} /> : <CattleGuard key={i} hm={hm} gap={g} />))}
+      {fl.gaps.map((g, i) => (g.kind === 'gate' ? <PipeGate key={i} hm={hm} gap={g} /> : g.kind === 'cattleGuard' ? <CattleGuard key={i} hm={hm} gap={g} /> : null))}
       <CattleGuard hm={hm} gap={DRIVEWAY_GUARD} />
     </group>
   )

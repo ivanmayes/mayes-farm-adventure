@@ -4,11 +4,12 @@
  * hay bales. Kept free of React so it can also run in Node for tests.
  */
 import * as THREE from 'three'
+import { entrancePosts } from '../scene/Entrance'
 import type RAPIER from '@dimforge/rapier3d-compat'
 import type { Heightmap } from '../terrain/heightmap'
 import { sampleHeight } from '../terrain/heightmap'
 import { layout, type BuildingKind } from '../world/layout'
-import { footprint, groundUnder } from '../scene/Buildings'
+import { buildingScale, footprint, groundUnder } from '../scene/Buildings'
 import { treeSpots } from '../scene/Trees'
 import { placeTrees } from '../scene/Forest'
 import { bluffRocks } from '../scene/Bluffs'
@@ -17,6 +18,7 @@ import { propPlacements } from '../scene/Props'
 import { TRAMPOLINES, matTop } from '../world/trampolines'
 import { rangeSpots, BOARD_BALE_BACK } from '../games/range/spots'
 import { LAYOUT } from '../games/range/rules'
+import { powerPoles, POLE, GRAVEL_PILE, gravelPileBase, CLUTTER, HAY_RING, STOCK_TANK, STOCK_TRAILER, WRAPPED_BALE } from '../world/farmDetails'
 
 type Rapier = typeof RAPIER
 
@@ -24,6 +26,8 @@ type Rapier = typeof RAPIER
 export const GROUP_WORLD = 0x0001
 export const GROUP_PLAYER = 0x0002
 export const GROUP_VEHICLE = 0x0004
+/** The drone (src/games/drone/sim.ts): hits the world and vehicles, flies through the player. */
+export const GROUP_DRONE = 0x0008
 export const groups = (member: number, filter: number) => (member << 16) | filter
 
 /** Simple boxes per building kind, in the building's local frame (before its scale): [cx, cy, cz, hx, hy, hz]. */
@@ -32,8 +36,21 @@ const BUILDING_BOXES: Record<Exclude<BuildingKind, 'silo' | 'grainBin'>, [number
     [0, 3, 0, 7, 3, 13], // walls
     [0, 8.5, 0, 5.2, 2.5, 13.3], // gambrel roof, upper part
   ],
+  // Hollow: four walls with the porch door in the east one, so you can walk into the great room.
   farmhouse: [
-    [0, 3.4, 0, 4.5, 3.2, 6.5],
+    [-4.4, 3.4, 0, 0.1, 3.2, 6.5], // west wall
+    [4.4, 3.4, -3.6, 0.1, 3.2, 2.85], // east wall, north of the door
+    [4.4, 3.4, 3.6, 0.1, 3.2, 2.85], // east wall, south of the door
+    [4.4, 4.65, 0, 0.1, 1.95, 0.75], // over the door
+    [0, 3.4, -6.4, 4.5, 3.2, 0.1], // north end
+    [0, 3.4, 6.4, 4.5, 3.2, 0.1], // south end
+    [0, 3.2, 3.6 + 0.15, 1.2, 3.2, 0.4], // fireplace and chimney breast
+    [0, 0.45, 3.6 - 0.55, 1.4, 0.25, 0.35], // hearth step
+    [-3.95, 0.65, -4.4, 0.33, 0.45, 1.7], // kitchen cabinets, west wall
+    [-2.1, 0.65, -5.95, 1.5, 0.45, 0.33], // kitchen cabinets, north end
+    [0, 0.45, 2.2 + 0.0, 1.15, 0.25, 0.48], // couch
+    [0, 3.2, -4.55, 4.3, 0.13, 1.8], // loft floor
+    [-1.2, 0.5, -0.6, 0.7, 0.3, 0.7], // table
     [0, 7.8, 0, 3, 1.4, 7], // roof
     [4.5 + 1.6, 0.2, 0, 1.6, 0.2, 5.5], // porch deck, low enough to step onto
   ],
@@ -42,19 +59,57 @@ const BUILDING_BOXES: Record<Exclude<BuildingKind, 'silo' | 'grainBin'>, [number
     [0, 6.2, 0, 5, 0.8, 15.5],
   ],
   coop: [[0, 1.1, 0, 1.5, 1.1, 2]],
+  // Open to the south: back and side walls plus the roof.
+  poleShed: [
+    [0, 1.8, -2.92, 5, 1.8, 0.08],
+    [-4.92, 1.8, 0, 0.08, 1.8, 3],
+    [4.92, 1.8, 0, 0.08, 1.8, 3],
+    [0, 3.95, 0.1, 5.3, 0.1, 3.45],
+  ],
 }
 
 export interface StaticWorld {
   body: RAPIER.RigidBody
   counts: Record<string, number>
+  /**
+   * With `stream`: keeps tree and rock colliders only within ~STREAM.radius of these points
+   * (the player, the vehicle being driven). Cheap to call every frame. Without `stream`
+   * every collider is built up front and this does nothing.
+   */
+  streamAround(points: { x: number; z: number }[]): void
+  /** Tree and rock colliders in the physics world right now. */
+  streamed(): number
 }
 
-export function buildStaticColliders(R: Rapier, world: RAPIER.World, hm: Heightmap): StaticWorld {
+/**
+ * Collider streaming for the ~85k tree trunks and rocks. Rapier's broad phase costs about
+ * 0.1 ms a step per thousand static colliders here, whether anything is near them or not:
+ * all of them made each physics step ~9 ms, most of a frame (tools/perf.mjs, 2026-12-06).
+ * Only the ones near something that moves matter.
+ */
+export const STREAM = { cell: 64, radius: 160, cellsPerFrame: 2 }
+
+export function buildStaticColliders(R: Rapier, world: RAPIER.World, hm: Heightmap, opts: { stream?: boolean } = {}): StaticWorld {
   const body = world.createRigidBody(R.RigidBodyDesc.fixed())
   const counts: Record<string, number> = {}
-  const g = groups(GROUP_WORLD, 0xffff)
+  // Static pieces never collide with each other. Leaving world-vs-world out of the filter keeps
+  // Rapier from tracking ~87k static pairs (every tree trunk sits inside the terrain's bounds):
+  // that cost ~9 ms a physics step, most of the frame (tools/perf.mjs, 2026-12-06).
+  const g = groups(GROUP_WORLD, 0xffff & ~GROUP_WORLD)
   const add = (kind: string, desc: RAPIER.ColliderDesc) => {
     world.createCollider(desc.setCollisionGroups(g).setFriction(0.8), body)
+    counts[kind] = (counts[kind] ?? 0) + 1
+  }
+  // Trees and rocks: straight in, or into grid cells that streamAround fills and empties.
+  const cells = new Map<string, { descs: RAPIER.ColliderDesc[]; live: RAPIER.Collider[] | null; cx: number; cz: number }>()
+  const addStreamed = (kind: string, desc: RAPIER.ColliderDesc) => {
+    if (!opts.stream) return add(kind, desc)
+    const { x, z } = desc.translation
+    const cx = Math.floor(x / STREAM.cell), cz = Math.floor(z / STREAM.cell)
+    const key = `${cx},${cz}`
+    let c = cells.get(key)
+    if (!c) cells.set(key, (c = { descs: [], live: null, cx, cz }))
+    c.descs.push(desc.setCollisionGroups(g).setFriction(0.8))
     counts[kind] = (counts[kind] ?? 0) + 1
   }
 
@@ -69,11 +124,11 @@ export function buildStaticColliders(R: Rapier, world: RAPIER.World, hm: Heightm
   const q = new THREE.Quaternion()
   const v = new THREE.Vector3()
   for (const b of layout.buildings) {
-    const s = b.scale ?? 1
+    const [sx, s, sz] = buildingScale(b)
     const y = groundUnder(hm, b, footprint[b.kind])
     q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), b.rotation)
     // Foundation skirt: top sits 0.1 m above the building's floor level.
-    add('building', R.ColliderDesc.cuboid((footprint[b.kind] * 1.3 * s) / 2, 1.1 * s, (footprint[b.kind] * 1.3 * s) / 2)
+    add('building', R.ColliderDesc.cuboid((footprint[b.kind] * 1.3 * sx) / 2, 1.1 * s, (footprint[b.kind] * 1.3 * sz) / 2)
       .setTranslation(b.position[0], y - 1 * s, b.position[1]).setRotation(q))
     if (b.kind === 'silo' || b.kind === 'grainBin') {
       const [r, hh] = b.kind === 'silo' ? [3, 9] : [5.6, 4]
@@ -81,8 +136,8 @@ export function buildStaticColliders(R: Rapier, world: RAPIER.World, hm: Heightm
       continue
     }
     for (const [cx, cy, cz, hx, hy, hz] of BUILDING_BOXES[b.kind]) {
-      v.set(cx * s, cy * s, cz * s).applyQuaternion(q)
-      add('building', R.ColliderDesc.cuboid(hx * s, hy * s, hz * s)
+      v.set(cx * sx, cy * s, cz * sz).applyQuaternion(q)
+      add('building', R.ColliderDesc.cuboid(hx * sx, hy * s, hz * sz)
         .setTranslation(b.position[0] + v.x, y + v.y, b.position[1] + v.z).setRotation(q))
     }
   }
@@ -94,14 +149,14 @@ export function buildStaticColliders(R: Rapier, world: RAPIER.World, hm: Heightm
     const bare = !t.spot.conifer && t.spread === 1
     const [r, height] = t.spot.conifer ? [0.2, 11] : bare ? [0.9, 10] : [0.8, 12]
     const hh = height * s * 0.3 // trunk column up to ~60% of the tree's height
-    add('tree', R.ColliderDesc.cylinder(hh, r * s).setTranslation(t.spot.x, t.spot.y + hh, t.spot.z))
+    addStreamed('tree', R.ColliderDesc.cylinder(hh, r * s).setTranslation(t.spot.x, t.spot.y + hh, t.spot.z))
   }
 
   // Bluff outcrops and talus boulders: boxes that roughly fill each rock.
   const pos = new THREE.Vector3(), scl = new THREE.Vector3(), rq = new THREE.Quaternion()
   for (const m of bluffRocks(hm).matrices) {
     m.decompose(pos, rq, scl)
-    add('rock', R.ColliderDesc.cuboid(scl.x * 0.7, scl.y * 0.7, scl.z * 0.7)
+    addStreamed('rock', R.ColliderDesc.cuboid(scl.x * 0.7, scl.y * 0.7, scl.z * 0.7)
       .setTranslation(pos.x, pos.y, pos.z).setRotation(rq))
   }
 
@@ -134,6 +189,34 @@ export function buildStaticColliders(R: Rapier, world: RAPIER.World, hm: Heightm
   rq.setFromEuler(ax.set(Math.PI / 2, 0, 0))
   for (const b of rs.boards) add('range', R.ColliderDesc.cylinder(bl / 2, br).setTranslation(b.x, b.ground + br, b.z - BOARD_BALE_BACK).setRotation(rq))
   add('range', R.ColliderDesc.cuboid(LAYOUT.plank.halfWidth, 0.025, 0.13).setTranslation(rs.plank.x, rs.plankTop - 0.025, rs.plank.z))
+  // The entrance arch's two pipe posts.
+  for (const [x, z] of entrancePosts()) add('prop', R.ColliderDesc.cylinder(3, 0.2).setTranslation(x, sampleHeight(hm, x, z) + 3, z))
+
+  // Power poles along the drive and the white gravel pile by the shop.
+  for (const p of powerPoles(hm)) {
+    add('prop', R.ColliderDesc.cylinder(POLE.height / 2, 0.16).setTranslation(p.x, p.y + POLE.height / 2, p.z))
+  }
+  {
+    const [gx, gz] = GRAVEL_PILE.at
+    const gy = gravelPileBase(hm)
+    add('prop', R.ColliderDesc.cone(GRAVEL_PILE.height / 2, GRAVEL_PILE.radius).setTranslation(gx, gy + GRAVEL_PILE.height / 2, gz))
+  }
+
+  // Farm clutter placed from the aerial: ring feeders, the stock tank, the trailer, wrapped bales.
+  for (const c of CLUTTER) {
+    const [cx, cz] = c.at
+    const cy = sampleHeight(hm, cx, cz)
+    rq.setFromAxisAngle(new THREE.Vector3(0, 1, 0), -(c.heading ?? 0))
+    if (c.kind === 'hayRing') add('prop', R.ColliderDesc.cylinder(HAY_RING.height / 2, HAY_RING.radius + 0.05).setTranslation(cx, cy + HAY_RING.height / 2, cz))
+    else if (c.kind === 'stockTank') add('prop', R.ColliderDesc.cylinder(STOCK_TANK.height / 2, STOCK_TANK.radius).setTranslation(cx, cy + STOCK_TANK.height / 2, cz))
+    else if (c.kind === 'stockTrailer') {
+      const { length: L, width: W, height: H } = STOCK_TRAILER
+      add('prop', R.ColliderDesc.cuboid(L / 2 + 0.6, (H + 0.1) / 2, W / 2).setTranslation(cx, cy + 0.45 + (H + 0.1) / 2, cz).setRotation(rq))
+    } else {
+      const n = c.count ?? 3
+      add('prop', R.ColliderDesc.cuboid((n * WRAPPED_BALE.length) / 2, WRAPPED_BALE.radius, WRAPPED_BALE.radius).setTranslation(cx, cy + WRAPPED_BALE.radius, cz).setRotation(rq))
+    }
+  }
 
   // Trampolines: a solid drum up to the mat, so you jump on and can't walk underneath.
   // The bounce itself is in the character motor (src/player/motor.ts).
@@ -144,5 +227,39 @@ export function buildStaticColliders(R: Rapier, world: RAPIER.World, hm: Heightm
     add('trampoline', R.ColliderDesc.cylinder(hh, t.radius + 0.25).setTranslation(t.x, bottom + hh, t.z))
   }
 
-  return { body, counts }
+  type Cell = typeof cells extends Map<string, infer C> ? C : never
+  let lastKey = '', streamed = 0, pending = false
+  const streamAround = (points: { x: number; z: number }[]) => {
+    if (!opts.stream) return
+    const key = points.map((p) => `${Math.floor(p.x / STREAM.cell)},${Math.floor(p.z / STREAM.cell)}`).join(';')
+    if (key === lastKey && !pending) return
+    lastKey = key
+    pending = false
+    const dist = (c: Cell) => Math.min(...points.map((p) => Math.hypot((c.cx + 0.5) * STREAM.cell - p.x, (c.cz + 0.5) * STREAM.cell - p.z)))
+    // A cell's colliders go in when its centre is within the radius of any point, and come out
+    // only past the radius plus a cell, so walking along a cell edge doesn't churn them.
+    const fill: { c: Cell; d: number }[] = []
+    const drop: Cell[] = []
+    for (const c of cells.values()) {
+      const d = dist(c)
+      if (!c.live && d < STREAM.radius) fill.push({ c, d })
+      else if (c.live && d > STREAM.radius + STREAM.cell) drop.push(c)
+    }
+    // A few cells a frame, nearest first, so walking into a new cell never hitches. A cell
+    // right by a point (the first frame, a teleport) is filled at once, with all the rest.
+    fill.sort((a, b) => a.d - b.d)
+    let budget = fill.length && fill[0].d < STREAM.cell * 1.5 ? Infinity : STREAM.cellsPerFrame
+    for (const c of drop) {
+      if (budget-- <= 0) { pending = true; break }
+      for (const col of c.live!) world.removeCollider(col, false)
+      streamed -= c.live!.length
+      c.live = null
+    }
+    for (const { c } of fill) {
+      if (budget-- <= 0) { pending = true; break }
+      c.live = c.descs.map((d) => world.createCollider(d, body))
+      streamed += c.live.length
+    }
+  }
+  return { body, counts, streamAround, streamed: () => (opts.stream ? streamed : (counts.tree ?? 0) + (counts.rock ?? 0)) }
 }

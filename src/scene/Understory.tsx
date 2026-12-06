@@ -3,7 +3,8 @@ import { useFrame } from '@react-three/fiber'
 import { useGLTF } from '@react-three/drei'
 import * as THREE from 'three'
 import type { Heightmap } from '../terrain/heightmap'
-import { sampleHeight, slopeDegrees } from '../terrain/heightmap'
+import { sampleCreekBed, sampleHeight, slopeDegrees } from '../terrain/heightmap'
+import { waterLevelAt } from '../world/water'
 import { layout } from '../world/layout'
 import { distToPolyline } from '../world/geometry'
 import { treeSpots } from './Trees'
@@ -113,6 +114,10 @@ export function Understory({ hm }: { hm: Heightmap }) {
           // Nothing grows on a trodden trail or in the mud.
           const mk = marksAt(hm, x, z)
           if (mk.dirt > 0.3 || mk.mud > 0.3) continue
+          // Nor in the creek, on its bed or its gravel bars.
+          if (waterLevelAt(x, z) > sampleHeight(hm, x, z) - 0.1) continue
+          const cb = sampleCreekBed(hm, x, z)
+          if (cb.bed + cb.bar > 0.25) continue
           const k = KINDS[kind]
           const i = counts[kind]
           if (i >= 4000) continue

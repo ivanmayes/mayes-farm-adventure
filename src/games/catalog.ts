@@ -9,9 +9,10 @@ import { registerAssistSign } from './trampoline/assist'
 import { registerTrickStreak } from './trampoline/trickStreak'
 import { registerSkyStars } from './trampoline/skyStars'
 import { registerCopyMe } from './trampoline/copyMe'
+import { registerDroneGames } from './drone/droneGames'
 import { registerHayBaleRange } from './range/range'
 
 export function registerCatalog(hm: Heightmap): () => void {
-  const offs = [registerFlipChallenge(hm), registerAssistSign(), registerTrickStreak(), registerSkyStars(hm), registerCopyMe(), registerHayBaleRange(hm)]
+  const offs = [registerFlipChallenge(hm), registerAssistSign(), registerTrickStreak(), registerSkyStars(hm), registerCopyMe(), registerDroneGames(hm), registerHayBaleRange(hm)]
   return () => offs.forEach((off) => off())
 }

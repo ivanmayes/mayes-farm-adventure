@@ -1,7 +1,6 @@
 /**
- * Playable characters. Family members are built in headless Blender from MPFB 2 bodies
- * (scripts/blender/build_character.py, `npm run models:characters`) on a copy of the Quaternius
- * mannequin's skeleton: same bone names and orientations, their own bone lengths. So they all play
+ * Playable characters. Family members are hand-made cartoon kids (scripts/blender/kids) recoloured per
+ * person and put on a copy of the Quaternius mannequin's skeleton: same bone names and orientations, their own bone lengths. So they all play
  * the mannequin's animations (public/models/mannequin.glb) through retargetClips().
  */
 export interface CharacterDef {
@@ -25,8 +24,12 @@ export const MANNEQUIN_URL = `${base}models/mannequin.glb`
 export const CHARACTERS: CharacterDef[] = [
   { id: 'explorer', name: 'Explorer', url: MANNEQUIN_URL, scale: 1, tintMannequin: true },
   { id: 'cora', name: 'Cora', url: `${base}models/characters/cora.glb`, scale: 1, ownSkeleton: true },
-  { id: 'cora-a', name: 'Cora (3D scan)', url: `${base}models/characters/cora-a.glb`, scale: 1, ownSkeleton: true, painted: true },
-  { id: 'roland', name: 'Roland', url: `${base}models/characters/roland.glb`, scale: 1, ownSkeleton: true, painted: true },
+  { id: 'roland', name: 'Roland', url: `${base}models/characters/roland.glb`, scale: 1, ownSkeleton: true },
+  { id: 'amirah', name: 'Amirah', url: `${base}models/characters/amirah.glb`, scale: 0.77, ownSkeleton: true },
+  { id: 'kid-a', name: 'Kid A', url: `${base}models/characters/kid-a.glb`, scale: 1, ownSkeleton: true },
+  { id: 'kid-b', name: 'Kid B', url: `${base}models/characters/kid-b.glb`, scale: 1, ownSkeleton: true },
+  { id: 'kid-c', name: 'Kid C', url: `${base}models/characters/kid-c.glb`, scale: 1, ownSkeleton: true },
+  { id: 'kid-d', name: 'Kid D', url: `${base}models/characters/kid-d.glb`, scale: 1, ownSkeleton: true },
 ]
 
 export const characterById = (id: string) => CHARACTERS.find((c) => c.id === id) ?? CHARACTERS[0]

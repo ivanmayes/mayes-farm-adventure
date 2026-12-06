@@ -111,63 +111,47 @@ export function makeSidingTexture(color = '#f1ede3') {
   })
 }
 
-/** Gravel / dirt / asphalt for paths. */
-/** Hay road: two bare-dirt tyre ruts with grass between and beside them (transparent there). */
-function makeTrackTexture() {
-  return canvasTexture(128, (ctx, s) => {
+/**
+ * Weathered poured concrete for the low-water crossings, tiling every 4 m: blotchy grey,
+ * fine aggregate speckle, broom lines across the slab and a few hairline cracks.
+ */
+export function makeConcreteTexture() {
+  return canvasTexture(256, (ctx, s) => {
     const rand = mulberry32(41)
-    ctx.clearRect(0, 0, s, s)
-    for (const c of [0.27, 0.73]) {
-      const g = ctx.createLinearGradient((c - 0.15) * s, 0, (c + 0.15) * s, 0)
-      g.addColorStop(0, 'rgba(110,88,60,0)')
-      g.addColorStop(0.3, 'rgba(110,88,60,0.85)')
-      g.addColorStop(0.5, 'rgba(98,76,52,0.95)')
-      g.addColorStop(0.7, 'rgba(110,88,60,0.85)')
-      g.addColorStop(1, 'rgba(110,88,60,0)')
-      ctx.fillStyle = g
-      ctx.fillRect((c - 0.15) * s, 0, 0.3 * s, s)
-    }
-    // Pebbles and tread marks in the ruts, worn patches in the middle strip.
-    for (let i = 0; i < 900; i++) {
-      const c = rand() < 0.5 ? 0.27 : 0.73
-      const x = (c + (rand() - 0.5) * 0.18) * s
-      ctx.fillStyle = rand() < 0.5 ? 'rgba(80,62,42,0.6)' : 'rgba(150,128,96,0.6)'
-      ctx.fillRect(x, rand() * s, 1 + rand() * 2, 1 + rand() * 2)
-    }
-    for (let i = 0; i < 40; i++) {
-      ctx.fillStyle = 'rgba(115,95,65,0.35)'
-      ctx.beginPath()
-      ctx.ellipse((0.5 + (rand() - 0.5) * 0.12) * s, rand() * s, 2 + rand() * 4, 3 + rand() * 8, 0, 0, Math.PI * 2)
-      ctx.fill()
-    }
-  })
-}
-
-export function makePathTexture(kind: 'gravel' | 'dirt' | 'paved' | 'track') {
-  if (kind === 'track') return makeTrackTexture()
-  const palette = {
-    gravel: ['#a59d8f', '#8c8579', '#bdb6a8', '#77716a'],
-    dirt: ['#7a6045', '#6a5139', '#8a6e50', '#5c452f'],
-    paved: ['#4a4a4c', '#424244', '#545457', '#3c3c3e'],
-  }[kind]
-  return canvasTexture(128, (ctx, s) => {
-    const rand = mulberry32(kind.length * 13)
-    ctx.fillStyle = palette[0]
+    ctx.fillStyle = '#a19c92'
     ctx.fillRect(0, 0, s, s)
-    for (let i = 0; i < 3000; i++) {
-      ctx.fillStyle = palette[1 + Math.floor(rand() * 3)]
-      const w = 1 + rand() * 2.5
-      ctx.fillRect(rand() * s, rand() * s, w, w)
+    // Blotches (drawn wrapped so the tile repeats without seams).
+    for (let i = 0; i < 70; i++) {
+      const x = rand() * s, y = rand() * s, r = 10 + rand() * 40
+      const dark = rand() < 0.5
+      for (const ox of [-s, 0, s]) for (const oy of [-s, 0, s]) {
+        const g = ctx.createRadialGradient(x + ox, y + oy, 0, x + ox, y + oy, r)
+        g.addColorStop(0, dark ? 'rgba(60,58,50,0.16)' : 'rgba(225,220,205,0.14)')
+        g.addColorStop(1, 'rgba(0,0,0,0)')
+        ctx.fillStyle = g
+        ctx.fillRect(x + ox - r, y + oy - r, r * 2, r * 2)
+      }
     }
-    if (kind === 'dirt') {
-      // Two worn tyre tracks.
-      ctx.fillStyle = 'rgba(60,45,30,0.35)'
-      ctx.fillRect(s * 0.2, 0, s * 0.14, s)
-      ctx.fillRect(s * 0.66, 0, s * 0.14, s)
+    // Broom lines across the slab (along v).
+    for (let y = 0; y < s; y += 2) {
+      ctx.fillStyle = `rgba(40,38,32,${0.03 + rand() * 0.05})`
+      ctx.fillRect(0, y, s, 1)
     }
-    if (kind === 'paved') {
-      ctx.fillStyle = '#d9c24a'
-      ctx.fillRect(s * 0.485, 0, s * 0.03, s * 0.6)
+    // Aggregate speckle.
+    for (let i = 0; i < 2600; i++) {
+      const v = rand() < 0.5 ? 70 + rand() * 40 : 190 + rand() * 50
+      ctx.fillStyle = `rgba(${v | 0},${(v * 0.97) | 0},${(v * 0.9) | 0},0.55)`
+      ctx.fillRect(rand() * s, rand() * s, 1 + rand() * 1.5, 1 + rand() * 1.5)
+    }
+    // Hairline cracks.
+    ctx.strokeStyle = 'rgba(45,42,36,0.55)'
+    ctx.lineWidth = 1
+    for (let i = 0; i < 4; i++) {
+      let x = rand() * s, y = rand() * s
+      ctx.beginPath()
+      ctx.moveTo(x, y)
+      for (let k = 0; k < 9; k++) { x += (rand() - 0.5) * 30; y += (rand() - 0.3) * 22; ctx.lineTo(x, y) }
+      ctx.stroke()
     }
   })
 }

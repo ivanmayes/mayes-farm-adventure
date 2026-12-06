@@ -174,7 +174,7 @@ check(go(0, -45) === 'finish' && cr.done, 'through the last gate finishes')
   const { emitGameEvent } = await import('../src/games/events.ts')
   const { registerTrickStreak } = await import('../src/games/trampoline/trickStreak.ts')
   const { registerSkyStars, skyStars, catchStars, STAR_HEIGHTS } = await import('../src/games/trampoline/skyStars.ts')
-  const { registerCopyMe, copyMe } = await import('../src/games/trampoline/copyMe.ts')
+  const { registerCopyMe, copyMe, WIN_ROUNDS } = await import('../src/games/trampoline/copyMe.ts')
   const { TRAMPOLINES, matTop } = await import('../src/world/trampolines.ts')
   const tr = TRAMPOLINES[0]
   const trick = (name: string, grade: 'clean' | 'wobbly' | 'flop' = 'clean', points = 100) =>
@@ -197,17 +197,20 @@ check(go(0, -45) === 'finish' && cr.done, 'through the last gate finishes')
   const top = matTop(hm, tr)
   check(skyStars.list.length === STAR_HEIGHTS.length, 'sky stars: ten stars over the mat')
   check(catchStars(tr.x + 2, top + 0.1, tr.z) === 0, 'sky stars: nothing caught off to the side')
-  check(catchStars(tr.x, top + 0.1, tr.z) === 1, 'sky stars: hips at 1 m catch the lowest star')
+  check(catchStars(tr.x, top + 0.3, tr.z) === 1, 'sky stars: hips at 1.2 m catch the lowest star')
+  const third = skyStars.list[2]
+  check(catchStars(third.x, third.y - 0.9, third.z) === 0 && !third.got, 'sky stars: out of order does not count (only the lit star)')
   // The higher stars hang round the mat, out of reach from the middle: bouncing straight up misses them.
   const { player } = await import('../src/player/motor.ts')
   const fake = { pos: new THREE.Vector3(tr.x, top, tr.z) }
   player.motor = fake as unknown as typeof player.motor
   run(1, (dt) => { fake.pos.y += 6 * dt })
-  check(activityState().running?.id === 'sky-stars' && skyStars.list.filter((s) => !s.got).length >= 6, 'sky stars: straight up the middle misses the outer stars')
+  check(activityState().running?.id === 'sky-stars' && skyStars.list.filter((s) => !s.got).length >= 8, 'sky stars: straight up the middle misses the outer stars')
   // The game reads the player's motor each tick: steer the fake under each star in turn.
   for (const star of skyStars.list.slice()) { fake.pos.set(star.x, star.y - 0.9, star.z); run(1 / 60) }
   player.motor = null
-  check(activityState().lastResult?.name === 'Sky stars' && skyStars.list.length === 0, 'sky stars: catching the last star finishes, stars cleared')
+  const sky = activityState().lastResult
+  check(sky?.name === 'Sky stars' && skyStars.list.length === 0 && sky.value >= 10 + 50, `sky stars: the last star finishes, seconds left are bonus points (${sky?.value})`)
 
   startActivity('copy-me'); run(3.1)
   check(copyMe.seq.join() === 'Front flip', 'copy me: starts with one trick')
@@ -215,6 +218,11 @@ check(go(0, -45) === 'finish' && cr.done, 'through the last gate finishes')
   check(copyMe.round === 1 && copyMe.seq.length === 2 && copyMe.letters === 0, 'copy me: plain bounce ignored, landing it adds a round')
   for (let i = 0; i < 5; i++) trick('Seat drop')
   check(activityState().lastResult?.name === 'Copy me' && activityState().lastResult?.value === 1 && copyMe.letters === 5, 'copy me: five misses spell TRAMP and end it')
+  // A good player wins at WIN_ROUNDS: one letter on the way, so 10 rounds + 2 x 4 letters left.
+  startActivity('copy-me'); run(3.1)
+  trick('Seat drop')
+  for (let r = 0; r < WIN_ROUNDS && activityState().running; r++) for (const name of copyMe.seq.slice()) trick(name)
+  check(activityState().running === null && activityState().lastResult?.value === WIN_ROUNDS + 8 && activityState().lastResult?.completed === true, `copy me: ${WIN_ROUNDS} rounds wins, with 2 points per letter left (${activityState().lastResult?.value})`)
   offs.forEach((o) => o())
 }
 

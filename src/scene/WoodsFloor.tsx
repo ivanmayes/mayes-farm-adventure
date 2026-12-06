@@ -1,8 +1,10 @@
 import { useEffect, useMemo } from 'react'
 import { useGLTF } from '@react-three/drei'
 import * as THREE from 'three'
+import { makeRockMaterial } from './rockMaterial'
 import type { Heightmap } from '../terrain/heightmap'
-import { sampleHeight, slopeDegrees } from '../terrain/heightmap'
+import { sampleCreekBed, sampleHeight, slopeDegrees } from '../terrain/heightmap'
+import { waterLevelAt } from '../world/water'
 import { layout, type Vec2 } from '../world/layout'
 import { distToPolyline, mulberry32, pointInPolygon } from '../world/geometry'
 import { useTime } from '../world/time'
@@ -136,6 +138,12 @@ function scatter(hm: Heightmap): Scatter {
   const onPath = (x: number, z: number) => layout.paths.some((p) => distToPolyline([x, z], p.points) < p.width / 2 + 1.5)
   const inPond = (x: number, z: number) => layout.ponds.some((p) => Math.hypot((x - p.center[0]) / p.radius[0], (z - p.center[1]) / p.radius[1]) < 1.4)
   const nearBuilding = (x: number, z: number) => layout.buildings.some((b) => Math.hypot(x - b.position[0], z - b.position[1]) < 20)
+  // In the creek, or on its bed and gravel bars (2019 winter photo): nothing grows there.
+  const wet = (x: number, z: number) => {
+    if (waterLevelAt(x, z) > sampleHeight(hm, x, z) - 0.1) return true
+    const cb = sampleCreekBed(hm, x, z)
+    return cb.bed + cb.bar > 0.25
+  }
 
   for (let gz = -sizeZ / 2 + CELL; gz < sizeZ / 2 - CELL; gz += CELL) {
     for (let gx = -sizeX / 2 + CELL; gx < sizeX / 2 - CELL; gx += CELL) {
@@ -159,7 +167,7 @@ function scatter(hm: Heightmap): Scatter {
         }
         continue
       }
-      if (slope > 32 || onPath(x, z) || inPond(x, z) || nearBuilding(x, z)) continue
+      if (slope > 32 || onPath(x, z) || inPond(x, z) || nearBuilding(x, z) || wet(x, z)) continue
       const y = sampleHeight(hm, x, z)
       const h4 = hash(gx, gz, 4), h5 = hash(gx, gz, 5), h6 = hash(gx, gz, 6)
       const yaw = h4 * Math.PI * 2
@@ -212,7 +220,7 @@ function scatter(hm: Heightmap): Scatter {
           for (let k = 0; k < 3; k++) {
             const fx = x + (hash(gx, gz, 100 + k) - 0.5) * CELL, fz = z + (hash(gx, gz, 110 + k) - 0.5) * CELL
             const mk = marksAt(hm, fx, fz)
-            if (mk.dirt > 0.3 || mk.mud > 0.3) continue
+            if (mk.dirt > 0.3 || mk.mud > 0.3 || wet(fx, fz)) continue
             q.setFromAxisAngle(up, hash(gx, gz, 120 + k) * 6.28)
             put(out.flowers[k % 2], fx, sampleHeight(hm, fx, fz) - 0.03, fz, q, s.setScalar(0.5 + hash(gx, gz, 130 + k) * 0.35))
           }
@@ -278,7 +286,7 @@ export function WoodsFloor({ hm }: { hm: Heightmap }) {
     bark.vertexColors = true
     bark.side = THREE.FrontSide
     const cut = new THREE.MeshStandardMaterial({ color: '#b39469', roughness: 0.9, flatShading: true })
-    const rock = new THREE.MeshStandardMaterial({ color: '#9c968a', roughness: 0.95, flatShading: true })
+    const rock = makeRockMaterial({ color: '#aaa498', moss: 0.75 })
     const vine = new THREE.MeshStandardMaterial({ map: vineTexture(), alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.9 })
     return { bark, cut, rock, vine }
   }, [models])
