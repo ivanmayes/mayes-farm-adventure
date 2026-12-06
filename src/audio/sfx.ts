@@ -195,6 +195,20 @@ export const sfx = {
     tone(c, t, 'sawtooth', 1800, 220, 0.25, 0.08, 0.002)
     burst(c, t, 'highpass', 4000, 1500, 0.06, 0.1, 0.7)
   },
+  /** A fish running: the reel's drag screaming out, about a second of fast clicks. */
+  drag() {
+    const c = audio('drag')
+    if (!c) return
+    const t = c.currentTime
+    for (let i = 0; i < 26; i++) burst(c, t + i * 0.038, 'bandpass', 4200 - i * 40, 3400, 0.025, 0.07 * (1 - i / 34), 5)
+  },
+  /** A fish in your hands: a happy little rising tune (the fanfare is for a new best). */
+  caught() {
+    const c = audio('caught')
+    if (!c) return
+    const t = c.currentTime
+    ;[392, 523, 659].forEach((f, i) => tone(c, t + i * 0.09, 'triangle', f, f, i === 2 ? 0.4 : 0.12, 0.12, 0.005))
+  },
   /** A fish nibbling the bobber: a tiny water tick. */
   nibble() {
     const c = audio('nibble')

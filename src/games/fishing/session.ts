@@ -32,6 +32,7 @@ export type SessionEvent =
   | { type: 'nibble' }
   | { type: 'bite' }
   | { type: 'hooked' }
+  | { type: 'run' }
   | { type: 'landed'; species: Species; length: number; mode: ModeId }
   | { type: 'end'; outcome: Outcome }
 
@@ -49,8 +50,12 @@ export interface SessionInput { hook: boolean; reel: boolean; reelIn: boolean }
 
 /** Seconds a nibble lasts: striking inside it scares the fish (Normal and Pro). */
 export const NIBBLE_TIME = 0.45
-/** Seconds the catch is held up. */
-export const SHOW_TIME = 2.5
+/** Seconds the catch is shown off: it leaps out of the water into your hands, then you hold it up. */
+export const SHOW_TIME = 5
+/** Seconds of the leap from the water to your hands. */
+export const LEAP_TIME = 0.7
+/** After this long, a button puts the fish away early. */
+export const SKIP_AFTER = 1.5
 
 export class LineSession {
   state: LineState = 'idle'
@@ -71,8 +76,16 @@ export class LineSession {
   fight: Fight | null = null
   /** The mode the fish was hooked on (its catch goes in that mode's journal). */
   mode: ModeId = 'normal'
+  /** Metres the fish has swung sideways off the line (runs pull it left or right). */
+  side = 0
+  private sideAim = 0
   /** Direction from the rod out to where the bobber landed (unit, horizontal). */
   private dir = { x: 1, z: 0 }
+
+  /** Which way the line runs from the rod (radians, 0 = +z, like player facing). */
+  get heading() {
+    return Math.atan2(this.dir.x, this.dir.z)
+  }
 
   private deps: SessionDeps
   constructor(deps: SessionDeps) {
@@ -163,6 +176,8 @@ export class LineSession {
         if (inp.hook || (m.autoHook > 0 && this.t >= m.autoHook)) {
           const dist = Math.hypot(this.bobber.x - this.rod.x, this.bobber.z - this.rod.z)
           this.mode = this.deps.mode()
+          this.side = 0
+          this.sideAim = 0
           this.fight = newFight(this.species!, this.length, this.mode, Math.max(dist, LAND_DISTANCE + 0.5), this.deps.rng)
           this.go('fight')
           this.deps.emit({ type: 'hooked' })
@@ -172,16 +187,30 @@ export class LineSession {
       case 'fight': {
         const f = this.fight!
         if (inp.reelIn) return this.end('lost')
-        const before = f.distance
+        const before = f.distance, runs = f.runs, sideBefore = this.side
         stepFight(f, dt, inp.reel, this.deps.rng)
         if (f.snapped) return this.end('snapped')
-        let x = this.rod.x + this.dir.x * f.distance, z = this.rod.z + this.dir.z * f.distance
+        if (f.runs > runs) {
+          // It turns and runs off to one side.
+          this.sideAim = (this.deps.rng() < 0.5 ? -1 : 1) * Math.min(3, f.distance * 0.3)
+          this.deps.emit({ type: 'run' })
+        }
+        if (f.runLeft <= 0) this.sideAim = 0
+        this.side += (this.sideAim * Math.min(1, f.distance / 6) - this.side) * Math.min(1, dt * 1.5)
+        // Sideways is (-dir.z, dir.x).
+        const at = (d: number, sd: number) => [this.rod.x + this.dir.x * d - this.dir.z * sd, this.rod.z + this.dir.z * d + this.dir.x * sd]
+        let [x, z] = at(f.distance, this.side)
+        if (this.deps.depthAt(x, z) <= 0.05 && this.side !== sideBefore) {
+          // Not up onto the bank sideways.
+          this.side = sideBefore
+          this.sideAim = 0;
+          [x, z] = at(f.distance, this.side)
+        }
         const wet = this.deps.depthAt(x, z) > 0.05
         // The fish can't run up onto the far bank; reeled up onto this bank, it's landed.
         if (!wet && f.distance > before) {
-          f.distance = before
-          x = this.rod.x + this.dir.x * before
-          z = this.rod.z + this.dir.z * before
+          f.distance = before;
+          [x, z] = at(before, this.side)
         } else if (!wet) f.landed = true
         this.bobber.x = x
         this.bobber.z = z
@@ -192,7 +221,7 @@ export class LineSession {
         return
       }
       case 'landed':
-        if (this.t >= SHOW_TIME) this.end()
+        if (this.t >= SHOW_TIME || (this.t >= SKIP_AFTER && (inp.hook || inp.reelIn))) this.end()
         return
     }
   }

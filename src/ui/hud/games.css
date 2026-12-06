@@ -548,3 +548,149 @@ button.minigame-key:hover {
   outline: 2px solid var(--gold-bright);
   outline-offset: 2px;
 }
+
+/* ---- Fishing stage: big and centred while a fish is on (FishingStage) ---- */
+.fishing-stage {
+  position: absolute;
+  left: 50%;
+  bottom: 16%;
+  transform: translateX(-50%);
+  width: min(620px, 86vw);
+  padding: 16px 26px 18px;
+  border-radius: 22px;
+  background: var(--umber-deep);
+  color: var(--cream);
+  text-align: center;
+  text-shadow: none;
+  box-shadow: 0 10px 30px rgb(20 12 4 / 0.4);
+  pointer-events: none;
+}
+
+.fishing-stage-say {
+  font-size: 40px;
+  font-weight: 900;
+  line-height: 1.1;
+  animation: callout-pop 300ms var(--ease-out) both;
+}
+
+.fishing-stage.is-bite .fishing-stage-say { color: var(--gold-bright); }
+.fishing-stage.is-danger .fishing-stage-say { color: #f08a7a; }
+.fishing-stage.is-run .fishing-stage-say {
+  color: #ffb35c;
+  animation: callout-pop 300ms var(--ease-out) both, fishing-flash 380ms steps(2) infinite;
+}
+
+.fishing-stage .fishing-tension {
+  height: 30px;
+  margin-top: 14px;
+  border-radius: 15px;
+}
+
+.fishing-stage .fishing-tension-fill { border-radius: 15px; }
+
+.fishing-stage-row {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 6px;
+  font-size: 16px;
+  font-weight: 800;
+  color: var(--cream-soft);
+  font-variant-numeric: tabular-nums;
+}
+
+@keyframes callout-pop {
+  from { opacity: 0; transform: scale(0.85); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+@keyframes fishing-flash {
+  to { opacity: 0.55; }
+}
+
+/* The catch card: top centre, leaving the fish in your hands in view below it. */
+.fishing-catch {
+  position: absolute;
+  top: 4%;
+  left: 50%;
+  transform: translateX(-50%);
+  min-width: min(420px, 86vw);
+  padding: 12px 30px 12px;
+  border-radius: 24px;
+  background: var(--umber-deep);
+  color: var(--cream);
+  text-align: center;
+  text-shadow: none;
+  box-shadow: 0 12px 36px rgb(20 12 4 / 0.45);
+  animation: fishing-catch-in 520ms var(--ease-out) 450ms both;
+  pointer-events: none;
+}
+
+.fishing-catch.is-best { box-shadow: 0 0 0 3px var(--gold-bright), 0 12px 36px rgb(20 12 4 / 0.45); }
+
+.fishing-catch-ribbon {
+  display: inline-block;
+  margin-bottom: 6px;
+  padding: 3px 16px;
+  border-radius: 999px;
+  background: var(--gold);
+  color: var(--umber);
+  font-size: 18px;
+  font-weight: 900;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.fishing-catch-word {
+  font-size: 22px;
+  font-weight: 900;
+  color: var(--cream-soft);
+}
+
+.fishing-catch-name {
+  font-size: 44px;
+  font-weight: 900;
+  line-height: 1.05;
+}
+
+.fishing-catch-size {
+  margin-top: 2px;
+  font-size: 72px;
+  font-weight: 900;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.fishing-catch.is-best .fishing-catch-size { color: var(--gold-bright); }
+
+.fishing-catch-unit { font-size: 36px; }
+
+.fishing-catch-weight {
+  margin-left: 18px;
+  font-size: 30px;
+  color: var(--cream-soft);
+}
+
+.fishing-catch-note {
+  margin-top: 6px;
+  font-size: 20px;
+  font-weight: 900;
+  color: #f0c86a;
+}
+
+.fishing-catch-hint {
+  margin-top: 8px;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--cream-soft);
+}
+
+@keyframes fishing-catch-in {
+  from { opacity: 0; transform: translate(-50%, -16px) scale(0.8); }
+  60% { opacity: 1; transform: translate(-50%, 0) scale(1.05); }
+  to { opacity: 1; transform: translate(-50%, 0) scale(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fishing-stage-say, .fishing-catch { animation: none; }
+  .fishing-stage.is-run .fishing-stage-say { animation: none; }
+}

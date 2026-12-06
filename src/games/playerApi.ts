@@ -18,6 +18,8 @@ export const playerRequests = {
   hand: new THREE.Vector3(),
   /** Turn to this heading this frame (Player clears it), or null. */
   face: null as number | null,
+  /** Show this point off: the camera swings round in front of the player and looks at it, this frame (Player clears it). A caught fish. */
+  showcase: null as THREE.Vector3 | null,
 }
 
 export function playClip(name: string) {

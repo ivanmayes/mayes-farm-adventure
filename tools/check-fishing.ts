@@ -78,6 +78,20 @@ const pro = fightOut('catfish', 'pro', 9)
 check(pro.snapped && pro.t <= greedy.t, `Pro snaps sooner (${pro.t.toFixed(1)} s vs ${greedy.t.toFixed(1)} s)`)
 const boot = fightOut('boot', 'pro', 9)
 check(boot.landed, 'an old boot comes in even reeling flat out on Pro')
+{
+  // Runs: a bass takes line even while you reel; a boot never runs.
+  const r = rng(4)
+  const bass = newFight(speciesById('bass'), 16, 'normal', 15, r)
+  let gained = 0, last = bass.distance, t = 0
+  while (t < 8 && !bass.runs) { stepFight(bass, 1 / 60, false, r); t += 1 / 60 }
+  last = bass.distance
+  for (let i = 0; i < 30; i++) stepFight(bass, 1 / 60, true, r)
+  gained = bass.distance - last
+  check(bass.runs === 1 && gained > 0, `a bass makes a run within ${t.toFixed(1)} s and takes ${gained.toFixed(2)} m of line while you reel`)
+  const b = newFight(speciesById('boot'), 10, 'pro', 15, r)
+  for (let i = 0; i < 600; i++) stepFight(b, 1 / 60, false, r)
+  check(b.runs === 0, 'an old boot never makes a run')
+}
 
 // ---- Session on the real pond (U2) ----
 await R.init()

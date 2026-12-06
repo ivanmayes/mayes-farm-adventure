@@ -15,8 +15,8 @@ import { DOCK, POND_SPOTS, addDockCollider, dockTop } from '../../world/fishingS
 import type { PondSpot } from '../../world/fishingSpot'
 import { aimState } from '../aim'
 import { playerRequests } from '../playerApi'
-import { fishing, rodHeld, useFishingHud } from './fishing'
-import { NIBBLE_TIME } from './session'
+import { fishing, holdPoint, rodHeld, useFishingHud } from './fishing'
+import { LEAP_TIME, NIBBLE_TIME } from './session'
 import { disposeFish, makeFish } from './fishMesh'
 import type { ModeId } from './species'
 
@@ -197,7 +197,8 @@ function RodAndLine() {
   useFrame(({ clock }) => {
     const s = fishing.session
     const held = rodHeld()
-    rod.root.visible = held
+    // Put down while you hold the fish up.
+    rod.root.visible = held && !(fishing.held && s.state === 'landed' && s.t >= LEAP_TIME)
     const t = clock.elapsedTime
     const out = s.lineOut && s.state !== 'landed'
     // Where the rod points: at the bobber while the line is out, else where you look.
@@ -266,10 +267,27 @@ function RodAndLine() {
     const obj = shown.current.obj
     if (!obj) return
     if (landed) {
-      // Hanging from the hand, nose up, slowly turning to show it off.
-      obj.position.set(hand.x, hand.y - 0.05, hand.z)
-      obj.rotation.set(-Math.PI / 2, 0, 0)
-      obj.rotateOnWorldAxis(THREE.Object3D.DEFAULT_UP, t * 1.5)
+      const hold = holdPoint(v.p)
+      const k = Math.min(1, s.t / LEAP_TIME)
+      const across = s.heading + Math.PI / 2
+      if (k < 1) {
+        // The leap: out of the water in an arc, flipping, into your hands.
+        const e = 1 - (1 - k) * (1 - k)
+        obj.position.set(
+          THREE.MathUtils.lerp(s.bobber.x, hold.x, e),
+          THREE.MathUtils.lerp(s.bobber.y, hold.y, e) + Math.sin(Math.PI * k) * 1.6,
+          THREE.MathUtils.lerp(s.bobber.z, hold.z, e),
+        )
+        obj.rotation.set(0, s.heading + Math.PI, Math.PI * 2 * k)
+        obj.scale.setScalar(1)
+      } else {
+        // Held up across your chest, side on to the camera, flapping now and then.
+        const flap = Math.max(0, Math.sin(t * 3)) * Math.sin(t * 22) * 0.25
+        obj.position.copy(hold)
+        obj.rotation.set(0, across + flap, Math.sin(t * 1.3) * 0.08)
+        // Small fish are shown off a bit bigger, so you can see what you caught.
+        obj.scale.setScalar(Math.min(2, Math.max(1, 0.32 / (landed.length * 0.0254))))
+      }
     } else {
       obj.position.set(s.bobber.x, s.bobber.y - 0.12, s.bobber.z)
       obj.rotation.set(0, Math.atan2(-v.d.x, -v.d.z) + Math.sin(t * 9) * 0.5, Math.sin(t * 7) * 0.3)

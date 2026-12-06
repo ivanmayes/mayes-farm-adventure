@@ -751,13 +751,19 @@ export function Player({ hm }: { hm: Heightmap }) {
       }
       // Aiming: look over the right shoulder.
       if (aimingNow) target.addScaledVector(tmp.right, 0.6)
+      // A game showing something off (a caught fish): close in from the front, a little to the side.
+      const showcase = playerRequests.showcase
+      playerRequests.showcase = null
+      if (showcase) target.copy(showcase)
       if (s.snapCamera) s.camTarget.copy(target)
       else s.camTarget.lerp(target, 1 - Math.exp(-dt * 14))
       // Spherical offset behind the character.
       const cp = Math.cos(s.camPitch)
       const oy = s.camYaw + playerCamera.orbit
-      const off = new THREE.Vector3(Math.sin(oy) * cp, -Math.sin(s.camPitch), Math.cos(oy) * cp)
-      let dist = bouncingOn ? Math.max(s.camDist, 7) : swingRider.inFlight ? Math.max(s.camDist, 6) : aimingNow ? Math.min(s.camDist, 2.8) : s.camDist
+      const off = showcase
+        ? new THREE.Vector3(Math.sin(s.facing + 0.6), 0.3, Math.cos(s.facing + 0.6)).normalize()
+        : new THREE.Vector3(Math.sin(oy) * cp, -Math.sin(s.camPitch), Math.cos(oy) * cp)
+      let dist = showcase ? 2.1 : bouncingOn ? Math.max(s.camDist, 7) : swingRider.inFlight ? Math.max(s.camDist, 6) : aimingNow ? Math.min(s.camDist, 2.8) : s.camDist
       // Pull the camera in front of objects (walls, trunks, rocks) between it and the character.
       // The terrain is handled below by lifting the camera instead: pulling in against a
       // hillside leaves it at the character's feet looking up.

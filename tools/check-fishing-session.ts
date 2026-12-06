@@ -123,7 +123,16 @@ export async function checkSession({ R, world, hm, check, rng }: Ctx) {
   check(j[catches[0].species]?.count === 1, 'the journal logs it')
   check(JSON.parse(localStorage.getItem('farm-adventure:fishing:journal@normal')!)[catches[0].species].count === 1, '...and keeps it in the browser')
   check(f.fishing.held?.species.id === catches[0].species, 'the fish is held up')
-  run(3, none, () => s.state === 'idle')
+  check(f.useFishingHud.getState().caught?.length === catches[0].length, 'the catch card shows its size')
+  run(1)
+  check(playerRequests.showcase !== null, 'the camera comes round to show it off')
+  frame({ ...none, hook: true })
+  check(s.state === 'landed', 'a button in the first moment does not put it away')
+  run(0.6)
+  frame({ ...none, hook: true })
+  frame()
+  check(s.state === 'idle' && f.useFishingHud.getState().caught === null, 'then Space / A puts it away and the card goes')
+  run(6, none, () => s.state === 'idle')
   check(s.state === 'idle' && heldTool()?.id === 'rod', 'after showing it, the rod is ready to cast again')
   frame()
   check(f.fishing.held === null, '...and the fish is put back')
@@ -132,14 +141,14 @@ export async function checkSession({ R, world, hm, check, rng }: Ctx) {
   f.setFishingMode('pro')
   f.fishing.rng = rng(5)
   let snapped = false
-  for (let i = 0; i < 6 && !snapped; i++) {
+  for (let i = 0; i < 12 && !snapped; i++) {
     castTo(-293, -627)
     run(3, none, () => s.state !== 'flying')
     s.forceBite(); run(0.05)
     frame({ ...none, hook: true })
     run(40, { ...none, reel: true }, () => s.state !== 'fight')
     snapped = f.useFishingHud.getState().message === 'The line snapped'
-    run(3, none, () => s.state === 'idle')
+    run(6, none, () => s.state === 'idle')
   }
   check(snapped, 'Pro, reel held flat out: a big fish snaps the line')
   castTo(-293, -627)
@@ -190,7 +199,7 @@ export async function checkSession({ R, world, hm, check, rng }: Ctx) {
   check(s.state === 'fight', 'Helper hooks by itself')
   run(40, { ...none, reel: true }, () => s.state !== 'fight')
   check(s.state === 'landed', 'Helper: holding reel the whole time lands it')
-  run(3, none, () => s.state === 'idle')
+  run(6, none, () => s.state === 'idle')
 
   // Mode sign.
   const sign = nearestInteractable(MODE_SIGN.x, MODE_SIGN.z)
