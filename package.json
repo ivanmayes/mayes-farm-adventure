@@ -36,7 +36,8 @@
     "check:wildlife": "node tools/run-in-vite.mjs tools/check-wildlife.ts",
     "models:wildlife": "tsx scripts/build-wildlife.ts",
     "dogfood:range": "node tools/run-in-vite.mjs tools/dogfood-range.ts",
-    "dogfood:rocks": "node tools/run-in-vite.mjs tools/dogfood-rocks.ts"
+    "dogfood:rocks": "node tools/run-in-vite.mjs tools/dogfood-rocks.ts",
+    "dogfood:animals": "node tools/run-in-vite.mjs tools/dogfood-animals.ts"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "0.19.2",

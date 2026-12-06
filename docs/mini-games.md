@@ -57,7 +57,7 @@ Share one object between a game's modes (see `BOUNCE_DIFFICULTY` in `trampoline/
 - Aim and throw, projectiles, targets, courses, events, effects and player clips: see the
   table in README "Mini games".
 - **Playing as an animal** (`src/games/animals/` are the examples): call `becomeAnimal(id)` in
-  `onStart`, use `animalControls(id)` as the strip, and listen for `animal:jump` / `animal:land`
+  `onStart`, use `animalGameControls(id)` as the strip (free play uses `animalControls(id)`, which adds the "be you again" and "animals" buttons), and listen for `animal:jump` / `animal:land`
   (where a pounce, flap or strike left the ground and came down). `animalState.senseT > 0` while the
   player senses (Q / pad B). Simple props (barrels, bales, hives, mice) come from `props.ts`.
 

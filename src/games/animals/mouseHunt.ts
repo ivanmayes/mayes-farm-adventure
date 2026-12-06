@@ -18,7 +18,7 @@ import { spotNear, roundRandom } from './common'
 export const MOUSE_HUNT = {
   mice: 5,
   /** Land within this of a mouse to catch it, metres. */
-  catchRadius: 1.3,
+  catchRadius: 2.0,
   /** Mice hide this far from the den. */
   near: 5,
   far: 22,

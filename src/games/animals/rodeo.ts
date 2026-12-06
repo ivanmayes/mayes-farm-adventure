@@ -6,7 +6,7 @@
  */
 import type { Heightmap } from '../../terrain/heightmap'
 import { sampleHeight } from '../../terrain/heightmap'
-import { registerActivity, setScore, setStatus, shout, finishActivity, type GameControl, type Run } from '../activities'
+import { registerActivity, type Difficulty, setScore, setStatus, shout, finishActivity, type GameControl, type Run } from '../activities'
 import { setProps, clearProps, type Prop } from '../props'
 import { freezePlayer } from '../playerApi'
 import { fx } from '../fx'
@@ -29,6 +29,26 @@ export const RODEO = {
   /** Fixed seed for the bucks (tests); unset = a new ride every time. */
   seed: 0,
 }
+
+/** Pro: the bull throws harder and bucks sooner. Easy is the numbers above. */
+export const RODEO_PRO = { push: 2.85, every: [0.78, 0.4] as [number, number] }
+type RodeoLevel = 'easy' | 'pro'
+const LEVEL_KEY = 'farm-adventure:rodeo:level'
+const storage = () => (typeof localStorage !== 'undefined' ? localStorage : null)
+let level: RodeoLevel = storage()?.getItem(LEVEL_KEY) === 'pro' ? 'pro' : 'easy'
+export const rodeoLevel = () => level
+export function setRodeoLevel(l: RodeoLevel) {
+  level = l
+  storage()?.setItem(LEVEL_KEY, l)
+}
+/** Bests are kept per level; X on the start card switches. */
+export const RODEO_DIFFICULTY: Difficulty = {
+  label: 'Bull',
+  levels: [{ id: 'easy', name: 'Easy' }, { id: 'pro', name: 'Pro' }],
+  current: () => level,
+  set: (id) => setRodeoLevel(id === 'pro' ? 'pro' : 'easy'),
+}
+const rodeoNumbers = () => (level === 'pro' ? RODEO_PRO : RODEO)
 
 const CONTROLS: GameControl[] = [
   { key: 'A / D', pad: 'Stick', label: 'lean left / right' },
@@ -77,6 +97,7 @@ export function registerRodeo(hm: Heightmap): () => void {
     start: { x: at[0], z: at[1] + 3, radius: 2.2 },
     scoring: 'points',
     units: 'pts',
+    difficulty: RODEO_DIFFICULTY,
     countdown: 3,
     leaveRadius: 40,
     onStart: () => {
@@ -89,9 +110,10 @@ export function registerRodeo(hm: Heightmap): () => void {
     onTick: (run: Run, dt: number) => {
       freezePlayer(dt + 0.05) // the bull goes where it likes, not where you steer
       const t = Math.min(1, run.elapsed / RODEO.ride)
+      const { push, every } = rodeoNumbers()
       nextBuck -= dt
       if (nextBuck <= 0) {
-        nextBuck = RODEO.every[0] + (RODEO.every[1] - RODEO.every[0]) * t
+        nextBuck = every[0] + (every[1] - every[0]) * t
         drift = (rand() < 0.5 ? -1 : 1) * (0.6 + rand() * 0.4) * (0.7 + t * 0.6)
         animalState.buckRequest = 0.5 + t * 0.5
         const m = player.motor
@@ -101,7 +123,7 @@ export function registerRodeo(hm: Heightmap): () => void {
           fx.puff(m.pos.x, m.pos.y, m.pos.z, 0.8)
         }
       }
-      balance += (drift * RODEO.push - frameInput.moveX * RODEO.lean) * dt
+      balance += (drift * push - frameInput.moveX * RODEO.lean) * dt
       balance *= 1 - dt * 0.3
       setScore(Math.round(run.elapsed * 10))
       setStatus(balanceBar(Math.max(-1, Math.min(1, balance))))
