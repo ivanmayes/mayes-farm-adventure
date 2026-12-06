@@ -3,6 +3,7 @@ import { useFrame, useThree } from '@react-three/fiber'
 import { useGLTF } from '@react-three/drei'
 import { useRapier } from '@react-three/rapier'
 import * as THREE from 'three'
+import { modelPart } from '../scene/modelPart'
 import type { Heightmap } from '../terrain/heightmap'
 import { sampleHeight } from '../terrain/heightmap'
 import { frameInput } from '../controls/frameInput'
@@ -271,9 +272,8 @@ function Targets() {
   const models = useMemo(() => {
     const out: TargetModels = new Map()
     for (const k of ['can', 'bottle', 'balloon', 'bullseye']) {
-      let geo: THREE.BufferGeometry | undefined
-      gltf.scene.getObjectByName(k)?.traverse((o) => { if (!geo && (o as THREE.Mesh).isMesh) geo = (o as THREE.Mesh).geometry })
-      if (geo) out.set(k, geo)
+      const p = modelPart(gltf.scene, k)
+      if (p) out.set(k, p.geometry)
     }
     version.current = -1
     return out
