@@ -20,14 +20,14 @@ const mem = new Map<string, string>()
 }
 ;(globalThis as unknown as { performance: unknown }).performance ??= { now: () => Date.now() }
 
-const { skipModel, spinFromRelease, MAX_SPIN } = await import('../src/games/rocks/skip.ts')
-const { startActivity, tickActivities, activityState, bestFor } = await import('../src/games/activities.ts')
-const { initProjectiles, tickProjectiles, liveProjectiles } = await import('../src/games/projectiles.ts')
+const { skipModel, spinFromRelease, MAX_SPIN } = await import('../src/games/skip.ts')
+const { startActivity, tickActivities, activityState, bestFor, useActivityHud } = await import('../src/games/activities.ts')
+const { initProjectiles, tickProjectiles } = await import('../src/games/projectiles.ts')
 const { getTarget } = await import('../src/games/targets.ts')
 const { heldTool } = await import('../src/games/aim.ts')
 const { nearestInteractable } = await import('../src/games/interact.ts')
 const { registerRockGames } = await import('../src/games/rocks/index.ts')
-const { throwRock, rockHand, rocksInHand } = await import('../src/games/rocks/rocks.ts')
+const { throwRock, rockHand, rocksInHand, giveRocks, tickRocks } = await import('../src/games/rocks/rocks.ts')
 const { rockPondLayout } = await import('../src/games/rocks/layout.ts')
 const { setRockAssist } = await import('../src/games/rocks/assist.ts')
 const { recordBest, boardRows, bestOf, BOARD_KEY, clearBoard } = await import('../src/games/rocks/board.ts')
@@ -170,7 +170,24 @@ for (let i = 0; i < 5; i++) {
   run(4)
 }
 check(activityState().running === null && (bestFor('big-splash') ?? 0) >= 50, `five big rocks by the buoy score well (${bestFor('big-splash')})`)
-check(liveProjectiles().every((p) => p.kind === 'stone'), 'only stones in the air')
+
+// ---- Countdown, stray stones, the clock, empty hands ----
+startActivity('skip-it')
+run(1)
+check(rocksInHand() === 0, 'no stones in the countdown, so nothing is wasted before Go')
+throwRock('flat', from, east(15, -1), 1, 0.1) // still in the air at Go: not one of the five
+run(2.1)
+check(rocksInHand() === 5, 'the five stones come at Go')
+run(7)
+check(useActivityHud.getState().status === 'Stones left: 5', `a stone thrown before Go doesn't use a slot (${useActivityHud.getState().status})`)
+clearBoard()
+throwRock('flat', from, east(15, -1), 1, 0.1)
+run(125)
+check(activityState().running === null && (bestOf('skipIt') ?? 0) > 0, `when the clock runs out the board still gets the score (${bestOf('skipIt')})`)
+giveRocks('flat', 1)
+heldTool()!.ammo = 0
+tickRocks(0.1)
+check(heldTool() === null && rockHand.kind === null, 'an empty hand is put away outside a game')
 
 off()
 check(nearestInteractable(l.piles.flat.x, l.piles.flat.z) === null, 'unregistering removes the piles')

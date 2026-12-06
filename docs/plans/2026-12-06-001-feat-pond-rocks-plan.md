@@ -75,7 +75,7 @@ Ivan said the creek is too small in game for skipping and suggested a larger pon
 
 ### Key Technical Decisions
 
-- KTD1. **Opt-in skip model in projectiles.ts.** `LaunchOptions` gains `skipper?: { tilt: number; spin: number; window: number; shape: number }`. With it, `step()` uses `skipModel()` from `src/games/rocks/skip.ts` (pure function: input entry state, output skip/sink and new velocity/spin/tilt). Without it the current rule (>6 m/s, <20 deg, x0.8) runs unchanged, so other games and existing checks keep their numbers.
+- KTD1. **Opt-in skip model in projectiles.ts.** `LaunchOptions` gains `skipper?: { tilt: number; spin: number; window: number; shape: number }`. With it, `step()` uses `skipModel()` from `src/games/skip.ts` (pure function: input entry state, output skip/sink and new velocity/spin/tilt). Without it the current rule (>6 m/s, <20 deg, x0.8) runs unchanged, so other games and existing checks keep their numbers.
 - KTD2. **Release timing in aim.ts.** `Shot` gains `overHold` (seconds the button stayed down after the charge filled). Tools ignore it unless they care. Rocks maps it to spin.
 - KTD3. **Tilt input.** `InputFrame.zoom` already carries wheel and LB/RB. While `aimState.aiming` and the held tool has `tilt: true`, CameraRig skips its zoom and the rocks game reads `zoom` as tilt change. No new input keys.
 - KTD4. **Board store** `src/games/rocks/board.ts`: pure TS, versioned JSON `{ v: 1, rows: { [name]: { bestThrow, bestTotal, bestCans, bestSplash, at } } }`, try/catch on storage, a `boardVersion` counter for the sign to redraw. Name from `characterById(useWorld.getState().character).name`.
@@ -96,11 +96,11 @@ U1 skip model (pure, testable) -> U2 projectile/aim/input hooks -> U3 board + as
 
 ## Implementation Units
 
-### U1. Skip model (`src/games/rocks/skip.ts`)
+### U1. Skip model (`src/games/skip.ts`)
 
 - **Goal:** pure skip/sink decision and post-skip state.
 - **Requirements:** R6, R7, R8
-- **Files:** `src/games/rocks/skip.ts`
+- **Files:** `src/games/skip.ts`
 - **Approach:** `skipModel({ vh, vy, tilt, spin, window, shape, rand })` returns `{ skip, vyOut, keep, spinOut, tiltOut }` per the pitch simulator: quality `q = exp(-((tilt-20)/14)^2) * shape`; skip when `shape > 0 && vh > 2.2 && entry < window && q > 0.15 && spin > 1.5`; `vyOut = max(-vy*0.5*q, 0.11*vh*q*min(1, spin/6))`, `keep = 0.86 + 0.08*q`, spin x0.9, tilt wobble +/-6 when spin < 4 (seeded). `spinFromRelease(overHold, power)` maps R4.
 - **Test scenarios:** 20 deg / 12 m/s / full spin skips 8+ times in a loop sim; round stone (shape 0.55) 0-2; shape 0 never; steep entry sinks on first touch; low spin ends sooner than high spin.
 - **Verification:** `npm run check:rocks` cases pass.

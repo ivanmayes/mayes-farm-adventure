@@ -5,7 +5,7 @@
  */
 import { registerActivity, addPoints, finishActivity, setStatus } from '../activities'
 import { registerTarget, resetTarget } from '../targets'
-import { onRockThrow, giveRocks, dropRocks } from './rocks'
+import { onRockThrow, dropRocks, handOutOnGo, thrownInRun } from './rocks'
 import { recordBest } from './board'
 import { ROCK_CONTROLS } from './controls'
 import type { RockPondLayout } from './layout'
@@ -34,8 +34,7 @@ export function registerCans(l: RockPondLayout): () => void {
     controls: ROCK_CONTROLS,
     onStart: (run) => {
       run.data.down = 0
-      dropRocks() // a fresh hand, whatever you picked up before
-      giveRocks('flat')
+      dropRocks() // a fresh hand at "Go!" (onTick), whatever you picked up before
       const ids = l.cans.map((c, i) => {
         const id = `rocks:can:${i}`
         offs.push(registerTarget({ id, kind: 'can', x: c.x, y: c.y, z: c.z, radius: CAN_RADIUS, height: CAN_HEIGHT, points: 10, colour: '#c8372d' }))
@@ -44,8 +43,8 @@ export function registerCans(l: RockPondLayout): () => void {
       })
       setStatus(`Cans left: ${ids.length}`)
       offs.push(onRockThrow({
-        onTarget: (id, skipsBefore) => {
-          if (!ids.includes(id)) return
+        onTarget: (id, skipsBefore, n) => {
+          if (!ids.includes(id) || !thrownInRun(run, n)) return
           const down = (run.data.down as number) + 1
           run.data.down = down
           addPoints(skipsBefore ? 20 : 10, skipsBefore ? 'Skip shot! +20' : 'Clang! +10')
@@ -58,6 +57,7 @@ export function registerCans(l: RockPondLayout): () => void {
         },
       }))
     },
+    onTick: (run) => handOutOnGo(run, 'flat'),
     onEnd: (run, result) => {
       offs.forEach((off) => off())
       offs = []

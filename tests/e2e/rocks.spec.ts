@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
-import { openAt, advance, state } from './game'
+import { openAt, advance, state, playerState } from './game'
 
 /** Rocks at the big pond (src/games/rocks): pick up, aim with the arc, throw, the skip board, a game's start card. */
 interface RocksState {
@@ -94,8 +94,8 @@ test('the skip board survives a reload and shows each player', async ({ page }) 
   await page.evaluate(() => localStorage.setItem('farm-adventure:board:rocks', JSON.stringify({
     v: 1, rows: { Cora: { name: 'Cora', best: { throw: 12, skipIt: 64 }, at: {} }, Roland: { name: 'Roland', best: { throw: 7 }, at: {} } },
   })))
-  await page.goto('about:blank')
-  await openAt(page, 336, 503, EAST)
+  await page.reload()
+  await expect(page.locator('canvas[data-ready="1"]')).toBeVisible({ timeout: 60_000 })
   await advance(page, 300)
   const r = await rocks(page)
   expect(r.board.map((b) => b.name)).toEqual(['Cora', 'Roland'])
@@ -114,7 +114,6 @@ test('Skip it: E opens the card, E starts with five stones, R quits beside the r
   const card = page.locator('.minigame-card')
   await expect(card).toContainText(/every skip on the water is 1 point/i)
   await expect(card).toContainText(/tilt the stone/i)
-  await page.waitForTimeout(500)
   await page.screenshot({ path: 'test-results/rocks-card.png' })
   await page.keyboard.press('KeyE')
   await advance(page, 3300)
@@ -129,4 +128,9 @@ test('Skip it: E opens the card, E starts with five stones, R quits beside the r
   await advance(page, 500)
   expect((await games(page)).running).toBeNull()
   expect((await rocks(page)).holding).toBeNull()
+  // Quit leaves you just outside this ring (radius 1.4 + 1.2), not at the respawn point.
+  const [x, , z] = (await playerState(page)).position
+  const d = Math.hypot(x - SKIP_RING[0], z - SKIP_RING[1])
+  expect(d).toBeGreaterThan(1.4)
+  expect(d).toBeLessThan(4)
 })

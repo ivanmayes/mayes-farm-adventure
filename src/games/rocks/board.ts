@@ -53,7 +53,8 @@ export const playerName = () => characterById(useWorld.getState().character).nam
 export function recordBest(stat: BoardStat, value: number, name = playerName(), now = Date.now()): boolean {
   if (!Number.isFinite(value) || value <= 0) return false
   const s = read()
-  const row = s.rows[name] ?? { name, best: {}, at: {} }
+  const had = s.rows[name]
+  const row = had?.best && had.at ? had : { name, best: {}, at: {} } // start over on a broken row
   const old = row.best[stat]
   if (typeof old === 'number' && old >= value) return false
   row.best[stat] = value
@@ -64,7 +65,7 @@ export function recordBest(stat: BoardStat, value: number, name = playerName(), 
   return true
 }
 
-export const bestOf = (stat: BoardStat, name = playerName()) => read().rows[name]?.best[stat] ?? null
+export const bestOf = (stat: BoardStat, name = playerName()) => read().rows[name]?.best?.[stat] ?? null
 
 /** Every player on the board, best single throw first. */
 export function boardRows(): BoardRow[] {

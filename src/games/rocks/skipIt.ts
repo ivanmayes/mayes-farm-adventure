@@ -3,7 +3,7 @@
  * is +3, a stone that makes it to the far end +5. Medals at 30, 60 and 90.
  */
 import { registerActivity, addPoints, finishActivity, setStatus, shout } from '../activities'
-import { onRockThrow, giveRocks, dropRocks } from './rocks'
+import { onRockThrow, dropRocks, handOutOnGo, thrownInRun } from './rocks'
 import { recordBest } from './board'
 import { ROCK_CONTROLS } from './controls'
 import type { RockPondLayout } from './layout'
@@ -34,13 +34,12 @@ export function registerSkipIt(l: RockPondLayout): () => void {
     controls: ROCK_CONTROLS,
     onStart: (run) => {
       run.data.done = 0
-      dropRocks() // a fresh hand, whatever you picked up before
-      giveRocks('flat', SKIP_IT_THROWS)
+      dropRocks() // a fresh hand at "Go!" (onTick), whatever you picked up before
       setStatus(`Stones left: ${SKIP_IT_THROWS}`)
       off = onRockThrow({
         onSkip: (n) => shout(`${n}`),
         onDone: (r) => {
-          if (r.kind !== 'flat') return
+          if (r.kind !== 'flat' || !thrownInRun(run, r.n)) return
           const done = (run.data.done as number) + 1
           run.data.done = done
           let pts = r.skips
@@ -52,16 +51,17 @@ export function registerSkipIt(l: RockPondLayout): () => void {
           if (done >= SKIP_IT_THROWS) {
             const medal = medalFor(run.score)
             if (medal) shout(`${medal}!`)
-            recordBest('skipIt', run.score)
             finishActivity()
           }
         },
       })
     },
-    onEnd: () => {
+    onTick: (run) => handOutOnGo(run, 'flat', SKIP_IT_THROWS),
+    onEnd: (run, result) => {
       off?.()
       off = null
       dropRocks()
+      if (result) recordBest('skipIt', run.score) // finished, by the last throw or the clock
     },
   })
 }

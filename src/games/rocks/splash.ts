@@ -3,7 +3,7 @@
  * lands to the red buoy. No way to lose.
  */
 import { registerActivity, addPoints, finishActivity, setStatus } from '../activities'
-import { onRockThrow, giveRocks, dropRocks } from './rocks'
+import { onRockThrow, dropRocks, handOutOnGo, thrownInRun } from './rocks'
 import { recordBest } from './board'
 import { HEAVE_CONTROLS } from './controls'
 import type { RockPondLayout } from './layout'
@@ -34,28 +34,28 @@ export function registerSplash(l: RockPondLayout): () => void {
     controls: HEAVE_CONTROLS,
     onStart: (run) => {
       run.data.done = 0
-      dropRocks() // a fresh hand, whatever you picked up before
-      giveRocks('big', SPLASH_ROCKS)
+      dropRocks() // a fresh hand at "Go!" (onTick), whatever you picked up before
       setStatus(`Rocks left: ${SPLASH_ROCKS}`)
       off = onRockThrow({
         onDone: (r) => {
-          if (r.kind !== 'big') return
+          if (r.kind !== 'big' || !thrownInRun(run, r.n)) return
           const done = (run.data.done as number) + 1
           run.data.done = done
           const pts = r.splash ? splashPoints(r.splash.size, r.splash.buoyDist) : 0
           addPoints(pts, pts >= 25 ? `Kersploosh! +${pts}` : pts ? `Splash! +${pts}` : 'Missed the water')
           setStatus(`Rocks left: ${SPLASH_ROCKS - done}`)
           if (done >= SPLASH_ROCKS) {
-            recordBest('splash', run.score)
             finishActivity()
           }
         },
       })
     },
-    onEnd: () => {
+    onTick: (run) => handOutOnGo(run, 'big', SPLASH_ROCKS),
+    onEnd: (run, result) => {
       off?.()
       off = null
       dropRocks()
+      if (result) recordBest('splash', run.score) // finished, by the last throw or the clock
     },
   })
 }

@@ -26,8 +26,10 @@ const mat = {
   flat: new THREE.MeshStandardMaterial({ color: '#d9d2c1', roughness: 0.9, flatShading: true }),
   big: new THREE.MeshStandardMaterial({ color: '#a39a8a', roughness: 0.95, flatShading: true }),
   buoy: new THREE.MeshStandardMaterial({ color: '#d8392b', roughness: 0.5 }),
-  ring: new THREE.MeshStandardMaterial({ color: '#f6f1e4', emissive: '#000000', roughness: 0.5 }),
+  pole: new THREE.MeshStandardMaterial({ color: '#f6f1e4', roughness: 0.5 }),
 }
+/** One material per floating ring, so each can glow on its own when a stone skips through it. */
+const ringMats = [0, 1, 2].map(() => new THREE.MeshStandardMaterial({ color: '#f6f1e4', emissive: '#000000', roughness: 0.5 }))
 const RING_GLOW = new THREE.Color('#f0c86a')
 
 export function RockPond({ hm }: { hm: Heightmap }) {
@@ -73,13 +75,13 @@ export function RockPond({ hm }: { hm: Heightmap }) {
       </mesh>
       {l.rings.map((g, i) => (
         <mesh key={i} ref={(m) => { if (m) rings.current[i] = m }} position={[g.x, l.level + 0.04, g.z]} rotation={[-Math.PI / 2, 0, 0]}
-          material={i === 0 ? mat.ring : mat.ring.clone()}>
+          material={ringMats[i % ringMats.length]}>
           <torusGeometry args={[g.r, 0.07, 6, 28]} />
         </mesh>
       ))}
       <group ref={buoy} position={[l.buoy.x, l.level, l.buoy.z]}>
         <mesh material={mat.buoy} castShadow><sphereGeometry args={[0.32, 14, 10]} /></mesh>
-        <mesh material={mat.ring} position={[0, 0.38, 0]}><cylinderGeometry args={[0.03, 0.03, 0.5, 5]} /></mesh>
+        <mesh material={mat.pole} position={[0, 0.38, 0]}><cylinderGeometry args={[0.03, 0.03, 0.5, 5]} /></mesh>
       </group>
       <HelpSign l={l} />
       <SkipBoard l={l} />

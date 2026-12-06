@@ -18,7 +18,7 @@ import { hitTarget, segmentHitsTarget, type Target } from './targets'
 import { emitGameEvent } from './events'
 import { fx } from './fx'
 import { sfx } from '../audio/sfx'
-import { skipModel, type Skipper } from './rocks/skip'
+import { skipModel, type Skipper } from './skip'
 
 export type ProjectileKind = 'stone' | 'pellet' | 'dart' | 'ball' | 'lure' | 'bolt'
 
@@ -41,7 +41,7 @@ export interface LaunchOptions {
   bounce?: number
   /** Can skip on water (stones). */
   skip?: boolean
-  /** A flat stone's tilt and spin: skips by the fuller model in rocks/skip.ts instead of the simple rule. */
+  /** A flat stone's tilt and spin: skips by the fuller model in skip.ts instead of the simple rule. */
   skipper?: Skipper
   /** Floats where it lands in water instead of sinking (lures, balls). */
   floats?: boolean

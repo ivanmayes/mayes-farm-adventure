@@ -16,12 +16,12 @@ import type { Heightmap } from '../../terrain/heightmap'
 import { equipTool, heldTool, aimState, type Tool } from '../aim'
 import { launch, type ProjectileEvent, type Projectile } from '../projectiles'
 import { registerInteractable } from '../interact'
-import { activeRun, shout } from '../activities'
+import { activeRun, shout, type Run } from '../activities'
 import { playClip, freezePlayer } from '../playerApi'
 import { sfx } from '../../audio/sfx'
 import { player } from '../../player/motor'
 import { rockAssist, registerRockAssistSign } from './assist'
-import { MAX_SPIN, BEST_TILT, releaseWord, spinFromRelease } from './skip'
+import { MAX_SPIN, BEST_TILT, releaseWord, spinFromRelease } from '../skip'
 import { recordBest } from './board'
 import { rockPondLayout, type RockPondLayout } from './layout'
 
@@ -30,6 +30,8 @@ export type RockKind = 'flat' | 'big'
 /** What one throw did, once the rock has stopped. */
 export interface ThrowResult {
   kind: RockKind
+  /** Which throw this was (counts up from 1 since the page loaded). */
+  n: number
   skips: number
   /** Indexes of the floating rings a skip went through. */
   rings: number[]
@@ -43,7 +45,7 @@ export interface ThrowResult {
 
 export type ThrowListener = {
   /** A rock hit a target (a can); skipsBefore says if it skipped on the way. */
-  onTarget?: (id: string, skipsBefore: number, kind: RockKind) => void
+  onTarget?: (id: string, skipsBefore: number, n: number) => void
   onSkip?: (skips: number) => void
   onDone?: (r: ThrowResult) => void
 }
@@ -107,12 +109,12 @@ export function throwRock(kind: RockKind, origin: THREE.Vector3, velocity: THREE
   const tilt = a.lockTilt ? BEST_TILT : rockHand.tilt
   const state = { skips: 0, rings: new Set<number>(), far: false, splash: null as ThrowResult['splash'], done: false }
   const release = a.autoSpin ? 'perfect flick' : releaseWord(overHold, power)
-  rockHand.thrown++
+  const n = ++rockHand.thrown
   sfx.whoosh(0.3 + power * 0.5)
   const finish = () => {
     if (state.done) return
     state.done = true
-    const r: ThrowResult = { kind, skips: state.skips, rings: [...state.rings], far: state.far, splash: state.splash, release }
+    const r: ThrowResult = { kind, n, skips: state.skips, rings: [...state.rings], far: state.far, splash: state.splash, release }
     rockHand.last = r
     if (flat && r.skips > 0 && recordBest('throw', r.skips)) shout(`${r.skips} skips! New best`)
     else if (flat && !activeRun()) shout(r.skips ? `${r.skips} skip${r.skips === 1 ? '' : 's'}${r.far ? ' · all the way across!' : ''}` : `Plunk · ${release}`)
@@ -135,7 +137,7 @@ export function throwRock(kind: RockKind, origin: THREE.Vector3, velocity: THREE
       if (!flat && l) state.splash = { size: Math.min(1, p.radius * 5 + e.speed / 30), buoyDist: Math.hypot(e.point.x - l.buoy.x, e.point.z - l.buoy.z) }
       finish()
     } else if (e.type === 'target') {
-      for (const li of listeners) li.onTarget?.(e.target.id, state.skips, kind)
+      for (const li of listeners) li.onTarget?.(e.target.id, state.skips, n)
     } else if (e.type === 'rest' || e.type === 'gone') {
       if (l && e.type === 'rest' && e.point.x > l.farX && state.skips > 0) state.far = true
       finish()
@@ -163,6 +165,19 @@ export function dropRocks() {
   useRockHud.setState({ holding: null })
 }
 
+/**
+ * For a game's onTick (it only runs after "Go!"): hands the rocks out once, so
+ * nothing can be thrown in the countdown, and remembers where this run's throws start.
+ */
+export function handOutOnGo(run: Run, kind: RockKind, n?: number) {
+  if (run.data.firstThrow !== undefined) return
+  run.data.firstThrow = rockHand.thrown
+  giveRocks(kind, n)
+}
+
+/** Was throw n made during this run (not a stone still flying from before it)? */
+export const thrownInRun = (run: Run, n: number) => run.data.firstThrow !== undefined && n > (run.data.firstThrow as number)
+
 const holdingRocks = () => !!rockHand.kind && !!heldTool()?.id.startsWith('rocks-')
 export const rocksInHand = () => (holdingRocks() ? heldTool()!.ammo ?? Infinity : 0)
 
@@ -184,6 +199,8 @@ export function tickRocks(dt: number, playerPos?: { x: number; z: number }, zoom
       shout(`Tilt ${t}°${Math.abs(t - BEST_TILT) <= 5 ? ' · just right' : t > BEST_TILT ? ' · too steep' : ' · too flat'}`)
     }
   }
+  // Out of stones outside a game: put the empty hand away (the strip and wheel go back to normal).
+  if (!activeRun() && holdingRocks() && heldTool()!.ammo === 0) dropRocks()
   if (!activeRun() && layout && playerPos && Math.hypot(playerPos.x - layout.centre.x, playerPos.z - layout.centre.z) > 60) dropRocks()
 }
 
