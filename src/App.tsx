@@ -22,6 +22,7 @@ import { Ambience } from './audio/Ambience'
 import { Bluffs, bluffRocks } from './scene/Bluffs'
 import { Buildings } from './scene/Buildings'
 import { Trampolines } from './scene/Trampoline'
+import { RockPond } from './scene/RockPond'
 import { Games } from './games/Games'
 import { Fields } from './scene/Fields'
 import { Atmosphere } from './scene/Atmosphere'
@@ -87,6 +88,7 @@ function World({ hm }: { hm: Heightmap }) {
       <Fireflies hm={hm} />
       <Buildings hm={hm} />
       <Trampolines hm={hm} />
+      <RockPond hm={hm} />
       <InputPump />
       <Physics gravity={[0, -9.81, 0]}>
         <Player hm={hm} />
