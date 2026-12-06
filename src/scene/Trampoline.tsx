@@ -180,7 +180,9 @@ function AssistSign({ hm }: { hm: Heightmap }) {
 }
 const signWood = new THREE.MeshStandardMaterial({ color: '#7a5634', roughness: 0.9, flatShading: true })
 
-const starMat = new THREE.MeshStandardMaterial({ color: '#ffd23f', emissive: '#ffb000', emissiveIntensity: 0.6, flatShading: true })
+const starMat = new THREE.MeshStandardMaterial({ color: '#ffd23f', emissive: '#ffb000', emissiveIntensity: 0.9, flatShading: true })
+/** Stars still waiting their turn: pale and small, so the lit one stands out. */
+const starWaitMat = new THREE.MeshStandardMaterial({ color: '#d8d2c0', transparent: true, opacity: 0.45, flatShading: true })
 
 /** The Sky stars game's stars, spinning over the mat while the game runs; caught ones vanish. */
 function SkyStars() {
@@ -192,6 +194,9 @@ function SkyStars() {
       const s = list[i]
       m.visible = !!s && !s.got
       if (!s) return
+      const lit = i === skyStars.next
+      m.material = lit ? starMat : starWaitMat
+      m.scale.setScalar(lit ? 0.32 : 0.18)
       m.position.set(s.x, s.y, s.z)
       m.rotation.y += dt * 2
     })

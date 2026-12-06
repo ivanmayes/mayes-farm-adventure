@@ -15,7 +15,7 @@ import { PlayerMotor, type MotorInput } from '../src/player/motor.ts'
 import { treeSpots } from '../src/scene/Trees.tsx'
 import { bluffRocks } from '../src/scene/Bluffs.tsx'
 import { TRAMPOLINES, BOUNCE, matTop, trampolineFx } from '../src/world/trampolines.ts'
-import { newAir, startFlip, startSeatDrop, stepTrick, landTrick, Streak, type AssistLevel, type TrickInput } from '../src/games/trampoline/tricks.ts'
+import { newAir, canStartFlip, startFlip, startSeatDrop, stepTrick, landTrick, Streak, type AssistLevel, type TrickInput } from '../src/games/trampoline/tricks.ts'
 
 await R.init()
 const meta = JSON.parse(readFileSync('public/terrain/meta.json', 'utf8'))
@@ -73,6 +73,22 @@ check(Math.hypot(m.pos.x - t.x, m.pos.z - t.z) < t.radius, 'stays on the mat whe
 a = bounce(m, 8)
 console.log('no pumping', a)
 check(a.at(-1)! < idle + 0.3, `without pumping it dies back down (${a.at(-1)} m)`)
+
+// A pump pressed a moment after leaving the mat still pumps (once), and can't start a flip then.
+{
+  bounce(m, 4)
+  let i = 0
+  while (!(m.bouncing && m.vel.y > 0 && m.time - m.lastBounceAt < 0.03) && i++ < 400) { m.step(dt, none); world.step() }
+  const before = m.vel.y
+  check(!m.lastPumped && !canStartFlip(newAir(), m.vel.y, 10, m.time - m.lastBounceAt, m.lastPumped), 'a press just after an unpumped landing is a late pump, not a flip')
+  check(canStartFlip(newAir(), m.vel.y, 10, m.time - m.lastBounceAt, true), 'the same quick press after a pumped landing still flips')
+  m.step(dt, { ...none, jump: true }); world.step()
+  const after = m.vel.y
+  m.step(dt, { ...none, jump: true }); world.step()
+  check(after > before + BOUNCE.kick * 0.8 && m.vel.y < after, `a late pump adds the kick once (${before.toFixed(1)} -> ${after.toFixed(1)} -> ${m.vel.y.toFixed(1)} m/s)`)
+  check(canStartFlip(newAir(), 6, 10, BOUNCE.late + 0.05, false), 'later on the way up a press starts a flip as before')
+  bounce(m, 8)
+}
 
 // C stops on the next landing and stays put until you jump.
 m.stopBounce = true

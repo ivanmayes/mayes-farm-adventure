@@ -5,6 +5,7 @@ import { useTime } from '../world/time'
 import type { Heightmap } from '../terrain/heightmap'
 import { computeTerrainColors } from '../terrain/terrainColors'
 import { groundMarks, MARKS_RES } from '../world/groundMarks'
+import { roadField, ROAD_RES, EDGE_IN, EDGE_OUT, TRACK_MAX } from '../world/roads'
 import { registerGameState } from '../debug/testHooks'
 
 // Kept here so existing imports (Trees, Bluffs, Water) keep working.
@@ -212,6 +213,27 @@ function makeMarksTexture(hm: Heightmap) {
   }
 }
 
+/** Roads, lanes and tracks (world/roads.ts) as an RGBA distance texture. */
+function makeRoadTexture(hm: Heightmap) {
+  const f = roadField(hm)
+  const tex = new THREE.DataTexture(f.data, f.width, f.depth, THREE.RGBAFormat, THREE.UnsignedByteType)
+  tex.minFilter = THREE.LinearMipmapLinearFilter
+  tex.magFilter = THREE.LinearFilter
+  tex.generateMipmaps = true
+  tex.anisotropy = 8
+  tex.needsUpdate = true
+  // Texel i's centre is at x0 + i * ROAD_RES, so the texture starts half a texel before it.
+  return {
+    tex,
+    origin: new THREE.Vector2(f.x0 - ROAD_RES / 2, f.z0 - ROAD_RES / 2),
+    size: new THREE.Vector2(f.width * ROAD_RES, f.depth * ROAD_RES),
+  }
+}
+
+/** Road gravel and worn lane colours (linear). */
+const ROAD_GRAVEL = new THREE.Color('#d2cfc6') // crushed limestone, near white in sun (Ivan's photos)
+const LANE_DIRT = new THREE.Color('#86704f')
+
 /** Worn dirt and mud colours (linear). */
 const DIRT = new THREE.Color('#8a7357')
 const MUD = new THREE.Color('#4a3a2a')
@@ -226,11 +248,17 @@ function patchMaterial(
   aerial: THREE.Texture | null,
   ground: ReturnType<typeof loadGroundTextures>,
   marks: ReturnType<typeof makeMarksTexture>,
+  roads: ReturnType<typeof makeRoadTexture>,
 ) {
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.marksMap = { value: marks.tex }
     shader.uniforms.marksOrigin = { value: marks.origin }
     shader.uniforms.marksSize = { value: marks.size }
+    shader.uniforms.roadMap = { value: roads.tex }
+    shader.uniforms.roadOrigin = { value: roads.origin }
+    shader.uniforms.roadSize = { value: roads.size }
+    shader.uniforms.roadGravel = { value: ROAD_GRAVEL }
+    shader.uniforms.laneDirt = { value: LANE_DIRT }
     shader.uniforms.dirtColor = { value: DIRT }
     shader.uniforms.mudColor = { value: MUD }
     shader.uniforms.aerialMap = { value: aerial }
@@ -262,6 +290,16 @@ function patchMaterial(
           vec3 soilLum = vec3(lum(soilTex));
           diffuseColor.rgb = mix(diffuseColor.rgb, dirtColor * mix(soilLum, soilTex, 0.4), dirt * 0.9);
           diffuseColor.rgb = mix(diffuseColor.rgb, mudColor * (0.75 + 0.25 * soilLum), mudA);
+        }
+        // Roads replace the ground colour too: gravel, then worn lanes and wheel ruts.
+        if (gravelR + laneR + rutR > 0.0) {
+          vec3 soilTex = groundCol(forestCol, vWPos.xz * forestScale * 1.3, forestMean);
+          vec3 soil = laneDirt * mix(vec3(lum(soilTex)), soilTex, 0.4);
+          diffuseColor.rgb = mix(diffuseColor.rgb, soil * 0.92, rutR * 0.95);
+          diffuseColor.rgb = mix(diffuseColor.rgb, soil, laneR * 0.92);
+          vec3 grv = groundCol(gravelCol, vWPos.xz * gravelScale * 1.6, gravelMean);
+          // Two lighter wheel paths, a little grass creeping in at the edges.
+          diffuseColor.rgb = mix(diffuseColor.rgb, roadGravel * grv * (0.95 + 0.1 * tn(vWPos.xz * 0.6)), gravelR);
         }`,
       )
       .replace(
@@ -281,6 +319,11 @@ function patchMaterial(
         uniform vec2 marksSize;
         uniform vec3 dirtColor;
         uniform vec3 mudColor;
+        uniform sampler2D roadMap;
+        uniform vec2 roadOrigin;
+        uniform vec2 roadSize;
+        uniform vec3 roadGravel;
+        uniform vec3 laneDirt;
         ${groundUniforms}
         float th(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
         float tn(vec2 p) {
@@ -331,6 +374,32 @@ function patchMaterial(
             }
           }
         }
+        // Roads (world/roads.ts): distances to the nearest road edge or track centre, with ragged edges.
+        float gravelR = 0.0, laneR = 0.0, rutR = 0.0;
+        {
+          vec2 ruv = (vWPos.xz - roadOrigin) / roadSize;
+          if (ruv.x > 0.0 && ruv.y > 0.0 && ruv.x < 1.0 && ruv.y < 1.0) {
+            vec3 rd = texture2D(roadMap, ruv).rgb;
+            if (rd.r + rd.g + rd.b < 2.99) {
+              vec2 p = vWPos.xz;
+              float en = (tn(p * 0.8) - 0.5) * 0.8 + (tn(p * 3.1) - 0.5) * 0.35 + (th(floor(p * 6.0)) - 0.5) * 0.12;
+              float span = ${(EDGE_IN + EDGE_OUT).toFixed(1)};
+              float sdG = rd.r * span - ${EDGE_IN.toFixed(1)};
+              float sdL = rd.g * span - ${EDGE_IN.toFixed(1)};
+              float dT = rd.b * ${TRACK_MAX.toFixed(1)};
+              gravelR = 1.0 - smoothstep(-0.45, 0.35, sdG + en);
+              // Stray gravel just past the edge.
+              vec2 pc = p * 9.0;
+              float peb = step(0.8, th(floor(pc))) * (1.0 - smoothstep(0.2, 0.42, length(fract(pc) - 0.5 + (vec2(th(floor(pc) + 3.1), th(floor(pc) + 7.7)) - 0.5) * 0.3)));
+              gravelR = max(gravelR, peb * (1.0 - smoothstep(0.0, 1.0, sdG + en)) * 0.85);
+              laneR = 1.0 - smoothstep(-0.5, 0.45, sdL + en);
+              // A grassy crown down the middle of a lane, worn wheel paths either side.
+              laneR *= 1.0 - 0.55 * (1.0 - smoothstep(0.2, 0.55, abs(sdL + 1.75) / 1.75 + en * 0.2)) * step(sdL, -1.0);
+              rutR = (1.0 - smoothstep(0.16, 0.4, abs(dT - 0.8) + en * 0.22)) * (1.0 - smoothstep(4.0, 5.5, dT));
+              gravelR *= 1.0 - rock; laneR *= 1.0 - rock; rutR *= 1.0 - rock;
+            }
+          }
+        }
         {
           vec2 p = vWPos.xz;
           vec3 g = groundCol(grassCol, p * grassScale, grassMean);
@@ -367,6 +436,9 @@ function patchMaterial(
             if (forest > 0.01) d = mix(d, flatNrm(forestNrm, p * forestScale), forest);
             if (gravel > 0.01) d = mix(d, flatNrm(gravelNrm, p * gravelScale), gravel);
             if (dirt > 0.01) d = mix(d, flatNrm(forestNrm, p * forestScale * 1.3) * 0.7, dirt);
+            float worn = max(laneR, rutR);
+            if (worn > 0.01) d = mix(d, flatNrm(forestNrm, p * forestScale * 1.3) * 0.7, worn);
+            if (gravelR > 0.01) d = mix(d, flatNrm(gravelNrm, p * gravelScale * 1.6) * 1.2, gravelR);
             d *= 1.0 - mudA * 0.75;
             if (rock > 0.01) {
               vec3 nx = texture2D(rockNrm, vWPos.zy * rockScale).xyz * 2.0 - 1.0;
@@ -402,6 +474,8 @@ export function Terrain({ hm }: { hm: Heightmap }) {
 
   const marks = useMemo(() => makeMarksTexture(hm), [hm])
   useEffect(() => () => marks.tex.dispose(), [marks])
+  const roads = useMemo(() => makeRoadTexture(hm), [hm])
+  useEffect(() => () => roads.tex.dispose(), [roads])
   useEffect(() => {
     const m = groundMarks(hm)
     return registerGameState('groundMarks', () => ({ trails: m.trails.length, mud: m.mud.length, aerialFields: !!hm.ground }))
@@ -409,9 +483,9 @@ export function Terrain({ hm }: { hm: Heightmap }) {
 
   const shared = useMemo<Shared>(() => {
     const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0 })
-    patchMaterial(material, hm, aerial, ground, marks)
+    patchMaterial(material, hm, aerial, ground, marks, roads)
     return { hm, ...computeTerrainColors(hm), material }
-  }, [hm, aerial, ground, marks])
+  }, [hm, aerial, ground, marks, roads])
 
   // Seasons: dormant fescue in winter, a touch of straw in the fall (a plain material tint).
   const season = useTime((s) => s.season)
