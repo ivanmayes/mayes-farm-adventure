@@ -30,6 +30,7 @@ import { skyStars } from '../games/trampoline/skyStars'
 import { CHARACTERS, MANNEQUIN_URL, characterById } from './characters'
 import { stylize } from './characters/stylize'
 import { clipsFor } from './characters/retarget'
+import { createHairSpring } from './characters/hairSpring'
 
 // Every character is small, so load them all up front: switching is then instant.
 for (const c of CHARACTERS) useGLTF.preload(c.url)
@@ -120,6 +121,7 @@ export function Player({ hm }: { hm: Heightmap }) {
   const mixer = useMemo(() => new THREE.AnimationMixer(model), [model])
   const flyPose = useMemo(() => createFlyPose(model), [model])
   const bouncePose = useMemo(() => createBouncePose(model), [model])
+  const hair = useMemo(() => createHairSpring(model), [model])
   const actions = useMemo(() => {
     const map = new Map<string, THREE.AnimationAction>()
     for (const clip of animations) map.set(clip.name, mixer.clipAction(clip))
@@ -133,19 +135,22 @@ export function Player({ hm }: { hm: Heightmap }) {
     return map
   }, [animations, mixer])
 
-  const motor = useMemo(() => {
+  const { motor, staticWorld } = useMemo(() => {
     // Static colliders for the whole farm are built once, together with the character.
     const t = performance.now()
-    const sw = buildStaticColliders(rapier, physics, hm)
+    const sw = buildStaticColliders(rapier, physics, hm, { stream: true })
     console.info('[physics] colliders', sw.counts, `${Math.round(performance.now() - t)} ms`)
     const [x, z] = SPAWN
-    return new PlayerMotor(rapier, physics, hm, new THREE.Vector3(x, sampleHeight(hm, x, z) + 0.3, z))
+    return { motor: new PlayerMotor(rapier, physics, hm, new THREE.Vector3(x, sampleHeight(hm, x, z) + 0.3, z)), staticWorld: sw }
   }, [rapier, physics, hm])
   useEffect(() => {
     player.motor = motor
     const r2 = (n: number) => Math.round(n * 100) / 100
     const unregister = registerGameState('player', () => ({
       position: [r2(motor.pos.x), r2(motor.pos.y), r2(motor.pos.z)],
+      velocity: [r2(motor.vel.x), r2(motor.vel.y), r2(motor.vel.z)],
+      /** Which way the camera looks, degrees (0 = north, 90 = west, as #at=). W walks this way. */
+      camYawDeg: r2(THREE.MathUtils.radToDeg(st.current.camYaw)),
       aboveGround: r2(motor.pos.y - sampleHeight(hm, motor.pos.x, motor.pos.z)),
       speed: r2(Math.hypot(motor.actualVel.x, motor.actualVel.z)),
       grounded: motor.grounded,
@@ -162,6 +167,8 @@ export function Player({ hm }: { hm: Heightmap }) {
       bouncePose: bouncePose.state,
       trampoline: {
         bouncing: motor.bouncing,
+        /** Feet above the mat of the trampoline you're on (null when not bouncing): what a player judges a landing by. */
+        aboveMat: motor.bouncing ? r2(motor.pos.y - matTop(hm, TRAMPOLINES.find((t) => t.id === trampolineFx.id) ?? TRAMPOLINES[0])) : null,
         bounces: trampolineFx.count,
         lastBounceSpeed: r2(motor.bounceSpeed),
         height: r2(st.current.bounceHeight),
@@ -318,6 +325,9 @@ export function Player({ hm }: { hm: Heightmap }) {
   }, [travel, motor, hm])
 
   useFrame((_, rawDt) => {
+    // Trees and rocks only have colliders near the character and whatever it's driving.
+    const drivingAt = garage.driving?.pos
+    staticWorld.streamAround(drivingAt ? [motor.pos, drivingAt] : [motor.pos])
     const dt = Math.min(rawDt, 1 / 20)
     const s = st.current
     const inp = frameInput
@@ -375,6 +385,7 @@ export function Player({ hm }: { hm: Heightmap }) {
         }
         motor.pos.copy(driving.toWorld([0, 0, 0]))
       }
+      hair.update(dt)
       s.hudTimer += dt
       if (s.hudTimer > 0.15) {
         s.hudTimer = 0
@@ -572,6 +583,7 @@ export function Player({ hm }: { hm: Heightmap }) {
       pivot.current?.rotation.set(s.air.dir * s.air.spin, s.air.twistDir * s.air.twist, 0)
       const flipping = s.air.dir !== 0 && motor.bouncing
       bouncePose.update(dt, { tuck: flipping && s.air.tucked ? 1 : 0, open: flipping && !s.air.tucked ? 1 : 0, wobble: s.wobbleT > 0 ? 1 : 0 })
+      hair.update(dt)
       if (handBone) handBone.getWorldPosition(playerRequests.hand)
       else playerRequests.hand.set(motor.pos.x + Math.cos(g.rotation.y) * -0.25, motor.pos.y + 1.2, motor.pos.z + Math.sin(g.rotation.y) * 0.25)
     }

@@ -86,7 +86,9 @@ function lampMats() {
 
 function atv(spec: VehicleSpec): VehicleModel {
   const root = new THREE.Group()
-  const red = mat('#b3261e', 0.5, 0.1)
+  // Camo plastics like the farm's four-wheeler (Ivan's photos, farm-refs/atv).
+  const red = mat('#5b5a44', 0.8, 0.05)
+  const tan = mat('#8a7d5a', 0.85)
   const { lamps, brakeLamps } = lampMats()
   // Frame and engine.
   root.add(mesh(box(0.7, 0.3, 1.3), DARK, 0, 0.55, 0))
@@ -96,6 +98,8 @@ function atv(spec: VehicleSpec): VehicleModel {
   root.add(mesh(box(0.66, 0.34, 0.5), red, 0, 0.72, 0.58))
   // Tank and seat.
   root.add(mesh(box(0.42, 0.22, 0.42), red, 0, 0.9, 0.2))
+  // Camo blotches on the fenders.
+  for (const [x, z] of [[-0.35, 0.7], [0.3, 0.5], [-0.25, -0.75], [0.38, -0.5]]) root.add(mesh(box(0.28, 0.02, 0.2), tan, x, 0.93, z, 0, x * z))
   root.add(mesh(box(0.36, 0.14, 0.72), mat('#1d1d1d', 0.9), 0, 0.95, -0.25))
   // Handlebars.
   root.add(mesh(cyl(0.03, 0.03, 0.3, 6), DARK, 0, 1.05, 0.38, -0.4))
@@ -201,40 +205,66 @@ function truck(spec: VehicleSpec, style: TruckStyle): VehicleModel {
   return { root, wheels: ws, lights, lamps, brakeLamps }
 }
 
+/**
+ * The farm's orange Kubota (Ivan's photos, farm-refs/tractor): a compact utility tractor with a
+ * closed cab, orange rims and a front-end loader. It keeps the hay spear on the back for haying.
+ */
 function tractor(spec: VehicleSpec): VehicleModel {
   const root = new THREE.Group()
-  const paint = mat('#c8551b', 0.5, 0.1)
-  const cream = mat('#e8dcc0', 0.6)
+  const paint = mat('#ea5a17', 0.42, 0.12)
+  const grey = mat('#3b3f44', 0.6, 0.25)
   const { lamps, brakeLamps } = lampMats()
-  // Engine block, hood and grille.
+  // Engine block, hood (orange with a dark grey lower panel) and grille.
   root.add(mesh(box(0.7, 0.55, 2.1), DARK, 0, 1.05, 1.05))
-  root.add(mesh(box(0.86, 0.62, 2.05), paint, 0, 1.45, 1.0))
-  root.add(mesh(box(0.8, 0.6, 0.06), mat('#2a2a2a', 0.6, 0.3), 0, 1.38, 2.05))
-  for (const x of [-0.28, 0.28]) root.add(mesh(box(0.16, 0.1, 0.04), lamps, x, 1.66, 2.06))
-  // Front axle and weights.
-  root.add(mesh(box(1.5, 0.16, 0.2), DARK, 0, 0.42 + 0.15, 1.55))
-  root.add(mesh(box(0.9, 0.3, 0.3), DARK, 0, 0.9, 2.2))
-  // Exhaust stack.
-  root.add(mesh(cyl(0.06, 0.06, 1.2, 8), DARK, 0.3, 2.2, 1.55))
+  root.add(mesh(box(0.86, 0.5, 2.05), paint, 0, 1.5, 1.0))
+  root.add(mesh(box(0.9, 0.22, 1.9), grey, 0, 1.17, 1.05))
+  root.add(mesh(box(0.8, 0.55, 0.06), mat('#202224', 0.6, 0.3), 0, 1.4, 2.05))
+  for (const x of [-0.3, 0.3]) root.add(mesh(box(0.18, 0.1, 0.04), lamps, x, 1.68, 2.06))
+  // Front axle.
+  root.add(mesh(box(1.5, 0.16, 0.2), DARK, 0, 0.57, 1.55))
+  // Exhaust stack up the right front corner of the cab.
+  root.add(mesh(cyl(0.055, 0.055, 1.5, 8), DARK, 0.55, 2.35, -0.05))
   // Transmission, rear axle and drawbar.
   root.add(mesh(box(1.0, 0.75, 1.1), DARK, 0, 1.15, -0.55))
-  root.add(mesh(box(2.1, 0.22, 0.22), DARK, 0, 1.15 - 0.3 + 0.3, -0.75))
+  root.add(mesh(box(2.1, 0.22, 0.22), DARK, 0, 1.15, -0.75))
   root.add(mesh(box(0.2, 0.1, 0.7), STEEL, 0, 0.7, -1.3))
   // Rear fenders.
   for (const x of [-0.95, 0.95]) {
     root.add(mesh(box(0.52, 0.08, 1.4), paint, x, 2.0, -0.75))
     root.add(mesh(box(0.52, 0.55, 0.08), paint, x, 1.72, -0.05))
   }
-  // Cab: platform, seat, four posts, roof, glass.
+  // Cab: platform, seat, dark grey frame, glass all round, orange roof cap.
   root.add(mesh(box(1.3, 0.1, 1.3), DARK, 0, 1.55, -0.65))
   root.add(mesh(box(0.5, 0.12, 0.5), mat('#1f1f1f', 0.9), 0, 1.68, -0.7))
   root.add(mesh(box(0.5, 0.55, 0.1), mat('#1f1f1f', 0.9), 0, 1.95, -0.95))
-  for (const x of [-0.62, 0.62]) for (const z of [-1.25, -0.05]) root.add(mesh(box(0.07, 1.45, 0.07), DARK, x, 2.3, z))
-  root.add(mesh(box(1.42, 0.1, 1.4), cream, 0, 3.05, -0.65))
+  for (const x of [-0.62, 0.62]) for (const z of [-1.25, -0.05]) root.add(mesh(box(0.08, 1.45, 0.08), grey, x, 2.3, z))
   root.add(mesh(box(1.22, 1.3, 1.18), GLASS, 0, 2.32, -0.65))
-  // Steering wheel.
+  root.add(mesh(box(1.46, 0.12, 1.46), grey, 0, 3.02, -0.65))
+  root.add(mesh(box(1.38, 0.16, 1.36), paint, 0, 3.14, -0.65))
+  // Door handle rails and grab bars.
+  for (const x of [-0.64, 0.64]) root.add(mesh(box(0.03, 0.9, 0.03), STEEL, x, 2.2, -0.45))
+  // Steering wheel and dash.
   root.add(mesh(new THREE.TorusGeometry(0.18, 0.025, 6, 14), DARK, 0, 2.1, -0.22, -1.0))
+  root.add(mesh(box(0.5, 0.35, 0.2), grey, 0, 1.85, -0.12))
   for (const x of [-0.5, 0.5]) root.add(mesh(box(0.1, 0.16, 0.05), brakeLamps, x, 2.0, -1.33))
+  // Front-end loader: towers beside the cab, arms down past the front wheels, bucket carried
+  // a little off the ground (as when driving), so it doesn't catch on banks.
+  for (const x of [-0.62, 0.62]) {
+    root.add(mesh(box(0.14, 0.75, 0.3), paint, x, 1.55, 0.25))
+    // Arm from the tower top (y 1.9, z 0.3) down to the bucket pivot (y 1.4, z 2.55).
+    const ax = 0.3, ay = 1.9, bz = 2.55, by = 1.4
+    const len = Math.hypot(bz - ax, ay - by)
+    const arm = mesh(box(0.12, 0.16, len), paint, x, (ay + by) / 2, (ax + bz) / 2, Math.atan2(ay - by, bz - ax))
+    root.add(arm)
+    // Lift cylinder.
+    root.add(mesh(cyl(0.04, 0.04, 1.2, 6), STEEL, x * 0.92, 1.45, 1.0, 1.3))
+  }
+  root.add(mesh(box(1.3, 0.1, 0.1), paint, 0, 1.5, 2.4))
+  // Bucket: floor, back, sides, cutting edge.
+  root.add(mesh(box(1.9, 0.06, 0.6), paint, 0, 1.05, 2.85))
+  root.add(mesh(box(1.9, 0.6, 0.08), paint, 0, 1.33, 2.58, -0.15))
+  for (const x of [-0.94, 0.94]) root.add(mesh(box(0.05, 0.45, 0.6), paint, x, 1.25, 2.83))
+  root.add(mesh(box(1.92, 0.04, 0.08), STEEL, 0, 1.03, 3.15))
   // Hay spear on the three-point hitch: a frame, one long spear and two short stabilisers.
   root.add(mesh(box(0.12, 0.12, 0.5), STEEL, -0.3, 0.95, -1.45, 0.25))
   root.add(mesh(box(0.12, 0.12, 0.5), STEEL, 0.3, 0.95, -1.45, 0.25))
@@ -245,11 +275,59 @@ function tractor(spec: VehicleSpec): VehicleModel {
   const lights = new THREE.Object3D()
   lights.position.set(0, 1.7, 2.1)
   root.add(lights)
-  const ws = wheels(spec, '#e8dcc0', (w) => (w.radius > 0.6 ? 22 : 14))
+  const ws = wheels(spec, '#e8601c', (w) => (w.radius > 0.6 ? 22 : 14))
+  for (const w of ws) root.add(w)
+  return { root, wheels: ws, lights, lamps, brakeLamps }
+}
+
+/**
+ * The green side-by-side (Ivan's photos, farm-refs/utv): bench seat for two, roll cage with a
+ * roof, a tilt bed behind, chunky tyres. Driver sits on the left.
+ */
+function utv(spec: VehicleSpec): VehicleModel {
+  const root = new THREE.Group()
+  const green = mat('#4f6b3a', 0.55, 0.1)
+  const camo = mat('#6b6448', 0.8)
+  const { lamps, brakeLamps } = lampMats()
+  // Frame and floor.
+  root.add(mesh(box(1.2, 0.18, 2.7), DARK, 0, 0.55, 0))
+  // Hood and front fenders.
+  root.add(mesh(box(1.36, 0.38, 0.85), green, 0, 0.88, 1.05, -0.12))
+  root.add(mesh(box(1.38, 0.12, 0.75), green, 0, 1.04, 0.95, -0.2))
+  root.add(mesh(box(1.1, 0.3, 0.06), DARK, 0, 0.82, 1.48))
+  for (const x of [-0.42, 0.42]) root.add(mesh(box(0.2, 0.1, 0.04), lamps, x, 0.95, 1.49))
+  // Front brush guard.
+  root.add(mesh(box(1.0, 0.06, 0.06), STEEL, 0, 1.0, 1.55))
+  for (const x of [-0.4, 0.4]) root.add(mesh(box(0.06, 0.45, 0.06), STEEL, x, 0.82, 1.55))
+  // Dash, steering wheel and bench seat.
+  root.add(mesh(box(1.24, 0.35, 0.3), DARK, 0, 1.05, 0.55))
+  root.add(mesh(new THREE.TorusGeometry(0.16, 0.022, 6, 14), DARK, -0.32, 1.32, 0.42, -1.0))
+  root.add(mesh(box(1.2, 0.14, 0.55), camo, 0, 0.92, -0.15))
+  root.add(mesh(box(1.2, 0.55, 0.12), camo, 0, 1.2, -0.42))
+  // Side panels.
+  for (const x of [-0.68, 0.68]) root.add(mesh(box(0.06, 0.3, 1.1), green, x, 0.8, 0.0))
+  // Roll cage and roof.
+  for (const x of [-0.64, 0.64]) {
+    root.add(mesh(cyl(0.035, 0.035, 1.3, 6), DARK, x, 1.55, 0.62, -0.32))
+    root.add(mesh(cyl(0.035, 0.035, 1.15, 6), DARK, x, 1.5, -0.5))
+  }
+  root.add(mesh(box(1.34, 0.06, 1.25), green, 0, 2.1, 0.05))
+  // Bed.
+  root.add(mesh(box(1.3, 0.08, 1.0), DARK, 0, 0.98, -1.0))
+  for (const x of [-0.64, 0.64]) root.add(mesh(box(0.05, 0.3, 1.0), green, x, 1.15, -1.0))
+  root.add(mesh(box(1.3, 0.3, 0.05), green, 0, 1.15, -1.5))
+  root.add(mesh(box(1.3, 0.3, 0.05), green, 0, 1.15, -0.5))
+  // Rear fenders.
+  for (const x of [-0.68, 0.68]) root.add(mesh(box(0.08, 0.1, 0.75), green, x, 0.86, -0.95))
+  for (const x of [-0.5, 0.5]) root.add(mesh(box(0.14, 0.08, 0.04), brakeLamps, x, 1.0, -1.53))
+  const lights = new THREE.Object3D()
+  lights.position.set(0, 0.95, 1.5)
+  root.add(lights)
+  const ws = wheels(spec, '#2a2a2a')
   for (const w of ws) root.add(w)
   return { root, wheels: ws, lights, lamps, brakeLamps }
 }
 
 export function buildVehicleModel(kind: VehicleKind, spec: VehicleSpec): VehicleModel {
-  return kind === 'atv' ? atv(spec) : kind === 'tractor' ? tractor(spec) : truck(spec, TRUCK_STYLES[kind])
+  return kind === 'atv' ? atv(spec) : kind === 'tractor' ? tractor(spec) : kind === 'utv' ? utv(spec) : truck(spec, TRUCK_STYLES[kind])
 }

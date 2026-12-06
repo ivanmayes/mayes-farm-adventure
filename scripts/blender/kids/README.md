@@ -20,3 +20,24 @@ bpy venv from `npm run models:characters`.
 
 Keys: hair, iris, skin (multiplier), shirt, heart, long_sleeves, pants, trousers, shoes, long_hair {wave, bottom, top,
 half_top, half_bot, locks, thick, slope}. Both are built from kid C.
+
+## Long hair v2: one piece, with bounce (Cora and Roland)
+
+The tube locks from `kidhair.py` split from the head when a character leaned into a run. Cora and
+Roland now use hair modelled in Blender through the Blender MCP connector (looking at the viewport
+after each change): one shell from the crown, a side fringe and locks over the shoulders. The
+Blender export is kept in `src/cora-hair-blender.glb` (body without the old cap and fringe + `LongHair`).
+
+```
+# hair bones (hair_01..03 + hair_end under Head) and weights; "mirror" flips the parting for Roland
+node scripts/blender/kids/hairbones.mjs scripts/blender/kids/src/cora-hair-blender.glb /tmp/cora-b.glb
+node scripts/blender/kids/hairbones.mjs scripts/blender/kids/src/cora-hair-blender.glb /tmp/roland-b.glb mirror
+# Roland: take the textures (KidTex, LongHairTex) from a recoloured kid.py build of Roland
+node scripts/blender/kids/swap-textures.mjs /tmp/roland-b.glb <roland from kid.py>.glb /tmp/roland-c.glb
+npx gltf-transform optimize /tmp/cora-b.glb public/models/characters/cora.glb --compress meshopt --texture-compress webp --texture-size 1024
+npx gltf-transform optimize /tmp/roland-c.glb public/models/characters/roland.glb --compress meshopt --texture-compress webp --texture-size 1024
+```
+
+The swing is done at runtime by `src/player/characters/hairSpring.ts`: any character whose GLB has
+the `hair_01..hair_end` bones gets it. Watch it with `?characters&only=cora&clip=Sprint_Loop` or
+`&shake=1`. A GLB exported from Blender puts a translation on the `root` node; `hairbones.mjs` zeroes it.
