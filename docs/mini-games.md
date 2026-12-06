@@ -63,6 +63,17 @@ Share one object between a game's modes (see `BOUNCE_DIFFICULTY` in `trampoline/
   level it's on (`src/games/rocks/board.ts`). A game whose difficulty is set in the world (a sign)
   can keep the sign: it changes the same setting the card does.
 - e2e: `tests/e2e/games.spec.ts` "the start card keeps a best per level" is the pattern.
+
+## Family boards and the Records room (phase 2)
+
+Every finished run is also filed on a family board (`src/games/scoreboard.ts`): per game and level, the top 5
+players by name (the character you play as, `src/games/players.ts`), one row each with their best, in
+`farm-adventure:scores:<id>@<level>`. You get this for free from `registerActivity`; don't build your own
+"best" board. The start card shows each level's record holder (and the top 3 of the current level), the
+results card shows your place with a medal ("New farm record on Pro!"), and the Records room (K, or D-pad
+right on the map) lists every game with a score. A board of your own for something the framework doesn't
+score (the rock pond's free-throw skips) should key rows by `playerName()` and keep one board per level.
+`window.__games__` (`?test` only) has `addPoints` and `finishActivity` for e2e tests: see `tests/e2e/records.spec.ts`.
 - Aim and throw, projectiles, targets, courses, events, effects and player clips: see the
   table in README "Mini games".
 - **Playing as an animal** (`src/games/animals/` are the examples): call `becomeAnimal(id)` in
