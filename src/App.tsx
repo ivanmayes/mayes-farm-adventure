@@ -11,6 +11,7 @@ import { treeSpots } from './scene/Trees'
 import { Animals } from './scene/Animals'
 import { Mist } from './scene/Mist'
 import { Props } from './scene/Props'
+import { FarmDetails } from './scene/FarmDetails'
 import { Fireflies } from './scene/Fireflies'
 import { Water } from './scene/Water'
 import { Fences } from './scene/Fences'
@@ -81,6 +82,7 @@ function World({ hm }: { hm: Heightmap }) {
       <Ambience hm={hm} />
       <Animals hm={hm} />
       <Props hm={hm} />
+      <FarmDetails hm={hm} />
       <Mist hm={hm} />
       <Fireflies hm={hm} />
       <Buildings hm={hm} />
