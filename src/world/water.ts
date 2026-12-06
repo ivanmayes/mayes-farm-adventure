@@ -24,7 +24,12 @@ export interface CreekWater {
   points: [number, number][]
   levels: number[]
   halfWidths: number[]
+  /** 0 at the very head of the wet stretch, ramping to 1 over WET_FADE metres (the water fades in). */
+  fade: number[]
 }
+
+/** Over this many metres from where a creek first holds water, it widens and fades in from nothing. */
+const WET_FADE = 40
 
 export interface WaterData {
   ponds: PondWater[]
@@ -58,8 +63,9 @@ export function prepareWater(hm: Heightmap) {
 
   const creeks: CreekWater[] = []
   for (const creek of layout.creeks) {
-    const out: CreekWater = { points: [], levels: [], halfWidths: [] }
+    const out: CreekWater = { points: [], levels: [], halfWidths: [], fade: [] }
     let level = Infinity
+    let wetLen = 0
     const pts = creek.points
     for (let i = 0; i < pts.length; i++) {
       if (creek.flow[i] < CREEK_WATER_FLOW && out.points.length === 0) continue
@@ -74,11 +80,17 @@ export function prepareWater(hm: Heightmap) {
       let bed = Infinity
       for (const o of [-hw, 0, hw]) bed = Math.min(bed, sampleHeight(hm, x - dz * o, z + dx * o))
       level = Math.min(level, bed + 0.35)
+      if (out.points.length) wetLen += Math.hypot(x - out.points[out.points.length - 1][0], z - out.points[out.points.length - 1][1])
+      // A creek that is already big where this line starts (below a junction) needs no fade-in.
+      const fade = creek.flow[i] >= CREEK_WATER_FLOW * 2.2 && out.points.length === 0 ? 1 : Math.min(1, wetLen / WET_FADE)
+      if (out.fade.length && out.fade[0] === 1) out.fade.push(1)
+      else out.fade.push(fade)
       out.points.push([x, z])
       out.levels.push(level)
       // The survey smooths the channel into a narrow V, so the water came out a trickle.
       // The main creek is about 6 m across (Ivan, 2026-12-06); carveCreeks digs the bed to match.
-      out.halfWidths.push(hw >= 2.2 ? Math.max(hw, 3.1) : hw * 1.15)
+      const full = hw >= 2.2 ? Math.max(hw, 3.1) : hw * 1.15
+      out.halfWidths.push(full * (0.35 + 0.65 * out.fade[out.fade.length - 1]))
     }
     if (out.points.length >= 2) creeks.push(out)
   }

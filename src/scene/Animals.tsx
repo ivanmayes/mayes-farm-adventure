@@ -294,6 +294,25 @@ function angus(geo: THREE.BufferGeometry, mat: THREE.MeshStandardMaterial) {
   if (geo.userData.angus) return
   geo.userData.angus = true
   const c = geo.getAttribute('color') as THREE.BufferAttribute
+  // Angus are polled (hornless): pull each horn vertex (the pack's pale horn colour) almost
+  // all the way back onto the nearest head vertex, leaving a small poll.
+  const pos = geo.getAttribute('position') as THREE.BufferAttribute
+  const isHorn = (i: number) => Math.abs(c.getX(i) - 0.41) < 0.03 && Math.abs(c.getY(i) - 0.36) < 0.03 && Math.abs(c.getZ(i) - 0.18) < 0.03
+  const horn: number[] = [], rest: number[] = []
+  for (let i = 0; i < c.count; i++) (isHorn(i) ? horn : rest).push(i)
+  const v = new THREE.Vector3(), w = new THREE.Vector3(), best = new THREE.Vector3()
+  for (const i of horn) {
+    v.fromBufferAttribute(pos, i)
+    let bd = Infinity
+    for (const j of rest) {
+      const d = w.fromBufferAttribute(pos, j).distanceToSquared(v)
+      if (d < bd) { bd = d; best.copy(w) }
+    }
+    v.lerp(best, 0.85)
+    pos.setXYZ(i, v.x, v.y, v.z)
+  }
+  pos.needsUpdate = true
+  geo.computeBoundingSphere()
   for (let i = 0; i < c.count; i++) {
     const r = c.getX(i), g = c.getY(i), b = c.getZ(i)
     if (r > 0.9 && g > 0.9) continue // eye highlight

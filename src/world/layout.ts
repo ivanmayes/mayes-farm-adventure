@@ -82,7 +82,9 @@ export interface FarmLayout {
 }
 
 /** Catchment (m²) above which a drainage line holds visible water. */
-export const CREEK_WATER_FLOW = 900_000
+// Lowered from 900k (2026-12-06): Ivan saw the creeks go dry where they hold water in real life.
+// Small creeks start as a narrow, shallow trickle that fades in (world/water.ts).
+export const CREEK_WATER_FLOW = 400_000
 /** Catchment above which a drainage line gets a band of streamside trees. */
 export const CREEK_TREE_FLOW = 250_000
 
