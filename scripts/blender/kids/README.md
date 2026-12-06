@@ -29,7 +29,9 @@ after each change): one shell from the crown, a side fringe and locks over the s
 Blender export is kept in `src/cora-hair-blender.glb` (body without the old cap and fringe + `LongHair`).
 
 ```
-# hair bones (hair_01..03 + hair_end under Head) and weights; "mirror" flips the parting for Roland
+# hair bones (hair_01..03 + hair_end under Head) and weights; "mirror" flips the parting for Roland.
+# It also narrows the hair below the shoulders (TAPER, default 0.5) so elbows pass outside it,
+# and lifts it off the back (LIFT, default 0.03 m) so the shirt does not poke through.
 node scripts/blender/kids/hairbones.mjs scripts/blender/kids/src/cora-hair-blender.glb /tmp/cora-b.glb
 node scripts/blender/kids/hairbones.mjs scripts/blender/kids/src/cora-hair-blender.glb /tmp/roland-b.glb mirror
 # Roland: take the textures (KidTex, LongHairTex) from a recoloured kid.py build of Roland

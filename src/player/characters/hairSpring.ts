@@ -10,6 +10,7 @@ import * as THREE from 'three'
 const STIFF = [90, 60, 45] // pull back to the hanging shape (1/s^2), softer towards the tips
 const DAMP = 4.5 // 1/s
 const MAX_DT = 1 / 30
+const MARGIN = 0.012 // keep the hair this far (m) behind the back plane
 
 export function createHairSpring(model: THREE.Object3D) {
   const names = ['hair_01', 'hair_02', 'hair_03', 'hair_end']
@@ -83,7 +84,7 @@ export function createHairSpring(model: THREE.Object3D) {
       // stay behind the back
       // (measured from the nape, so a bowed head does not shove the hair out behind)
       const d = t.cur.copy(t.pred).sub(t.a).dot(t.back)
-      const min = (depth[k] - depth[0]) * scale
+      const min = (depth[k] - depth[0] + MARGIN) * scale
       if (d < min) {
         t.pred.addScaledVector(t.back, min - d)
         t.cur.copy(t.pred).sub(p[k - 1])
