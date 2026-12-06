@@ -14,6 +14,7 @@ import { treeSpots } from '../src/scene/Trees.tsx'
 import { bluffRocks } from '../src/scene/Bluffs.tsx'
 import { VehicleSim, NO_CONTROLS, type DriveControls } from '../src/vehicles/sim.ts'
 import { SPECS, PARKED, type VehicleKind } from '../src/vehicles/specs.ts'
+import { layout } from '../src/world/layout.ts'
 
 await R.init()
 const meta = JSON.parse(readFileSync('public/terrain/meta.json', 'utf8'))
@@ -161,6 +162,46 @@ for (const kind of ['tractor', 'atv', 'truck'] as VehicleKind[]) {
   v.lowRange = false
   const park = PARKED.find((p) => p.kind === kind)!
   v.place(park.x, park.z, park.heading) // out of the way of the next one
+}
+
+// Fords: each vehicle follows the track across the creek (the raised creek water must stay
+// shallow where a track crosses: water.ts fillFords) and comes out the other side driving.
+console.log('\n== fords ==')
+{
+  const along = (id: string, from: number, to: number) => {
+    const pts = layout.paths.find((p) => p.id === id)!.points
+    return pts.slice(from, to + 1)
+  }
+  const fords: [string, [number, number][]][] = [
+    ['west ford', along('west-ford', 2, 7)],
+    ['hay-track ford', along('hay-track', 1, 6)],
+  ]
+  for (const [name, route] of fords) {
+    for (const kind of ['atv', 'truck', 'tractor'] as VehicleKind[]) {
+      if (only && only !== kind) continue
+      const v = sims[kind]!
+      const [a, b] = route
+      v.place(a[0], a[1], Math.atan2(-(b[0] - a[0]), -(b[1] - a[1])))
+      run(v, 1, {})
+      let k = 1, deepest = 0, wasFlooded = false
+      const end = route[route.length - 1]
+      for (let t = 0; t < 60 * 40 && k < route.length; t++) {
+        const [tx, tz] = route[k]
+        if (Math.hypot(tx - v.pos.x, tz - v.pos.z) < 4) { k++; continue }
+        const want = Math.atan2(-(tx - v.pos.x), -(tz - v.pos.z))
+        const err = Math.atan2(Math.sin(want - v.heading), Math.cos(want - v.heading))
+        v.step(1 / 60, { ...NO_CONTROLS, throttle: 0.6, steer: Math.max(-1, Math.min(1, -err * 2)) })
+        world.step()
+        deepest = Math.max(deepest, v.waterDepth)
+        wasFlooded ||= v.flooded
+      }
+      const left = Math.hypot(end[0] - v.pos.x, end[1] - v.pos.z)
+      console.log(`  ${name} ${kind}: deepest water ${deepest.toFixed(2)} m, ${left.toFixed(0)} m from the far end`, fmt(v))
+      check(k >= route.length && !wasFlooded, `${kind} drives across the ${name} without flooding`)
+      const park = PARKED.find((p) => p.kind === kind)!
+      v.place(park.x, park.z, park.heading)
+    }
+  }
 }
 
 // Pond: drive the truck into the house pond. It floods, then recovery tows it back out.

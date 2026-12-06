@@ -52,6 +52,7 @@ export function creekFeatures(hm: Heightmap): CreekFeatures {
 
   // Low-water crossings: a concrete slab level with the water, long enough to span the channel.
   for (const path of layout.paths) {
+    if (path.ford === 'gravel') continue
     for (const creek of layout.creeks) {
       for (let i = 0; i < creek.points.length - 1; i++) {
         if (creek.flow[i] < CREEK_WATER_FLOW) continue
@@ -80,6 +81,25 @@ export function creekFeatures(hm: Heightmap): CreekFeatures {
             if (h > top + 0.1 && d > 3) break
           }
           out.crossings.push({ at, angle, width: Math.max(6.5, path.width + 2), length: half * 2 + 2, top, bottom: bottom - 0.3 })
+        }
+      }
+    }
+  }
+
+  // Gravel fords: loose creek gravel across the wet stretch of the track, flat so wheels roll over it.
+  for (const path of layout.paths) {
+    if (path.ford !== 'gravel') continue
+    for (let k = 0; k < path.points.length - 1; k++) {
+      const [a, b] = [path.points[k], path.points[k + 1]]
+      const len = Math.hypot(b[0] - a[0], b[1] - a[1])
+      const nx = -(b[1] - a[1]) / len, nz = (b[0] - a[0]) / len
+      for (let d = 0; d < len; d += 0.7) {
+        const cx = a[0] + ((b[0] - a[0]) * d) / len, cz = a[1] + ((b[1] - a[1]) * d) / len
+        if (!Number.isFinite(waterLevelAt(cx, cz))) continue
+        for (let j = 0; j < 2; j++) {
+          const o = (rand() - 0.5) * (path.width + 4)
+          const x = cx + nx * o, z = cz + nz * o
+          out.gravel.push({ x, z, y: sampleHeight(hm, x, z), s: 0.5 + rand() * 0.8, rot: rand() * Math.PI * 2, k: Math.floor(rand() * 5) })
         }
       }
     }

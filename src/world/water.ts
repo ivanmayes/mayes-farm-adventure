@@ -111,6 +111,7 @@ export function prepareWater(hm: Heightmap) {
       c.halfWidths[i] *= 1 + (SURFACE_SPREAD - 1) * c.fade[i]
     }
   }
+  fillFords(hm, creeks)
   data = { ponds, creeks }
 
   grid = new Map()
@@ -202,6 +203,47 @@ function carveCreeks(hm: Heightmap, creeks: CreekWater[]) {
           const bottom = u < 1 ? level - 0.1 - dep * (1 - u * u) : level - 0.1 + ((d - hw) / CREEK_BANK) * 0.45
           const k = r * W + col
           hm.heights[k] = Math.min(hm.heights[k], bottom)
+        }
+      }
+    }
+  }
+}
+
+/** Water over a ford's gravel, metres: under every vehicle's wading depth (ATV 0.45). */
+export const FORD_WATER = 0.15
+
+/**
+ * Raised water fills the carved bed deeper than the fords can take, so where a road or track
+ * crosses, build the bed back up to a gravel riffle FORD_WATER under the surface, across the
+ * track's width plus a few metres either side (Ivan, 2026-12-06: vehicles got stuck crossing).
+ */
+function fillFords(hm: Heightmap, creeks: CreekWater[]) {
+  const { width: W, depth: D, sizeX, sizeZ } = hm.meta
+  const cell = sizeX / (W - 1)
+  const fords = layout.paths.filter((p) => p.id !== 'county-road')
+  for (const path of fords) {
+    const inner = path.width / 2 + 1.5, outer = path.width / 2 + 5
+    for (const c of creeks) {
+      for (let i = 0; i < c.points.length; i++) {
+        const [px, pz] = c.points[i]
+        const hw = c.halfWidths[i]
+        if (distToPolyline([px, pz], path.points) > hw + outer) continue
+        const reach = hw + outer
+        const target = c.levels[i] - FORD_WATER
+        const c0 = Math.max(0, Math.floor((px - reach + sizeX / 2) / cell)), c1 = Math.min(W - 1, Math.ceil((px + reach + sizeX / 2) / cell))
+        const r0 = Math.max(0, Math.floor((pz - reach + sizeZ / 2) / cell)), r1 = Math.min(D - 1, Math.ceil((pz + reach + sizeZ / 2) / cell))
+        for (let r = r0; r <= r1; r++) {
+          for (let col = c0; col <= c1; col++) {
+            const k = r * W + col
+            if (hm.heights[k] >= target) continue
+            const x = -sizeX / 2 + col * cell, z = -sizeZ / 2 + r * cell
+            if (Math.hypot(x - px, z - pz) > reach) continue
+            const dp = distToPolyline([x, z], path.points)
+            if (dp >= outer) continue
+            const t = Math.max(0, Math.min(1, (dp - inner) / (outer - inner)))
+            const w = 1 - t * t * (3 - 2 * t)
+            hm.heights[k] += (target - hm.heights[k]) * w
+          }
         }
       }
     }

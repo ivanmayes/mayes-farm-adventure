@@ -61,6 +61,8 @@ export interface Path {
   width: number
   kind: 'gravel' | 'dirt' | 'paved' | 'track'
   fenced?: boolean
+  /** How it crosses a creek: a concrete low-water slab (default) or a natural gravel ford. */
+  ford?: 'slab' | 'gravel'
 }
 
 export interface Creek {
@@ -174,6 +176,11 @@ export const layout: FarmLayout = {
     // Valley track: two tyre ruts from the county road, under the trees and across the creek ford,
     // down the west side of the valley past the corral to the south pastures. Traced from the sharp
     // tiles; the stretches hidden under the tree line join the ends seen on either side (Ivan, 2026-12-06).
+    // West ford: the gap in the creek's tree line with a gravel bar, seen in Ivan's 2019 winter
+    // imagery (data/leafoff-2019-0.4m.jpg), from the county road to the southwest pasture.
+    { id: 'west-ford', points: [
+      [-298, -502], [-330, -470], [-370, -452], [-396, -440], [-402, -428], [-404, -410], [-410, -385], [-425, -355],
+    ], width: 3.4, kind: 'track', ford: 'gravel' },
     { id: 'hay-track', points: [
       [-97, -398], [-96, -365], [-102, -340], [-115, -318], [-124, -298], [-121, -270], [-109, -244],
       [-96, -210], [-84, -175], [-69, -131], [-55, -105], [-41, -81], [-29, -60], [0, -25], [30, -5],
