@@ -92,8 +92,8 @@ export const PLACES: Place[] = [
     blurb: 'Race the whole farm, from the house to the south tip.', game: { status: 'ready' } },
   { id: 'drone', name: "Haw's drone pad", kind: 'game', icon: 'drone', at: [95, -455], arrive: [95, -443, 0], discoverRadius: 40,
     blurb: 'Fly the drone through the rings, down the creek and along the bluff, or pop balloons with foam darts.', game: { status: 'ready' } },
-  { id: 'haying', name: 'Haying', kind: 'game', icon: 'tractor', at: [60, -480], discoverRadius: 40, // PLACEHOLDER
-    blurb: 'Coming soon: bale the north hay field.', game: { status: 'soon' } },
+  { id: 'haying', name: 'Bale Dash', kind: 'game', icon: 'tractor', at: [128, -566], arrive: [133, -570, 60], discoverRadius: 40,
+    blurb: 'Spear the round bales with the tractor and stack them by the hay shed.', game: { status: 'ready' } },
   { id: 'fishing', name: 'Fishing', kind: 'game', icon: 'fish', at: [-314, -627], arrive: [-318, -627, 270], discoverRadius: 40,
     blurb: 'Rod rack and dock on the house pond. Fish any pond, or try the 3 minute derby.', game: { status: 'ready' } },
   // A rod rack at every other pond (src/world/fishingSpot.ts POND_SPOTS).
