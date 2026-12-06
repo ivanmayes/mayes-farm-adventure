@@ -95,6 +95,32 @@ misses spell T-R-A-M-P) and the 30-second **flip challenge**. Every landing emit
 `trampoline:trick`. `npm run check:trampoline` checks the bounce and tricks headless,
 `npm run check:games` the games.
 
+### Tree swing
+
+A rope swing hangs from the big broadleaf on the porch-side lawn (`src/world/swings.ts`): the limb grows
+north-east, the plank seat swings south-east, away from the trampoline. One start ring beside it
+opens a card with three tabs: **Free swing** (no score), **Swing Jump** (three jumps, best one counts;
+Bronze 3 m, Silver 4.5 m, Gold 6 m, Sky 7 m) and **Shoe Kick** (five boots at a hay bale stood on end:
+on top 3 and the bale moves back 1 m, side 2, within 1.5 m 1). The card also has Easy / Pro (X):
+Easy takes any pump in the outer half of the swing, caps at 75 degrees and lights the seat green when
+it's time to let go; Pro wants pumps right at the turnaround, goes higher, and past 86 degrees the
+rope goes slack and drops you.
+
+| Keyboard | Controller | On the swing |
+| --- | --- | --- |
+| ← / → | LB / RB | switch tabs on the start card |
+| X | X | Easy / Pro on the start card |
+| Space | RT (or flick the stick) | pump, at the end of each swing |
+| Enter | A | let go (Shoe Kick: kick your boot) |
+| Space | A | flip in the air after letting go (hold to tuck, pull back for a back flip) |
+| C | B | drag your feet to slow down |
+| E | Y | get off (Free swing) |
+
+The pendulum (`src/games/swing/pendulum.ts`) uses the game's gravity, so the swing and the flight
+agree; the rider (`rider.ts`) seats the character like a vehicle seat and hands the seat's speed to
+the motor's `ballistic` flight when you let go. `npm run check:swing` checks it all headless,
+`tests/e2e/swing.spec.ts` in the browser.
+
 ### Mini games (src/games)
 
 Shared pieces every mini game builds on. Walk into a game's glowing start ring and press E: a card
@@ -105,13 +131,13 @@ its start ring. **Making a new game: follow [docs/mini-games.md](docs/mini-games
 
 | Module | What it gives a game |
 | --- | --- |
-| `activities.ts` | `registerActivity({ id, name, blurb, goal, rules, controls, place, start, scoring: 'time' \| 'points', duration, onStart, onTick, onEnd, resultNote })`, `addPoints`, `shout`, `setStatus`, `finishActivity`, `failActivity`, `quitActivity`, best scores |
+| `activities.ts` | `registerActivity({ id, name, blurb, goal, rules, controls, place, start, scoring: 'time' \| 'points', duration, onStart, onTick, onEnd, resultNote })`, `addPoints`, `shout`, `setStatus`, `finishActivity`, `failActivity`, `quitActivity`, best scores. Several games on one ring: `group` (tabs on the card), plus `cardOption` (an X setting row), `scoreless`, `decimals` |
 | `interact.ts` | `registerInteractable({ id, x, z, radius, label, use })`: anything E can use when no vehicle is near |
 | `aim.ts`, `tools.ts` | hold right mouse / LT to aim (over-the-shoulder camera, arc preview), click / RT to fire, hold to charge. Tools: `stones()`, `slingshot()`, `blaster()`; `arcLength` trims the arc preview |
 | `projectiles.ts` | `launch()` stones, pellets, darts, balls, lures; gravity, bounces, stone skipping on ponds and creeks, splashes; `hitscan()` |
 | `targets.ts` | `registerTarget()` cans, bullseyes, balloons, moles, bottles; hit tests (`hitPad` widens them for helpers), knock-down and reset |
 | `course.ts` | gates and rings in order, laps, for races and drone runs (`showCourse()` draws them) |
-| `events.ts` | typed events: `trampoline:flip`, `trampoline:trick`, `target:hit`, `projectile:water`, `course:gate`, `activity:start/end` |
+| `events.ts` | typed events: `trampoline:flip`, `trampoline:trick`, `swing:landed`, `target:hit`, `projectile:water`, `course:gate`, `activity:start/end` |
 | `playerApi.ts` | `playClip('OverhandThrow')`, `freezePlayer()` |
 | `fx.ts`, `src/audio/sfx.ts` | splashes, puffs, pops; tick, go, ding, fanfare, fail, whoosh, splash, plip, clank, pop sounds |
 
@@ -267,7 +293,8 @@ Re-run them whenever the source data changes.
 
 ## Art
 
-Stylized, with real ground. All assets are CC0 (free for any use, no credit required, credited anyway).
+Stylized, with real ground. Most assets are CC0; some wildlife models are CC BY or CC BY-NC
+(fine for this private family game; see `public/models/CREDITS.md`).
 
 - **Trees and rocks**: [Quaternius Stylized Nature MegaKit](https://quaternius.com).
   `npm run models:env` merges the models we use into one `nature.glb` with
@@ -294,6 +321,41 @@ Stylized, with real ground. All assets are CC0 (free for any use, no credit requ
 
 Coordinates: x = east, z = south, y = up, in meters. The origin is the
 centre of the terrain tile. Its real-world position is in `public/terrain/meta.json`.
+
+## Wildlife
+
+Wild animals live on the farm by habitat and time of day, in `src/wildlife/`. They have no physics
+bodies: they walk on the heightmap. They never attack and can't be hit; a stone landing near them
+only startles them.
+
+- `habitat.ts` bakes an 8 m grid at load (woods, edge, open, yard, creek side, pond shore, bluff, water)
+  with distance fields and a "towards the woods" flow field that fleeing animals follow.
+- `species.ts` is the table: habitat score, day/night pattern, seasons, group sizes, how far off they
+  notice you, calls, and which models they may use (first one present wins).
+  Deer, elk (rare), squirrels, songbirds, crows, turkey vultures, hawks, bald eagles (rare, winter),
+  herons, bullfrogs, opossums, skunks, coyotes, barred owls, bats, red foxes, black bears (rare).
+  Rabbits and raccoons have rows but no model yet, so they are skipped.
+- `spawner.ts`: residents (deer, elk, vultures, hawks, herons, coyotes, eagle, bear) are seeded once
+  with a bed and feeding spots; small critters come and go in a ring 40 to 140 m around you.
+  Rare species roll once per day.
+- `brain.ts`: each animal fills a "noticed" meter when you are close (sprinting fills it fast, crouching
+  `C` slowly, a vehicle fastest). Half full: it looks up and calls. Full: it runs for the woods, a
+  squirrel climbs, an opossum plays dead, a frog plops into the water, birds fly off.
+- `Wildlife.tsx` draws up to 24 animated animals within 75 m and the rest as one frozen pose per model
+  (instanced) out to 650 m. Small birds and bats are drawn in code with flapping wings.
+
+URL options: `#wildlife=elk,bear` puts those rare animals out today. `?critters&verb=walk` shows
+every wildlife model with one clip. `?test` exposes `wildlife` in the game state.
+
+Models: `npm run models:wildlife -- --quaternius <folder with Fox.gltf, Wolf.gltf> --downloads <folder>`
+builds `public/models/wildlife/*.glb` and `manifest.json`. The downloads folder holds files named by
+model id (`elk.glb`, `squirrel.glb`, `rabbit.glb` ...); the script keeps the clips the game needs and
+records each model's author and page in the manifest.
+
+To add a species: add a row to `SPECIES`, drop its model in the downloads folder under a new id (add the
+id to `DOWNLOAD_IDS`, and clip names to `OVERRIDES` if the automatic verb match misses), rebuild and check
+it in `?critters`. `npm run check:wildlife` checks habitat, seeding, behaviour and timing headless;
+`tests/e2e/wildlife.spec.ts` checks it in the browser.
 
 ## Layout
 

@@ -8,7 +8,7 @@ import { frameInput } from '../controls/frameInput'
 import { player } from '../player/motor'
 import { garage } from '../vehicles/garage'
 import { registerGameState } from '../debug/testHooks'
-import { activeRun, activityState, closeBriefing, confirmBriefing, listActivities, onQuit, quitActivity, quitSpot, startOf, tickActivities, useActivityHud } from './activities'
+import { activeRun, activityState, closeBriefing, confirmBriefing, cycleBriefing, cycleCardOption, listActivities, onQuit, ownsRing, quitActivity, quitSpot, startOf, tickActivities, useActivityHud } from './activities'
 import { freezePlayer } from './playerApi'
 import { useWorld } from '../world/store'
 import { initProjectiles, liveProjectiles, tickProjectiles } from './projectiles'
@@ -72,6 +72,9 @@ export function Games({ hm }: { hm: Heightmap }) {
       if (cardFrames.current++ > 0) {
         if (a.has('interact') || a.has('jump')) confirmBriefing()
         else if (a.has('reset') || a.has('seatDrop')) closeBriefing()
+        else if (a.has('tabPrev')) cycleBriefing(-1)
+        else if (a.has('tabNext')) cycleBriefing(1)
+        else if (a.has('driveMode')) cycleCardOption()
       }
     } else cardFrames.current = 0
     // R / Start during a game quits it (frameInput.ts skips the respawn then).
@@ -110,7 +113,7 @@ function StartRings({ hm }: { hm: Heightmap }) {
       version.current = acts.length
       g.clear()
       for (const a of acts) {
-        const s = startOf(a)
+        const s = ownsRing(a) ? startOf(a) : null
         if (!s) continue
         const y = sampleHeight(hm, s.x, s.z)
         const ring = new THREE.Mesh(new THREE.RingGeometry(s.radius - 0.18, s.radius, 48), ringMat)
@@ -228,7 +231,7 @@ function Projectiles() {
     m.count = 0
     return m
   }, [])
-  const colour = useMemo(() => ({ stone: new THREE.Color('#8a8580'), pellet: new THREE.Color('#5b4a3a'), dart: new THREE.Color('#f08a24'), ball: new THREE.Color('#e8e2d0'), lure: new THREE.Color('#e33b2e'), bolt: new THREE.Color('#7fe0ff') }), [])
+  const colour = useMemo(() => ({ stone: new THREE.Color('#8a8580'), pellet: new THREE.Color('#5b4a3a'), dart: new THREE.Color('#f08a24'), ball: new THREE.Color('#e8e2d0'), lure: new THREE.Color('#e33b2e'), bolt: new THREE.Color('#7fe0ff'), boot: new THREE.Color('#6b4426') }), [])
   const m4 = useMemo(() => new THREE.Matrix4(), [])
   useFrame(() => {
     const ps = liveProjectiles()

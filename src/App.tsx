@@ -9,6 +9,7 @@ import { Forest } from './scene/Forest'
 import { Understory } from './scene/Understory'
 import { treeSpots } from './scene/Trees'
 import { Animals } from './scene/Animals'
+import { Wildlife } from './wildlife/Wildlife'
 import { Mist } from './scene/Mist'
 import { Props } from './scene/Props'
 import { FarmDetails } from './scene/FarmDetails'
@@ -25,6 +26,7 @@ import { Trampolines } from './scene/Trampoline'
 import { RangeScene } from './games/range/RangeScene'
 import { Games } from './games/Games'
 import { Drone } from './games/drone/Drone'
+import { Swing } from './games/swing/Swing'
 import { Fields } from './scene/Fields'
 import { Grass } from './scene/Grass'
 import { Entrance } from './scene/Entrance'
@@ -88,6 +90,7 @@ function World({ hm }: { hm: Heightmap }) {
       <FallingLeaves hm={hm} />
       <Ambience hm={hm} />
       {!OFF.has('animals') && <Animals hm={hm} />}
+      {!OFF.has('wildlife') && <Wildlife hm={hm} />}
       <Props hm={hm} />
       <Entrance hm={hm} />
       <FarmDetails hm={hm} />
@@ -102,6 +105,7 @@ function World({ hm }: { hm: Heightmap }) {
         <Vehicles hm={hm} />
         <Games hm={hm} />
         <Drone hm={hm} />
+        <Swing hm={hm} />
       </Physics>
       <CameraRig hm={hm} />
       <Readout hm={hm} />
