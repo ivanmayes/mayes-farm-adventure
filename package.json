@@ -27,13 +27,15 @@
     "models:mannequin": "tsx scripts/build-mannequin.ts",
     "check:games": "node tools/run-in-vite.mjs tools/check-games.ts",
     "check:range": "node tools/run-in-vite.mjs tools/check-range.ts",
+    "check:rocks": "node tools/run-in-vite.mjs tools/check-rocks.ts",
     "check:drone": "node tools/run-in-vite.mjs tools/check-drone.ts",
     "check:swing": "node tools/run-in-vite.mjs tools/check-swing.ts",
     "dogfood": "tsx tools/dogfood.ts",
     "dogfood:drone": "node tools/run-in-vite.mjs tools/dogfood-drone.ts",
     "check:wildlife": "node tools/run-in-vite.mjs tools/check-wildlife.ts",
     "models:wildlife": "tsx scripts/build-wildlife.ts",
-    "dogfood:range": "node tools/run-in-vite.mjs tools/dogfood-range.ts"
+    "dogfood:range": "node tools/run-in-vite.mjs tools/dogfood-range.ts",
+    "dogfood:rocks": "node tools/run-in-vite.mjs tools/dogfood-rocks.ts"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "0.19.2",

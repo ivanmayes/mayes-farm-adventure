@@ -36,6 +36,8 @@ export interface Tool {
   cooldown?: number
   /** Ammo left; omit for unlimited. fire() isn't called at 0. */
   ammo?: number
+  /** The mouse wheel / LB-RB adjust something on the tool while aiming (rocks: the stone's tilt) instead of zooming the camera. */
+  tilt?: boolean
   /** Clips on the mannequin while aiming and on firing (see scripts/build-mannequin.ts). */
   clip?: { aim?: string; fire?: string }
   fire: (shot: Shot) => void
@@ -48,6 +50,8 @@ export interface Shot {
   power: number
   speed: number
   velocity: THREE.Vector3
+  /** Seconds fire stayed held after the charge was full (release timing). */
+  overHold: number
 }
 
 export const aimState = {
@@ -56,6 +60,8 @@ export const aimState = {
   charging: false,
   /** 0..1 while charging. */
   charge: 0,
+  /** Seconds the charge has sat full. */
+  full: 0,
   origin: new THREE.Vector3(),
   dir: new THREE.Vector3(0, 0, -1),
   path: [] as THREE.Vector3[],
@@ -100,13 +106,14 @@ export function updateAim(dt: number, inp: { aim: boolean; fireHeld: boolean; fi
   const speedNow = (tool.minSpeed ?? tool.speed) + (tool.speed - (tool.minSpeed ?? tool.speed)) * power
 
   if (charges) {
-    if (inp.firePressed && ready) { s.charging = true; s.charge = 0 }
+    if (inp.firePressed && ready) { s.charging = true; s.charge = 0; s.full = 0 }
     if (s.charging) {
+      if (s.charge >= 1) s.full += dt
       s.charge = Math.min(1, s.charge + dt / tool.chargeTime!)
-      if (!inp.fireHeld) { fired = shoot(tool, speedNow, power); s.charging = false; s.charge = 0 }
+      if (!inp.fireHeld) { fired = shoot(tool, speedNow, power, s.full); s.charging = false; s.charge = 0; s.full = 0 }
     }
   } else if (inp.firePressed && ready) {
-    fired = shoot(tool, speedNow, 1)
+    fired = shoot(tool, speedNow, 1, 0)
   }
 
   if (tool.arc && (s.aiming || s.charging)) {
@@ -116,11 +123,11 @@ export function updateAim(dt: number, inp: { aim: boolean; fireHeld: boolean; fi
   return fired
 }
 
-function shoot(tool: Tool, speed: number, power: number): string | null {
+function shoot(tool: Tool, speed: number, power: number, overHold: number): string | null {
   const s = aimState
   s.lastFired = s.time
   s.shots++
   if (tool.ammo !== undefined) tool.ammo--
-  tool.fire({ origin: s.origin.clone(), dir: s.dir.clone(), power, speed, velocity: s.dir.clone().multiplyScalar(speed) })
+  tool.fire({ origin: s.origin.clone(), dir: s.dir.clone(), power, speed, velocity: s.dir.clone().multiplyScalar(speed), overHold })
   return tool.clip?.fire ?? null
 }
