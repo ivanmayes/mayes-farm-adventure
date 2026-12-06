@@ -409,7 +409,7 @@ export function Player({ hm }: { hm: Heightmap }) {
     const steerInAir = skyStars.list.length > 0
     if (inAir) {
       // Jump on the way up starts a somersault (pull back for a back flip); Q / B lands you sitting.
-      if (a.has('seatDrop')) startSeatDrop(s.air)
+      if (a.has('seatDrop') && !heldTool()) startSeatDrop(s.air)
       if (a.has('jump') && canStartFlip(s.air, motor.vel.y, motor.bounceSpeed)) startFlip(s.air, my < -0.3 ? -1 : 1, motor.vel.y)
       stepTrick(s.air, dt, { tuck: active && inp.up, twist: !steerInAir && Math.abs(mx) > 0.5 ? Math.sign(mx) : 0 }, level)
       motor.landing = landingBounce(gradeLanding(s.air, level).grade)

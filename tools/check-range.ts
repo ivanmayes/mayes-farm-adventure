@@ -60,7 +60,7 @@ const mem = new Map<string, string>()
 ;(globalThis as unknown as { performance: unknown }).performance ??= { now: () => Date.now() }
 
 const { startActivity, tickActivities, activityState, quitActivity, useActivityHud } = await import('../src/games/activities.ts')
-const { initProjectiles, tickProjectiles, launch } = await import('../src/games/projectiles.ts')
+const { initProjectiles, tickProjectiles, launch, liveProjectiles } = await import('../src/games/projectiles.ts')
 const { tickTargets, getTarget, listTargets } = await import('../src/games/targets.ts')
 const { aimState } = await import('../src/games/aim.ts')
 const { nearestInteractable } = await import('../src/games/interact.ts')
@@ -162,6 +162,13 @@ for (const i of [1, 2]) {
   gains.push(activityState().running!.score - s0)
 }
 check(gains[0] === 20 && gains[1] === 40, `4th hit +${gains[0]}, 5th hit doubled +${gains[1]}`)
+tick(2)
+
+// A pellet that sinks in water is a miss too (the range has no pond, but stray shots can find one).
+shootAt(RANGE.x, spots.start.y + 2, RANGE.z - 20)
+const wet = liveProjectiles().at(-1)!
+wet.onEvent?.({ type: 'water', point: wet.pos.clone(), speed: 20, skipped: false, skips: 0 }, wet)
+check(rangeState()!.streak === 0, `a splash ends the streak (${rangeState()!.streak})`)
 tick(2)
 
 // Into the backstop: the bales stop it (a solid hit, a miss).

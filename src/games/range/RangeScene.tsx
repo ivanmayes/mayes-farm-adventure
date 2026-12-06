@@ -3,6 +3,7 @@ import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import type { Heightmap } from '../../terrain/heightmap'
 import { frameInput } from '../../controls/frameInput'
+import { player } from '../../player/motor'
 import { registerGameState } from '../../debug/testHooks'
 import { getTarget } from '../targets'
 import { balloonId, MARKS_KEPT, rangeSession, rangeState, switchRangeTool, TIN_ID } from './range'
@@ -182,7 +183,8 @@ export function RangeScene({ hm }: { hm: Heightmap }) {
   useFrame((_, dt) => {
     swayT.current += dt
     const s = rangeSession()
-    if (s && frameInput.actions.has('seatDrop')) switchRangeTool()
+    // Q / pad B is also the trampoline seat drop: only one of them takes it.
+    if (s && frameInput.actions.has('seatDrop') && !player.motor?.bouncing) switchRangeTool()
 
     const t = getTarget(TIN_ID)
     tin.visible = !!t?.up

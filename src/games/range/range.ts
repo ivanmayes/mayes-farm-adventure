@@ -153,7 +153,7 @@ function onShot(s: RangeSession, e: ProjectileEvent, p: Projectile) {
   if (e.type === 'target') {
     if (!s.resolved.has(p.id)) { s.resolved.add(p.id); s.streak.hit(); s.hits++ }
     onTargetHit(s, e.target, e.point, p)
-  } else if (e.type === 'ground' || e.type === 'solid' || e.type === 'rest' || e.type === 'gone') {
+  } else if (e.type === 'ground' || e.type === 'solid' || e.type === 'rest' || e.type === 'gone' || (e.type === 'water' && !e.skipped)) {
     if (!s.resolved.has(p.id)) { s.resolved.add(p.id); s.streak.miss(); s.misses++ }
   }
 }
