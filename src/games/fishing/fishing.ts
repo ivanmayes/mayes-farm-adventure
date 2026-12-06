@@ -21,7 +21,7 @@ import { equipTool, heldTool, type Tool } from '../aim'
 import { launch, removeProjectile, type Projectile } from '../projectiles'
 import { emitGameEvent } from '../events'
 import { fx } from '../fx'
-import { freezePlayer, playClip, playerRequests } from '../playerApi'
+import { freezePlayer, playerRequests } from '../playerApi'
 import { activeRun, type Difficulty, type GameControl } from '../activities'
 import { frameInput } from '../../controls/frameInput'
 import { sfx } from '../../audio/sfx'
@@ -125,10 +125,14 @@ export const fishing = {
   hold: new THREE.Vector3(),
 }
 
-/** Where you hold the caught fish up: out in front of your chest, at hand height. */
+/** The pose you hold a catch up in: both hands together out in front of your chest. */
+export const HOLD_CLIP = 'Pistol_Idle_Loop'
+
+/** Where you hold the caught fish up: in your hands (the hold pose brings them up in front of your chest). */
 export function holdPoint(out: THREE.Vector3): THREE.Vector3 {
   const h = fishing.session.heading
-  return out.set(fishing.at.x + Math.sin(h) * 0.55, playerRequests.hand.y + 0.25, fishing.at.z + Math.cos(h) * 0.55)
+  const hand = playerRequests.hand
+  return out.set(hand.x + Math.sin(h) * 0.12, hand.y + 0.04, hand.z + Math.cos(h) * 0.12)
 }
 
 function message(text: string, secs: number) {
@@ -167,7 +171,6 @@ function onSessionEvent(e: SessionEvent) {
       // It leaps out of the water into your hands (FishingView), then you hold it up for the card.
       fx.splash(b.x, b.y, b.z, 0.8)
       sfx.splash(0.9)
-      playClip('PickUp_Table')
       fishing.jingle = { at: LEAP_TIME, big: newBest }
       useFishingHud.setState({ caught: { species: e.species, length: e.length, weight, newBest, scores: e.species.scores } })
       emitGameEvent('fishing:catch', { species: e.species.id, length: e.length, weight, newBest })
@@ -304,12 +307,12 @@ export function tickFishing(dt: number, at?: { x: number; z: number }, input?: S
   if (s.state === 'landed') {
     // Show it off: hold still facing the water, the camera comes round in front.
     playerRequests.face = s.heading
-    // Aim a little above the fish, so it sits below the catch card.
-    if (s.t >= LEAP_TIME * 0.6) playerRequests.showcase = holdPoint(fishing.hold).setY(fishing.hold.y + 0.3)
+    // Hold it up, and the camera swings round in front (aimed between the fish and your face).
+    playerRequests.pose = HOLD_CLIP
+    playerRequests.showcase = holdPoint(fishing.hold).setY(fishing.hold.y + 0.15)
     if (fishing.jingle && s.t >= fishing.jingle.at) {
       if (fishing.jingle.big) sfx.fanfare()
       else sfx.caught()
-      if (s.t < LEAP_TIME + 0.4) playClip('Yes')
       fishing.jingle = null
     }
   }

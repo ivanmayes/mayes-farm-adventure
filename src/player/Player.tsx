@@ -231,6 +231,9 @@ export function Player({ hm }: { hm: Heightmap }) {
     camYaw: SPAWN[2],
     camPitch: -0.22,
     camDist: 4.5,
+    /** 0..1: how far the camera has swung round to a game's showcase, and the point it shows. */
+    showBlend: 0,
+    showAt: new THREE.Vector3(),
     /** The camera distance you had as yourself, kept while you are an animal. */
     humanCamDist: 4.5,
     camTarget: new THREE.Vector3(),
@@ -749,6 +752,8 @@ export function Player({ hm }: { hm: Heightmap }) {
       aimState.aiming = aimState.charging = false
       aimState.path.length = 0
     }
+    const pose = playerRequests.pose
+    playerRequests.pose = ''
     if (playerRequests.clip) {
       s.action = playerRequests.clip
       s.actionT = 0
@@ -821,6 +826,9 @@ export function Player({ hm }: { hm: Heightmap }) {
       if (swingRider.seated) {
         play(CLIP.sit, 0.15)
         status = 'swinging'
+      } else if (pose && motor.grounded && !motor.swimming && !motor.flying) {
+        play(pose, 0.2)
+        status = 'idle'
       } else if (s.action && !motor.swimming && !motor.flying) {
         play(s.action, 0.08)
         status = 'emote'
@@ -958,19 +966,27 @@ export function Player({ hm }: { hm: Heightmap }) {
       // Aiming: look over the right shoulder, far enough out and up that the body doesn't hide
       // the shot or what it's aimed at.
       if (aimingNow) target.addScaledVector(tmp.right, 0.95).y += 0.22
-      // A game showing something off (a caught fish): close in from the front, a little to the side.
+      // A game showing something off (a caught fish): the camera orbits round to the front, a
+      // little to the side, and closes in (blended by angle, so it swings round, never through you).
       const showcase = playerRequests.showcase
       playerRequests.showcase = null
-      if (showcase) target.copy(showcase)
+      if (showcase) s.showAt.copy(showcase)
+      s.showBlend = THREE.MathUtils.clamp(s.showBlend + (showcase ? dt : -dt) / 0.9, 0, 1)
+      const sb = s.showBlend * s.showBlend * (3 - 2 * s.showBlend)
+      if (sb > 0) target.lerp(s.showAt, sb)
       if (s.snapCamera) s.camTarget.copy(target)
       else s.camTarget.lerp(target, 1 - Math.exp(-dt * 14))
       // Spherical offset behind the character.
-      const cp = Math.cos(s.camPitch)
-      const oy = s.camYaw + playerCamera.orbit
-      const off = showcase
-        ? new THREE.Vector3(Math.sin(s.facing + 0.6), 0.3, Math.cos(s.facing + 0.6)).normalize()
-        : new THREE.Vector3(Math.sin(oy) * cp, -Math.sin(s.camPitch), Math.cos(oy) * cp)
-      let dist = showcase ? 2.1 : bouncingOn ? Math.max(s.camDist, 7) : swingRider.inFlight ? Math.max(s.camDist, 6) : aimingNow ? Math.min(s.camDist, 2.8) : s.camDist
+      const frontYaw = s.facing + 0.6
+      let dy = (frontYaw - (s.camYaw + playerCamera.orbit)) % (Math.PI * 2)
+      if (dy > Math.PI) dy -= Math.PI * 2
+      if (dy < -Math.PI) dy += Math.PI * 2
+      const pitch = THREE.MathUtils.lerp(s.camPitch, -0.3, sb)
+      const cp = Math.cos(pitch)
+      const oy = s.camYaw + playerCamera.orbit + dy * sb
+      const off = new THREE.Vector3(Math.sin(oy) * cp, -Math.sin(pitch), Math.cos(oy) * cp)
+      let dist = bouncingOn ? Math.max(s.camDist, 7) : swingRider.inFlight ? Math.max(s.camDist, 6) : aimingNow ? Math.min(s.camDist, 2.8) : s.camDist
+      if (sb > 0) dist = THREE.MathUtils.lerp(dist, 2.1, sb)
       // Pull the camera in front of objects (walls, trunks, rocks) between it and the character.
       // The terrain is handled below by lifting the camera instead: pulling in against a
       // hillside leaves it at the character's feet looking up.

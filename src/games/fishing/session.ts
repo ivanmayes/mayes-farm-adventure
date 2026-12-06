@@ -139,12 +139,14 @@ export class LineSession {
     if (outcome && was !== 'idle') this.deps.emit({ type: 'end', outcome })
   }
 
-  /** Bites now (test hook). */
-  forceBite() {
+  /** Bites now (test hook), optionally a given catch. */
+  forceBite(catchOf?: { species: Species; length: number }) {
     if (this.state !== 'floating') return
     this.nibbles = []
     this.biteAt = this.t
+    this.forced = catchOf ?? null
   }
+  private forced: { species: Species; length: number } | null = null
 
   get lineOut() {
     return this.state !== 'idle'
@@ -164,8 +166,9 @@ export class LineSession {
           this.deps.emit({ type: 'nibble' })
         }
         if (this.t >= this.biteAt) {
-          this.species = rollCatch(this.depth, this.deps.hour(), this.deps.rng)
-          this.length = lengthFor(this.species, this.deps.rng)
+          this.species = this.forced?.species ?? rollCatch(this.depth, this.deps.hour(), this.deps.rng)
+          this.length = this.forced?.length ?? lengthFor(this.species, this.deps.rng)
+          this.forced = null
           this.go('bite')
           this.deps.emit({ type: 'bite' })
         }

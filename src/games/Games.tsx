@@ -21,6 +21,7 @@ import { registerCatalog } from './catalog'
 import { allProps, propsVersion, type Prop } from './props'
 import { castAt, fishing, fishingState, tickFishing } from './fishing/fishing'
 import { FishingView } from './fishing/FishingView'
+import { speciesById } from './fishing/species'
 import { pilot } from './drone/pilot'
 import { RaceView } from './race/RaceView'
 
@@ -63,7 +64,7 @@ export function Games({ hm }: { hm: Heightmap }) {
     if (TEST_MODE) {
       window.__fishing = {
         castAt: (x: number, z: number) => castAt(x, z, playerRequests.hand.lengthSq() ? playerRequests.hand : { x: fishing.at.x, y: sampleHeight(hm, fishing.at.x, fishing.at.z) + 1.5, z: fishing.at.z }),
-        forceBite: () => fishing.session.forceBite(),
+        forceBite: (species?: string, length?: number) => fishing.session.forceBite(species ? { species: speciesById(species), length: length ?? speciesById(species).len[1] } : undefined),
         holdReel: (on: boolean) => { fishing.testReel = on },
       }
     }
@@ -130,7 +131,7 @@ export function Games({ hm }: { hm: Heightmap }) {
 declare global {
   interface Window {
     /** ?test only: cast the bobber at a point, make a fish bite now, hold the reel. */
-    __fishing?: { castAt: (x: number, z: number) => void; forceBite: () => void; holdReel: (on: boolean) => void }
+    __fishing?: { castAt: (x: number, z: number) => void; forceBite: (species?: string, length?: number) => void; holdReel: (on: boolean) => void }
   }
 }
 
