@@ -110,17 +110,25 @@ export const layout: FarmLayout = {
   ],
 
   ponds: [
-    // Checked against the aerial photo and the survey (pond surfaces are flat in the DEM).
-    // House pond: flat water surface in the DEM, hidden by trees in the photo.
-    { id: 'house-pond', center: [-294, -628], radius: [14, 10] },
+    // Checked against sharp Google satellite tiles (z19, ~0.3 m/px, 2026-12-06; mosaic in project files
+    // farm-adventure/aerial-hi/). The 3DEP survey predates some ponds, so a pond need not be flat in the DEM.
+    // House pond: green water in the sharp tiles, about 27 m across in the open and running on under
+    // the trees on its east bank (Ivan's photos, 2026-12-06: bigger than we had, trees east, open west).
+    { id: 'house-pond', center: [-291, -627], radius: [17, 14] },
+    // Yard pond between the house and the big barn: a green pond in the photo (Ivan, 2026-12-06).
+    { id: 'yard-pond', center: [-124, -582], radius: [10, 8] },
     // Middle pond: pale water in the photo, flat in the DEM.
     { id: 'middle-pond', center: [8, 436], radius: [10, 13] },
     // East pond: dark water ringed by trees in the photo.
     { id: 'east-pond', center: [397, 164], radius: [11, 9] },
+    // Big pond: open water with a bare dam ring in the south pasture (missing from the older USGS photo).
+    { id: 'big-pond', center: [369, 505], radius: [20, 12] },
+    // West pond: small stock pond with a dam ring at the edge of the southwest pasture.
+    { id: 'west-pond', center: [-157, 645], radius: [7, 12] },
+    // Woods pond: dark water under the trees east of the big pond.
+    { id: 'woods-pond', center: [394, 660], radius: [8, 11] },
     // The neighbour's pond just past the south fence: open water with a dam on its north side.
     { id: 'south-pond', center: [-395, 933], radius: [30, 22] },
-    // Removed (no water in the photo and no flat surface in the DEM): big pond (372, 496),
-    // west pond (-157, 632). A bare patch in the woods at (397, 660) may be a dry or new pond.
   ],
 
   paths: [
@@ -139,14 +147,24 @@ export const layout: FarmLayout = {
       width: 6,
       kind: 'gravel',
     },
-    { id: 'driveway', points: [[-341, -588], [-257, -577], [-174, -563], [-128, -536]], width: 3.5, kind: 'gravel' },
-    // Grass lane from the shop up the clearing to the machine shed, and the shed's spur down to the road.
-    { id: 'barn-lane', points: [[-74, -547], [-35, -562], [20, -576], [80, -588], [128, -590]], width: 3.5, kind: 'dirt' },
-    { id: 'shed-spur', points: [[118, -574], [108, -552], [101, -530]], width: 3.5, kind: 'dirt' },
-    // Track from the yard up to the north pasture.
-    { id: 'pasture-lane', points: [[-150, -572], [-120, -602], [-85, -632], [-45, -662]], width: 3, kind: 'track' },
-    // Hay roads: two tyre ruts worn into the grass, from the barn down the valley.
-    { id: 'hay-track', points: [[30, -578], [40, -545], [52, -505], [84, -425], [104, -350], [112, -320], [126, -240], [134, -160], [150, -90], [214, 0], [262, 80], [292, 160], [300, 232]], width: 3.4, kind: 'track' },
+    // Farmstead roads, traced from the sharp tiles so they all join up: the drive comes in from the
+    // county road, runs through the gravel yard between the house and the shop, and ends at the shop.
+    { id: 'driveway', points: [[-341, -588], [-257, -577], [-220, -568], [-190, -560], [-160, -550], [-140, -542], [-110, -538], [-86, -540]], width: 4, kind: 'gravel' },
+    // Gravel strip along the top of the yard past the shop, then the grass lane through the trees to the
+    // machine shed, and the shed's spur down to the county road.
+    { id: 'barn-lane', points: [[-140, -546], [-110, -551], [-80, -553], [-52, -555], [-35, -562], [20, -576], [80, -588], [128, -590]], width: 3.5, kind: 'dirt' },
+    { id: 'shed-spur', points: [[128, -590], [118, -574], [108, -552], [101, -530]], width: 3.5, kind: 'dirt' },
+    // Track from the yard north between the barn and the yard pond, then up to the north pasture.
+    { id: 'pasture-lane', points: [[-152, -548], [-150, -570], [-147, -588], [-136, -598], [-120, -610], [-100, -622], [-85, -632], [-45, -662]], width: 3, kind: 'track' },
+    // Valley track: two tyre ruts from the county road, under the trees and across the creek ford,
+    // down the west side of the valley past the corral to the south pastures. Traced from the sharp
+    // tiles; the stretches hidden under the tree line join the ends seen on either side (Ivan, 2026-12-06).
+    { id: 'hay-track', points: [
+      [-97, -398], [-96, -365], [-102, -340], [-115, -318], [-124, -298], [-121, -270], [-109, -244],
+      [-96, -210], [-84, -175], [-69, -131], [-55, -105], [-41, -81], [-29, -60], [0, -25], [30, -5],
+      [45, 10], [55, 25], [62, 40], [70, 57], [80, 82], [92, 125], [100, 145], [107, 175], [120, 195],
+      [132, 205], [157, 220], [195, 240], [232, 270], [260, 282],
+    ], width: 3.4, kind: 'track' },
   ],
 
   creeks: creeksJson as Creek[],
