@@ -365,6 +365,20 @@ offGames()
   const boostTurn = sim.yaw - y1
   check(Math.abs(boostTurn / normalTurn - DRONE.boostTurn) < 0.05, `boosting turns stiffly: ${r1((boostTurn / normalTurn) * 100)}% of the normal turn`)
 
+  // The boost battery: Shift drains it in a few seconds, then no more boost until it refills; an orb fills it.
+  sim.place(openSpot.x, openSpot.z, 0, 10)
+  fly(DRONE.battery.drain + 0.5, ctl({ moveY: 1, boost: true }))
+  const emptyBoost = sim.boosting
+  fly(2, ctl({ moveY: 1, boost: true }))
+  const emptySpeed = sim.speed
+  const refilling = sim.battery
+  check(!emptyBoost && emptySpeed <= DRONE.easy.speed + 0.5 && refilling > 0 && refilling < 0.5, `boost battery: empty after ${DRONE.battery.drain} s of boost, then Shift does nothing (${r1(emptySpeed)} m/s) while it slowly refills (${Math.round(refilling * 100)}%)`)
+  resetBoosts([new THREE.Vector3(sim.pos.x, sim.pos.y, sim.pos.z - 2)])
+  sim.battery = 0.1
+  fly(0.5, ctl({ moveY: 1 }), 'easy', () => { tickBoosts(sim, DT) })
+  check(sim.battery === 1 && sim.turboT > 0, 'an orb fills the boost battery as well as boosting')
+  clearBoosts()
+
   // The model leans with the stick, harder on boost, and banks into turns.
   sim.place(openSpot.x, openSpot.z, 0, 10)
   fly(1, ctl({ moveY: 1 }))

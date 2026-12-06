@@ -21,6 +21,7 @@ import { droneRun, droneShooting, guideTarget, DART } from './droneGames'
 import { gateCentre, travelDir } from '../course'
 import { BoostOrbs, DepthAids, DroneModel, DroneParticles, GhostDrone, ringAim, type RingAim } from './DroneVisuals'
 import { droneBoosts } from './boosts'
+import { droneHud } from './droneHud'
 
 /** Chase camera: metres behind and above the drone. */
 const CHASE = { dist: 4.2, height: 1.2 }
@@ -52,7 +53,7 @@ export function Drone({ hm }: { hm: Heightmap }) {
 
   const tmpTarget = useMemo(() => new THREE.Vector3(), [])
   const tmpAim = useMemo<RingAim>(() => ({ hit: new THREE.Vector3(), off: 0, ahead: 0, inside: false }), [])
-  const st = useRef({ pitch: -CHASE_PITCH, camPos: new THREE.Vector3(), snap: true, bumps: 0, leafHits: 0, homing: false, ceiling: false, flash: 0, wasActive: false, baseFov: 0 })
+  const st = useRef({ pitch: -CHASE_PITCH, camPos: new THREE.Vector3(), snap: true, bumps: 0, leafHits: 0, homing: false, ceiling: false, flash: 0, wasActive: false, baseFov: 0, shake: 0, camYaw: 0 })
   useEffect(() => registerGameState('drone', () => {
     const r2 = (n: number) => Math.round(n * 100) / 100
     return {
@@ -141,7 +142,7 @@ export function Drone({ hm }: { hm: Heightmap }) {
     droneShooting.pitch = pilot.camera === 'fpv' ? s.pitch : s.pitch + CHASE_PITCH
 
     // Feedback: knocks, leaves, limits.
-    if (sim.bumps > s.bumps) { sfx.thunk(0.8); s.flash = 0.35 }
+    if (sim.bumps > s.bumps) { sfx.thunk(0.8); s.flash = 0.35; s.shake = 0.5 }
     s.bumps = sim.bumps
     if (sim.leafHits > s.leafHits) { sfx.rustle(); fx.pop(sim.pos.x, sim.pos.y, sim.pos.z, '#6f9a3c', 0.9) }
     s.leafHits = sim.leafHits
@@ -152,8 +153,39 @@ export function Drone({ hm }: { hm: Heightmap }) {
     s.flash = Math.max(0, s.flash - dt)
   }, -6)
 
+  // ---- The cockpit HUD's numbers, and the arrow to the next ring when it's off screen ----
+  const updateHud = () => {
+    const h = droneHud
+    h.active = true
+    h.speed = sim.speed
+    h.height = sim.aboveGround
+    h.battery = sim.battery
+    h.turbo = sim.turboT
+    h.boosting = sim.boosting
+    h.streak = droneRun.streak
+    const t = guideTarget(hm, tmp.ring)
+    if (!t) { h.arrow = null; return }
+    const p = t.clone().project(camera)
+    const behind = p.z > 1
+    if (!behind && Math.abs(p.x) < 0.92 && Math.abs(p.y) < 0.88) { h.arrow = null; return }
+    let x = behind ? -p.x : p.x, y = behind ? -p.y : p.y
+    if (behind && Math.abs(x) < 1e-3 && Math.abs(y) < 1e-3) y = -1
+    h.arrow = { angle: Math.atan2(y, x), dist: t.distanceTo(sim.pos) }
+  }
+
   // ---- Camera and see-through (the player leaves the camera alone while piloting) ----
-  const tmp = useMemo(() => ({ fwd: new THREE.Vector3(), want: new THREE.Vector3(), look: new THREE.Vector3(), near: new THREE.Vector3() }), [])
+  const tmp = useMemo(() => ({ fwd: new THREE.Vector3(), want: new THREE.Vector3(), look: new THREE.Vector3(), near: new THREE.Vector3(), dir: new THREE.Vector3(), ring: new THREE.Vector3(), ray: new rapier.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 1 }) }), [rapier])
+  /** How far from the drone toward `to` the camera can go before it would be inside a rock, trunk or the ground. */
+  const clearTo = (to: THREE.Vector3): number => {
+    const d = tmp.dir.copy(to).sub(sim.pos)
+    const len = d.length()
+    if (len < 1e-3) return len
+    d.divideScalar(len)
+    tmp.ray.origin = { x: sim.pos.x, y: sim.pos.y, z: sim.pos.z }
+    tmp.ray.dir = { x: d.x, y: d.y, z: d.z }
+    const hit = world.castRay(tmp.ray, len + 0.4, true, undefined, undefined, sim.collider)
+    return hit ? Math.max(0.6, hit.timeOfImpact - 0.4) : len
+  }
   useFrame((_, rawDt) => {
     const dt = Math.min(rawDt, 1 / 20)
     const s = st.current
@@ -165,25 +197,39 @@ export function Drone({ hm }: { hm: Heightmap }) {
       cam.fov += (wantFov - cam.fov) * (1 - Math.exp(-5 * dt))
       cam.updateProjectionMatrix()
     }
-    if (!pilot.active) return
+    if (!pilot.active) { droneHud.active = false; return }
+    s.shake = Math.max(0, s.shake - dt)
     const fwd = aimDir(sim.yaw, s.pitch, tmp.fwd)
     if (pilot.camera === 'fpv') {
       camera.position.copy(sim.pos).addScaledVector(fwd, 0.3)
       camera.lookAt(tmp.look.copy(camera.position).add(fwd))
+      // The horizon tilts with the drone, a bit less than the body so it doesn't make you seasick.
+      camera.rotateZ(sim.roll * 0.6)
       seeThrough.radius.value = 0
       s.snap = true
+      updateHud()
       return
     }
-    // Behind and a little above, looking past the drone the way it faces.
-    const want = tmp.want.copy(sim.pos).addScaledVector(fwd, -CHASE.dist)
+    // Behind and a little above, swinging round a touch behind the turns (so you see the way you're turning),
+    // pulled back a bit at speed, and never inside a rock, a trunk or the ground.
+    if (s.snap) s.camYaw = sim.yaw
+    s.camYaw += Math.atan2(Math.sin(sim.yaw - s.camYaw), Math.cos(sim.yaw - s.camYaw)) * (1 - Math.exp(-dt * 9))
+    const back = aimDir(s.camYaw, s.pitch, tmp.near)
+    const dist = CHASE.dist + Math.min(sim.speed, 30) * 0.05
+    const want = tmp.want.copy(sim.pos).addScaledVector(back, -dist)
     want.y += CHASE.height
     const ground = Math.max(sampleHeight(hm, want.x, want.z), sampleHeight(hm, (want.x + sim.pos.x) / 2, (want.z + sim.pos.z) / 2)) + 0.5
     if (want.y < ground) want.y = ground
     if (s.snap) s.camPos.copy(want)
     else s.camPos.lerp(want, 1 - Math.exp(-dt * 8))
     s.snap = false
+    const room = clearTo(s.camPos)
+    if (room < s.camPos.distanceTo(sim.pos)) s.camPos.copy(sim.pos).addScaledVector(tmp.dir, room)
     camera.position.copy(s.camPos)
-    camera.lookAt(tmp.look.copy(sim.pos).addScaledVector(fwd, 3))
+    if (s.shake > 0) camera.position.add(tmp.look.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(s.shake * 0.3))
+    // Look past the drone the way it faces, and a little the way it's moving.
+    camera.lookAt(tmp.look.copy(sim.pos).addScaledVector(fwd, 3).addScaledVector(sim.vel, 0.12))
+    updateHud()
     // Clear the trees from the camera to just short of the drone.
     seeThrough.from.value.copy(camera.position)
     const toCam = tmp.near.copy(camera.position).sub(sim.pos)

@@ -10,7 +10,7 @@ export interface GameEvents {
   /** Every landing on the mat after a trick (or a wobble/flop): name is '' for a plain bounce. */
   'trampoline:trick': LandedTrick & { id: string; height: number }
   /** Touched down after letting go of the tree swing: metres along the launch line from under the seat. */
-  'swing:landed': { distance: number; grade: Grade; slack: boolean }
+  'swing:landed': { distance: number; grade: Grade; slack: boolean; x: number; y: number; z: number; trail: number[] }
   'activity:start': { id: string }
   'activity:end': { id: string; value: number; completed: boolean; newBest: boolean; level: string | null }
   'target:hit': { id: string; kind: string; points: number }

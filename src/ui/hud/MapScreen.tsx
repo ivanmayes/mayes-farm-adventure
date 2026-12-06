@@ -10,6 +10,7 @@ import { Icon } from './Icon'
 import { startTravel } from './travel'
 import { BTN, firstPad, heldNow, readPad } from './mapPad'
 import { lastInputWasPad } from '../../controls/input'
+import { openRecords } from '../RecordsRoom'
 
 const MIN_ZOOM = 0.4 // css px per metre
 const MAX_ZOOM = 4
@@ -246,6 +247,7 @@ export function MapScreen() {
       if (e.code === 'Equal' || e.code === 'NumpadAdd') zoomAt(1.35)
       else if (e.code === 'Minus' || e.code === 'NumpadSubtract') zoomAt(1 / 1.35)
       else if (e.code === 'KeyC') recentre()
+      else if (e.code === 'KeyK') { toggleMap(false); openRecords(true) }
       else {
         const step = 80 / view.current.zoom
         const v = view.current
@@ -384,6 +386,7 @@ export function MapScreen() {
         useHud.getState().track({ kind: 'pin', at: toWorld(cx, cy, W, H) })
         setSelected(null)
       }
+      if (P.has(BTN.RIGHT)) { toggleMap(false); openRecords(true); return }
       if (P.has(BTN.R3) || P.has(BTN.L3)) recentre()
       const step = (P.has(BTN.RB) || P.has(BTN.DOWN) ? 1 : 0) - (P.has(BTN.LB) || P.has(BTN.UP) ? 1 : 0)
       if (step) {
@@ -429,6 +432,9 @@ export function MapScreen() {
           <button onClick={() => zoomAt(1 / 1.35)} aria-label="Zoom out"><Icon name="minus" /></button>
           <button onClick={recentre} aria-label="Centre on you"><Icon name="locate-fixed" /></button>
           <button onClick={() => setLegend((l) => !l)} aria-expanded={legend}>Key</button>
+          <button className="map-records" onClick={() => { toggleMap(false); openRecords(true) }} aria-label="Records (K, pad D-pad right)">
+            {padMode ? <kbd className="keycap">→</kbd> : null}Records
+          </button>
           <button className="map-close" onClick={() => toggleMap(false)} aria-label="Close the map (Tab)"><Icon name="x" /></button>
         </div>
       </header>

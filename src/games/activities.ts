@@ -19,6 +19,8 @@ import { emitGameEvent } from './events'
 import { sfx } from '../audio/sfx'
 import { placeById } from '../world/places'
 import { gameNow } from '../debug/clock'
+import { fileScore, noteLastPlayed, readBoard, type ScoreRow } from './scoreboard'
+import { playerName } from './players'
 
 export type Scoring = 'time' | 'points'
 export type Phase = 'countdown' | 'running' | 'done'
@@ -114,6 +116,16 @@ export interface Result {
   /** The level the run was played on, and its name ("Pro"); null for games without levels. */
   level: string | null
   levelName: string | null
+  /** Who played (the character's name), and where the run landed on that level's family board. */
+  player: string
+  /** 1-based place on the board, or null (not finished, or not in the top 5). */
+  rank: number | null
+  /** First on the board, beating whoever was first before. */
+  record: boolean
+  /** Beat this player's own best. */
+  personalBest: boolean
+  /** The board after this run, best first. */
+  board: ScoreRow[]
 }
 
 /** What the HUD shows; updated on every change, at most ~10 times a second for the clock. */
@@ -196,6 +208,13 @@ export function bestsByLevel(spec: ActivitySpec): { level: string | null; name: 
   const cur = levelOf(spec)
   return d.levels.map((l) => ({ level: l.id, name: l.name, best: readNum(BEST_KEY(spec.id, l.id)), current: l.id === cur }))
 }
+/** A level's family board, best first (an old nameless best shows as "Old record"). */
+export function boardFor(spec: ActivitySpec, level: string | null): ScoreRow[] {
+  return readBoard(spec.id, level, spec.scoring, readNum(BEST_KEY(spec.id, level)))
+}
+/** Games with score boards, for the Records room: one entry per game (grouped games each count). */
+export const scoredActivities = () => listActivities().filter((s) => !s.scoreless)
+
 function saveBest(id: string, level: string | null, v: number) {
   writeNum(BEST_KEY(id, level), v)
 }
@@ -479,8 +498,15 @@ function end(completed: boolean) {
   const value = r.spec.scoring === 'time' ? r.elapsed : r.score
   const prev = bestFor(r.spec.id, r.level)
   const newBest = completed && isBetter(r.spec.scoring, value, prev)
+  const player = playerName()
+  if (!r.spec.scoreless) noteLastPlayed(r.spec.id, r.level)
+  const filed = completed && !r.spec.scoreless ? fileScore(r.spec.id, r.level, r.spec.scoring, player, value, Date.now(), prev) : null
   if (newBest) saveBest(r.spec.id, r.level, value)
-  const result: Result = { value, completed, best: newBest ? value : prev, newBest, level: r.level, levelName: levelName(r.spec, r.level) || null }
+  const result: Result = {
+    value, completed, best: newBest ? value : prev, newBest, level: r.level, levelName: levelName(r.spec, r.level) || null,
+    player, rank: filed?.rank ?? null, record: !!filed?.record, personalBest: !!filed?.personalBest,
+    board: filed?.rows ?? boardFor(r.spec, r.level),
+  }
   run = null
   r.spec.onEnd?.(r, result)
   useActivityHud.setState({
@@ -488,7 +514,7 @@ function end(completed: boolean) {
     result: { ...result, name: r.spec.name, blurb: r.spec.blurb, note: r.spec.resultNote?.(r, result), badge: r.spec.resultBadge?.(r, result) ?? null },
   })
   emitGameEvent('activity:end', { id: r.spec.id, value, completed, newBest, level: r.level })
-  if (newBest) sfx.fanfare()
+  if (newBest || result.record) sfx.fanfare()
   else if (completed) sfx.ding()
   else sfx.fail()
 }
@@ -542,7 +568,7 @@ export function activityState() {
   const h = useActivityHud.getState()
   return {
     running: run ? { id: run.spec.id, phase: run.phase, elapsed: Math.round(run.elapsed * 100) / 100, score: run.score, level: run.level } : null,
-    lastResult: h.result ? { name: h.result.name, value: h.result.value, completed: h.result.completed, newBest: h.result.newBest, level: h.result.level } : null,
+    lastResult: h.result ? { name: h.result.name, value: h.result.value, completed: h.result.completed, newBest: h.result.newBest, level: h.result.level, player: h.result.player, rank: h.result.rank, record: h.result.record } : null,
     registered: listActivities().map((a) => a.id),
   }
 }
