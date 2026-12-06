@@ -138,7 +138,7 @@ nibbles, the line snaps fast). You can fish any farm pond, not creeks.
 What bites depends on the depth under the bobber and the hour (`[` `]` or `#time=` change it):
 bluegill shallow by day, bass at dawn and dusk, catfish deep at night, and Old Whiskers only at night
 in the deepest water. The journal (best size per fish) is kept in the browser. The **Pond derby**
-start ring at the dock scores the inches you land in 3 minutes (boots and turtles score 0).
+start ring at the dock scores the inches you land in 3 minutes (boots and turtles score 0); a fish on the line at the buzzer holds the clock until you land or lose it.
 Code: `src/games/fishing/` (`species.ts` odds, `fight.ts` tension, `session.ts` the line, `fishing.ts`
 the rod and HUD state, `derby.ts`, `FishingView.tsx`); `src/ui/FishingPanel.tsx`.
 `npm run check:fishing` plays it headless; `tests/e2e/fishing.spec.ts` in the browser

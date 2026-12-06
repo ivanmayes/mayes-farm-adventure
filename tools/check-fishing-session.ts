@@ -27,7 +27,7 @@ export async function checkSession({ R, world, hm, check, rng }: Ctx) {
   const { playerRequests } = await import('../src/games/playerApi.ts')
   const { frameInput } = await import('../src/controls/frameInput.ts')
   const { DOCK, ROD_RACK, MODE_SIGN, DERBY_START, addDockCollider, dockTop } = await import('../src/world/fishingSpot.ts')
-  const { registerFishing, DERBY_ID } = await import('../src/games/fishing/derby.ts')
+  const { registerFishing, DERBY_ID, DERBY_SECONDS } = await import('../src/games/fishing/derby.ts')
   const f = await import('../src/games/fishing/fishing.ts')
   const { MODES } = await import('../src/games/fishing/species.ts')
 
@@ -237,4 +237,19 @@ export async function checkSession({ R, world, hm, check, rng }: Ctx) {
   check(!activityState().running && activityState().lastResult?.completed === true, 'the derby ends after 3 minutes')
   check(bestFor(DERBY_ID) === second, `the derby best is saved (${bestFor(DERBY_ID)} in, ${catches.length} catches, state ${s.state})`)
   check(!f.rodHeld(), 'the derby takes its rod back at the end')
+
+  // Overtime: a fish hooked as the clock runs out still counts.
+  openBriefing(DERBY_ID); confirmBriefing()
+  run(3.2)
+  run(DERBY_SECONDS - 3)
+  castTo(-293, -627)
+  run(3, none, () => s.state !== 'flying')
+  s.forceBite()
+  run(0.6, { ...none, reel: true }, () => s.state === 'fight')
+  run(3)
+  check(!!activityState().running && s.state === 'fight', `the clock waits while a fish is on the line (elapsed ${activityState().running?.elapsed})`)
+  catches = []
+  run(60, { ...none, reel: true }, () => !activityState().running)
+  const last = catches[0]
+  check(!activityState().running && !!last && activityState().lastResult?.value === (['boot', 'turtle'].includes(last.species) ? 0 : Math.round(last.length)), `landed in overtime and scored (${last?.species} ${last?.length} in -> ${activityState().lastResult?.value})`)
 }

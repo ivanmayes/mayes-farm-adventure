@@ -13,6 +13,7 @@ import { MODES, derbyInches, speciesById } from './species'
 import { DERBY_ID, FISHING_CONTROLS, cycleFishingMode, endLine, fishing, fishingMode, putRodBack, rodHeld, takeRod } from './fishing'
 
 export { DERBY_ID }
+export const DERBY_SECONDS = 180
 
 export function registerFishing(hm: Heightmap): () => void {
   fishing.hm = hm
@@ -40,6 +41,7 @@ function registerDerby(): () => void {
   let offCatch: (() => void) | null = null
   let gaveRod = false
   let fish = 0
+  let overtime = false
   return registerActivity({
     id: DERBY_ID,
     name: 'Pond derby',
@@ -49,16 +51,25 @@ function registerDerby(): () => void {
     leaveRadius: 40,
     scoring: 'points',
     units: 'in',
-    duration: 180,
+    duration: DERBY_SECONDS,
     goal: 'Land as many inches of fish as you can before the clock runs out',
     rules: [
       'Every fish scores its length in inches',
       'Boots and turtles score nothing',
       'Walk out on the dock and cast into the pond',
-      'A fish still on the line at the end gets away',
+      'A fish on the line when time runs out still counts: the clock waits while you land it',
     ],
     controls: FISHING_CONTROLS,
+    // Overtime: a fish on the line at the buzzer holds the clock until it's landed or lost.
+    onTick: (run) => {
+      const s = fishing.session
+      if ((s.state === 'bite' || s.state === 'fight') && run.elapsed >= DERBY_SECONDS - 0.05) {
+        if (!overtime) { overtime = true; setStatus('Overtime: land it!') }
+        run.elapsed = DERBY_SECONDS - 0.05
+      }
+    },
     onStart: () => {
+      overtime = false
       gaveRod = !rodHeld()
       takeRod()
       fish = 0
