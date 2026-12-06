@@ -30,6 +30,7 @@ import { skyStars } from '../games/trampoline/skyStars'
 import { CHARACTERS, MANNEQUIN_URL, characterById } from './characters'
 import { stylize } from './characters/stylize'
 import { clipsFor } from './characters/retarget'
+import { createHairSpring } from './characters/hairSpring'
 
 // Every character is small, so load them all up front: switching is then instant.
 for (const c of CHARACTERS) useGLTF.preload(c.url)
@@ -120,6 +121,7 @@ export function Player({ hm }: { hm: Heightmap }) {
   const mixer = useMemo(() => new THREE.AnimationMixer(model), [model])
   const flyPose = useMemo(() => createFlyPose(model), [model])
   const bouncePose = useMemo(() => createBouncePose(model), [model])
+  const hair = useMemo(() => createHairSpring(model), [model])
   const actions = useMemo(() => {
     const map = new Map<string, THREE.AnimationAction>()
     for (const clip of animations) map.set(clip.name, mixer.clipAction(clip))
@@ -374,6 +376,7 @@ export function Player({ hm }: { hm: Heightmap }) {
         }
         motor.pos.copy(driving.toWorld([0, 0, 0]))
       }
+      hair.update(dt)
       s.hudTimer += dt
       if (s.hudTimer > 0.15) {
         s.hudTimer = 0
@@ -569,6 +572,7 @@ export function Player({ hm }: { hm: Heightmap }) {
       pivot.current?.rotation.set(s.air.dir * s.air.spin, s.air.twistDir * s.air.twist, 0)
       const flipping = s.air.dir !== 0 && motor.bouncing
       bouncePose.update(dt, { tuck: flipping && s.air.tucked ? 1 : 0, open: flipping && !s.air.tucked ? 1 : 0, wobble: s.wobbleT > 0 ? 1 : 0 })
+      hair.update(dt)
     }
 
     // ---- Third-person camera ----
