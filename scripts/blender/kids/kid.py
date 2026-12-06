@@ -183,19 +183,174 @@ activate(body)
 bpy.ops.object.vertex_group_normalize_all(lock_active=False)
 bpy.ops.object.shade_smooth()
 
-# ---- plain material with the colour atlas
+# ---- per-character look: recolour the atlas by body region, optional long hair
+import json, os, math
+import numpy as np
+CFG = json.loads(os.environ.get('KID_CFG', '{}'))
 img = bpy.data.images.get('atlas_col.png')
 img.filepath = SRC.rsplit('/source/', 1)[0] + '/textures/atlas_col.png'
 img.reload()
+W, Hh = img.size
+px = np.array(img.pixels[:], dtype=np.float32).reshape(Hh, W, 4)[:, :, :3].copy()  # linear-ish as stored (sRGB values)
+me = body.data
+REG = {'Head': 1, 'neck_01': 1, 'spine_01': 2, 'spine_02': 2, 'spine_03': 2, 'clavicle': 2, 'upperarm': 3, 'lowerarm': 3,
+       'hand': 4, 'thumb': 4, 'index': 4, 'middle': 4, 'ring': 4, 'pinky': 4, 'pelvis': 5, 'thigh': 6, 'calf': 6, 'foot': 7, 'ball': 7}
+gname = {g.index: g.name for g in body.vertex_groups}
+
+
+def reg_of(n):
+    if n in REG:
+        return REG[n]
+    return REG.get(n.rsplit('_', 1)[0].split('_0')[0], 2)
+
+
+vreg = np.zeros((len(me.vertices), 8), dtype=np.float32)
+for v in me.vertices:
+    for g in v.groups:
+        vreg[v.index, reg_of(gname[g.group])] += g.weight
+me.calc_loop_triangles()
+uvl = me.uv_layers.active.data
+# UV islands (by shared uv coordinates), so the hair pieces can be told from the face
+key = {}
+par = list(range(len(me.loops)))
+
+
+def find(a):
+    while par[a] != a:
+        par[a] = par[par[a]]
+        a = par[a]
+    return a
+
+
+for poly in me.polygons:
+    ls = list(poly.loop_indices)
+    for l in ls:
+        k = (me.loops[l].vertex_index, round(uvl[l].uv.x, 4), round(uvl[l].uv.y, 4))
+        if k in key:
+            par[find(l)] = find(key[k])
+        else:
+            key[k] = l
+        par[find(l)] = find(ls[0])
+regmap = np.zeros((Hh, W), dtype=np.uint8)
+islmap = np.zeros((Hh, W), dtype=np.int32)
+zmap = np.zeros((Hh, W), dtype=np.float32)
+for t in me.loop_triangles:
+    uv = np.array([[uvl[l].uv.x * W, uvl[l].uv.y * Hh] for l in t.loops])
+    r = int(np.argmax(vreg[list(t.vertices)].sum(0)))
+    isl = find(t.loops[0]) + 1
+    zz = [me.vertices[i].co.z for i in t.vertices]
+    x0, y0 = np.floor(uv.min(0) - 1).astype(int); x1, y1 = np.ceil(uv.max(0) + 1).astype(int)
+    x0, y0, x1, y1 = max(x0, 0), max(y0, 0), min(x1, W - 1), min(y1, Hh - 1)
+    if x1 < x0 or y1 < y0:
+        continue
+    gx, gy = np.meshgrid(np.arange(x0, x1 + 1) + 0.5, np.arange(y0, y1 + 1) + 0.5)
+    d = (uv[1, 1] - uv[2, 1]) * (uv[0, 0] - uv[2, 0]) + (uv[2, 0] - uv[1, 0]) * (uv[0, 1] - uv[2, 1])
+    if abs(d) < 1e-9:
+        continue
+    a_ = ((uv[1, 1] - uv[2, 1]) * (gx - uv[2, 0]) + (uv[2, 0] - uv[1, 0]) * (gy - uv[2, 1])) / d
+    b_ = ((uv[2, 1] - uv[0, 1]) * (gx - uv[2, 0]) + (uv[0, 0] - uv[2, 0]) * (gy - uv[2, 1])) / d
+    c_ = 1 - a_ - b_
+    m = (a_ >= -0.6 / max(1, x1 - x0)) & (b_ >= -0.6 / max(1, x1 - x0)) & (c_ >= -0.6 / max(1, x1 - x0))
+    m = (a_ > -0.08) & (b_ > -0.08) & (c_ > -0.08)
+    sub = (slice(y0, y1 + 1), slice(x0, x1 + 1))
+    regmap[sub][m] = r
+    islmap[sub][m] = isl
+    zmap[sub][m] = (a_ * zz[0] + b_ * zz[1] + c_ * zz[2])[m]
+mx = px.max(2); mn = px.min(2)
+val = mx; sat = np.where(mx > 1e-5, (mx - mn) / np.maximum(mx, 1e-5), 0)
+rc, gc, bc = px[:, :, 0], px[:, :, 1], px[:, :, 2]
+dlt = np.maximum(mx - mn, 1e-5)
+hue = np.where(mx == rc, ((gc - bc) / dlt) % 6, np.where(mx == gc, (bc - rc) / dlt + 2, (rc - gc) / dlt + 4)) / 6.0
+
+
+def hdist(h):
+    d_ = np.abs(hue - h)
+    return np.minimum(d_, 1 - d_)
+
+
+def dom_hue(mask):
+    hs = hue[mask]
+    if hs.size == 0:
+        return 0.0
+    hist = np.bincount((hs * 36).astype(int) % 36, minlength=36)
+    return (np.argmax(hist) + 0.5) / 36
+
+
+def paint(mask, rgb, keep=1.0):
+    if not mask.any():
+        return
+    ref = np.median(val[mask])
+    sh = 1 + keep * (val[mask] / max(ref, 1e-4) - 1)
+    px[mask] = np.clip(np.array(rgb, dtype=np.float32)[None, :] * sh[:, None], 0, 1)
+
+
+def col(v):
+    return [float(x) for x in v.split(',')] if isinstance(v, str) else v
+
+
+SATM = sat > 0.45
+skin = lambda m: m & (sat > 0.08) & (sat <= 0.45) & (val > 0.25)
+# hair: the saturated (or, for dark/white hair, the non-face) islands of the head
+head = regmap == 1
+isl_ids = np.unique(islmap[head])
+face_isl = max((i for i in isl_ids if i), key=lambda i: ((islmap == i) & head & ~SATM).sum())
+eyes = np.zeros_like(head)
+hairm = np.zeros_like(head)
+for i in isl_ids:
+    if i == 0 or i == face_isl:
+        continue
+    m = (islmap == i) & head
+    if m.sum() < 200:
+        continue
+    # eye islands are mostly white; hair islands are not
+    if (sat[m] < 0.12).mean() > 0.35 and (val[m] > 0.8).mean() > 0.35 and m.sum() < 12000:
+        eyes |= m
+    else:
+        hairm |= m
+hh = dom_hue(hairm & SATM)
+print('regions', [int((regmap == i).sum()) for i in range(8)], 'hair px', int(hairm.sum()), 'hair hue', round(hh, 2), 'eyes px', int(eyes.sum()))
+head_top = max(v.co.z for v in me.vertices); head_z = joint['Head'][0].z
+if CFG.get('hair'):
+    paint(hairm, col(CFG['hair']), 1.0)
+    brow = (islmap == face_isl) & head & (sat > 0.5) & (hdist(hh) < 0.07) & (zmap > head_z + 0.45 * (head_top - head_z))
+    paint(brow, [c * 0.75 for c in col(CFG['hair'])], 0.5)
+if CFG.get('iris'):
+    paint(eyes & (sat > 0.35) & (val > 0.3), col(CFG['iris']), 1.0)
+torso = (regmap == 2) | (regmap == 3)
+sh_h = dom_hue(torso & SATM)
+if CFG.get('shirt'):
+    paint((regmap >= 2) & (regmap <= 6) & SATM & (hdist(sh_h) < 0.1), col(CFG['shirt']), 0.9)
+    if CFG.get('heart'):
+        paint(torso & SATM & (hdist(sh_h) >= 0.1), col(CFG['heart']), 0.8)
+    if CFG.get('long_sleeves'):
+        paint(skin(regmap == 3), col(CFG['shirt']), 0.9)
+legs = (regmap == 5) | (regmap == 6)
+pa_h = dom_hue(legs & SATM & (hdist(sh_h) >= 0.1)) if (legs & SATM & (hdist(sh_h) >= 0.1)).any() else dom_hue(legs & SATM)
+if CFG.get('pants'):
+    paint(legs & SATM & (hdist(pa_h) < 0.1), col(CFG['pants']), 0.9)
+    if CFG.get('trousers'):
+        paint(skin(regmap == 6) & (zmap > float(CFG.get('trouser_z', 0.13))), col(CFG['pants']), 0.9)
+if CFG.get('shoes'):
+    paint((regmap == 7) & SATM, col(CFG['shoes']), 0.9)
+if CFG.get('skin'):
+    k = np.array(col(CFG['skin']), dtype=np.float32)
+    sk = skin(regmap > 0) & ~hairm & ~eyes
+    px[sk] = np.clip(px[sk] * k[None, :], 0, 1)
+out_img = bpy.data.images.new('KidTex', W, Hh, alpha=False)
+out_img.pixels = np.concatenate([px, np.ones((Hh, W, 1), dtype=np.float32)], 2).ravel()
+out_img.pack()
 mat = bpy.data.materials.new('Kid')
 mat.use_nodes = True
 bsdf = mat.node_tree.nodes['Principled BSDF']
 tex = mat.node_tree.nodes.new('ShaderNodeTexImage')
-tex.image = img
+tex.image = out_img
 mat.node_tree.links.new(tex.outputs['Color'], bsdf.inputs['Base Color'])
 bsdf.inputs['Roughness'].default_value = 0.8
 body.data.materials.clear()
 body.data.materials.append(mat)
+EXTRA = []
+if CFG.get('long_hair'):
+    exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'kidhair.py')).read())
 
 body.parent = ual
 body.matrix_parent_inverse = ual.matrix_world.inverted()
@@ -205,6 +360,8 @@ for x in bpy.context.selected_objects:
     x.select_set(False)
 ual.select_set(True)
 body.select_set(True)
+for e in EXTRA:
+    e.select_set(True)
 bpy.ops.export_scene.gltf(filepath=OUT, use_selection=True, export_format='GLB', export_animations=False, export_skins=True,
                           export_def_bones=False, export_yup=True, export_apply=False, export_materials='EXPORT')
 print('exported', OUT)

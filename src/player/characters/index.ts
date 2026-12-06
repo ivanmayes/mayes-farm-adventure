@@ -27,6 +27,8 @@ export const CHARACTERS: CharacterDef[] = [
   { id: 'cora', name: 'Cora', url: `${base}models/characters/cora.glb`, scale: 1, ownSkeleton: true },
   { id: 'cora-a', name: 'Cora (3D scan)', url: `${base}models/characters/cora-a.glb`, scale: 1, ownSkeleton: true, painted: true },
   { id: 'roland', name: 'Roland', url: `${base}models/characters/roland.glb`, scale: 1, ownSkeleton: true, painted: true },
+  { id: 'cora-k', name: 'Cora (cartoon)', url: `${base}models/characters/cora-k.glb`, scale: 1, ownSkeleton: true },
+  { id: 'roland-k', name: 'Roland (cartoon)', url: `${base}models/characters/roland-k.glb`, scale: 1, ownSkeleton: true },
   { id: 'kid-a', name: 'Kid A', url: `${base}models/characters/kid-a.glb`, scale: 1, ownSkeleton: true },
   { id: 'kid-b', name: 'Kid B', url: `${base}models/characters/kid-b.glb`, scale: 1, ownSkeleton: true },
   { id: 'kid-c', name: 'Kid C', url: `${base}models/characters/kid-c.glb`, scale: 1, ownSkeleton: true },
