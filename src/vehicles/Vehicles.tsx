@@ -11,7 +11,7 @@ import { player } from '../player/motor'
 import { PARKED, SPECS } from './specs'
 import { NO_CONTROLS, VehicleSim, type DriveControls } from './sim'
 import { buildVehicleModel, type VehicleModel } from './models'
-import { garage } from './garage'
+import { driveHelp, garage } from './garage'
 import { activeRun } from '../games/activities'
 
 /**
@@ -97,6 +97,7 @@ export function Vehicles({ hm }: { hm: Heightmap }) {
     // ---- Controls and one-shot actions for the vehicle you're in ----
     if (v && world().mode === 'walk') {
       controls.current = { throttle: inp.throttle, brake: inp.brake, steer: inp.steer, handbrake: inp.handbrake }
+      if (driveHelp.fn) controls.current = driveHelp.fn(v, controls.current)
       const a = inp.actions
       if (a.has('driveMode')) v.toggle4wd()
       if (a.has('toggleWalk')) v.toggleRange()

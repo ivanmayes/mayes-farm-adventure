@@ -1,7 +1,10 @@
-import type { VehicleSim } from './sim'
+import type { DriveControls, VehicleSim } from './sim'
 
 /** The live vehicles and the one you're driving, for code outside the Vehicles component. */
 export const garage: { sims: VehicleSim[]; driving: VehicleSim | null } = { sims: [], driving: null }
+
+/** A game can help the driver (a race on Easy: gas and steering): it gets the pedals and wheel and returns new ones. */
+export const driveHelp: { fn: ((v: VehicleSim, c: DriveControls) => DriveControls) | null } = { fn: null }
 
 /**
  * The vehicle you could get into from (x, z, y), if any: nearest within its reach of the body.

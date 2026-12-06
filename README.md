@@ -280,7 +280,7 @@ line and puts you in it.
 | Backspace | D-pad down | back to the last gate (free on Easy, +3 s on Normal, not on Hard) |
 | R | Start | quit |
 
-Gates are wide on Easy and tight on Hard. No flying and no fast travel during a race. Medals come from
+Gates are wide on Easy and tight on Hard. On Easy in a vehicle the gas is on by itself (steady, hold it to go faster) and a hand on the wheel steers toward the line. The ride vanishes back to where it was after the race. Dad's time (`DADS_TIME` in `medals.ts`, a placeholder until set) is the one to beat after gold. No flying and no fast travel during a race. Medals come from
 `npm run check:race`, whose bot races every course on every ride with the real vehicle and character
 physics (gold = bot x 1.12, silver x 1.2, bronze x 1.45). Code: `src/games/race/` (`courses.ts` lines
 and gates, `props.ts` rally pieces and colliders, `race.ts` the activities, `medals.ts`, `ghost.ts`,

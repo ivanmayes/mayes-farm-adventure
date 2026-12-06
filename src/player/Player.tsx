@@ -624,6 +624,10 @@ export function Player({ hm }: { hm: Heightmap }) {
       a.delete('toggleFly')
       motor.flying = false
     }
+    if (playerRequests.exit) {
+      playerRequests.exit = false
+      if (garage.driving) exit(garage.driving)
+    }
     if (playerRequests.enter) {
       const v = playerRequests.enter
       playerRequests.enter = null
