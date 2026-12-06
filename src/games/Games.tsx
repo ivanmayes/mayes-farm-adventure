@@ -26,6 +26,7 @@ import { FishingView } from './fishing/FishingView'
 import { pilot } from './drone/pilot'
 import { RaceView } from './race/RaceView'
 import { JuiceView } from './JuiceView'
+import { HayingView } from './haying/HayingView'
 
 function hudOnScreen() {
   const h = useActivityHud.getState()
@@ -138,6 +139,7 @@ export function Games({ hm }: { hm: Heightmap }) {
         <FishingView hm={hm} />
       </Suspense>
       <RaceView hm={hm} />
+      <HayingView hm={hm} />
     </>
   )
 }
@@ -562,6 +564,7 @@ function Props() {
     }
     for (const { p, o } of meshes.current) {
       o.position.set(p.x, p.y, p.z)
+      o.rotation.y = p.rot ?? 0
       o.visible = !p.hidden
     }
   })
