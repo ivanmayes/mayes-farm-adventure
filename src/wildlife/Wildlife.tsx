@@ -187,7 +187,8 @@ function WildlifeScene({ hm, manifest }: { hm: Heightmap; manifest: Manifest }) 
     const capacity = (id: string) => pop.residents.filter((a) => a.model === id).length + 40
     for (const [id, s] of sources) {
       const m = new THREE.InstancedMesh(s.pose, s.materials.length === 1 ? s.materials[0] : s.materials, capacity(id))
-      m.castShadow = true
+      // Far away only big animals' shadows show; small critters skip the shadow pass.
+      m.castShadow = pop.species.some((sp) => sp.length >= 1 && (sp.models.includes(id) || sp.leaderModel === id))
       m.frustumCulled = false
       m.count = 0
       out.set(id, m)
@@ -299,6 +300,8 @@ function WildlifeScene({ hm, manifest }: { hm: Heightmap; manifest: Manifest }) 
       // An empty mesh that was already empty last frame has nothing new to upload.
       const wasEmpty = lastCounts.current.get(m) === 0
       lastCounts.current.set(m, m.count)
+      // Empty meshes are hidden: no draw call, no shadow pass.
+      m.visible = m.count > 0
       if (m.count === 0 && wasEmpty) continue
       m.instanceMatrix.needsUpdate = true
       if (m.instanceColor) m.instanceColor.needsUpdate = true

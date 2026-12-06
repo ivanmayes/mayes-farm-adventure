@@ -13,7 +13,7 @@ import { bluffRocks } from '../src/scene/Bluffs.tsx'
 import { bakeHabitat, cellAt, Cls, CLASS_NAMES, towardsWoods, walkable } from '../src/wildlife/habitat.ts'
 import { SPECIES, activity } from '../src/wildlife/species.ts'
 import { Population, AMBIENT_CAP } from '../src/wildlife/spawner.ts'
-import { TreeIndex, step, type Agent, type Threat } from '../src/wildlife/brain.ts'
+import { FLYOVER, TreeIndex, spreadAlarm, step, type Agent, type Threat } from '../src/wildlife/brain.ts'
 import { wildlifeTrees } from '../src/wildlife/trees.ts'
 
 ;(globalThis as unknown as { performance: unknown }).performance ??= { now: () => Date.now() }
@@ -40,6 +40,7 @@ let bluffNearWest = 0
 for (let z = 0; z <= 80; z += 8) for (let x = -300; x <= -220; x += 8) if (h.cls[cellAt(h, x, z)] === Cls.Bluff) bluffNearWest++
 check(bluffNearWest > 0, `the west bluff (-262, 40) has bluff cells (${bluffNearWest})`)
 for (const sp of SPECIES) {
+  if (sp.groups === 0 && sp.flyover) continue // only ever seen passing over
   let n = 0
   for (let i = 0; i < h.cls.length; i++) if (h.inside[i] && sp.score(h, i) > 0) n++
   check(n > 0, `${sp.id} likes ${n} cells inside the farm`)
@@ -120,6 +121,7 @@ check(!nightSp.has('squirrel') && !nightSp.has('songbird'), 'no squirrels or son
 check(nightSp.has('frog') && noonSp.has('squirrel'), 'frogs at night, squirrels by day')
 
 // ---- Brain ----
+const sp0 = (id: string) => SPECIES.find((s) => s.id === id)!
 const env = pop.env
 env.hour = 7.5; env.season = 'fall'
 /** A calm deer standing on open ground near the woods, and a fresh copy of it per test. */
@@ -167,6 +169,40 @@ for (const r of pop.residents.filter((x) => x.sp.body === 'ground')) {
   }
 }
 check(wetSteps === 0, `fleeing never enters water, bluffs or pads (${wetSteps} bad steps)`)
+
+// Groups: one songbird flushes, the flock goes with it to the same trees; one deer bolts, the herd follows.
+const songbird = sp0('songbird')
+const flock: Agent[] = [0, 1, 2, 3].map((k) => ({ ...fresh(songbird), id: 5000 + k, x: base.x + k * 2, z: base.z }))
+for (const m of flock.slice(1)) m.leader = flock[0]
+run(flock[1], 1, at(flock[1], 6, 1))
+check(flock[1].state === 'flee', `a songbird 6 m from you flushes (${flock[1].state})`)
+spreadAlarm(flock[1], flock, env)
+const flushed = flock.filter((m) => m.state === 'flee')
+const spreadTo = Math.max(...flushed.map((m) => Math.hypot(m.tx - flock[1].tx, m.tz - flock[1].tz)))
+check(flushed.length === 4 && spreadTo < 8, `...and the whole flock goes with it, to the same spot (${flushed.length} of 4, within ${spreadTo.toFixed(1)} m)`)
+const herd: Agent[] = [0, 1, 2].map((k) => ({ ...fresh(), id: 6000 + k, x: base.x + k * 3 }))
+for (const m of herd.slice(1)) m.leader = herd[0]
+run(herd[0], 2, at(herd[0], 25, 1))
+spreadAlarm(herd[0], herd, env)
+for (const m of herd.slice(1)) step(m, 1 / 30, env, [])
+check(herd.every((m) => m.state === 'flee'), `one deer bolts, the herd bolts (${herd.map((m) => m.state).join(' ')})`)
+
+// Flyovers: a flock passes high over you, crosses and is let go.
+const sky = mk()
+sky.update(P[0], P[1], 11, 'fall', () => false)
+sky.env.hour = 11; sky.env.season = 'fall'
+sky.flyoverIn = 0
+sky.tick(1 / 30, P[0], P[1], [])
+const over = sky.agents.filter((a) => a.tile === FLYOVER)
+check(over.length >= 3 && over.every((a) => a.lift > 20 && a.verb === 'fly' && ['crow', 'goose'].includes(a.sp.id)), `a flock flies over (${over.length} ${over[0]?.sp.id}, ${over[0]?.lift.toFixed(0)} m up)`)
+let closest = Infinity
+const overIds = new Set(over.map((a) => a.id))
+for (let t = 0; t < 150 && sky.agents.some((a) => overIds.has(a.id)); t += 0.25) {
+  sky.tick(0.25, P[0], P[1], [])
+  for (const a of sky.agents) if (a.tile === FLYOVER) closest = Math.min(closest, Math.hypot(a.x - P[0], a.z - P[1]))
+}
+check(closest < 90, `it passes near overhead (${closest.toFixed(0)} m to the side)`)
+check(!sky.agents.some((a) => overIds.has(a.id)), 'and is gone once across')
 
 // Timing: 500 animals, near (every frame) for a second's worth of frames.
 const many: Agent[] = []

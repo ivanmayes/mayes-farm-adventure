@@ -383,6 +383,15 @@ export const sfx = {
       burst(c, t + i * 0.35, 'bandpass', 1400, 1000, 0.22, 0.04 * k, 2)
     }
   },
+  /** Canada goose: a nasal two-note honk ("ah-honk"). */
+  honk(k = 1) {
+    const c = audio('honk')
+    if (!c) return
+    const t = c.currentTime
+    tone(c, t, 'sawtooth', 330, 360, 0.09, 0.035 * k, 0.01)
+    tone(c, t + 0.11, 'sawtooth', 440, 400, 0.18, 0.045 * k, 0.015)
+    burst(c, t + 0.11, 'bandpass', 1100, 900, 0.18, 0.02 * k, 4)
+  },
   /** Red-tailed hawk: a falling, hoarse scream. */
   scream(k = 1) {
     const c = audio('scream')
