@@ -2,7 +2,10 @@ import { test, expect, type Page } from '@playwright/test'
 import { openAt, advance, state } from './game'
 
 /** Haw's drone (src/games/drone): start card, take-off, cameras, quitting, and seeing it in the woods. */
-interface DroneState { piloting: boolean; position: [number, number, number]; aboveGround: number; camera: string; assist: string; cutout: number; seeThroughPrograms: number; nextRing: number | null; inLeaves: boolean }
+interface DroneState {
+  piloting: boolean; position: [number, number, number]; aboveGround: number; camera: string; assist: string; cutout: number; seeThroughPrograms: number; nextRing: number | null; inLeaves: boolean
+  tilt: [number, number]; boosting: boolean; boosts: number[][]; fov: number; aim: { inside: boolean; off: number; ahead: number } | null
+}
 interface Run { id: string; phase: string }
 const drone = async (page: Page) => (await state(page)).drone as DroneState
 const games = async (page: Page) => (await state(page)).games as { running: Run | null; registered: string[] }
@@ -56,11 +59,25 @@ test('Hay Field Hop: take off, fly at ring 1, switch cameras, R quits back by th
   const before = Math.hypot(d.position[0] - ring1[0], d.position[2] - ring1[1])
   await page.keyboard.down('KeyW')
   await advance(page, 1500)
+  d = await drone(page)
+  // Leaning into it, and the flight-path marker is on ring 1.
+  expect(d.tilt[0]).toBeLessThan(-0.2)
+  expect(d.aim).not.toBeNull()
+  expect(d.boosts.length).toBeGreaterThan(0)
+  await page.screenshot({ path: 'test-results/drone-chase.png' })
+  // Shift: boost, and the view widens.
+  const fov0 = d.fov
+  await page.keyboard.down('ShiftLeft')
+  await advance(page, 600)
+  d = await drone(page)
+  expect(d.boosting).toBe(true)
+  expect(d.fov).toBeGreaterThan(fov0 + 4)
+  await page.screenshot({ path: 'test-results/drone-boost.png' })
+  await page.keyboard.up('ShiftLeft')
   await page.keyboard.up('KeyW')
   d = await drone(page)
   expect(Math.hypot(d.position[0] - ring1[0], d.position[2] - ring1[1])).toBeLessThan(before - 5)
   expect(d.cutout).toBeGreaterThan(0)
-  await page.screenshot({ path: 'test-results/drone-chase.png' })
 
   // F: nose camera and back.
   await page.keyboard.press('KeyF')

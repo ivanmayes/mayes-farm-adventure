@@ -22,6 +22,8 @@ import { DRONE_COURSES, PAD, RING_RADIUS, droneCourse, type DroneCourseSpec } fr
 import { pilot, startPiloting, stopPiloting } from './pilot'
 import { DRONE_DIFFICULTY, droneAssist, registerDroneAssistSign, useDroneAssist } from './assist'
 import { aimDir, type Assist, type DroneSim } from './sim'
+import { boostSpots, clearBoosts, resetBoosts, tickBoosts } from './boosts'
+import { GHOST_HZ, MEDALS, loadBestRun, medalFor, saveIfBest, splitText, type BestRun } from './records'
 
 /** Start rings around the pad, metres from its centre. */
 export const START_RING_RADIUS = 1.6
@@ -55,7 +57,12 @@ export const droneRun = {
   course: null as CourseRun | null,
   /** All rings done: land on the pad to stop the clock. */
   landing: false,
+  /** Your best run on this course and level (ghost path, ring splits), if any. */
+  best: null as BestRun | null,
 }
+
+/** Things that just happened, for Drone.tsx's sparkles and sounds (it empties this each frame). */
+export const droneEvents: { kind: 'ring' | 'boost' | 'miss'; x: number; y: number; z: number }[] = []
 
 /** Set by Drone.tsx (or a test) each frame: fire held, and the aim pitch. */
 export const droneShooting = { held: false, pitch: 0 }
@@ -97,8 +104,9 @@ function timeTrial(hm: Heightmap, spec: DroneCourseSpec, assist: Assist): Activi
   const pro = assist === 'pro'
   const course = droneCourse(spec, RING_RADIUS[assist])
   const total = course.gates.length
+  const id = `drone-${spec.id}`
   return {
-    id: `drone-${spec.id}`,
+    id,
     name: spec.name,
     difficulty: DRONE_DIFFICULTY,
     blurb: spec.blurb,
@@ -113,6 +121,8 @@ function timeTrial(hm: Heightmap, spec: DroneCourseSpec, assist: Assist): Activi
       'The gold ring is next. Follow the line to it.',
       'Leaves slow you down. Bumps wobble the drone' + (pro ? ' and add 2 seconds.' : '.'),
       pro ? 'Pro: the drone keeps drifting when you let go.' : 'Easy: let go and the drone stops and hovers.',
+      'Blue orbs off the line: a big boost, but you can hardly turn while it lasts.',
+      `Medals: gold ${MEDALS[id][assist].gold} s, silver ${MEDALS[id][assist].silver} s, bronze ${MEDALS[id][assist].bronze} s. Race your best run's ghost.`,
     ],
     onStart: (run) => {
       const sim = pilot.sim
@@ -121,16 +131,28 @@ function timeTrial(hm: Heightmap, spec: DroneCourseSpec, assist: Assist): Activi
       launchFromPad(sim, g.x, g.z)
       droneRun.course = new CourseRun(course, hm)
       droneRun.landing = false
+      droneRun.best = loadBestRun(id, assist)
+      resetBoosts(boostSpots(hm, spec))
       showCourse(droneRun.course)
       run.data.bumps = sim.bumps
       run.data.warned = false
+      run.data.splits = [] as number[]
+      run.data.path = [] as number[]
       setStatus(`Ring 1 of ${total}`)
     },
-    onTick: (run) => {
+    onTick: (run, dt) => {
       const sim = pilot.sim
       const cr = droneRun.course
       if (!sim || !cr) return
       bumpPenalty(run, sim, assist)
+      // The ghost path: one sample every 1/GHOST_HZ s of the clock.
+      const path = run.data.path as number[]
+      while (path.length / 4 <= run.elapsed * GHOST_HZ) path.push(sim.pos.x, sim.pos.y, sim.pos.z, sim.yaw)
+      if (tickBoosts(sim, dt)) {
+        shout('Boost!')
+        sfx.whoosh(0.9)
+        droneEvents.push({ kind: 'boost', x: sim.pos.x, y: sim.pos.y, z: sim.pos.z })
+      }
       if (!droneRun.landing) {
         const e = cr.update(sim.prev, sim.pos)
         if (e === 'miss') {
@@ -139,9 +161,17 @@ function timeTrial(hm: Heightmap, spec: DroneCourseSpec, assist: Assist): Activi
             run.data.missAt = run.elapsed
             shout(`Missed ring ${cr.passed + 1}! Fly back through it`)
             sfx.thunk(0.3)
+            droneEvents.push({ kind: 'miss', x: sim.pos.x, y: sim.pos.y, z: sim.pos.z })
           }
-        } else if (e === 'gate') {
-          shout(`Ring ${cr.passed}/${total}`)
+        } else if (e) {
+          const splits = run.data.splits as number[]
+          splits.push(run.elapsed)
+          const c = cr.centre(cr.done ? total - 1 : (cr.next + total - 1) % total)
+          droneEvents.push({ kind: 'ring', x: c.x, y: c.y, z: c.z })
+        }
+        if (e === 'gate') {
+          const split = splitText(run.elapsed, droneRun.best?.splits[cr.passed - 1])
+          shout(`Ring ${cr.passed}/${total}${split ? `  ${split}` : ''}`)
           setStatus(`Ring ${cr.passed + 1} of ${total}`)
           sfx.ding(0.5)
         } else if (e === 'finish') {
@@ -163,7 +193,22 @@ function timeTrial(hm: Heightmap, spec: DroneCourseSpec, assist: Assist): Activi
         shout('Lift off and land on the orange pad')
       }
     },
-    onEnd: () => land(pilot.sim),
+    resultNote: (_run, result) => {
+      if (!result.completed) return ''
+      const medal = medalFor(id, assist, result.value)
+      const m = MEDALS[id][assist]
+      const next = medal === 'gold' ? '' : medal === 'silver' ? ` Gold is ${m.gold} s.` : medal === 'bronze' ? ` Silver is ${m.silver} s.` : ` Bronze is ${m.bronze} s.`
+      return (medal ? `${medal[0].toUpperCase()}${medal.slice(1)} medal!` : 'Finished!') + next
+    },
+    onEnd: (run, result) => {
+      if (result?.completed) {
+        const saved = saveIfBest(id, assist, { time: result.value, splits: run.data.splits as number[], path: run.data.path as number[] })
+        if (saved && droneRun.best) shout('New best: your ghost got faster')
+      }
+      droneRun.best = null
+      clearBoosts()
+      land(pilot.sim)
+    },
   }
 }
 

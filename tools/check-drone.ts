@@ -329,6 +329,58 @@ check(activityState().running === null && last?.completed === true && listTarget
   `the round ends at 60 s with the score (${last?.value} points) and the balloons are cleared`)
 offGames()
 
+// ---- Boosts, tilt, records ----
+{
+  const { boostSpots, resetBoosts, tickBoosts, droneBoosts, clearBoosts, BOOST } = await import('../src/games/drone/boosts.ts')
+  const { saveIfBest, loadBestRun, ghostAt, splitText, medalFor } = await import('../src/games/drone/records.ts')
+  const crowns2 = crownIndex(hm)
+  let total = 0, bad: string[] = []
+  for (const c of DRONE_COURSES) {
+    for (const p of boostSpots(hm, c)) {
+      total++
+      const trunk = Math.min(...trees.filter((tr) => Math.abs(tr.spot.x - p.x) < 6 && Math.abs(tr.spot.z - p.z) < 6).map((tr) => Math.hypot(tr.spot.x - p.x, tr.spot.z - p.z)), 99)
+      const agl = p.y - sampleHeight(hm, p.x, p.z)
+      if (trunk < 1.5 || agl < 1.5 || crowns2.inside(p.x, p.y, p.z)) bad.push(`${c.id} (${r1(p.x)},${r1(p.z)}) trunk ${r1(trunk)} m, ${r1(agl)} m up${crowns2.inside(p.x, p.y, p.z) ? ', in leaves' : ''}`)
+    }
+  }
+  check(total >= 6 && bad.length === 0, `boost orbs: ${total} on the courses, all clear of trunks and leaves and off the ground${bad.length ? `: ${bad.join('; ')}` : ''}`)
+  const hayBoosts = boostSpots(hm, DRONE_COURSES[0])
+  const line = courseLegs(hm, DRONE_COURSES[0]).map((l) => nearestOnLeg(l, hayBoosts[0].x, hayBoosts[0].z).side)
+  check(Math.min(...line) > RING_RADIUS.easy, `boost orbs sit off the racing line (${r1(Math.min(...line))} m from it, outside a ring's radius)`)
+
+  // Grab one: a few seconds of fast forward flight, and turning is stiff while it lasts.
+  resetBoosts([new THREE.Vector3(openSpot.x, sampleHeight(hm, openSpot.x, openSpot.z) + 10, openSpot.z - 6)])
+  sim.place(openSpot.x, openSpot.z, 0, 10)
+  let got = false, top = 0
+  fly(3, ctl({ moveY: 0.5 }), 'easy', () => { if (tickBoosts(sim, DT)) got = true; top = Math.max(top, sim.speed) })
+  check(got && droneBoosts.list[0].away > 0 && top > DRONE.easy.boost, `flying through an orb: boost (top ${r1(top)} m/s, Shift alone gives ${DRONE.easy.boost}) and the orb goes away for ${BOOST.respawn} s`)
+  clearBoosts()
+  sim.place(openSpot.x, openSpot.z, 0, 10)
+  fly(1, ctl({ moveY: 1, turn: 0.02 }))
+  const y0 = sim.yaw
+  fly(1, ctl({ moveY: 1, turn: 0.02 }))
+  const normalTurn = sim.yaw - y0
+  const y1 = sim.yaw
+  fly(1, ctl({ moveY: 1, turn: 0.02, boost: true }))
+  const boostTurn = sim.yaw - y1
+  check(Math.abs(boostTurn / normalTurn - DRONE.boostTurn) < 0.05, `boosting turns stiffly: ${r1((boostTurn / normalTurn) * 100)}% of the normal turn`)
+
+  // The model leans with the stick, harder on boost, and banks into turns.
+  sim.place(openSpot.x, openSpot.z, 0, 10)
+  fly(1, ctl({ moveY: 1 }))
+  const leanFwd = sim.pitch
+  fly(1, ctl({ moveY: 1, turn: 0.03 }))
+  check(leanFwd < -0.3 && sim.roll > 0.08, `tilt: nose down flying forward (${r1(THREE.MathUtils.radToDeg(leanFwd))} deg), banks into a left turn (${r1(THREE.MathUtils.radToDeg(sim.roll))} deg)`)
+
+  // Records: the best run's splits and ghost path are kept per level, only when beaten.
+  check(saveIfBest('drone-test', 'easy', { time: 50, splits: [5, 10], path: [0, 0, 0, 0, 10, 0, 0, 0] }) && !saveIfBest('drone-test', 'easy', { time: 60, splits: [], path: [] }) &&
+    loadBestRun('drone-test', 'easy')?.time === 50 && loadBestRun('drone-test', 'pro') === null, 'best run: saved when beaten, kept per level')
+  const at = ghostAt([0, 0, 0, 0, 10, 0, 0, 0], 0.05, [0, 0, 0, 0])
+  check(at !== null && Math.abs(at[0] - 5) < 0.01, 'ghost: halfway between samples at half a tick')
+  check(splitText(9, 10) === '−1.0' && splitText(11, 10) === '+1.0' && splitText(5, undefined) === '', 'ring splits: ahead is minus, behind is plus')
+  check(medalFor('drone-hay', 'easy', 45) === 'gold' && medalFor('drone-hay', 'easy', 70) === 'bronze' && medalFor('drone-hay', 'easy', 500) === null, 'medals: gold, bronze, none')
+}
+
 // Ring crossings: through the hole from either side counts, the body's edge counts, around the outside doesn't.
 const hay = droneCourse(DRONE_COURSES[0], RING_RADIUS.easy)
 const g0 = hay.gates[0], c0 = gateCentre(hm, g0), d0 = travelDir(g0.heading)

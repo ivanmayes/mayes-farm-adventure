@@ -23,8 +23,15 @@ export type Assist = 'easy' | 'pro'
 
 export const DRONE = {
   radius: 0.25,
-  easy: { speed: 10, boost: 15, climb: 4, response: 4 },
-  pro: { maxTilt: THREE.MathUtils.degToRad(35), drag: 0.25, climbAccel: 9, climbDrag: 0.6, maxSpeed: 22 },
+  easy: { speed: 10, boost: 22, climb: 4, response: 4 },
+  pro: { maxTilt: THREE.MathUtils.degToRad(35), drag: 0.25, climbAccel: 9, climbDrag: 0.6, maxSpeed: 22, boostPush: 2.1, boostMaxSpeed: 32 },
+  /**
+   * Boosting (Shift / LT, or a boost pickup) is fast but stiff: turning works at this
+   * fraction, so you line up first and then boost (Ivan, 2026-12-06).
+   */
+  boostTurn: 0.3,
+  /** A boost pickup: this many seconds of full boost, pushing forward even without the stick. */
+  turbo: { time: 2.5, easySpeed: 28, proMaxSpeed: 36 },
   /** Below `height` Easy comes down no faster than `speed` plus a little per metre up, so holding Down lands softly. */
   softLanding: { height: 3, speed: 1.2 },
   /** In the leaves: this fraction of the top speed. */
@@ -85,6 +92,14 @@ export class DroneSim {
   homing = false
   /** Pressing against the height limit. */
   atCeiling = false
+  /** Seconds of pickup boost left. */
+  turboT = 0
+  /** Boosting this step (Shift held or a pickup's boost): the model and effects read it. */
+  boosting = false
+  /** How fast it's turning (rad/s, smoothed), for banking the model. */
+  turnRate = 0
+  /** Stick input this step, for leaning the model. */
+  readonly stick = new THREE.Vector2()
   readonly home = new THREE.Vector2()
   private readonly hm: Heightmap
   private readonly crowns: CrownIndex
@@ -114,6 +129,8 @@ export class DroneSim {
     this.yaw = yaw
     this.pitch = this.roll = 0
     this.bumpT = 0
+    this.turboT = this.turnRate = 0
+    this.boosting = false
     this.grounded = above === 0
     this.inLeaves = this.homing = this.atCeiling = false
     this.sync()
@@ -144,7 +161,15 @@ export class DroneSim {
       this.bumpT = Math.max(0, this.bumpT - dt)
       c = NO_CONTROLS
     }
-    this.yaw += c.turn
+    this.turboT = Math.max(0, this.turboT - dt)
+    const turbo = this.turboT > 0 && !this.homing && this.bumpT === 0
+    // A pickup boost flies forward on its own; the stick still steers (stiffly).
+    if (turbo) c = { ...c, moveY: Math.max(c.moveY, 1), boost: true }
+    this.boosting = c.boost && (c.moveX !== 0 || c.moveY !== 0)
+    const turn = c.turn * (this.boosting ? DRONE.boostTurn : 1)
+    this.yaw += turn
+    this.turnRate += (turn / Math.max(dt, 1e-3) - this.turnRate) * (1 - Math.exp(-10 * dt))
+    this.stick.set(c.moveX, c.moveY)
     const fwd = tmp.fwd.set(-Math.sin(this.yaw), 0, -Math.cos(this.yaw))
     const right = tmp.right.set(Math.cos(this.yaw), 0, -Math.sin(this.yaw))
     const ground = sampleHeight(this.hm, this.pos.x, this.pos.z)
@@ -162,7 +187,7 @@ export class DroneSim {
       this.yaw += Math.atan2(Math.sin(homeYaw - this.yaw), Math.cos(homeYaw - this.yaw)) * k
     } else if (assist === 'easy') {
       const E = DRONE.easy
-      const top = (c.boost ? E.boost : E.speed) * slow
+      const top = (turbo ? DRONE.turbo.easySpeed : c.boost ? E.boost : E.speed) * slow
       const k = 1 - Math.exp(-E.response * dt)
       const tx = (fwd.x * c.moveY + right.x * c.moveX) * top, tz = (fwd.z * c.moveY + right.z * c.moveX) * top
       this.vel.x += (tx - this.vel.x) * k
@@ -175,13 +200,14 @@ export class DroneSim {
     } else {
       const P = DRONE.pro
       // The sticks tilt the drone; tilt pushes it along, drag slows it a little.
-      const push = 9.81 * Math.tan(P.maxTilt) * (c.boost ? 1.4 : 1)
+      const push = 9.81 * Math.tan(P.maxTilt) * (c.boost ? P.boostPush : 1)
       const ax = (fwd.x * c.moveY + right.x * c.moveX) * push
       const az = (fwd.z * c.moveY + right.z * c.moveX) * push
       this.vel.x += (ax - this.vel.x * P.drag) * dt
       this.vel.z += (az - this.vel.z * P.drag) * dt
       this.vel.y += (c.vertical * P.climbAccel - this.vel.y * P.climbDrag) * dt
-      const hs = Math.hypot(this.vel.x, this.vel.z), cap = P.maxSpeed * slow
+      const hs = Math.hypot(this.vel.x, this.vel.z)
+      const cap = (turbo ? DRONE.turbo.proMaxSpeed : c.boost ? P.boostMaxSpeed : P.maxSpeed) * slow
       if (hs > cap) { this.vel.x *= cap / hs; this.vel.z *= cap / hs }
     }
     if (this.inLeaves && assist === 'pro') this.vel.multiplyScalar(Math.exp(-1.5 * dt))
@@ -242,8 +268,15 @@ export class DroneSim {
     const lf = this.vel.x * fwd.x + this.vel.z * fwd.z, ls = this.vel.x * right.x + this.vel.z * right.z
     const kt = 1 - Math.exp(-8 * dt)
     const wobble = this.bumpT > 0 ? Math.sin(this.bumpT * 40) * 0.4 * (this.bumpT / DRONE.bumpTime) : 0
-    this.pitch += (-THREE.MathUtils.clamp(lf / 22, -1, 1) * DRONE.pro.maxTilt - this.pitch) * kt
-    this.roll += (-THREE.MathUtils.clamp(ls / 22, -1, 1) * DRONE.pro.maxTilt + wobble - this.roll) * kt
+    // Lean with the stick and with the speed (whichever is more), harder when boosting, and bank into turns.
+    const T = DRONE.pro.maxTilt * (this.boosting ? 1.3 : 1)
+    const ref = assist === 'easy' ? DRONE.easy.speed : 14
+    const leanF = THREE.MathUtils.clamp(Math.abs(lf / ref) > Math.abs(this.stick.y) ? lf / ref : this.stick.y, -1, 1)
+    // Easy: sideways lean from the stick only (in a turn its velocity lags the heading, which would lean it the wrong way).
+    const leanS = assist === 'easy' ? this.stick.x : THREE.MathUtils.clamp(Math.abs(ls / ref) > Math.abs(this.stick.x) ? ls / ref : this.stick.x, -1, 1)
+    const bank = THREE.MathUtils.clamp(this.turnRate / 3, -1, 1) * 0.35
+    this.pitch += (-leanF * T - this.pitch) * kt
+    this.roll += (-leanS * T + bank + wobble - this.roll) * kt
   }
 }
 
