@@ -10,7 +10,7 @@ import { registerGameState } from '../debug/testHooks'
 import { player } from '../player/motor'
 import { PARKED, SPECS } from './specs'
 import { NO_CONTROLS, VehicleSim, type DriveControls } from './sim'
-import { buildVehicleModel, type VehicleModel } from './models'
+import { buildVehicleModel, useVehicleModels, type VehicleModel } from './models'
 import { driveHelp, garage } from './garage'
 import { activeRun } from '../games/activities'
 
@@ -33,7 +33,8 @@ export function Vehicles({ hm }: { hm: Heightmap }) {
     }),
     [rapier, physics, hm],
   )
-  const models = useMemo(() => sims.map((s) => buildVehicleModel(s.spec.kind, s.spec)), [sims])
+  const vehicleScene = useVehicleModels()
+  const models = useMemo(() => sims.map((s) => buildVehicleModel(s.spec.kind, s.spec, vehicleScene)), [sims, vehicleScene])
 
   useEffect(() => {
     garage.sims = sims
@@ -187,7 +188,7 @@ export function Vehicles({ hm }: { hm: Heightmap }) {
 
   return (
     <>
-      {models.map((m, i) => <primitive key={sims[i].spec.kind} object={m.root} />)}
+      {models.map((m, i) => <primitive key={`${sims[i].spec.kind}-${m.root.uuid}`} object={m.root} />)}
     </>
   )
 }
