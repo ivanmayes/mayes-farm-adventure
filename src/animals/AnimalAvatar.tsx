@@ -13,6 +13,7 @@ import * as THREE from 'three'
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js'
 import type { AnimalId } from './animals'
 import { createEagle } from './eagleModel'
+import { animalFootsteps } from './sounds'
 import { createSnake } from './snakeModel'
 import { angus, animalModelUrl as url } from '../scene/Animals'
 
@@ -142,6 +143,7 @@ export function AnimalAvatar() {
     }
     animalView.update = (dt, f) => {
       if (!f) { show(null); return }
+      animalFootsteps(dt, f)
       if (f.id === 'eagle') {
         show(eagle.root)
         eagle.root.position.copy(f.pos)

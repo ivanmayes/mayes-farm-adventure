@@ -1,4 +1,5 @@
 import { useEffect, useMemo } from 'react'
+import { PLANT_CLEAR_GLSL, plantClear, updatePlantClear } from './plantClear'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import type { Heightmap } from '../terrain/heightmap'
@@ -223,9 +224,9 @@ function grassMaterial(placement: string, uniforms: Record<string, THREE.IUnifor
   // Both layers share this onBeforeCompile source, so key the program on the placement code too.
   mat.customProgramCacheKey = () => `grass:${placement}`
   mat.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, uniforms)
+    Object.assign(shader.uniforms, uniforms, plantClear)
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', `#include <common>\n${SHARED_GLSL}\nattribute vec2 aCell;`)
+      .replace('#include <common>', `#include <common>\n${SHARED_GLSL}\n${PLANT_CLEAR_GLSL}\nattribute vec2 aCell;`)
       .replace(
         '#include <begin_vertex>',
         /* glsl */ `
@@ -239,8 +240,11 @@ function grassMaterial(placement: string, uniforms: Record<string, THREE.IUnifor
         float gust = sin(uTime * 1.3 + wxz.x * 0.11 + wxz.y * 0.07) * 0.5 + 0.5;
         float flutter = sin(uTime * 3.1 + wxz.x * 1.7 + wxz.y * 1.3);
         float bend = aShade * aShade * (0.18 + 0.32 * gust + 0.06 * flutter);
+        vec2 away;
+        float clearKeep = plantClear(wxz, away);
         vec3 transformed = vec3(wxz.x + p.x * size + bend * 0.55 * size, 0.0, wxz.y + p.z * size + bend * 0.3 * size);
-        transformed.y = gSample(uHeight, wxz).x - 0.04 + p.y * size * (1.0 - 0.25 * bend);
+        transformed.y = gSample(uHeight, wxz).x - 0.04 + p.y * size * (1.0 - 0.25 * bend) * clearKeep;
+        transformed.xz += away * aShade * size * 0.6;
         // Terrain colour (bytes hold sqrt of linear), tips lighter and a bit drier; hay goes straw-gold.
         vec3 g = gnd.rgb * gnd.rgb * uSeason;
         vec3 straw = vec3(0.42, 0.33, 0.12);
@@ -405,7 +409,8 @@ export function Grass({ hm }: { hm: Heightmap }) {
   )
 
   const fwd = useMemo(() => new THREE.Vector3(), [])
-  useFrame(({ camera }, dt) => {
+  useFrame(({ camera, clock }, dt) => {
+    updatePlantClear(clock.elapsedTime)
     uniforms.uTime.value += Math.min(dt, 0.1)
     uniforms.uOrigin.value.set(Math.floor(camera.position.x / NEAR_CELL), Math.floor(camera.position.z / NEAR_CELL))
     camera.getWorldDirection(fwd)

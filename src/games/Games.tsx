@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef } from 'react'
+import { startAnimalSounds } from '../animals/sounds'
 import { useFrame } from '@react-three/fiber'
 import { useRapier } from '@react-three/rapier'
 import * as THREE from 'three'
@@ -42,6 +43,7 @@ export function Games({ hm }: { hm: Heightmap }) {
     initProjectiles(rapier, world, hm, () => (pilot.active && pilot.sim ? pilot.sim.collider : player.motor?.collider))
   }, [rapier, world, hm])
   useEffect(() => registerCatalog(hm), [hm])
+  useEffect(() => startAnimalSounds(), [])
   useEffect(() => registerGameState('games', () => ({
     ...activityState(),
     projectiles: liveProjectiles().length,

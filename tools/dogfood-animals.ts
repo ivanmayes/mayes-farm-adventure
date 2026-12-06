@@ -16,7 +16,11 @@
  *   npm run dogfood:animals
  *   npm run dogfood:animals -- --game rodeo --as kid --seeds 10
  */
-import { setRodeoLevel } from '../src/games/animals/rodeo'
+import { RODEO_LEVEL } from '../src/games/animals/rodeo'
+import { MOUSE_LEVEL } from '../src/games/animals/mouseHunt'
+import { BARREL_LEVEL } from '../src/games/animals/barrelRace'
+import { RIDGE_LEVEL, RING_WIDTH } from '../src/games/animals/ridgeRings'
+import { HONEY_LEVEL } from '../src/games/animals/honeyHunt'
 import R from '@dimforge/rapier3d-compat'
 import * as THREE from 'three'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -56,8 +60,9 @@ const arg = (name: string, def = '') => {
 const SEEDS = Number(arg('seeds', '3'))
 const WHO = arg('as', 'bot,adult,kid').split(',')
 const GAMES = arg('game', 'mouse-hunt,barrel-race,rodeo,ridge-rings,honey-hunt').split(',')
-/** Rodeo level: easy (default) or pro. */
-const LEVEL = arg('level', 'easy')
+/** Every game's level: easy (default) or pro. */
+const LEVEL = arg('level', 'easy') === 'pro' ? 'pro' : 'easy'
+for (const l of [RODEO_LEVEL, MOUSE_LEVEL, BARREL_LEVEL, RIDGE_LEVEL, HONEY_LEVEL]) l.set(LEVEL)
 
 await R.init()
 const meta = JSON.parse(readFileSync('public/terrain/meta.json', 'utf8'))
@@ -203,12 +208,15 @@ function mouseHunt(p: Person): Outcome {
       return { jump: keys.has('jump') }
     }
     const s = p.stick(target.x, target.z)
+    // Pro: creep up low the last few metres (a kid forgets about a third of the time).
+    m.crouching = LEVEL === 'pro' && s.dist < 5.5 && s.dist > 1.2 && (p.s.name !== 'kid' || (Math.floor(target.x * 7) & 3) !== 0)
     // Pounce from about a pounce away (the fox carries ~2.5 m when running).
     if (s.dist < 3 && s.dist > 1.2 && m.grounded && clock - lastPounce > 0.8) { lastPounce = clock; pounces++; p.press('jump') }
     // Landed on it and nothing happened: the mouse isn't there any more.
     if (s.dist < 0.8 && m.grounded && clock - lastPounce > 0.8) known.splice(known.indexOf(target), 1)
     return { wishX: s.wishX, wishZ: s.wishZ, sprint: s.dist > 8, jump: keys.has('jump') }
   })
+  m.crouching = false
   out.notes = `${pounces} pounces ${out.notes}`
   return out
 }
@@ -257,7 +265,6 @@ function barrelRace(p: Person): Outcome {
 
 // ---- Rodeo: watch the balance bar and lean against it. ----
 function rodeo(p: Person): Outcome {
-  setRodeoLevel(LEVEL === 'pro' ? 'pro' : 'easy')
   const ring = placeById('bull-ring')!.at
   start('rodeo', ring[0], ring[1] + 3)
   const bars: { t: number; s: string }[] = []
@@ -281,7 +288,7 @@ function rodeo(p: Person): Outcome {
 function ridgeRings(p: Person): Outcome {
   const nest = placeById('eagle-nest')!.at
   start('ridge-rings', nest[0] + 4, nest[1] - 4)
-  const course = ridgeCourse(hm)
+  const course = ridgeCourse(hm, RING_WIDTH[LEVEL])
   const centres = course.gates.map((g) => ({ x: g.x, z: g.z, y: sampleHeight(hm, g.x, g.z) + (g.above ?? 0) }))
   let flapAt = -9
   const out = finish(p, 240 + 2, () => {
@@ -356,5 +363,5 @@ for (const game of GAMES) {
     rows.push(`| ${game} | ${who} | ${outs.length} | ${outs.filter((o) => o.completed).length} | ${sc[Math.floor(sc.length / 2)].toFixed(1)} (${sc[0].toFixed(1)}-${sc[sc.length - 1].toFixed(1)}) | ${(outs.reduce((s, o) => s + o.secs, 0) / outs.length).toFixed(0)} s | ${outs.map((o) => o.notes).filter(Boolean).join('; ')} |`)
   }
 }
-writeFileSync(join(dir, 'summary.md'), `# Animal games dogfood (rodeo ${LEVEL}), ${stamp}\n\n${rows.join('\n')}\n`)
+writeFileSync(join(dir, 'summary.md'), `# Animal games dogfood (${LEVEL}), ${stamp}\n\n${rows.join('\n')}\n`)
 console.log(`\n${rows.join('\n')}\n\nwritten to ${dir}`)

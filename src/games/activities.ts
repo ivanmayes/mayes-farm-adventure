@@ -19,6 +19,7 @@ import { emitGameEvent } from './events'
 import { sfx } from '../audio/sfx'
 import { placeById } from '../world/places'
 import { gameNow } from '../debug/clock'
+import { freezePlayer } from './playerApi'
 
 export type Scoring = 'time' | 'points'
 export type Phase = 'countdown' | 'running' | 'done'
@@ -67,6 +68,8 @@ export interface ActivitySpec {
   /** The rules, a few short lines for the start card. */
   rules?: string[]
   onStart?: (run: Run) => void
+  /** Hold the player still until Go (a race, a bull ride): no head start. */
+  holdForGo?: boolean
   /** Every frame while running (not during the countdown). */
   onTick?: (run: Run, dt: number) => void
   /** A line for the results card under the score ("Blue ribbon!"); called when a run finishes or fails. */
@@ -502,6 +505,7 @@ export function tickActivities(dt: number, player?: { x: number; z: number }) {
     return
   }
   if (r.phase === 'countdown') {
+    if (r.spec.holdForGo) freezePlayer(dt + 0.05)
     const before = Math.ceil(r.countdown)
     r.countdown -= dt
     const now = Math.ceil(r.countdown)

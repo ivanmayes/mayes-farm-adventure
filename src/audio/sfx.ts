@@ -327,6 +327,68 @@ export const sfx = {
     const c = audio('huff')
     if (c) burst(c, c.currentTime, 'lowpass', 500, 150, 0.4, 0.15 * k, 0.7)
   },
+
+  // ---- Playable animals (src/animals/sounds.ts) ----
+  /** Mouse caught or bolting: a tiny squeak. */
+  squeak() {
+    const c = audio('squeak')
+    if (!c) return
+    const t = c.currentTime
+    tone(c, t, 'sine', 3200, 4200, 0.06, 0.03, 0.004)
+    tone(c, t + 0.08, 'sine', 3600, 4600, 0.05, 0.025, 0.004)
+  },
+  /** Fox pounce, bear leap: a soft push of air. */
+  pounce(k = 0.6) {
+    const c = audio('pounce')
+    if (c) burst(c, c.currentTime, 'bandpass', 700, 300, 0.22, 0.06 * k, 1.2)
+  },
+  /** Eagle wing beat: a low feathery whump. */
+  flap(k = 0.7) {
+    const c = audio('flap')
+    if (!c) return
+    const t = c.currentTime
+    burst(c, t, 'lowpass', 900, 200, 0.18, 0.09 * k, 0.9)
+    burst(c, t + 0.02, 'bandpass', 2200, 900, 0.12, 0.03 * k, 1)
+  },
+  /** Horse: a whinny, a wobbling call that falls away. */
+  whinny(k = 1) {
+    const c = audio('whinny')
+    if (!c) return
+    const t = c.currentTime
+    for (let i = 0; i < 6; i++) tone(c, t + i * 0.09, 'sawtooth', 900 - i * 60, 760 - i * 70, 0.1, 0.035 * k, 0.01)
+    burst(c, t + 0.55, 'lowpass', 600, 200, 0.3, 0.05 * k)
+  },
+  /** Bull: a deep bellow. */
+  bellow(k = 1) {
+    const c = audio('bellow')
+    if (!c) return
+    const t = c.currentTime
+    tone(c, t, 'sawtooth', 95, 70, 0.8, 0.08 * k, 0.08)
+    tone(c, t, 'square', 190, 140, 0.8, 0.025 * k, 0.08)
+  },
+  /** Hooves on turf: one dull clop. */
+  clop(k = 0.5) {
+    const c = audio('clop')
+    if (!c) return
+    const t = c.currentTime
+    tone(c, t, 'sine', 180, 90, 0.07, 0.07 * k, 0.003)
+    burst(c, t, 'lowpass', 900, 300, 0.05, 0.04 * k)
+  },
+  /** Bear sniffing: three quick snuffs. */
+  sniff(k = 1) {
+    const c = audio('sniff')
+    if (!c) return
+    const t = c.currentTime
+    for (let i = 0; i < 3; i++) burst(c, t + i * 0.13, 'bandpass', 2600, 1800, 0.08, 0.05 * k, 2)
+  },
+  /** Bees round a hive: a buzzing hum. */
+  buzz(k = 1) {
+    const c = audio('buzz')
+    if (!c) return
+    const t = c.currentTime
+    tone(c, t, 'sawtooth', 220, 235, 0.9, 0.02 * k, 0.1)
+    tone(c, t, 'sawtooth', 227, 215, 0.9, 0.02 * k, 0.1)
+  },
 }
 
 /** Older name, kept for the trampoline. */

@@ -10,6 +10,25 @@ import { distToPolyline } from '../world/geometry'
 import { treeSpots } from './Trees'
 import { NATURE_URL, extractModels } from './natureModels'
 import { marksAt } from '../world/groundMarks'
+import { PLANT_CLEAR_GLSL, plantClear, updatePlantClear } from './plantClear'
+
+/** A copy of the plant's material that shrinks it near you and between you and the camera (plantClear.ts). */
+function clearingMaterial(src: THREE.Material | THREE.Material[]): THREE.Material {
+  const mat = (Array.isArray(src) ? src[0] : src).clone()
+  mat.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, plantClear)
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', `#include <common>\n${PLANT_CLEAR_GLSL}`)
+      .replace('#include <begin_vertex>', /* glsl */ `#include <begin_vertex>
+        #ifdef USE_INSTANCING
+        vec2 plantAway;
+        float plantKeep = plantClear((modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xz, plantAway);
+        transformed *= vec3(mix(1.0, plantKeep, 0.5), plantKeep, mix(1.0, plantKeep, 0.5));
+        #endif`)
+  }
+  mat.customProgramCacheKey = () => 'plant-clear'
+  return mat
+}
 
 /**
  * Small plants around the camera only: ferns and bushes under the trees,
@@ -64,7 +83,7 @@ export function Understory({ hm }: { hm: Heightmap }) {
       // Grass and ferns are cheap enough at full detail; the bush uses its lighter copy.
       const parts = k.model.startsWith('Bush') ? m.mid : m.near
       return parts.map((p) => {
-        const mesh = new THREE.InstancedMesh(p.geometry, p.material, 4000)
+        const mesh = new THREE.InstancedMesh(p.geometry, clearingMaterial(p.material), 4000)
         mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
         mesh.frustumCulled = false
         mesh.receiveShadow = true
@@ -87,7 +106,8 @@ export function Understory({ hm }: { hm: Heightmap }) {
   const tmp = useMemo(() => ({ m: new THREE.Matrix4(), q: new THREE.Quaternion(), p: new THREE.Vector3(), s: new THREE.Vector3(), up: new THREE.Vector3(0, 1, 0) }), [])
   const { sizeX, sizeZ } = hm.meta
 
-  useFrame(({ camera }) => {
+  useFrame(({ camera, clock }) => {
+    updatePlantClear(clock.elapsedTime)
     if (camera.position.distanceTo(last) < REBUILD_MOVE) return
     last.copy(camera.position)
     const counts = KINDS.map(() => 0)

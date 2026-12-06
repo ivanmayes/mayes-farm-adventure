@@ -6,7 +6,7 @@
  */
 import type { Heightmap } from '../../terrain/heightmap'
 import { sampleHeight } from '../../terrain/heightmap'
-import { registerActivity, type Difficulty, setScore, setStatus, shout, finishActivity, type GameControl, type Run } from '../activities'
+import { registerActivity, setScore, setStatus, shout, finishActivity, type GameControl, type Run } from '../activities'
 import { setProps, clearProps, type Prop } from '../props'
 import { freezePlayer } from '../playerApi'
 import { fx } from '../fx'
@@ -15,6 +15,8 @@ import { placeById } from '../../world/places'
 import { animalState, becomeAnimal, becomeHuman } from '../../animals/state'
 import { player } from '../../player/motor'
 import { roundRandom } from './common'
+import { easyPro, medalNote } from './levels'
+import { sfx } from '../../audio/sfx'
 
 export const RODEO = {
   ride: 8,
@@ -32,23 +34,15 @@ export const RODEO = {
 
 /** Pro: the bull throws harder and bucks sooner. Easy is the numbers above. */
 export const RODEO_PRO = { push: 2.85, every: [0.78, 0.4] as [number, number] }
-type RodeoLevel = 'easy' | 'pro'
-const LEVEL_KEY = 'farm-adventure:rodeo:level'
-const storage = () => (typeof localStorage !== 'undefined' ? localStorage : null)
-let level: RodeoLevel = storage()?.getItem(LEVEL_KEY) === 'pro' ? 'pro' : 'easy'
-export const rodeoLevel = () => level
-export function setRodeoLevel(l: RodeoLevel) {
-  level = l
-  storage()?.setItem(LEVEL_KEY, l)
-}
 /** Bests are kept per level; X on the start card switches. */
-export const RODEO_DIFFICULTY: Difficulty = {
-  label: 'Bull',
-  levels: [{ id: 'easy', name: 'Easy' }, { id: 'pro', name: 'Pro' }],
-  current: () => level,
-  set: (id) => setRodeoLevel(id === 'pro' ? 'pro' : 'easy'),
+export const RODEO_LEVEL = easyPro('rodeo', 'Bull')
+export const setRodeoLevel = RODEO_LEVEL.set
+/** A full ride is 100 points on either level. */
+export const RODEO_MEDALS = {
+  easy: { gold: 100, silver: 60, bronze: 30 },
+  pro: { gold: 100, silver: 60, bronze: 30 },
 }
-const rodeoNumbers = () => (level === 'pro' ? RODEO_PRO : RODEO)
+const rodeoNumbers = () => (RODEO_LEVEL.pro() ? RODEO_PRO : RODEO)
 
 const CONTROLS: GameControl[] = [
   { key: 'A / D', pad: 'Stick', label: 'lean left / right' },
@@ -97,9 +91,11 @@ export function registerRodeo(hm: Heightmap): () => void {
     start: { x: at[0], z: at[1] + 3, radius: 2.2 },
     scoring: 'points',
     units: 'pts',
-    difficulty: RODEO_DIFFICULTY,
+    difficulty: RODEO_LEVEL.difficulty,
+    resultNote: medalNote(RODEO_MEDALS, 'points', 'pts', RODEO_LEVEL.pro),
     countdown: 3,
     leaveRadius: 40,
+    holdForGo: true,
     onStart: () => {
       becomeAnimal('bull')
       balance = 0
@@ -116,6 +112,7 @@ export function registerRodeo(hm: Heightmap): () => void {
         nextBuck = every[0] + (every[1] - every[0]) * t
         drift = (rand() < 0.5 ? -1 : 1) * (0.6 + rand() * 0.4) * (0.7 + t * 0.6)
         animalState.buckRequest = 0.5 + t * 0.5
+        if (Math.random() < 0.35) sfx.bellow(0.6 + t * 0.4)
         const m = player.motor
         if (m) {
           // Twist: swing round a little each buck.
@@ -129,11 +126,13 @@ export function registerRodeo(hm: Heightmap): () => void {
       setStatus(balanceBar(Math.max(-1, Math.min(1, balance))))
       if (Math.abs(balance) >= 1) {
         shout('Thrown off!')
+        sfx.thunk(1)
         throwOff(balance)
         finishActivity()
       } else if (run.elapsed >= RODEO.ride) {
         setScore(RODEO.ride * 10 + 20)
         shout('Eight seconds! Full ride!')
+        sfx.fanfare()
         throwOff(0)
         finishActivity()
       }

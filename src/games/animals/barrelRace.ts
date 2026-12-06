@@ -1,7 +1,9 @@
 /**
  * Horse: Barrel race. Three barrels in the north hay field. Ride round each one
  * in order (a full loop, either way), then gallop back through the start line.
- * Brushing a barrel costs two seconds. Fastest time wins.
+ * Brushing a barrel costs two seconds. Fastest time wins. The horse can't turn
+ * on the spot at a gallop (turnAtSpeed), so ease off before each barrel.
+ * Pro: tighter loops round the barrels and a bump costs five seconds.
  */
 import * as THREE from 'three'
 import type { Heightmap } from '../../terrain/heightmap'
@@ -14,6 +16,8 @@ import { placeById } from '../../world/places'
 import { becomeAnimal, becomeHuman } from '../../animals/state'
 import { animalGameControls } from '../../animals/controls'
 import { player } from '../../player/motor'
+import { easyPro, medalNote } from './levels'
+import { sfx } from '../../audio/sfx'
 
 export const BARREL_RACE = {
   /** Barrels relative to the start line, metres east (x) and south (z): out east into the open hay field. */
@@ -25,7 +29,20 @@ export const BARREL_RACE = {
   knockRadius: 1.1,
   knockPenalty: 2,
   cutoff: 180,
+  /** Pro. */
+  proLoopRadius: 6.5,
+  proKnockRadius: 1.3,
+  proKnockPenalty: 5,
 }
+
+export const BARREL_LEVEL = easyPro('barrel-race')
+export const BARREL_MEDALS = {
+  easy: { gold: 24, silver: 28, bronze: 36 },
+  pro: { gold: 26, silver: 31, bronze: 40 },
+}
+const rules = () => BARREL_LEVEL.pro()
+  ? { loop: BARREL_RACE.proLoopRadius, knock: BARREL_RACE.proKnockRadius, penalty: BARREL_RACE.proKnockPenalty }
+  : { loop: BARREL_RACE.loopRadius, knock: BARREL_RACE.knockRadius, penalty: BARREL_RACE.knockPenalty }
 
 export function registerBarrelRace(hm: Heightmap): () => void {
   const at = placeById('horse-herd')!.at
@@ -46,15 +63,19 @@ export function registerBarrelRace(hm: Heightmap): () => void {
     goal: 'Loop round barrel 1, 2 and 3 in order, then gallop back over the start line.',
     rules: [
       'Ride all the way round each barrel (left or right, your choice).',
-      'Touching a barrel adds 2 seconds.',
-      'Gallop (Shift / LT) on the straights, slow down to turn.',
+      'Touching a barrel adds 2 seconds (5 on Pro).',
+      'Gallop (Shift / LT) on the straights. A galloping horse turns wide: ease off to turn tight.',
+      'Pro: you have to loop closer to each barrel.',
     ],
+    difficulty: BARREL_LEVEL.difficulty,
+    resultNote: medalNote(BARREL_MEDALS, 'time', 's', BARREL_LEVEL.pro),
     place: 'horse-herd',
     controls: animalGameControls('horse'),
     start: { x: sx, z: sz, radius: 2.2 },
     scoring: 'time',
     duration: BARREL_RACE.cutoff,
     leaveRadius: 90,
+    holdForGo: true,
     onStart: () => {
       becomeAnimal('horse')
       next = 0
@@ -68,24 +89,27 @@ export function registerBarrelRace(hm: Heightmap): () => void {
     onTick: (run: Run) => {
       const p = player.motor?.pos
       if (!p) return
+      const r = rules()
       barrels.forEach((b, i) => {
-        if (!knocked.has(i) && Math.hypot(p.x - b.x, p.z - b.z) < BARREL_RACE.knockRadius) {
+        if (!knocked.has(i) && Math.hypot(p.x - b.x, p.z - b.z) < r.knock) {
           knocked.add(i)
-          run.elapsed += BARREL_RACE.knockPenalty
+          run.elapsed += r.penalty
           fx.puff(b.x, b.y + 0.5, b.z, 0.7)
-          shout(`Bumped it! +${BARREL_RACE.knockPenalty} s`)
+          sfx.thunk(0.8)
+          shout(`Bumped it! +${r.penalty} s`)
         }
       })
       if (next < barrels.length) {
         const b = barrels[next]
         const d = Math.hypot(p.x - b.x, p.z - b.z)
-        const inLoop = d < BARREL_RACE.loopRadius
+        const inLoop = d < r.loop
         if (inLoop) {
           const ang = Math.atan2(p.x - b.x, p.z - b.z)
           if (lastAngle !== null) swept += Math.atan2(Math.sin(ang - lastAngle), Math.cos(ang - lastAngle))
           lastAngle = ang
           if (Math.abs(swept) >= BARREL_RACE.loopTurn) {
             fx.pop(b.x, b.y + 1.2, b.z, '#f0c86a')
+            sfx.ding(0.5)
             next++
             swept = 0
             lastAngle = null

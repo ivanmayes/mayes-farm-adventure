@@ -591,6 +591,7 @@ export function Player({ hm }: { hm: Heightmap }) {
       // Q / pad B: sense.
       if (a.has('seatDrop')) {
         animalState.senseT = 4
+        if (animalState.id) emitGameEvent('animal:sense', { id: animalState.id })
         a.delete('seatDrop')
       }
       for (const act of a) if (act.startsWith('emote')) a.delete(act)
@@ -988,7 +989,8 @@ export function Player({ hm }: { hm: Heightmap }) {
             if (it) return `${key} · ${it.label}`
             const ride = human ? rideableNear(motor.pos.x, motor.pos.z) : null
             if (ride) return `${key} · ride the ${rideAnimalFor(ride.kind)}`
-            if (animalState.ride) return `${key} · get off`
+            // In a game you stay on until it ends (R quits), so don't offer E.
+            if (animalState.ride && !(activeRun() && activeRun()!.phase !== 'done')) return `${key} · get off`
             return trampolineDist < 5 && active && !motor.flying ? `${jumpKey} · jump on ${TRAMPOLINES[0].name}` : ''
           })()
       if (prompt !== w.prompt) useWorld.setState({ prompt })
