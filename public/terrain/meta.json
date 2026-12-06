@@ -14,5 +14,7 @@
     "utmZone": 15,
     "easting": 441852.50645061233,
     "northing": 3992036.892053377
-  }
+  },
+  "treeGrid": 600,
+  "groundGrid": 1200
 }

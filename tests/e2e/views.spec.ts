@@ -19,6 +19,6 @@ for (const [name, cam] of Object.entries(VIEWS)) {
     await advance(page, 500)
     // Screenshot the 3D view only, so HUD changes don't break the baselines.
     await page.addStyleTag({ content: '#root > :not(:first-child) { visibility: hidden !important; }' })
-    await expect(page.locator('canvas')).toHaveScreenshot(`${name}.png`)
+    await expect(page.locator('canvas[data-ready="1"]')).toHaveScreenshot(`${name}.png`)
   })
 }

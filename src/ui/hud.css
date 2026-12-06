@@ -1,9 +1,18 @@
+/* Nunito (SIL Open Font License), self-hosted variable font, Latin subset: the HUD's rounded face everywhere, not just on Macs. */
+@font-face {
+  font-family: 'Nunito';
+  font-style: normal;
+  font-weight: 200 1000;
+  font-display: swap;
+  src: url('./fonts/nunito-latin.woff2') format('woff2');
+}
+
 .hud {
   position: fixed;
   inset: 0;
   pointer-events: none;
   color: #f6f1e4;
-  font-family: ui-rounded, 'SF Pro Rounded', 'Nunito', system-ui, sans-serif;
+  font-family: 'Nunito', ui-rounded, system-ui, sans-serif;
   text-shadow: 0 1px 2px rgb(20 16 8 / 0.6);
 }
 
@@ -183,7 +192,7 @@
   place-items: center;
   background: #2c3a2a;
   color: #f6f1e4;
-  font-family: ui-rounded, 'SF Pro Rounded', 'Nunito', system-ui, sans-serif;
+  font-family: 'Nunito', ui-rounded, system-ui, sans-serif;
   font-size: 15px;
 }
 
@@ -210,4 +219,87 @@
 
 .hud .lift.active {
   background: #d9a441;
+}
+
+/* ---- Vehicles ---- */
+
+.prompt {
+  position: absolute;
+  left: 50%;
+  bottom: 84px;
+  transform: translateX(-50%);
+  font-size: 15px;
+  font-weight: 800;
+  background: rgb(246 241 228 / 0.9);
+  color: #2b2418;
+  text-shadow: none;
+  border-radius: 999px;
+  padding: 7px 16px;
+  box-shadow: 0 2px 6px rgb(20 16 8 / 0.25);
+}
+
+.dash {
+  position: absolute;
+  right: 24px;
+  bottom: 28px;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  background: rgb(34 29 20 / 0.55);
+  border-radius: 14px;
+  padding: 8px 14px 10px;
+  text-shadow: none;
+}
+
+.dash-speed {
+  font-size: 40px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  min-width: 2ch;
+  text-align: right;
+  line-height: 1;
+}
+
+.dash-unit {
+  font-size: 13px;
+  font-weight: 700;
+  opacity: 0.8;
+  margin-right: 6px;
+}
+
+.dash-tag {
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: rgb(246 241 228 / 0.15);
+  opacity: 0.75;
+}
+
+.dash-tag.on {
+  background: #e8b04a;
+  color: #2b2418;
+  opacity: 1;
+}
+
+.dash-surface {
+  font-size: 12px;
+  opacity: 0.7;
+  text-transform: capitalize;
+}
+
+.dash-hint {
+  position: absolute;
+  left: 50%;
+  bottom: 84px;
+  transform: translateX(-50%);
+  max-width: min(560px, 90vw);
+  text-align: center;
+  font-size: 15px;
+  font-weight: 700;
+  background: rgb(120 52 24 / 0.85);
+  border-radius: 12px;
+  padding: 9px 16px;
+  text-shadow: none;
 }

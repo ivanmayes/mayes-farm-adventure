@@ -1,8 +1,9 @@
 import type { Heightmap } from '../terrain/heightmap'
 import { sampleHeight, sampleTreeCover, slopeDegrees } from '../terrain/heightmap'
 import { CREEK_TREE_FLOW, layout, type Vec2 } from '../world/layout'
-import { distToPolyline, distToSegment, mulberry32, pointInPolygon } from '../world/geometry'
+import { distToPolyline, distToSegment, mulberry32, pointInPolygon, smoothstep } from '../world/geometry'
 import { BLUFF_START } from './Terrain'
+import { PARKED } from '../vehicles/specs'
 
 export interface TreeSpot {
   x: number
@@ -11,6 +12,8 @@ export interface TreeSpot {
   scale: number
   conifer: boolean
   tint: number
+  /** Along a creek inside the farm: some of these become white-barked sycamores. */
+  creek?: boolean
 }
 
 /** Grid spacing for forest scatter, meters. */
@@ -18,11 +21,53 @@ const SPACING = 6
 /** Minimum distance between tree centres, meters: trunks are up to ~1 m in radius. */
 const MIN_GAP = 4
 
+const GLADE_CELL = 10
+const gladeCache = new WeakMap<Heightmap, Float32Array>()
+
+/**
+ * Cedar glades: open, rocky patches of grass and red cedar on the dry,
+ * south- and west-facing shoulders of ridges. Returns 0..1 per 10 m cell
+ * (cached per heightmap; computed from the survey terrain).
+ */
+export function gladeAt(hm: Heightmap, x: number, z: number): number {
+  const { sizeX, sizeZ } = hm.meta
+  const w = Math.ceil(sizeX / GLADE_CELL), d = Math.ceil(sizeZ / GLADE_CELL)
+  let grid = gladeCache.get(hm)
+  if (!grid) {
+    grid = new Float32Array(w * d)
+    for (let r = 0; r < d; r++) {
+      for (let c = 0; c < w; c++) {
+        const px = (c + 0.5) * GLADE_CELL - sizeX / 2, pz = (r + 0.5) * GLADE_CELL - sizeZ / 2
+        const h = sampleHeight(hm, px, pz)
+        // Convex: higher than the ground 60 m around it (a ridge shoulder or knob).
+        let ring = 0
+        for (let a = 0; a < 8; a++) ring += sampleHeight(hm, px + Math.cos(a * 0.785) * 60, pz + Math.sin(a * 0.785) * 60)
+        const convex = h - ring / 8
+        // Aspect: ground falling away to the south (+z) or west (-x) gets the afternoon sun.
+        const south = (sampleHeight(hm, px, pz - 12) - sampleHeight(hm, px, pz + 12)) / 24
+        const west = (sampleHeight(hm, px + 12, pz) - sampleHeight(hm, px - 12, pz)) / 24
+        const sunny = Math.max(0, south * 0.8 + west * 0.6)
+        const slope = slopeDegrees(hm, px, pz, 6)
+        // Patchy, so glades read as openings rather than a uniform thinning.
+        const patch = Math.sin(px * 0.021 + Math.cos(pz * 0.013) * 2.3) * Math.sin(pz * 0.019 + Math.sin(px * 0.011) * 1.7)
+        const v = smoothstep(4, 10, convex) * smoothstep(0.06, 0.2, sunny) * smoothstep(6, 12, slope) * (1 - smoothstep(26, 30, slope)) * smoothstep(-0.1, 0.35, patch)
+        grid[r * w + c] = pointInPolygon([px, pz], layout.boundary) ? v * 0.5 : v
+      }
+    }
+    gladeCache.set(hm, grid)
+  }
+  const c = Math.floor((x + sizeX / 2) / GLADE_CELL), r = Math.floor((z + sizeZ / 2) / GLADE_CELL)
+  return c >= 0 && r >= 0 && c < w && r < d ? grid[r * w + c] : 0
+}
+
 /**
  * Where every tree goes. With the aerial photo, trees follow the real canopy
  * (trees.bin). Without it, everything outside the property is forest and the
  * farm gets trees along creeks and hedgerows. Deterministic between loads.
  */
+/** Metres kept clear of trees ahead of each parked vehicle. */
+const PARK_RUN = 50
+
 function scatterTrees(hm: Heightmap): TreeSpot[] {
   const rand = mulberry32(2024)
   const spots: TreeSpot[] = []
@@ -43,6 +88,13 @@ function scatterTrees(hm: Heightmap): TreeSpot[] {
     if (layout.ponds.some((pd) => Math.hypot((p[0] - pd.center[0]) / pd.radius[0], (p[1] - pd.center[1]) / pd.radius[1]) < 1.3)) return true
     if (layout.buildings.some((b) => Math.hypot(p[0] - b.position[0], p[1] - b.position[1]) < 22)) return true
     if (nearCreek(p, 5)) return true // keep the channel itself open
+    // A clear run out of each vehicle's parking spot (heading 0 = north, -z).
+    for (const v of PARKED) {
+      const fx = -Math.sin(v.heading), fz = -Math.cos(v.heading)
+      const dx = p[0] - v.x, dz = p[1] - v.z
+      const along = dx * fx + dz * fz, side = Math.abs(dx * fz - dz * fx)
+      if (along > -4 && along < PARK_RUN && side < 3.5) return true
+    }
     return false
   }
   // Keep trunks at least MIN_GAP apart (centre to centre), so there is always room to walk between them.
@@ -55,23 +107,27 @@ function scatterTrees(hm: Heightmap): TreeSpot[] {
     }
     return false
   }
-  const add = (x: number, z: number, conifer: boolean, scale: number) => {
-    const tint = rand()
+  const add = (x: number, z: number, conifer: boolean, scale: number, tint: number, creek = false) => {
     if (crowded(x, z)) return
     const k = cellKey(Math.floor(x / MIN_GAP), Math.floor(z / MIN_GAP))
     taken.set(k, [...(taken.get(k) ?? []), [x, z]])
-    spots.push({ x, z, y: sampleHeight(hm, x, z), scale, conifer, tint })
+    spots.push({ x, z, y: sampleHeight(hm, x, z), scale, conifer, tint, ...(creek ? { creek } : {}) })
   }
 
   for (let gz = -sizeZ / 2; gz < sizeZ / 2; gz += SPACING) {
     for (let gx = -sizeX / 2; gx < sizeX / 2; gx += SPACING) {
-      const p: Vec2 = [gx + (rand() - 0.5) * SPACING * 0.9, gz + (rand() - 0.5) * SPACING * 0.9]
+      // Every cell draws the same six numbers whether or not it gets a tree, so moving a
+      // road or building only changes the trees right there, not the whole forest.
+      const [jx, jz, roll, kind, size, tint] = [rand(), rand(), rand(), rand(), rand(), rand()]
+      const p: Vec2 = [gx + (jx - 0.5) * SPACING * 0.9, gz + (jz - 0.5) * SPACING * 0.9]
       let cover = sampleTreeCover(hm, p[0], p[1])
+      const fromPhoto = cover !== undefined
+      const creek = pointInPolygon(p, layout.boundary) && nearCreek(p, 22)
       if (cover === undefined) {
         const inside = pointInPolygon(p, layout.boundary)
         // Inside the farm: creek-side woods, plus clumps of shade trees in the pastures.
         const clump = Math.max(0, Math.sin(p[0] * 0.031 + Math.sin(p[1] * 0.017) * 3) * Math.sin(p[1] * 0.027 + Math.cos(p[0] * 0.013) * 2))
-        cover = inside ? (nearCreek(p, 22) ? 0.55 : 0.012 + (clump > 0.8 ? 0.5 : 0)) : 0.92
+        cover = inside ? (creek ? 0.55 : 0.012 + (clump > 0.8 ? 0.5 : 0)) : 0.92
       } else {
         cover = Math.min(1, Math.max(0, (cover - 0.25) / 0.5))
       }
@@ -79,9 +135,12 @@ function scatterTrees(hm: Heightmap): TreeSpot[] {
       const slope = slopeDegrees(hm, p[0], p[1])
       if (slope > BLUFF_START - 5) continue
       if (slope > BLUFF_START - 10) cover *= 0.3
-      if (rand() > cover || blocked(p)) continue
-      // Ozark hardwoods (oak/hickory) with scattered cedars.
-      add(p[0], p[1], rand() < 0.12, 0.75 + rand() * 0.55)
+      // Cedar glades: mostly cedar, and thinned out (unless the aerial photo already shows where the trees are).
+      const glade = gladeAt(hm, p[0], p[1])
+      if (!fromPhoto) cover *= 1 - glade * 0.7
+      if (roll > cover || blocked(p)) continue
+      // Ozark hardwoods (oak/hickory) with scattered cedars; glades are mostly cedar.
+      add(p[0], p[1], kind < 0.12 + glade * 0.75, (0.75 + size * 0.55) * (1 - glade * 0.25), tint, creek)
     }
   }
 
@@ -91,9 +150,10 @@ function scatterTrees(hm: Heightmap): TreeSpot[] {
       const len = Math.hypot(b[0] - a[0], b[1] - a[1])
       for (let d = 0; d < len; d += line.spacing) {
         const t = d / len
-        const x = a[0] + (b[0] - a[0]) * t + (rand() - 0.5) * 3
-        const z = a[1] + (b[1] - a[1]) * t + (rand() - 0.5) * 3
-        if (!blocked([x, z])) add(x, z, rand() < 0.2, 0.85 + rand() * 0.4)
+        const [jx, jz, kind, size, tint] = [rand(), rand(), rand(), rand(), rand()]
+        const x = a[0] + (b[0] - a[0]) * t + (jx - 0.5) * 3
+        const z = a[1] + (b[1] - a[1]) * t + (jz - 0.5) * 3
+        if (!blocked([x, z])) add(x, z, kind < 0.2, 0.85 + size * 0.4, tint)
       }
     }
   }

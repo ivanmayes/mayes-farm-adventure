@@ -42,7 +42,7 @@ export const WIND = { time: { value: 0 } }
  * on the model, with a phase that drifts across the map so neighbours don't
  * move in lockstep. `amount` is meters of bend per meter of height (model space).
  */
-function addWind(mat: THREE.Material, amount: number) {
+export function addWind(mat: THREE.Material, amount: number) {
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uWindTime = WIND.time
     shader.vertexShader = shader.vertexShader
@@ -63,6 +63,21 @@ function addWind(mat: THREE.Material, amount: number) {
           transformed.z += sin(wPhase * 1.37 + transformed.x * 0.9) * bend * 0.5;
         }`,
       )
+    // Keep cut-out leaves solid with distance: mipmapping averages each leaf's
+    // alpha with the gaps around it, so far crowns would thin out to bare twigs.
+    // Boost alpha by the mip level the texture is sampled at.
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <alphatest_fragment>',
+      `#ifdef USE_MAP
+        {
+          vec2 texel = vMapUv * vec2(textureSize(map, 0));
+          vec2 ddx = dFdx(texel), ddy = dFdy(texel);
+          float mip = max(0.0, 0.5 * log2(max(dot(ddx, ddx), dot(ddy, ddy))));
+          diffuseColor.a *= 1.0 + mip * 0.3;
+        }
+      #endif
+      #include <alphatest_fragment>`,
+    )
   }
   // Separate shader program per sway strength.
   mat.customProgramCacheKey = () => `wind-${amount}`
@@ -80,6 +95,8 @@ function prepMaterial(src: THREE.Material, leaf: boolean) {
   if (leaf) {
     c.transparent = false
     c.alphaTest = 0.45
+    // Softer cut-out edges with MSAA.
+    c.alphaToCoverage = true
     // Grass whips about; tree crowns barely move.
     // The kit's grass texture is darker than our pasture; lift it to match.
     if (/grass/i.test(s.name)) c.color.setRGB(1.45, 1.4, 1.1)
@@ -92,6 +109,29 @@ function prepMaterial(src: THREE.Material, leaf: boolean) {
   m = c
   materialCache.set(src, m)
   return m
+}
+
+/**
+ * Seasonal colour for the small plants (grass tufts, ferns, bushes, clover):
+ * multiplies on top of each material's base tint. Tree crowns are tinted per
+ * instance in Forest.tsx instead.
+ */
+const SEASON_TINT: Record<string, Record<string, [number, number, number]>> = {
+  summer: {},
+  fall: { grass: [1.1, 0.98, 0.78], leaves: [1.25, 1.0, 0.65] },
+  winter: { grass: [1.15, 0.92, 0.66], leaves: [1.2, 0.85, 0.55] },
+}
+const baseColors = new Map<THREE.Material, THREE.Color>()
+export function applySeasonToPlants(season: string) {
+  for (const [src, m] of materialCache) {
+    const name = src.name.toLowerCase()
+    const key = /grass/.test(name) ? 'grass' : /^leaves$|leaves_twistedtree/.test(name) ? 'leaves' : null
+    if (!key) continue
+    const mat = m as THREE.MeshStandardMaterial
+    if (!baseColors.has(mat)) baseColors.set(mat, mat.color.clone())
+    const t = SEASON_TINT[season]?.[key] ?? [1, 1, 1]
+    mat.color.copy(baseColors.get(mat)!).multiply(new THREE.Color(...t))
+  }
 }
 
 function partsOf(obj: THREE.Object3D): ModelPart[] {

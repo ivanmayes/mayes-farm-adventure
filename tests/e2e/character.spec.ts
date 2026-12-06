@@ -37,15 +37,14 @@ test('runs forward at jogging speed and sprints faster', async ({ page }) => {
 })
 
 test('a building wall stops you', async ({ page }) => {
-  // 30 m east of the barn, running west into it.
-  await openAt(page, 171, -576, 90)
+  // 30 m east of the barn (layout 'barn', at x -164, z -599), running west into it.
+  await openAt(page, -134, -599, 90)
   await advance(page, 300)
   await hold(page, 'KeyW', 10_000)
   const p = await playerState(page)
-  // The barn is about 26 m long across this side; we stop at its wall, not inside.
-  // Ran west and stopped at the barn's east wall (centre x = 141, half length 13, capsule 0.3).
-  expect(p.position[0]).toBeGreaterThan(141 + 12)
-  expect(p.position[0]).toBeLessThan(141 + 16)
+  // The barn runs east-west, half length 13 x scale 0.75 = 9.75 m; we stop at its east end, not inside.
+  expect(p.position[0]).toBeGreaterThan(-164 + 8.5)
+  expect(p.position[0]).toBeLessThan(-164 + 13)
   expect(p.grounded).toBe(true)
 })
 
@@ -109,4 +108,34 @@ test('double-tapping Space toggles flight too', async ({ page }) => {
   await page.keyboard.press('Space')
   await advance(page, 200)
   expect((await playerState(page)).flying).toBe(true)
+})
+
+test('flying poses: Superman forward, banking sideways, upright climbing', async ({ page }) => {
+  await openAt(page, -120, -560, 90)
+  await advance(page, 300)
+  await page.keyboard.press('KeyF')
+  await hold(page, 'Space', 1500)
+  const climb = (await playerState(page)).flyPose
+  expect(climb.up).toBeGreaterThan(0.8)
+  expect(Math.abs(climb.pitch)).toBeLessThan(0.3)
+
+  await page.keyboard.down('KeyW')
+  await hold(page, 'ShiftLeft', 2000)
+  await page.keyboard.up('KeyW')
+  const superman = (await playerState(page)).flyPose
+  expect(superman.forward).toBeGreaterThan(0.9)
+  expect(superman.pitch).toBeGreaterThan(1.1)
+
+  await hold(page, 'KeyD', 1500)
+  const bank = (await playerState(page)).flyPose
+  expect(Math.abs(bank.roll)).toBeGreaterThan(0.3)
+  expect(bank.pitch).toBeLessThan(0.4)
+
+  // Back on the ground the body is upright again.
+  await hold(page, 'KeyQ', 8000)
+  await advance(page, 1000)
+  const landed = await playerState(page)
+  expect(landed.flying).toBe(false)
+  expect(Math.abs(landed.flyPose.pitch)).toBeLessThan(0.02)
+  expect(Math.abs(landed.flyPose.roll)).toBeLessThan(0.02)
 })

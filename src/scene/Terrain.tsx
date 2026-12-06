@@ -1,8 +1,11 @@
 import { useEffect, useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
+import { useTime } from '../world/time'
 import type { Heightmap } from '../terrain/heightmap'
 import { computeTerrainColors } from '../terrain/terrainColors'
+import { groundMarks, MARKS_RES } from '../world/groundMarks'
+import { registerGameState } from '../debug/testHooks'
 
 // Kept here so existing imports (Trees, Bluffs, Water) keep working.
 export { BLUFF_FULL, BLUFF_START, creekHalfWidth } from '../terrain/terrainColors'
@@ -193,17 +196,43 @@ function Chunk({ shared, c0, r0 }: { shared: Shared; c0: number; r0: number }) {
   return <mesh ref={mesh} material={shared.material} receiveShadow castShadow />
 }
 
+/** Cattle trails and mud (world/groundMarks.ts) as an RG texture over the property. */
+function makeMarksTexture(hm: Heightmap) {
+  const m = groundMarks(hm)
+  const tex = new THREE.DataTexture(m.data, m.width, m.depth, THREE.RGFormat, THREE.UnsignedByteType)
+  tex.minFilter = THREE.LinearMipmapLinearFilter
+  tex.magFilter = THREE.LinearFilter
+  tex.generateMipmaps = true
+  tex.anisotropy = 8
+  tex.needsUpdate = true
+  return {
+    tex,
+    origin: new THREE.Vector2(m.x0, m.z0),
+    size: new THREE.Vector2(m.width * MARKS_RES, m.depth * MARKS_RES),
+  }
+}
+
+/** Worn dirt and mud colours (linear). */
+const DIRT = new THREE.Color('#8a7357')
+const MUD = new THREE.Color('#4a3a2a')
+
 /**
  * Adds scanned ground textures (grass, leaf litter, limestone, creek gravel),
- * the optional aerial photo, close-up relief and rock strata to the standard material.
+ * the optional aerial photo, close-up relief and rock strata, cattle trails and mud to the standard material.
  */
 function patchMaterial(
   mat: THREE.MeshStandardMaterial,
   hm: Heightmap,
   aerial: THREE.Texture | null,
   ground: ReturnType<typeof loadGroundTextures>,
+  marks: ReturnType<typeof makeMarksTexture>,
 ) {
   mat.onBeforeCompile = (shader) => {
+    shader.uniforms.marksMap = { value: marks.tex }
+    shader.uniforms.marksOrigin = { value: marks.origin }
+    shader.uniforms.marksSize = { value: marks.size }
+    shader.uniforms.dirtColor = { value: DIRT }
+    shader.uniforms.mudColor = { value: MUD }
     shader.uniforms.aerialMap = { value: aerial }
     shader.uniforms.tileSize = { value: new THREE.Vector2(hm.meta.sizeX, hm.meta.sizeZ) }
     for (const [name, g] of Object.entries(GROUND)) {
@@ -224,7 +253,21 @@ function patchMaterial(
       .map((n) => `uniform sampler2D ${n}Col; uniform sampler2D ${n}Nrm; uniform vec3 ${n}Mean; uniform float ${n}Scale;`)
       .join('\n')
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <color_fragment>', 'diffuseColor.rgb *= vColor.rgb * vColor.rgb * (USE_AERIAL == 1 ? 2.0 : 1.0);')
+      .replace(
+        '#include <color_fragment>',
+        `diffuseColor.rgb *= vColor.rgb * vColor.rgb * (USE_AERIAL == 1 ? 2.0 : 1.0);
+        // Worn trails and mud replace the ground colour (they don't take the grass tint).
+        if (dirt + mudA > 0.0) {
+          vec3 soilTex = groundCol(forestCol, vWPos.xz * forestScale * 1.3, forestMean);
+          vec3 soilLum = vec3(lum(soilTex));
+          diffuseColor.rgb = mix(diffuseColor.rgb, dirtColor * mix(soilLum, soilTex, 0.4), dirt * 0.9);
+          diffuseColor.rgb = mix(diffuseColor.rgb, mudColor * (0.75 + 0.25 * soilLum), mudA);
+        }`,
+      )
+      .replace(
+        '#include <roughnessmap_fragment>',
+        '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.42, mudA * 0.85);',
+      )
       .replace(
         '#include <common>',
         `#include <common>
@@ -233,6 +276,11 @@ function patchMaterial(
         varying vec3 vWNormal;
         uniform sampler2D aerialMap;
         uniform vec2 tileSize;
+        uniform sampler2D marksMap;
+        uniform vec2 marksOrigin;
+        uniform vec2 marksSize;
+        uniform vec3 dirtColor;
+        uniform vec3 mudColor;
         ${groundUniforms}
         float th(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
         float tn(vec2 p) {
@@ -270,6 +318,19 @@ function patchMaterial(
         float forest = vSurf.r;
         float gravel = vSurf.b;
         vec3 tw = triW(vWNormal);
+        // Trails and mud, with ragged edges from a little noise.
+        float dirt = 0.0, mudA = 0.0;
+        {
+          vec2 muv = (vWPos.xz - marksOrigin) / marksSize;
+          if (muv.x > 0.0 && muv.y > 0.0 && muv.x < 1.0 && muv.y < 1.0) {
+            vec2 mk = texture2D(marksMap, muv).rg;
+            if (mk.r + mk.g > 0.0) {
+              float en = tn(vWPos.xz * 1.7) - 0.5 + (tn(vWPos.xz * 5.3) - 0.5) * 0.5;
+              dirt = smoothstep(0.2, 0.7, mk.r + en * 0.45) * (1.0 - rock);
+              mudA = smoothstep(0.15, 0.65, mk.g + en * 0.6) * (1.0 - rock);
+            }
+          }
+        }
         {
           vec2 p = vWPos.xz;
           vec3 g = groundCol(grassCol, p * grassScale, grassMean);
@@ -305,6 +366,8 @@ function patchMaterial(
             vec3 d = flatNrm(grassNrm, p * grassScale);
             if (forest > 0.01) d = mix(d, flatNrm(forestNrm, p * forestScale), forest);
             if (gravel > 0.01) d = mix(d, flatNrm(gravelNrm, p * gravelScale), gravel);
+            if (dirt > 0.01) d = mix(d, flatNrm(forestNrm, p * forestScale * 1.3) * 0.7, dirt);
+            d *= 1.0 - mudA * 0.75;
             if (rock > 0.01) {
               vec3 nx = texture2D(rockNrm, vWPos.zy * rockScale).xyz * 2.0 - 1.0;
               vec3 nz = texture2D(rockNrm, vWPos.xy * rockScale).xyz * 2.0 - 1.0;
@@ -322,9 +385,13 @@ function patchMaterial(
   mat.needsUpdate = true
 }
 
+/** Drape the aerial photo over the ground (photographic look). Its tree cover is used either way. */
+const DRAPE_AERIAL = false
+
 export function Terrain({ hm }: { hm: Heightmap }) {
   const aerial = useMemo(() => {
-    if (!hm.aerialUrl) return null
+    // Off in the stylized look (see terrainColors.ts); flip to drape the photo again.
+    if (!hm.aerialUrl || !DRAPE_AERIAL) return null
     const tex = new THREE.TextureLoader().load(hm.aerialUrl)
     tex.colorSpace = THREE.SRGBColorSpace
     tex.anisotropy = 8
@@ -333,11 +400,25 @@ export function Terrain({ hm }: { hm: Heightmap }) {
 
   const ground = useMemo(() => loadGroundTextures(), [])
 
+  const marks = useMemo(() => makeMarksTexture(hm), [hm])
+  useEffect(() => () => marks.tex.dispose(), [marks])
+  useEffect(() => {
+    const m = groundMarks(hm)
+    return registerGameState('groundMarks', () => ({ trails: m.trails.length, mud: m.mud.length, aerialFields: !!hm.ground }))
+  }, [hm])
+
   const shared = useMemo<Shared>(() => {
     const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0 })
-    patchMaterial(material, hm, aerial, ground)
+    patchMaterial(material, hm, aerial, ground, marks)
     return { hm, ...computeTerrainColors(hm), material }
-  }, [hm, aerial, ground])
+  }, [hm, aerial, ground, marks])
+
+  // Seasons: dormant fescue in winter, a touch of straw in the fall (a plain material tint).
+  const season = useTime((s) => s.season)
+  useEffect(() => {
+    const [r, g, b] = { summer: [1, 1, 1], fall: [1.07, 0.98, 0.8], winter: [1.18, 0.92, 0.6] }[season]
+    shared.material.color.setRGB(r, g, b)
+  }, [season, shared])
 
   const chunks = useMemo(() => {
     const out: [number, number][] = []

@@ -10,6 +10,9 @@ Read README.md for controls, the data pipeline and the stack.
 - `src/terrain/heightmap.ts` loads the terrain. Use `sampleHeight(hm, x, z)` for ground height.
 - `src/world/layout.ts` holds hand-placed buildings, roads, ponds and fields.
 - `src/debug/testHooks.tsx` holds the test hooks (below).
+- `src/vehicles/` holds the rideable vehicles: `sim.ts` (physics, no React, runs in Node), `specs.ts`
+  (tuning and parking spots), `Vehicles.tsx` (models, chase camera, dashboard). Getting in and out is
+  in `src/player/Player.tsx`. Run `npm run check:vehicles` after changing vehicle physics.
 
 Units and axes: metres; x = east, z = south (north is -z), y = up.
 Game y = real elevation minus `hm.meta.baseHeight`.

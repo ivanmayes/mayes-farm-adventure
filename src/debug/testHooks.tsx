@@ -24,6 +24,9 @@ import { world } from '../world/store'
 
 export const TEST_MODE = typeof location !== 'undefined' && new URLSearchParams(location.search).has('test')
 
+/** `?perf` (tools/perf.mjs): a steady pixel ratio and no adaptive quality, so frame times compare fairly. */
+export const PERF_MODE = typeof location !== 'undefined' && new URLSearchParams(location.search).has('perf')
+
 type StateFn = () => unknown
 const extraState = new Map<string, StateFn>()
 

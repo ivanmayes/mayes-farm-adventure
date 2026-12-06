@@ -9,7 +9,8 @@ import type RAPIER from '@dimforge/rapier3d-compat'
 import type { Heightmap } from '../terrain/heightmap'
 import { sampleHeight, slopeDegrees } from '../terrain/heightmap'
 import { waterLevelAt } from '../world/water'
-import { GROUP_PLAYER, GROUP_WORLD, groups } from '../physics/colliders'
+import { GROUP_PLAYER, GROUP_VEHICLE, GROUP_WORLD, groups } from '../physics/colliders'
+import { BOUNCE, bounceSpeed as bounceOff, trampolineFx, trampolineUnder } from '../world/trampolines'
 
 type Rapier = typeof RAPIER
 
@@ -76,13 +77,23 @@ export class PlayerMotor {
   onSteep = false
   jumpedAt = -10
   time = 0
+  /** Trampoline: bouncing since the last bounce (cleared by landing anywhere else, swimming or flying). */
+  bouncing = false
+  lastBounceAt = -10
+  /** Speed off the mat at the last bounce, m/s. */
+  bounceSpeed = 0
+  /** Set by C mid-bounce: the next landing on the mat sticks instead of bouncing. */
+  stopBounce = false
+  /** Standing still on a mat after stopping, until you jump or crouch-walk off. */
+  private matRest = false
+  private jumpPressedAt = -10
 
   private readonly hm: Heightmap
 
   constructor(R: Rapier, world: RAPIER.World, hm: Heightmap, spawn: THREE.Vector3) {
     this.hm = hm
     this.collider = world.createCollider(
-      R.ColliderDesc.capsule(CAPSULE.halfHeight, CAPSULE.radius).setCollisionGroups(groups(GROUP_PLAYER, GROUP_WORLD)),
+      R.ColliderDesc.capsule(CAPSULE.halfHeight, CAPSULE.radius).setCollisionGroups(groups(GROUP_PLAYER, GROUP_WORLD | GROUP_VEHICLE)),
     )
     const c = world.createCharacterController(0.03)
     c.setUp({ x: 0, y: 1, z: 0 })
@@ -112,6 +123,7 @@ export class PlayerMotor {
   step(dt: number, inp: MotorInput) {
     this.time += dt
     const M = MOVE
+    if (inp.jump) this.jumpPressedAt = this.time
 
     if (inp.toggleFly) {
       this.flying = !this.flying
@@ -225,6 +237,35 @@ export class PlayerMotor {
     }
     this.onSteep = steep
     this.grounded = !this.flying && !this.swimming && !this.onSteep && this.controller.computedGrounded()
+    if (this.flying || this.swimming) this.bouncing = false
+
+    // Trampoline: landing on the mat throws you back up. Crouch (C) to stop.
+    if (inp.jump) this.matRest = false
+    if (this.grounded && !this.crouching && this.time - this.lastBounceAt > 0.15) {
+      const t = trampolineUnder(this.hm, this.pos.x, this.pos.y, this.pos.z)
+      if (!t) this.matRest = false
+      else if (this.stopBounce) {
+        this.stopBounce = false
+        this.matRest = true
+        this.vel.x = this.vel.z = 0
+      } else if (!this.matRest) {
+        const fall = Math.max(0, -this.vel.y)
+        const pumped = this.time - this.jumpPressedAt < BOUNCE.window
+        this.vel.y = this.bounceSpeed = bounceOff(fall, pumped)
+        this.vel.x *= BOUNCE.carry
+        this.vel.z *= BOUNCE.carry
+        this.jumpPressedAt = -10
+        this.bouncing = true
+        this.lastBounceAt = this.time
+        this.grounded = false
+        trampolineFx.id = t.id
+        trampolineFx.at = this.time
+        trampolineFx.impact = fall
+        trampolineFx.count++
+      }
+    }
+    if (this.grounded && this.time - this.lastBounceAt > 0.15) this.bouncing = this.stopBounce = false
+
     if (this.grounded) {
       if (!wasGrounded && this.airTime > 0.35) this.sinceLanding = 0
       this.airTime = 0
@@ -234,7 +275,7 @@ export class PlayerMotor {
     }
     this.sinceLanding += dt
     // Bumped a ceiling (or a branch) on the way up.
-    if (this.vel.y > 0 && mv.y < desired.y * 0.5 && !this.swimming) this.vel.y = 0
+    if (this.vel.y > 0 && mv.y < desired.y * 0.5 && !this.swimming && this.lastBounceAt !== this.time) this.vel.y = 0
 
     // Minecraft-style: flying down onto the ground lands you.
     if (this.flying && inp.down && this.controller.computedGrounded()) this.flying = false

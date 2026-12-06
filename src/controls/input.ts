@@ -8,6 +8,7 @@ import { world } from '../world/store'
 export type Action =
   | 'jump' // also "fly up" tap; double-tap toggles flying
   | 'toggleFly'
+  | 'doubleTap' // the jump double-tap that toggled flying (F and pad Y don't send it)
   | 'toggleWalk'
   | 'toggleCrouch'
   | 'reset'
@@ -15,6 +16,11 @@ export type Action =
   | 'freeCam'
   | 'debug'
   | 'nextCharacter'
+  | 'interact' // get in / out of a vehicle
+  | 'driveMode' // 2WD / 4WD
+  | 'lights'
+  | 'fire' // left click (pointer locked) / RT: throw, shoot, cast (src/games/aim.ts)
+  | 'map' // full map on / off
   | `emote${number}`
 
 export interface InputFrame {
@@ -33,6 +39,14 @@ export interface InputFrame {
   actions: Set<Action>
   /** True when the last input came from a gamepad (for HUD hints). */
   gamepad: boolean
+  /** Driving: 0..1 gas and brake (analog triggers on a pad), steering -1..1, handbrake. */
+  throttle: number
+  brake: number
+  steer: number
+  handbrake: boolean
+  /** Held: aim (right mouse / LT) and fire (left mouse / RT), for tools (src/games/aim.ts). */
+  aim: boolean
+  fireHeld: boolean
 }
 
 const keys = new Set<string>()
@@ -42,6 +56,8 @@ let lookDY = 0
 let wheel = 0
 let lastSpace = 0
 let usingPad = false
+let mouseFire = false
+let mouseAim = false
 
 /** Double-tap window for Space / A to toggle flying, like Minecraft creative. */
 const DOUBLE_TAP_MS = 300
@@ -52,6 +68,7 @@ function tapJump(now: number) {
   pending.add('jump')
   if (now - lastSpace < DOUBLE_TAP_MS) {
     pending.add('toggleFly')
+    pending.add('doubleTap')
     lastSpace = 0
   } else {
     lastSpace = now
@@ -62,6 +79,10 @@ export function attachInput(canvas: HTMLCanvasElement) {
   const down = (e: KeyboardEvent) => {
     if ((e.target as HTMLElement)?.tagName === 'INPUT') return
     usingPad = false
+    // The full map takes the keyboard while it's open (it handles its own keys).
+    if (world().uiBlocking) { keys.clear(); return }
+    // Tab opens the map (handled by the HUD); keep the browser from moving focus.
+    if (e.code === 'Tab') { e.preventDefault(); return }
     if (MOVE_KEYS.includes(e.code)) e.preventDefault()
     if (e.repeat) {
       keys.add(e.code)
@@ -78,12 +99,15 @@ export function attachInput(canvas: HTMLCanvasElement) {
       case 'KeyV': pending.add('freeCam'); break
       case 'KeyG': pending.add('debug'); break
       case 'KeyP': pending.add('nextCharacter'); break
+      case 'KeyE': pending.add('interact'); break
+      case 'KeyX': pending.add('driveMode'); break
+      case 'KeyL': pending.add('lights'); break
     }
     const digit = e.code.match(/^Digit([1-9])$/)
     if (digit) pending.add(`emote${Number(digit[1])}`)
   }
   const up = (e: KeyboardEvent) => keys.delete(e.code)
-  const blur = () => keys.clear()
+  const blur = () => { keys.clear(); mouseFire = mouseAim = false }
 
   // Mouse: click locks the pointer for mouse-look; dragging also works (touch, or no lock).
   let dragging = false
@@ -91,7 +115,11 @@ export function attachInput(canvas: HTMLCanvasElement) {
   const onDown = (e: PointerEvent) => {
     if (e.pointerType === 'mouse' && e.button === 0 && document.pointerLockElement !== canvas) {
       canvas.requestPointerLock?.()
+    } else if (e.pointerType === 'mouse' && e.button === 0) {
+      pending.add('fire')
+      mouseFire = true
     }
+    if (e.pointerType === 'mouse' && e.button === 2) mouseAim = true
     dragging = true
     lastX = e.clientX
     lastY = e.clientY
@@ -107,7 +135,12 @@ export function attachInput(canvas: HTMLCanvasElement) {
       lastY = e.clientY
     }
   }
-  const onUp = () => (dragging = false)
+  const onUp = (e: PointerEvent) => {
+    dragging = false
+    if (e.button === 0) mouseFire = false
+    if (e.button === 2) mouseAim = false
+  }
+  const noMenu = (e: Event) => e.preventDefault()
   const onWheel = (e: WheelEvent) => {
     e.preventDefault()
     wheel += Math.sign(e.deltaY)
@@ -120,7 +153,9 @@ export function attachInput(canvas: HTMLCanvasElement) {
   window.addEventListener('pointermove', onMove)
   window.addEventListener('pointerup', onUp)
   canvas.addEventListener('wheel', onWheel, { passive: false })
+  canvas.addEventListener('contextmenu', noMenu)
   return () => {
+    canvas.removeEventListener('contextmenu', noMenu)
     window.removeEventListener('keydown', down)
     window.removeEventListener('keyup', up)
     window.removeEventListener('blur', blur)
@@ -174,6 +209,12 @@ export function readInput(dt: number): InputFrame {
     zoom: wheel,
     actions: new Set(pending),
     gamepad: usingPad,
+    throttle: 0,
+    brake: 0,
+    steer: 0,
+    handbrake: k.has('Space'),
+    aim: mouseAim,
+    fireHeld: mouseFire,
   }
   lookDX = lookDY = wheel = 0
   pending.clear()
@@ -185,6 +226,9 @@ export function readInput(dt: number): InputFrame {
   // Keys give 0/1 per axis; keep diagonals at full speed, not 1.41x.
   const kl = Math.hypot(f.moveX, f.moveY)
   if (kl > 1) { f.moveX /= kl; f.moveY /= kl }
+  f.throttle = f.moveY > 0 ? 1 : 0
+  f.brake = f.moveY < 0 ? 1 : 0
+  f.steer = Math.sign(f.moveX)
 
   // Touch joystick + buttons from the HUD.
   const s = world()
@@ -194,8 +238,20 @@ export function readInput(dt: number): InputFrame {
   }
   if (s.touchLift > 0) f.up = true
   if (s.touchLift < 0) f.down = true
+  if (s.touchMove.x || s.touchMove.y) {
+    f.throttle = Math.max(0, s.touchMove.y)
+    f.brake = Math.max(0, -s.touchMove.y)
+    f.steer = s.touchMove.x
+  }
 
   const pad = firstPad()
+  if (s.uiBlocking) {
+    // Map open: the pad only closes it (Select or B); nothing moves underneath.
+    const b = pad ? pad.buttons.map((x) => x.pressed) : []
+    if (pad && ((b[PAD.SELECT] && !prevButtons[PAD.SELECT]) || (b[PAD.B] && !prevButtons[PAD.B]))) f.actions.add('map')
+    prevButtons = b
+    return { ...f, moveX: 0, moveY: 0, lookX: 0, lookY: 0, up: false, down: false, sprint: false, zoom: 0, throttle: 0, brake: 0, steer: 0, handbrake: false }
+  }
   padName = pad ? pad.id.replace(/\(.*?\)/g, '').trim() || 'Controller' : ''
   if (pad) {
     const b = pad.buttons.map((x) => x.pressed)
@@ -207,7 +263,19 @@ export function readInput(dt: number): InputFrame {
     if (lx || ly) {
       f.moveX = lx
       f.moveY = -ly
+      f.steer = lx
+      f.throttle = Math.max(0, -ly)
+      f.brake = Math.max(0, ly)
     }
+    // Driving: right trigger gas, left trigger brake / reverse, A handbrake.
+    const rt = pad.buttons[PAD.RT]?.value ?? 0, lt = pad.buttons[PAD.LT]?.value ?? 0
+    if (rt > 0.05) f.throttle = Math.max(f.throttle, rt)
+    if (lt > 0.05) f.brake = Math.max(f.brake, lt)
+    if (b[PAD.A]) f.handbrake = true
+    // Tools: LT aims, RT fires (on foot; in a vehicle they're the pedals).
+    if (lt > 0.4) f.aim = true
+    if (rt > 0.4) f.fireHeld = true
+    if (rt > 0.4 && !prevButtons[PAD.RT]) f.actions.add('fire')
     // Right stick: ~3 rad/s at full tilt, with a curve for fine aiming.
     const curve = (v: number) => Math.sign(v) * v * v
     f.lookX += curve(rx) * 3.2 * dt
@@ -218,11 +286,13 @@ export function readInput(dt: number): InputFrame {
     if (b[PAD.LB]) f.zoom -= dt * 8
     if (b[PAD.RB]) f.zoom += dt * 8
     if (pressed(PAD.A)) tapJumpInto(f)
-    if (pressed(PAD.Y)) f.actions.add('toggleFly')
-    if (pressed(PAD.X)) f.actions.add('toggleCrouch')
+    // Y gets in and out of vehicles next to you, and toggles flying anywhere else.
+    if (pressed(PAD.Y)) { f.actions.add('interact'); f.actions.add('toggleFly') }
+    if (pressed(PAD.X)) { f.actions.add('toggleCrouch'); f.actions.add('driveMode') }
+    if (pressed(PAD.B)) f.actions.add('lights')
     if (pressed(PAD.R3)) f.actions.add('toggleWalk')
     if (pressed(PAD.START)) f.actions.add('reset')
-    if (pressed(PAD.SELECT)) f.actions.add('freeCam')
+    if (pressed(PAD.SELECT)) f.actions.add('map')
     if (pressed(PAD.UP)) f.actions.add('emote1')
     if (pressed(PAD.LEFT)) f.actions.add('emote2')
     if (pressed(PAD.RIGHT)) f.actions.add('emote3')
@@ -238,6 +308,7 @@ function tapJumpInto(f: InputFrame) {
   f.actions.add('jump')
   if (now - lastSpace < DOUBLE_TAP_MS) {
     f.actions.add('toggleFly')
+    f.actions.add('doubleTap')
     lastSpace = 0
   } else {
     lastSpace = now

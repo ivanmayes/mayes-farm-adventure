@@ -67,6 +67,69 @@ e.g. `#cam=-60,50,330,95,-12` looks at the west bluff line. Start the character 
   every character (`src/player/characters/retarget.ts` keeps the clips' rotations and scales the hips'
   movement). The physics capsule stays the same.
 - Look at them side by side with `?characters` (add `&clip=Walk_Loop` or `&t=0.5` to pick a pose).
+### Trampoline
+
+Amirah's trampoline is on the porch-side lawn east of the farmhouse (`src/world/trampolines.ts`; the
+spot is a placeholder until we know where the real one stands). Jump on with Space and you
+bounce on your own. Press Space just before you land to go higher (up to about 5.5 m), press
+Space on the way up to flip (pull back for a backflip), and C to stop on the next landing.
+Double taps near it don't switch on flying (F still does). The HUD shows the height, your best
+and your flips. `npm run check:trampoline` checks the bounce headless.
+
+### Mini games (src/games)
+
+Shared pieces every mini game builds on. Walk into a game's glowing start ring and press E; a
+3-2-1 countdown, a panel with the clock, score and your best (saved in the browser), and a result
+card follow. R quits a game. The first game on it is the trampoline's 30-second **flip challenge**.
+
+| Module | What it gives a game |
+| --- | --- |
+| `activities.ts` | `registerActivity({ id, name, place, start, scoring: 'time' \| 'points', duration, onStart, onTick, onEnd })`, `addPoints`, `shout`, `finishActivity`, `failActivity`, best scores |
+| `interact.ts` | `registerInteractable({ id, x, z, radius, label, use })`: anything E can use when no vehicle is near |
+| `aim.ts`, `tools.ts` | hold right mouse / LT to aim (over-the-shoulder camera, arc preview), click / RT to fire, hold to charge. Tools: `stones()`, `slingshot()`, `blaster()` |
+| `projectiles.ts` | `launch()` stones, pellets, darts, balls, lures; gravity, bounces, stone skipping on ponds and creeks, splashes; `hitscan()` |
+| `targets.ts` | `registerTarget()` cans, bullseyes, balloons, moles, bottles; hit tests, knock-down and reset |
+| `course.ts` | gates and rings in order, laps, for races and drone runs (`showCourse()` draws them) |
+| `events.ts` | typed events: `trampoline:flip`, `target:hit`, `projectile:water`, `course:gate`, `activity:start/end` |
+| `playerApi.ts` | `playClip('OverhandThrow')`, `freezePlayer()` |
+| `fx.ts`, `src/audio/sfx.ts` | splashes, puffs, pops; tick, go, ding, fanfare, fail, whoosh, splash, plip, clank, pop sounds |
+
+A new game is a file under `src/games/<game>/` that calls `registerActivity` (and targets, tools or
+a course), plus one line in `catalog.ts`, and its spot in `src/world/places.ts`. The mannequin has
+throw, climb, carry, farm-work and aim clips for it (`npm run models:mannequin` rebuilds it from the
+two Quaternius animation libraries). `npm run check:games` checks the layer headless;
+`tests/e2e/games.spec.ts` checks it in the browser.
+
+### Vehicles
+
+Three vehicles to drive: a four-wheeler in the yard by the house, and an old farm truck and a
+tractor (with a hay spear) by the barn. Walk up to one and press E (controller: Y) to get in or out.
+
+| Keyboard | Controller | Driving |
+| --- | --- | --- |
+| W / S | RT / LT | gas / brake, then reverse once stopped |
+| A / D | Left stick | steer |
+| Space | A | handbrake |
+| X | X | 2WD / 4WD (truck; front-wheel assist on the tractor; the four-wheeler is always 4WD) |
+| Z | R3 | low / high range (tractor) |
+| L | B | headlights |
+| R | Start | recover: flip it back onto its wheels, or tow it back to the last good spot |
+| Mouse, scroll | Right stick, LB / RB | look around, camera distance |
+
+How they behave (`src/vehicles/`, tuning in `specs.ts`):
+
+- Physics: each is a Rapier rigid body on Rapier's ray-cast vehicle controller (suspension, tyre
+  grip, engine and brakes per wheel), with its own mass, centre of mass, power curve and top speed:
+  the four-wheeler is quick and light (~43 mph), the truck heavy and fast (~65 mph), the tractor slow
+  with lots of pull (~23 mph, ~8 mph in low range).
+- Ground: gravel roads grip best, then the dirt lane, grass, mud on wet creek and pond banks, and
+  water. Grip falls off on steep ground, so 4WD climbs to about 30° and nothing gets up a bluff face,
+  even at full speed.
+- Getting stuck: the HUD says why (spinning, mud, too steep, high-centred, flooded, rolled over) and
+  what to try: 4WD, low range, rocking back and forth, or R to recover. Water deeper than the
+  vehicle can wade (0.45 m four-wheeler, 0.75 m truck, 1.05 m tractor) drowns the engine.
+- `npm run check:vehicles` runs them headless against the real farm data (parking, top speed,
+  braking, reverse, steering, the west bluff, the house pond, a rollover and recovery).
 
 ## Tests
 
@@ -100,7 +163,7 @@ Re-run them whenever the source data changes.
 | Terrain | `npm run terrain:dem -- --in data/usgs-3dep-dem.tif --size 2400 --samples 1201 --center-lonlat=-93.645745,36.071185` | USGS 3DEP elevation GeoTIFF (2 m, NAD83 / UTM 15N) | `public/terrain/meta.json`, `heights.bin` |
 | Property line | `npm run boundary -- --in data/farm-boundary.kml` | Google Earth KML export | `src/world/farm-boundary.json` |
 | Creeks | `npm run creeks` | the heightmap | `src/world/creeks.json` |
-| Aerial photo (optional) | `npm run aerial -- --in data/usgs-aerial-z16-….jpg` | stitched USGS imagery tiles | `public/terrain/aerial.jpg`, `trees.bin` |
+| Aerial photo (optional) | `npm run aerial -- --in data/usgs-aerial-z16-….jpg` | stitched USGS imagery tiles | `public/terrain/aerial.jpg`, `trees.bin`, `ground.bin` |
 | Animals | `npm run models:animals -- --src "<Ultimate Animated Animals>/glTF"` | Quaternius Ultimate Animated Animal Pack (glTF) | `public/models/animals/*.glb` |
 | Nature models | `npm run models:env -- --src "<Stylized Nature MegaKit>/glTF"` | Quaternius Stylized Nature MegaKit (glTF) | `public/models/env/nature.glb` |
 
@@ -110,13 +173,34 @@ Re-run them whenever the source data changes.
 - **Bluffs** are any terrain steeper than 28°. They're drawn as limestone with
   bedding bands, given outcrop slabs and talus boulders, and kept clear of
   trees. They're the natural barriers, and later the climbing routes.
-- **Forest and pasture**: until the aerial photo is added, everything outside
-  the property line is forest, and the farm gets trees along creeks,
-  hedgerows and scattered clumps. With `trees.bin` present, trees follow the
-  real canopy instead.
+- **Forest and pasture**: trees follow the real canopy in `trees.bin`, made from
+  the USGS aerial photo (`npm run aerial`). The photo itself isn't draped on the
+  ground (stylized look; `DRAPE_AERIAL` in Terrain.tsx turns it on). Creek-side
+  trees inside the farm are partly white-barked sycamores; dry south- and
+  west-facing ridge shoulders are cedar glades.
+- **Ground colour**: `ground.bin` (also from `npm run aerial`) holds the photo's
+  open-ground colour, smoothed and filled in under trees, plus where the photo
+  shows bare ground. Pastures take the photo's field-to-field variation and move
+  halfway to its olive and straw hue (`PHOTO_HUE` in terrainColors.ts). Bare
+  ground near buildings becomes gravel yard; elsewhere it is bare soil.
+- **Cattle trails and mud** (`src/world/groundMarks.ts`): trails are least-cost
+  walks from tanks, the feed bin and pond drinking spots out to gates, other
+  water and grazing spots. They follow the contour, avoid woods, pass fences only
+  at gates and merge where they meet. Mud rings the tanks, feed bin, gates, pond
+  drinking spots and creek fords. Both are a 1 m texture over the property.
 - **Buildings, roads and ponds** are placed by hand in `src/world/layout.ts`
-  from the Google Earth view, accurate to about 10 m. The building models are
+  from the aerial photo, accurate to a few metres. Each building gets a
+  levelled pad at load (`src/world/pads.ts`). The building models are
   placeholders until we model the real ones from photos.
+- **Fences**: T-posts and barbed wire on the property line and the cross fences,
+  with H-braced corners, pipe gates where tracks cross and cattle guards where
+  the gravel road does (`src/world/fences.ts`).
+- **Creeks**: concrete low-water crossings where roads ford running water,
+  stepping stones, gravel bars on the inside of bends, cattails round the ponds
+  (`src/world/creekFeatures.ts`).
+- **Woods floor**: mossy logs, stumps, shelf fungus, mushrooms, rock piles,
+  old dry-stone walls just outside the property line, wildflower drifts in the
+  pastures and vines on bluff faces (`src/scene/WoodsFloor.tsx`).
 
 ## Art
 
@@ -134,6 +218,12 @@ Stylized, with real ground. All assets are CC0 (free for any use, no credit requ
 - **Farm props** (stock tanks, feed bin, wrapped bales, mailbox) are modelled in code in `src/scene/Props.tsx`.
 - **Time of day**: `[` and `]` move the clock half an hour; `#time=18.5` in the URL sets it.
   Dawn brings mist to the creek bottoms, dusk brings fireflies. December sun: up about 7:10, down about 5:00.
+- **Seasons**: `Y` cycles summer, fall and winter; `#season=fall` sets it. Fall tints the crowns
+  and drops leaves; winter draws the hardwoods as bare trees (cedars stay green) and browns the grass.
+- **Sound**: made in the browser with Web Audio, no files: creek water near running creeks,
+  birdsong by day, crickets on summer and fall nights, wind. Starts on the first click; `M` mutes.
+- **Performance**: `` ` `` (backquote) or `?perf` shows fps, draw calls and triangles per frame.
+  Rough budget on a recent Mac: under ~4.5M triangles and ~500 draw calls.
 - **Ground**: scanned textures from [ambientCG](https://ambientcg.com)
   (Grass004, Ground078 leaf litter, Rock063 limestone, Gravel023 creek gravel),
   in `public/textures/`. The terrain shader blends them by slope, tree cover and

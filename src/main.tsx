@@ -11,3 +11,6 @@ const q = new URLSearchParams(location.search)
 createRoot(document.getElementById('root')!).render(
   q.has('gallery') ? <ModelGallery /> : q.has('characters') ? <CharacterViewer /> : <App />,
 )
+
+// Physics (Rapier) state can't be hot-swapped: any code change mid-play reloads the page instead.
+if (import.meta.hot) import.meta.hot.on('vite:beforeUpdate', () => location.reload())

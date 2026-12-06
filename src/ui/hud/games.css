@@ -1,0 +1,146 @@
+/* Mini-game HUD: same umber glass, cream text and Nunito as the rest; gold only for a new best. */
+
+.minigame {
+  position: absolute;
+  top: 20px;
+  left: 20px;
+  min-width: 180px;
+  padding: 10px 16px 12px;
+  border-radius: 16px;
+  background: var(--umber-deep);
+  color: var(--cream);
+  text-shadow: none;
+  box-shadow: 0 6px 16px rgb(20 12 4 / 0.3);
+  animation: toast-in 420ms var(--ease-out) both;
+}
+
+.hud--dev .minigame {
+  top: 96px;
+}
+
+/* Toasts move under the panel while a game runs. */
+.hud:has(.minigame) .toasts {
+  top: 132px;
+}
+.hud--dev:has(.minigame) .toasts {
+  top: 208px;
+}
+
+.minigame-name {
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--cream-soft);
+}
+
+.minigame-row {
+  display: flex;
+  align-items: baseline;
+  gap: 16px;
+}
+
+.minigame-clock {
+  font-size: 34px;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+}
+
+.minigame-score {
+  font-size: 22px;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+}
+
+.minigame-best {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--cream-soft);
+}
+
+.minigame-countdown {
+  position: absolute;
+  top: 34%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  font-size: 120px;
+  font-weight: 900;
+  color: var(--cream);
+  text-shadow: 0 4px 18px rgb(20 12 4 / 0.6);
+  animation: countdown-pop 900ms var(--ease-out) both;
+  pointer-events: none;
+}
+
+.minigame-callout {
+  position: absolute;
+  top: 28%;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 6px 18px;
+  border-radius: 999px;
+  background: var(--umber-glass);
+  color: var(--cream);
+  font-size: 26px;
+  font-weight: 900;
+  text-shadow: none;
+  animation: callout 1100ms var(--ease-out) both;
+  pointer-events: none;
+}
+
+.minigame-result {
+  position: absolute;
+  top: 30%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  min-width: 260px;
+  padding: 18px 26px 20px;
+  border-radius: 20px;
+  background: var(--umber-deep);
+  color: var(--cream);
+  text-align: center;
+  text-shadow: none;
+  box-shadow: 0 10px 30px rgb(20 12 4 / 0.4);
+  animation: toast-in 520ms var(--ease-out) both;
+  cursor: pointer;
+}
+
+.minigame-result-value {
+  margin: 4px 0;
+  font-size: 44px;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+}
+
+.minigame-result.is-best .minigame-result-value,
+.minigame-result-best {
+  color: var(--gold-bright);
+}
+
+.minigame-result-best {
+  font-size: 16px;
+  font-weight: 900;
+}
+
+.minigame-result-hint {
+  margin-top: 8px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--cream-soft);
+}
+
+@keyframes countdown-pop {
+  from { opacity: 0; transform: translate(-50%, -50%) scale(1.6); }
+  40% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  to { opacity: 0; transform: translate(-50%, -50%) scale(0.9); }
+}
+
+@keyframes callout {
+  from { opacity: 0; transform: translate(-50%, 10px) scale(0.9); }
+  20% { opacity: 1; transform: translate(-50%, 0) scale(1.05); }
+  80% { opacity: 1; transform: translate(-50%, 0) scale(1); }
+  to { opacity: 0; transform: translate(-50%, -10px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .minigame, .minigame-countdown, .minigame-callout, .minigame-result { animation: none; }
+}

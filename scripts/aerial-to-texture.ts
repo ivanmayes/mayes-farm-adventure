@@ -10,6 +10,9 @@
  * Writes:
  *   public/terrain/aerial.jpg   2048² photo aligned to the heightmap (north up)
  *   public/terrain/trees.bin    Uint8 tree cover 0-255 on a grid (size in meta.json -> treeGrid)
+ *   public/terrain/ground.bin   RGBA bytes on a grid (meta.json -> groundGrid): RGB = the photo's
+ *                               open-ground colour, smoothed and filled in under trees; A = bare
+ *                               ground (gravel, dirt tracks, soil), bright and grey in the photo
  */
 import { readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
@@ -26,6 +29,7 @@ const { values } = parseArgs({
     y0: { type: 'string' },
     out: { type: 'string', default: '2048' },
     'tree-grid': { type: 'string', default: '600' },
+    'ground-grid': { type: 'string', default: '1200' },
   },
 })
 if (!values.in) throw new Error('--in is required')
@@ -36,7 +40,7 @@ const y0 = Number(values.y0 ?? name.match(/-y(\d+)/)?.[1])
 if (![z, x0, y0].every(Number.isFinite)) throw new Error('Could not read z/x0/y0 from the file name; pass --z --x0 --y0')
 
 const metaPath = resolve(import.meta.dirname, '../public/terrain/meta.json')
-const meta: HeightmapMeta & { treeGrid?: number } = JSON.parse(readFileSync(metaPath, 'utf8'))
+const meta: HeightmapMeta = JSON.parse(readFileSync(metaPath, 'utf8'))
 const o = meta.origin
 if (!o?.easting || !o.northing || !o.utmZone) throw new Error('meta.json has no UTM origin')
 
@@ -110,6 +114,92 @@ for (let r = 0; r < G; r++) {
 }
 writeFileSync(resolve(outDir, 'trees.bin'), Buffer.from(cover.buffer))
 meta.treeGrid = G
+
+// 3. Ground colour and bare ground, from the 2048² photo above.
+const GG = Number(values['ground-grid'])
+const per = OUT / GG
+const gcol = new Float32Array(GG * GG * 3)
+const bare = new Uint8Array(GG * GG)
+const open = new Float32Array(GG * GG)
+for (let r = 0; r < GG; r++) {
+  for (let c = 0; c < GG; c++) {
+    // Open ground only: dark pixels are canopy or shadow (thin tree rows slip past trees.bin).
+    let R = 0, Gr = 0, B = 0, k = 0, wsum = 0, bareSum = 0
+    for (let y = Math.floor(r * per); y < Math.ceil((r + 1) * per); y++) {
+      for (let x = Math.floor(c * per); x < Math.ceil((c + 1) * per); x++) {
+        const i = (Math.min(y, OUT - 1) * OUT + Math.min(x, OUT - 1)) * 4
+        const pr = img[i], pg = img[i + 1], pb = img[i + 2]
+        const lum = 0.299 * pr + 0.587 * pg + 0.114 * pb
+        const w = Math.min(1, Math.max(0, (lum - 100) / 25))
+        R += pr * w; Gr += pg * w; B += pb * w; wsum += w; k++
+        // Gravel, dirt tracks and bare soil: much brighter than pasture and nearly grey.
+        const mx = Math.max(pr, pg, pb), mn = Math.min(pr, pg, pb)
+        const sat = (mx - mn) / (mx + 1)
+        bareSum += Math.min(1, Math.max(0, (lum - 160) / 25)) * Math.min(1, Math.max(0, (0.33 - sat) / 0.12))
+      }
+    }
+    const o = (r * GG + c) * 3
+    const ws = Math.max(wsum, 1e-3)
+    gcol[o] = R / ws; gcol[o + 1] = Gr / ws; gcol[o + 2] = B / ws
+    open[r * GG + c] = wsum / k
+    bare[r * GG + c] = Math.round((bareSum / k) * 255)
+  }
+}
+// Smooth the open-ground colour, ignoring trees and bare ground (normalized convolution),
+// so field-scale patterns (hay vs grazed, dry knolls) stay and canopy colour doesn't leak in.
+const weight = new Float32Array(GG * GG)
+for (let r = 0; r < GG; r++) for (let c = 0; c < GG; c++) {
+  const tc = cover[Math.floor((r / GG) * G) * G + Math.floor((c / GG) * G)] / 255
+  weight[r * GG + c] = (1 - tc) ** 3 * open[r * GG + c] ** 2 * (1 - bare[r * GG + c] / 255)
+}
+/** Separable box blur, three passes (close to Gaussian), on `ch` interleaved channels. */
+function blur(src: Float32Array, ch: number, radius: number) {
+  let a = src.slice(), b = new Float32Array(src.length)
+  for (let pass = 0; pass < 6; pass++) {
+    const horiz = pass % 2 === 0
+    for (let line = 0; line < GG; line++) {
+      for (let k = 0; k < ch; k++) {
+        let sum = 0
+        const at = (t: number) => (horiz ? (line * GG + Math.min(GG - 1, Math.max(0, t))) : (Math.min(GG - 1, Math.max(0, t)) * GG + line)) * ch + k
+        for (let t = -radius; t <= radius; t++) sum += a[at(t)]
+        for (let t = 0; t < GG; t++) {
+          b[at(t)] = sum / (2 * radius + 1)
+          sum += a[at(t + radius + 1)] - a[at(t - radius)]
+        }
+      }
+    }
+    ;[a, b] = [b, a]
+  }
+  return a
+}
+const weighted = new Float32Array(GG * GG * 4)
+for (let i = 0; i < GG * GG; i++) {
+  const w = weight[i]
+  weighted[i * 4] = gcol[i * 3] * w; weighted[i * 4 + 1] = gcol[i * 3 + 1] * w; weighted[i * 4 + 2] = gcol[i * 3 + 2] * w
+  weighted[i * 4 + 3] = w
+}
+const fine = blur(weighted, 4, 2) // ~6 m
+const wide = blur(weighted, 4, 12) // ~40 m, to fill in under the woods
+const huge = blur(weighted, 4, 80) // ~250 m, for deep woods
+const mean = [0, 0, 0]
+let meanW = 0
+for (let i = 0; i < GG * GG; i++) { for (let k = 0; k < 3; k++) mean[k] += weighted[i * 4 + k]; meanW += weighted[i * 4 + 3] }
+const ground = new Uint8Array(GG * GG * 4)
+for (let i = 0; i < GG * GG; i++) {
+  // Blend from the finest smoothing that has enough open ground nearby to the coarser ones.
+  const wf = fine[i * 4 + 3], ww = wide[i * 4 + 3], wh = huge[i * 4 + 3]
+  const tf = Math.min(1, wf / 0.25), tw = Math.min(1, ww / 0.1), th = Math.min(1, wh / 0.02)
+  for (let k = 0; k < 3; k++) {
+    let v = mean[k] / meanW
+    if (wh > 1e-6) v = (huge[i * 4 + k] / wh) * th + v * (1 - th)
+    if (ww > 1e-6) v = (wide[i * 4 + k] / ww) * tw + v * (1 - tw)
+    if (wf > 1e-6) v = (fine[i * 4 + k] / wf) * tf + v * (1 - tf)
+    ground[i * 4 + k] = Math.round(Math.min(255, v))
+  }
+  ground[i * 4 + 3] = bare[i]
+}
+writeFileSync(resolve(outDir, 'ground.bin'), Buffer.from(ground.buffer))
+meta.groundGrid = GG
 writeFileSync(metaPath, JSON.stringify(meta, null, 2) + '\n')
 const forested = cover.reduce((s, v) => s + (v > 127 ? 1 : 0), 0) / cover.length
-console.log(`Wrote aerial.jpg (${OUT}²) and trees.bin (${G}², ${(forested * 100).toFixed(0)}% tree cover)`)
+console.log(`Wrote aerial.jpg (${OUT}²), trees.bin (${G}², ${(forested * 100).toFixed(0)}% tree cover) and ground.bin (${GG}²)`)

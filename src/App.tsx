@@ -14,18 +14,31 @@ import { Props } from './scene/Props'
 import { Fireflies } from './scene/Fireflies'
 import { Water } from './scene/Water'
 import { Paths } from './scene/Paths'
+import { Fences } from './scene/Fences'
+import { CreekDetails } from './scene/CreekDetails'
+import { WoodsFloor } from './scene/WoodsFloor'
+import { FallingLeaves } from './scene/FallingLeaves'
+import { Ambience } from './audio/Ambience'
 import { Bluffs, bluffRocks } from './scene/Bluffs'
 import { Buildings } from './scene/Buildings'
+import { Trampolines } from './scene/Trampoline'
+import { Games } from './games/Games'
 import { Fields } from './scene/Fields'
 import { Atmosphere } from './scene/Atmosphere'
 import { Physics } from '@react-three/rapier'
 import { CameraRig } from './controls/CameraRig'
 import { InputPump } from './controls/frameInput'
 import { Player } from './player/Player'
+import { Vehicles } from './vehicles/Vehicles'
 import { player } from './player/motor'
+import { garage } from './vehicles/garage'
 import { prepareWater } from './world/water'
+import { levelBuildingPads } from './world/pads'
 import { Hud, hudReadout } from './ui/Hud'
-import { TestHooks, TEST_MODE } from './debug/testHooks'
+import { NavProbe } from './ui/hud/nav'
+import { TestHooks, TEST_MODE, PERF_MODE } from './debug/testHooks'
+import { PerfOverlay } from './debug/PerfOverlay'
+import { LoadingScreen, LoadProbe } from './ui/LoadingScreen'
 
 /** Writes position/altitude into the HUD a few times a second, without React re-renders. */
 function Readout({ hm }: { hm: Heightmap }) {
@@ -43,7 +56,8 @@ function Readout({ hm }: { hm: Heightmap }) {
     const { x, y, z } = onFoot ? onFoot.pos : camera.position
     const ground = sampleHeight(hm, x, z)
     const elev = ground + hm.meta.baseHeight
-    const speed = onFoot ? ` · ${Math.hypot(onFoot.actualVel.x, onFoot.actualVel.z).toFixed(1)} m/s` : ''
+    const car = garage.driving
+    const speed = car ? ` · ${Math.abs(car.speed).toFixed(1)} m/s` : onFoot ? ` · ${Math.hypot(onFoot.actualVel.x, onFoot.actualVel.z).toFixed(1)} m/s` : ''
     hudReadout.el.textContent =
       `${Math.round(y - ground)} m above ground · ground ${Math.round(elev)} m (${Math.round(elev * 3.281)} ft) · ` +
       `${Math.round(x)} E, ${Math.round(-z)} N${speed}`
@@ -59,21 +73,31 @@ function World({ hm }: { hm: Heightmap }) {
       <Bluffs hm={hm} />
       <Water hm={hm} />
       <Paths hm={hm} />
+      <Fences hm={hm} />
+      <CreekDetails hm={hm} />
       <Fields hm={hm} />
       <Forest hm={hm} />
       <Understory hm={hm} />
+      <WoodsFloor hm={hm} />
+      <FallingLeaves hm={hm} />
+      <Ambience hm={hm} />
       <Animals hm={hm} />
       <Props hm={hm} />
       <Mist hm={hm} />
       <Fireflies hm={hm} />
       <Buildings hm={hm} />
+      <Trampolines hm={hm} />
       <InputPump />
       <Physics gravity={[0, -9.81, 0]}>
         <Player hm={hm} />
+        <Vehicles hm={hm} />
+        <Games hm={hm} />
       </Physics>
       <CameraRig hm={hm} />
       <Readout hm={hm} />
+      <NavProbe />
       <TestHooks hm={hm} />
+      <PerfOverlay />
     </>
   )
 }
@@ -92,12 +116,13 @@ export default function App() {
       treeSpots(hm)
       bluffRocks(hm)
       prepareWater(hm)
+      levelBuildingPads(hm)
       setHeightmap(hm)
     }, (e) => setError(String(e)))
   }, [setHeightmap])
 
-  if (error) return <div className="loading">Couldn't load the terrain: {error}</div>
-  if (!hm) return <div className="loading">Loading the farm…</div>
+  const loading = TEST_MODE ? null : <LoadingScreen error={error} />
+  if (error || !hm) return loading ?? <div className="loading">{error ? `Couldn't load the terrain: ${error}` : 'Loading the farm…'}</div>
 
   return (
     <>
@@ -108,13 +133,15 @@ export default function App() {
         camera={{ fov: 60, near: 0.5, far: 4000 }}
         gl={{ antialias: true, toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: 0.95 }}
       >
-        {!TEST_MODE && <PerformanceMonitor onDecline={() => setDpr(1)} onIncline={() => setDpr(1.5)} />}
-        {!TEST_MODE && <AdaptiveDpr pixelated={false} />}
+        {!TEST_MODE && !PERF_MODE && <PerformanceMonitor onDecline={() => setDpr(1)} onIncline={() => setDpr(1.5)} />}
+        {!TEST_MODE && !PERF_MODE && <AdaptiveDpr pixelated={false} />}
         <Suspense fallback={null}>
           <World hm={hm} />
         </Suspense>
+        {!TEST_MODE && <LoadProbe />}
       </Canvas>
       <Hud />
+      {loading}
     </>
   )
 }

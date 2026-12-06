@@ -26,6 +26,10 @@ const MODELS = [
   'Bush_Common', 'Bush_Common_Flowers', 'Fern_1',
   'Rock_Medium_1', 'Rock_Medium_2', 'Rock_Medium_3',
   'Grass_Common_Tall', 'Grass_Wispy_Tall',
+  // Forest floor, meadows, creek gravel.
+  'Mushroom_Common', 'Mushroom_Laetiporus', 'Clover_1', 'Plant_1', 'Plant_7',
+  'Flower_3_Group', 'Flower_4_Group',
+  'Pebble_Round_1', 'Pebble_Round_2', 'Pebble_Round_3', 'Pebble_Square_1', 'Pebble_Square_2',
 ]
 
 const args = process.argv.slice(2)
@@ -134,11 +138,13 @@ for (const node of root.listNodes()) {
       else thinCards(q, 0.35, 1.6)
     } else {
       // Keep the trunk and main limbs; small disconnected twigs are pruned.
-      const target = /Rock/.test(name) ? 60 : /DeadTree/.test(name) ? 600 : 250
+      // Bare trees keep their limbs at mid range (they stand in for every hardwood in winter).
+      const dead = /DeadTree/.test(name)
+      const target = /Rock/.test(name) ? 60 : dead ? 1300 : 250
       const idx = Uint32Array.from(q.getIndices()!.getArray()!)
       const posArr = q.getAttribute('POSITION')!.getArray() as Float32Array
       if (idx.length / 3 > target) {
-        const [res] = MeshoptSimplifier.simplify(idx, posArr, 3, target * 3, 0.4, ['Prune'])
+        const [res] = MeshoptSimplifier.simplify(idx, posArr, 3, target * 3, dead ? 1 : 0.4, dead ? ['Permissive'] : ['Prune'])
         q.getIndices()!.setArray(res)
       }
     }
@@ -155,8 +161,10 @@ for (const node of root.listNodes()) {
     const before = p.getIndices()!.getCount() / 3
     const idx = Uint32Array.from(p.getIndices()!.getArray()!)
     const posArr = p.getAttribute('POSITION')!.getArray() as Float32Array
-    const target = Math.max(60, Math.floor(before * (/Rock/.test(node.getName()) ? 1 : 0.35)))
-    const [res] = MeshoptSimplifier.simplify(idx, posArr, 3, target * 3, 0.05, ['Prune'])
+    const dead = /DeadTree/.test(node.getName())
+    const target = Math.max(60, Math.floor(before * (/Rock/.test(node.getName()) ? 1 : dead ? 0.5 : 0.35)))
+    // Bare trees: allow collapsing across UV seams, or the limbs' seams block any reduction.
+    const [res] = MeshoptSimplifier.simplify(idx, posArr, 3, target * 3, dead ? 0.3 : 0.05, dead ? ['Permissive'] : ['Prune'])
     p.getIndices()!.setArray(res)
   }
 }

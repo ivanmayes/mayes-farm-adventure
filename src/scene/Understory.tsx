@@ -8,6 +8,7 @@ import { layout } from '../world/layout'
 import { distToPolyline } from '../world/geometry'
 import { treeSpots } from './Trees'
 import { NATURE_URL, extractModels } from './natureModels'
+import { marksAt } from '../world/groundMarks'
 
 /**
  * Small plants around the camera only: ferns and bushes under the trees,
@@ -109,6 +110,9 @@ export function Understory({ hm }: { hm: Heightmap }) {
           if (near.some((p) => distToPolyline([x, z], p.points) < p.width / 2 + 0.8)) continue
           if (layout.ponds.some((pd) => Math.hypot((x - pd.center[0]) / pd.radius[0], (z - pd.center[1]) / pd.radius[1]) < 1.1)) continue
           if (layout.buildings.some((b) => Math.hypot(x - b.position[0], z - b.position[1]) < 14)) continue
+          // Nothing grows on a trodden trail or in the mud.
+          const mk = marksAt(hm, x, z)
+          if (mk.dirt > 0.3 || mk.mud > 0.3) continue
           const k = KINDS[kind]
           const i = counts[kind]
           if (i >= 4000) continue

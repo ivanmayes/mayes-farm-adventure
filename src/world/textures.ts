@@ -112,7 +112,39 @@ export function makeSidingTexture(color = '#f1ede3') {
 }
 
 /** Gravel / dirt / asphalt for paths. */
-export function makePathTexture(kind: 'gravel' | 'dirt' | 'paved') {
+/** Hay road: two bare-dirt tyre ruts with grass between and beside them (transparent there). */
+function makeTrackTexture() {
+  return canvasTexture(128, (ctx, s) => {
+    const rand = mulberry32(41)
+    ctx.clearRect(0, 0, s, s)
+    for (const c of [0.27, 0.73]) {
+      const g = ctx.createLinearGradient((c - 0.15) * s, 0, (c + 0.15) * s, 0)
+      g.addColorStop(0, 'rgba(110,88,60,0)')
+      g.addColorStop(0.3, 'rgba(110,88,60,0.85)')
+      g.addColorStop(0.5, 'rgba(98,76,52,0.95)')
+      g.addColorStop(0.7, 'rgba(110,88,60,0.85)')
+      g.addColorStop(1, 'rgba(110,88,60,0)')
+      ctx.fillStyle = g
+      ctx.fillRect((c - 0.15) * s, 0, 0.3 * s, s)
+    }
+    // Pebbles and tread marks in the ruts, worn patches in the middle strip.
+    for (let i = 0; i < 900; i++) {
+      const c = rand() < 0.5 ? 0.27 : 0.73
+      const x = (c + (rand() - 0.5) * 0.18) * s
+      ctx.fillStyle = rand() < 0.5 ? 'rgba(80,62,42,0.6)' : 'rgba(150,128,96,0.6)'
+      ctx.fillRect(x, rand() * s, 1 + rand() * 2, 1 + rand() * 2)
+    }
+    for (let i = 0; i < 40; i++) {
+      ctx.fillStyle = 'rgba(115,95,65,0.35)'
+      ctx.beginPath()
+      ctx.ellipse((0.5 + (rand() - 0.5) * 0.12) * s, rand() * s, 2 + rand() * 4, 3 + rand() * 8, 0, 0, Math.PI * 2)
+      ctx.fill()
+    }
+  })
+}
+
+export function makePathTexture(kind: 'gravel' | 'dirt' | 'paved' | 'track') {
+  if (kind === 'track') return makeTrackTexture()
   const palette = {
     gravel: ['#a59d8f', '#8c8579', '#bdb6a8', '#77716a'],
     dirt: ['#7a6045', '#6a5139', '#8a6e50', '#5c452f'],

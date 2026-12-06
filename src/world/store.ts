@@ -1,6 +1,8 @@
 import { create } from 'zustand'
 import type { Heightmap } from '../terrain/heightmap'
 import { CHARACTERS, characterById } from '../player/characters'
+import type { VehicleKind } from '../vehicles/specs'
+import type { StuckReason } from '../vehicles/sim'
 
 /**
  * walk: you control the character (on foot, swimming or flying).
@@ -10,7 +12,7 @@ import { CHARACTERS, characterById } from '../player/characters'
 export type CameraMode = 'walk' | 'free' | 'tour'
 
 /** What the character is doing, shown in the HUD. */
-export type PlayerStatus = 'idle' | 'walking' | 'jogging' | 'sprinting' | 'crouching' | 'jumping' | 'falling' | 'wading' | 'swimming' | 'flying' | 'emote'
+export type PlayerStatus = 'idle' | 'walking' | 'jogging' | 'sprinting' | 'crouching' | 'jumping' | 'falling' | 'wading' | 'swimming' | 'flying' | 'emote' | 'driving'
 
 interface WorldState {
   heightmap: Heightmap | null
@@ -39,6 +41,17 @@ interface WorldState {
   toggleDebug: () => void
   gamepad: string
 
+  /** The vehicle you're driving, if any. */
+  driving: VehicleKind | null
+  /** Dashboard for the HUD, written a few times a second while driving. */
+  dash: { speed: number; fourWD: boolean; lowRange: boolean; hasRange: boolean; switchable: boolean; lights: boolean; stuck: StuckReason; surface: string }
+  /** "Get in" hint when you're next to a vehicle. */
+  prompt: string
+  /** A full-screen HUD panel (the map) has the controls; the game ignores input. */
+  uiBlocking: boolean
+  /** Fast travel: bumped token plus where to go (x, z, camera yaw in degrees as in #at=). */
+  travel: { token: number; x: number; z: number; yawDeg: number }
+  travelTo: (x: number, z: number, yawDeg: number) => void
   /** Which playable character (id from src/player/characters). Remembered between visits; #char=<id> picks one. */
   character: string
   setCharacter: (id: string) => void
@@ -93,6 +106,12 @@ export const useWorld = create<WorldState>((set) => ({
       saveCharacter(character)
       return { character }
     }),
+  driving: null,
+  dash: { speed: 0, fourWD: false, lowRange: false, hasRange: false, switchable: false, lights: false, stuck: '', surface: '' },
+  prompt: '',
+  uiBlocking: false,
+  travel: { token: 0, x: 0, z: 0, yawDeg: 0 },
+  travelTo: (x, z, yawDeg) => set((s) => ({ travel: { token: s.travel.token + 1, x, z, yawDeg }, mode: 'walk' })),
 }))
 
 /** Non-reactive access for per-frame code. */

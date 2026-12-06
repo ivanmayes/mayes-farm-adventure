@@ -1,0 +1,323 @@
+import { useEffect, useMemo, useRef } from 'react'
+import { useFrame } from '@react-three/fiber'
+import { useRapier } from '@react-three/rapier'
+import * as THREE from 'three'
+import type { Heightmap } from '../terrain/heightmap'
+import { sampleHeight } from '../terrain/heightmap'
+import { frameInput } from '../controls/frameInput'
+import { player } from '../player/motor'
+import { garage } from '../vehicles/garage'
+import { registerGameState } from '../debug/testHooks'
+import { activeRun, activityState, cancelActivity, listActivities, startOf, tickActivities } from './activities'
+import { initProjectiles, liveProjectiles, tickProjectiles } from './projectiles'
+import { listTargets, targetsVersion, tickTargets, type Target } from './targets'
+import { liveFx, tickFx } from './fx'
+import { aimState } from './aim'
+import { shownCourse, travelDir } from './course'
+import { registerCatalog } from './catalog'
+
+/**
+ * The mini-game layer in the scene: ticks activities, projectiles, targets and
+ * effects once a frame, and draws the shared pieces (start rings, targets,
+ * thrown things, splashes, the aim arc, course gates). Mount inside <Physics>.
+ */
+export function Games({ hm }: { hm: Heightmap }) {
+  const { world, rapier } = useRapier()
+  useEffect(() => {
+    initProjectiles(rapier, world, hm, () => player.motor?.collider)
+  }, [rapier, world, hm])
+  useEffect(() => registerCatalog(hm), [hm])
+  useEffect(() => registerGameState('games', () => ({
+    ...activityState(),
+    projectiles: liveProjectiles().length,
+    targetsUp: listTargets().filter((t) => t.up).length,
+    tool: aimState.tool?.id ?? null,
+    aiming: aimState.aiming,
+    shots: aimState.shots,
+    course: shownCourse.run ? { id: shownCourse.run.course.id, passed: shownCourse.run.passed, total: shownCourse.run.total } : null,
+  })), [])
+
+  useFrame((_, rawDt) => {
+    const dt = Math.min(rawDt, 1 / 20)
+    // R (respawn) during a game quits the game.
+    if (frameInput.actions.has('reset') && activeRun()) cancelActivity()
+    const p = garage.driving?.pos ?? player.motor?.pos
+    tickActivities(dt, p ? { x: p.x, z: p.z } : undefined)
+    tickProjectiles(dt)
+    tickTargets(dt)
+    tickFx(dt)
+  }, -5)
+
+  return (
+    <>
+      <StartRings hm={hm} />
+      <Targets />
+      <Projectiles />
+      <Effects />
+      <AimArc />
+      <CourseView hm={hm} />
+    </>
+  )
+}
+
+const ringMat = new THREE.MeshBasicMaterial({ color: '#f0c86a', transparent: true, opacity: 0.85, depthWrite: false, side: THREE.DoubleSide })
+const beamMat = new THREE.MeshBasicMaterial({ color: '#f0c86a', transparent: true, opacity: 0.18, depthWrite: false, side: THREE.DoubleSide })
+
+/** A glowing ring and a soft light beam at every activity's start spot (hidden while a game runs). */
+function StartRings({ hm }: { hm: Heightmap }) {
+  const group = useRef<THREE.Group>(null)
+  const version = useRef(-1)
+  useFrame(({ clock }) => {
+    const g = group.current
+    if (!g) return
+    const acts = listActivities()
+    if (version.current !== acts.length) {
+      version.current = acts.length
+      g.clear()
+      for (const a of acts) {
+        const s = startOf(a)
+        if (!s) continue
+        const y = sampleHeight(hm, s.x, s.z)
+        const ring = new THREE.Mesh(new THREE.RingGeometry(s.radius - 0.18, s.radius, 48), ringMat)
+        ring.rotation.x = -Math.PI / 2
+        ring.position.set(s.x, y + 0.06, s.z)
+        const beam = new THREE.Mesh(new THREE.CylinderGeometry(s.radius * 0.95, s.radius, 3, 32, 1, true), beamMat)
+        beam.position.set(s.x, y + 1.5, s.z)
+        g.add(ring, beam)
+      }
+    }
+    g.visible = !activeRun()
+    ringMat.opacity = 0.6 + 0.3 * Math.sin(clock.elapsedTime * 3)
+  })
+  return <group ref={group} />
+}
+
+const targetMats = {
+  can: new THREE.MeshStandardMaterial({ color: '#c8402f', metalness: 0.5, roughness: 0.4 }),
+  bottle: new THREE.MeshStandardMaterial({ color: '#3f7f4a', roughness: 0.2, transparent: true, opacity: 0.85 }),
+  balloon: new THREE.MeshStandardMaterial({ color: '#e04a6a', roughness: 0.3 }),
+  mole: new THREE.MeshStandardMaterial({ color: '#5a4636', roughness: 0.9 }),
+  face: new THREE.MeshStandardMaterial({ color: '#f6f1e4', roughness: 0.7 }),
+  red: new THREE.MeshStandardMaterial({ color: '#c8402f', roughness: 0.7 }),
+}
+
+function targetMesh(t: Target): THREE.Object3D {
+  const g = new THREE.Group()
+  const h = t.height ?? t.radius * 2
+  if (t.kind === 'can' || t.kind === 'bottle') {
+    const m = new THREE.Mesh(new THREE.CylinderGeometry(t.radius, t.radius, h, 12), t.kind === 'can' ? targetMats.can : targetMats.bottle)
+    m.position.y = h / 2
+    m.castShadow = true
+    g.add(m)
+  } else if (t.kind === 'balloon') {
+    const m = new THREE.Mesh(new THREE.SphereGeometry(t.radius, 16, 12), t.colour ? new THREE.MeshStandardMaterial({ color: t.colour, roughness: 0.3 }) : targetMats.balloon)
+    m.scale.y = 1.15
+    g.add(m)
+  } else if (t.kind === 'mole') {
+    const m = new THREE.Mesh(new THREE.CapsuleGeometry(t.radius, h - t.radius * 2, 4, 12), targetMats.mole)
+    m.position.y = h / 2
+    g.add(m)
+  } else if (t.kind === 'bullseye') {
+    const rings = [1, 0.75, 0.5, 0.25]
+    rings.forEach((k, i) => {
+      const m = new THREE.Mesh(new THREE.CircleGeometry(t.radius * k, 32), i % 2 ? targetMats.red : targetMats.face)
+      m.position.z = i * 0.002
+      g.add(m)
+    })
+    g.rotation.y = t.facing ?? 0
+  }
+  return g
+}
+
+/** Draws the registered targets by kind ('custom' ones are drawn by their game). */
+function Targets() {
+  const group = useRef<THREE.Group>(null)
+  const meshes = useMemo(() => new Map<string, THREE.Object3D>(), [])
+  const version = useRef(-1)
+  useFrame(() => {
+    const g = group.current
+    if (!g) return
+    if (version.current !== targetsVersion.n) {
+      version.current = targetsVersion.n
+      g.clear()
+      meshes.clear()
+      for (const t of listTargets()) {
+        if (t.kind === 'custom') continue
+        const m = targetMesh(t)
+        meshes.set(t.id, m)
+        g.add(m)
+      }
+    }
+    for (const t of listTargets()) {
+      const m = meshes.get(t.id)
+      if (!m) continue
+      m.position.set(t.x, t.y, t.z)
+      if (t.up) { m.visible = true; m.rotation.x = 0; m.rotation.z = 0; m.scale.setScalar(1); continue }
+      if (t.kind === 'can' || t.kind === 'bottle') { m.rotation.x = Math.min(Math.PI / 2, t.downFor * 9); m.visible = t.downFor < 3 }
+      else if (t.kind === 'balloon') m.visible = false
+      else if (t.kind === 'mole') m.scale.y = Math.max(0.05, 1 - t.downFor * 6)
+      else if (t.kind === 'bullseye') m.visible = true // stays; the game marks the hit
+    }
+  })
+  return <group ref={group} />
+}
+
+const MAX_SHOTS = 64
+/** Every live projectile as one instanced mesh (stones grey, the rest bright). */
+function Projectiles() {
+  const mesh = useMemo(() => {
+    const m = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 10, 8), new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.8 }), MAX_SHOTS)
+    m.frustumCulled = false
+    m.count = 0
+    return m
+  }, [])
+  const colour = useMemo(() => ({ stone: new THREE.Color('#8a8580'), pellet: new THREE.Color('#5b4a3a'), dart: new THREE.Color('#f08a24'), ball: new THREE.Color('#e8e2d0'), lure: new THREE.Color('#e33b2e'), bolt: new THREE.Color('#7fe0ff') }), [])
+  const m4 = useMemo(() => new THREE.Matrix4(), [])
+  useFrame(() => {
+    const ps = liveProjectiles()
+    mesh.count = Math.min(ps.length, MAX_SHOTS)
+    for (let i = 0; i < mesh.count; i++) {
+      const p = ps[i]
+      const r = p.kind === 'stone' ? p.radius * 1.2 : p.radius
+      m4.makeScale(r * (p.kind === 'stone' ? 1.3 : 1), r * (p.kind === 'stone' ? 0.6 : 1), r).setPosition(p.pos)
+      mesh.setMatrixAt(i, m4)
+      mesh.setColorAt(i, colour[p.kind])
+    }
+    mesh.instanceMatrix.needsUpdate = true
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true
+  })
+  return <primitive object={mesh} />
+}
+
+/** Splash crowns, ripples, dust puffs and pops (fx.ts). */
+function Effects() {
+  const group = useRef<THREE.Group>(null)
+  const pool = useMemo(() => {
+    const ring = new THREE.RingGeometry(0.8, 1, 32)
+    const ball = new THREE.SphereGeometry(1, 8, 6)
+    const cone = new THREE.CylinderGeometry(0.4, 1, 1, 16, 1, true)
+    return Array.from({ length: 64 }, () => {
+      const mat = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide })
+      return { ring: new THREE.Mesh(ring, mat), ball: new THREE.Mesh(ball, mat), cone: new THREE.Mesh(cone, mat), mat }
+    })
+  }, [])
+  useEffect(() => {
+    const g = group.current!
+    for (const p of pool) { p.ring.rotation.x = -Math.PI / 2; g.add(p.ring, p.ball, p.cone) }
+  }, [pool])
+  useFrame(() => {
+    const items = liveFx()
+    pool.forEach((p, i) => {
+      const it = items[i]
+      p.ring.visible = p.ball.visible = p.cone.visible = false
+      if (!it) return
+      const k = it.age / it.life
+      p.mat.color.set(it.colour)
+      p.mat.opacity = (1 - k) * 0.8
+      if (it.kind === 'ripple') {
+        p.ring.visible = true
+        p.ring.position.set(it.x, it.y + 0.02, it.z)
+        p.ring.scale.setScalar(it.size * (0.3 + 2.2 * k))
+      } else if (it.kind === 'splash') {
+        p.cone.visible = true
+        p.cone.position.set(it.x, it.y + it.size * 0.5 * Math.sin(k * Math.PI), it.z)
+        p.cone.scale.set(it.size * (0.3 + 0.6 * k), it.size * Math.sin(k * Math.PI) + 0.01, it.size * (0.3 + 0.6 * k))
+      } else {
+        p.ball.visible = true
+        p.ball.position.set(it.x, it.y + it.size * 0.6 * k, it.z)
+        p.ball.scale.setScalar(it.size * (0.3 + (it.kind === 'pop' ? 1.4 : 0.9) * k))
+      }
+    })
+  })
+  return <group ref={group} />
+}
+
+/** The predicted throw arc while aiming a tool that shows one. */
+function AimArc() {
+  const line = useMemo(() => {
+    const geo = new THREE.BufferGeometry()
+    geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(42 * 3), 3))
+    const l = new THREE.Line(geo, new THREE.LineDashedMaterial({ color: '#f6f1e4', dashSize: 0.25, gapSize: 0.18, transparent: true, opacity: 0.9, depthTest: false }))
+    l.frustumCulled = false
+    l.renderOrder = 10
+    return l
+  }, [])
+  const dot = useMemo(() => new THREE.Mesh(new THREE.RingGeometry(0.18, 0.28, 24), new THREE.MeshBasicMaterial({ color: '#f0c86a', depthTest: false, side: THREE.DoubleSide })), [])
+  useFrame(() => {
+    const path = aimState.path
+    line.visible = dot.visible = path.length > 1
+    if (!line.visible) return
+    const pos = line.geometry.attributes.position as THREE.BufferAttribute
+    const n = Math.min(path.length, 42)
+    for (let i = 0; i < n; i++) pos.setXYZ(i, path[i].x, path[i].y, path[i].z)
+    pos.needsUpdate = true
+    line.geometry.setDrawRange(0, n)
+    line.computeLineDistances()
+    const end = path[n - 1]
+    dot.position.set(end.x, end.y + 0.05, end.z)
+    dot.rotation.x = -Math.PI / 2
+  })
+  return (
+    <>
+      <primitive object={line} />
+      <primitive object={dot} />
+    </>
+  )
+}
+
+const gateMat = new THREE.MeshStandardMaterial({ color: '#f6f1e4', roughness: 0.6 })
+const nextMat = new THREE.MeshStandardMaterial({ color: '#f0c86a', emissive: '#7a5410', roughness: 0.4 })
+
+/** The shown course's gates and rings, the next one in gold. */
+function CourseView({ hm }: { hm: Heightmap }) {
+  const group = useRef<THREE.Group>(null)
+  const built = useRef<unknown>(null)
+  const parts = useRef<THREE.Mesh[][]>([])
+  useFrame(() => {
+    const g = group.current
+    const run = shownCourse.run
+    if (!g) return
+    if (built.current !== run) {
+      built.current = run
+      g.clear()
+      parts.current = []
+      if (run) {
+        run.course.gates.forEach((gate, i) => {
+          const c = run.centre(i)
+          const dir = travelDir(gate.heading)
+          const holder = new THREE.Group()
+          holder.position.copy(c)
+          holder.rotation.y = Math.atan2(dir.x, dir.z)
+          const meshes: THREE.Mesh[] = []
+          if (gate.kind === 'ring') {
+            const ring = new THREE.Mesh(new THREE.TorusGeometry(gate.width / 2, 0.12, 8, 40), gateMat)
+            meshes.push(ring)
+          } else {
+            const h = gate.height ?? 4
+            for (const s of [-1, 1]) {
+              const post = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, h, 8), gateMat)
+              post.position.set((s * gate.width) / 2, h / 2 - 0.5, 0)
+              meshes.push(post)
+            }
+            const banner = new THREE.Mesh(new THREE.BoxGeometry(gate.width, 0.5, 0.05), gateMat)
+            banner.position.y = h - 0.6
+            meshes.push(banner)
+          }
+          holder.add(...meshes)
+          g.add(holder)
+          parts.current.push(meshes)
+        })
+      }
+    }
+    if (!run) return
+    parts.current.forEach((meshes, i) => {
+      const isNext = i === run.next && !run.done
+      for (const m of meshes) {
+        m.material = isNext ? nextMat : gateMat
+        m.visible = !run.done && (isNext || i > run.next || (run.course.laps ?? 1) > 1)
+      }
+    })
+  })
+  void hm
+  return <group ref={group} />
+}

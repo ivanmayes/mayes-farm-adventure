@@ -2,10 +2,12 @@ import { useEffect, useRef } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import { attachInput, gamepadName, readInput, type InputFrame } from './input'
 import { useWorld, world } from '../world/store'
+import { toggleMap } from '../ui/hud/hudStore'
 
 /** This frame's input, read once by InputPump and shared by the player and cameras. */
 export let frameInput: InputFrame = {
   moveX: 0, moveY: 0, lookX: 0, lookY: 0, up: false, down: false, sprint: false, zoom: 0, actions: new Set(), gamepad: false,
+  throttle: 0, brake: 0, steer: 0, handbrake: false, aim: false, fireHeld: false,
 }
 
 /**
@@ -21,13 +23,15 @@ export function InputPump() {
     frameInput = readInput(Math.min(dt, 0.1))
     const a = frameInput.actions
     const s = world()
-    if (a.has('reset')) s.reset()
+    // While driving, R / Start recovers the vehicle instead (src/vehicles/Vehicles.tsx).
+    if (a.has('reset') && !s.driving) s.reset()
     if (a.has('tour')) s.setMode(s.mode === 'tour' ? 'walk' : 'tour')
     if (a.has('freeCam')) s.setMode(s.mode === 'free' ? 'walk' : 'free')
     if (a.has('debug')) s.toggleDebug()
     if (a.has('nextCharacter')) s.nextCharacter()
+    if (a.has('map')) toggleMap()
     // Any movement during the tour hands control back to the character.
-    if (s.mode === 'tour' && (frameInput.moveX || frameInput.moveY || a.has('jump'))) s.setMode('walk')
+    if (s.mode === 'tour' && (frameInput.moveX || frameInput.moveY || frameInput.throttle || a.has('jump'))) s.setMode('walk')
     padCheck.current += dt
     if (padCheck.current > 0.5) {
       padCheck.current = 0
