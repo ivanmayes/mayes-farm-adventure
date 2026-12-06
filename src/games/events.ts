@@ -12,7 +12,7 @@ export interface GameEvents {
   /** Touched down after letting go of the tree swing: metres along the launch line from under the seat. */
   'swing:landed': { distance: number; grade: Grade; slack: boolean }
   'activity:start': { id: string }
-  'activity:end': { id: string; value: number; completed: boolean; newBest: boolean }
+  'activity:end': { id: string; value: number; completed: boolean; newBest: boolean; level: string | null }
   'target:hit': { id: string; kind: string; points: number }
   'projectile:water': { kind: string; skips: number }
   'course:gate': { course: string; index: number; total: number }

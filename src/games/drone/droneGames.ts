@@ -5,12 +5,13 @@
  * Each game's start ring sits 6 m from the pad (north, south, west, east), the
  * Easy / Pro sign stands to the north-east. Starting a game puts the drone on
  * the pad and hands you the controls; the character waits at the start ring.
- * Pro games register under `<id>-pro`, so Easy and Pro keep separate bests.
+ * Easy and Pro share one id per game and keep a best each (activities.ts `difficulty`);
+ * X on the start card or the sign switches the level.
  */
 import * as THREE from 'three'
 import type { Heightmap } from '../../terrain/heightmap'
 import { sampleHeight } from '../../terrain/heightmap'
-import { addPoints, finishActivity, registerActivity, setStatus, shout, type ActivitySpec, type GameControl, type Run } from '../activities'
+import { addPoints, adoptLegacyBest, finishActivity, registerActivity, setStatus, shout, type ActivitySpec, type GameControl, type Run } from '../activities'
 import { CourseRun, showCourse } from '../course'
 import { registerTarget, listTargets, type Target } from '../targets'
 import { launch } from '../projectiles'
@@ -19,7 +20,7 @@ import { sfx } from '../../audio/sfx'
 import { mulberry32 } from '../../world/geometry'
 import { DRONE_COURSES, PAD, RING_RADIUS, droneCourse, type DroneCourseSpec } from './courses'
 import { pilot, startPiloting, stopPiloting } from './pilot'
-import { droneAssist, registerDroneAssistSign, useDroneAssist } from './assist'
+import { DRONE_DIFFICULTY, droneAssist, registerDroneAssistSign, useDroneAssist } from './assist'
 import { aimDir, type Assist, type DroneSim } from './sim'
 
 /** Start rings around the pad, metres from its centre. */
@@ -97,8 +98,9 @@ function timeTrial(hm: Heightmap, spec: DroneCourseSpec, assist: Assist): Activi
   const course = droneCourse(spec, RING_RADIUS[assist])
   const total = course.gates.length
   return {
-    id: `drone-${spec.id}${pro ? '-pro' : ''}`,
-    name: `${spec.name}${pro ? ' (Pro)' : ''}`,
+    id: `drone-${spec.id}`,
+    name: spec.name,
+    difficulty: DRONE_DIFFICULTY,
     blurb: spec.blurb,
     place: 'drone',
     start: startSpot(spec.id),
@@ -204,8 +206,9 @@ function balloonPop(hm: Heightmap, assist: Assist): ActivitySpec {
   const pro = assist === 'pro'
   let offs: (() => void)[] = []
   return {
-    id: `drone-balloons${pro ? '-pro' : ''}`,
-    name: `Balloon Pop${pro ? ' (Pro)' : ''}`,
+    id: 'drone-balloons',
+    name: 'Balloon Pop',
+    difficulty: DRONE_DIFFICULTY,
     blurb: 'Pop the balloons over the hay field with foam darts',
     place: 'drone',
     start: startSpot('balloons'),
@@ -252,8 +255,16 @@ function balloonPop(hm: Heightmap, assist: Assist): ActivitySpec {
 }
 
 
-/** The sign and the four drone games, re-registered under Pro ids when the sign switches to Pro. */
+/** The drone games' ids (one per game, Easy and Pro alike). */
+export const DRONE_GAME_IDS = [...DRONE_COURSES.map((c) => `drone-${c.id}`), 'drone-balloons']
+
+/** The sign and the four drone games, re-registered (same ids, other rules) when the level changes. */
 export function registerDroneGames(hm: Heightmap): () => void {
+  // Bests saved before the split: Easy under `<id>`, Pro under `<id>-pro`.
+  for (const id of DRONE_GAME_IDS) {
+    adoptLegacyBest(id, 'pro', `${id}-pro`)
+    adoptLegacyBest(id, 'easy', id)
+  }
   let offs: (() => void)[] = []
   const register = (assist: Assist) => {
     offs.forEach((off) => off())

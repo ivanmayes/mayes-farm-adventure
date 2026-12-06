@@ -1,12 +1,12 @@
 /**
  * What the three tree swing games share: the one ring and card tab group, the
- * Easy / Pro card option, the controls lists and what the scene draws
+ * Easy / Pro difficulty, the controls lists and what the scene draws
  * (Swing.tsx reads `swingScene`).
  */
 import type { ActivitySpec, GameControl } from '../activities'
 import { ringOf } from '../../world/swings'
 import { standUp, swingRider } from './rider'
-import { SWING_LEVEL_NAME, swingLevel, toggleSwingLevel } from './level'
+import { SWING_DIFFICULTY } from './level'
 
 /** What the scene shows besides the swing itself. */
 export const swingScene = {
@@ -19,7 +19,7 @@ export const swingScene = {
 }
 
 /** Shared by the three games: one ring, one card with a tab each, Easy / Pro on X. */
-export function swingSpec(tab: string, order: number): Pick<ActivitySpec, 'group' | 'place' | 'start' | 'leaveRadius' | 'cardOption'> {
+export function swingSpec(tab: string, order: number): Pick<ActivitySpec, 'group' | 'place' | 'start' | 'leaveRadius' | 'difficulty'> {
   const ring = ringOf()
   return {
     group: { id: 'swing', name: 'Tree swing', tab, order },
@@ -27,7 +27,7 @@ export function swingSpec(tab: string, order: number): Pick<ActivitySpec, 'group
     start: { x: ring.x, z: ring.z, radius: ring.radius },
     // Long jumps land ~10 m from the ring: don't cancel on those.
     leaveRadius: 25,
-    cardOption: { label: "Who's swinging", value: () => SWING_LEVEL_NAME[swingLevel()], cycle: toggleSwingLevel },
+    difficulty: SWING_DIFFICULTY,
   }
 }
 

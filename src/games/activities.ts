@@ -52,8 +52,14 @@ export interface ActivitySpec {
    * and the card opens on the last tab played.
    */
   group?: { id: string; name: string; tab: string; order: number }
-  /** A setting row on the start card that X changes ("Who's swinging: Easy"). */
+  /** A setting row on the start card that X changes. For a difficulty use `difficulty` instead. */
   cardOption?: { label: string; value: () => string; cycle: () => void }
+  /**
+   * The game's difficulty (Easy / Pro, Little / Normal / Pro ...). Bests are kept per level
+   * (`farm-adventure:best:<id>@<level>`), X on the start card changes it, and the card's
+   * score board shows every level's best with the current one lit. Every game with levels sets this.
+   */
+  difficulty?: Difficulty
   /** The game's own keys, shown in a strip bottom left while it runs (quit is always added) and on the start card. */
   controls?: GameControl[]
   /** How to win, one short line for the start card ("Spell nothing: land every trick in order"). */
@@ -69,6 +75,15 @@ export interface ActivitySpec {
   onEnd?: (run: Run, result: Result | null) => void
 }
 
+/** A game's difficulty levels, easiest first, and where the game keeps the chosen one. */
+export interface Difficulty {
+  /** The card row's label: "Who's bouncing", "Helper". */
+  label: string
+  levels: { id: string; name: string }[]
+  current: () => string
+  set: (id: string) => void
+}
+
 /** One line of a game's controls strip: keyboard key, gamepad button, what it does. */
 export interface GameControl { key: string; pad: string; label: string }
 /** Every game ends the same way. Walking out of the game's area also quits. */
@@ -82,6 +97,8 @@ export interface Run {
   /** Countdown seconds left before Go. */
   countdown: number
   score: number
+  /** The difficulty level the run started on (null: the game has none). Its best is saved under it. */
+  level: string | null
   /** Free space for the game's own state. */
   data: Record<string, unknown>
 }
@@ -92,6 +109,9 @@ export interface Result {
   completed: boolean
   best: number | null
   newBest: boolean
+  /** The level the run was played on, and its name ("Pro"); null for games without levels. */
+  level: string | null
+  levelName: string | null
 }
 
 /** What the HUD shows; updated on every change, at most ~10 times a second for the clock. */
@@ -108,6 +128,8 @@ export interface ActivityHud {
   timeLeft: number | null
   score: number
   best: number | null
+  /** The running game's level name ("Pro"), shown with its best; '' when it has none. */
+  levelName: string
   /** A short shout in the middle of the screen ("+10", "Gate 3/8"), cleared after a moment. */
   callout: string
   calloutAt: number
@@ -123,7 +145,7 @@ export interface ActivityHud {
 }
 
 export const useActivityHud = create<ActivityHud>(() => ({
-  id: null, name: '', units: '', scoring: 'points', decimals: 0, scoreless: false, phase: null, countdown: 0, clock: 0, timeLeft: null, score: 0, best: null,
+  id: null, name: '', units: '', scoring: 'points', decimals: 0, scoreless: false, phase: null, countdown: 0, clock: 0, timeLeft: null, score: 0, best: null, levelName: '',
   callout: '', calloutAt: 0, status: '', controls: [], briefing: null, cardTick: 0, result: null,
 }))
 
@@ -132,15 +154,63 @@ const offs = new Map<string, () => void>()
 let run: Run | null = null
 let hudClock = 0
 
-// ---- Saved bests ----
-const BEST_KEY = (id: string) => `farm-adventure:best:${id}`
+// ---- Saved bests (one per difficulty level) ----
+const LEGACY_BEST_KEY = (id: string) => `farm-adventure:best:${id}`
+export const BEST_KEY = (id: string, level: string | null) => (level ? `farm-adventure:best:${id}@${level}` : LEGACY_BEST_KEY(id))
 const storage = () => (typeof localStorage !== 'undefined' ? localStorage : null)
-export function bestFor(id: string): number | null {
-  const v = storage()?.getItem(BEST_KEY(id))
-  return v == null ? null : Number(v)
+function readNum(key: string): number | null {
+  try {
+    const v = storage()?.getItem(key)
+    return v == null || !Number.isFinite(Number(v)) ? null : Number(v)
+  } catch {
+    return null
+  }
 }
-function saveBest(id: string, v: number) {
-  storage()?.setItem(BEST_KEY(id), String(v))
+function writeNum(key: string, v: number) {
+  try {
+    storage()?.setItem(key, String(v))
+  } catch {
+    /* storage blocked: the best lasts this visit only */
+  }
+}
+/** The level the game is on now, or null when it has no levels. */
+export function levelOf(spec: ActivitySpec): string | null {
+  const d = spec.difficulty
+  if (!d) return null
+  const cur = d.current()
+  return d.levels.some((l) => l.id === cur) ? cur : d.levels[0]?.id ?? null
+}
+export const levelName = (spec: ActivitySpec, level: string | null) => spec.difficulty?.levels.find((l) => l.id === level)?.name ?? ''
+/** A game's saved best on `level` (default: the level it's on now). */
+export function bestFor(id: string, level?: string | null): number | null {
+  const spec = specs.get(id)
+  const lv = level === undefined ? (spec ? levelOf(spec) : null) : level
+  return readNum(BEST_KEY(id, lv))
+}
+/** Every level's best, easiest first, for a score board. Games without levels get one row. */
+export function bestsByLevel(spec: ActivitySpec): { level: string | null; name: string; best: number | null; current: boolean }[] {
+  const d = spec.difficulty
+  if (!d) return [{ level: null, name: '', best: readNum(BEST_KEY(spec.id, null)), current: true }]
+  const cur = levelOf(spec)
+  return d.levels.map((l) => ({ level: l.id, name: l.name, best: readNum(BEST_KEY(spec.id, l.id)), current: l.id === cur }))
+}
+function saveBest(id: string, level: string | null, v: number) {
+  writeNum(BEST_KEY(id, level), v)
+}
+/**
+ * A best saved before bests were split by level moves to `level` (default: the level the game
+ * is on now, the likeliest one it was set on), unless that level already has one.
+ */
+export function adoptLegacyBest(id: string, level: string, legacyId = id) {
+  try {
+    const s = storage()
+    const old = s?.getItem(LEGACY_BEST_KEY(legacyId))
+    if (old == null) return
+    if (s!.getItem(BEST_KEY(id, level)) == null) s!.setItem(BEST_KEY(id, level), old)
+    s!.removeItem(LEGACY_BEST_KEY(legacyId))
+  } catch {
+    /* storage blocked: nothing to move */
+  }
 }
 export const isBetter = (s: Scoring, a: number, b: number | null) => b === null || (s === 'time' ? a < b : a > b)
 
@@ -151,6 +221,8 @@ const groupRings = new Map<string, () => void>()
 export function registerActivity(spec: ActivitySpec): () => void {
   if (specs.has(spec.id)) unregister(spec.id)
   specs.set(spec.id, spec)
+  const lv = levelOf(spec)
+  if (lv) adoptLegacyBest(spec.id, lv)
   if (spec.group) {
     registerGroupRing(spec.group.id)
     return () => unregister(spec.id)
@@ -212,8 +284,10 @@ export function ownsRing(spec: ActivitySpec) {
   return !spec.group || groupMembers(spec.group.id)[0] === spec
 }
 function bestLabel(spec: ActivitySpec) {
-  const b = bestFor(spec.id)
-  return b === null ? '' : ` (best ${formatValue(spec, b)})`
+  const lv = levelOf(spec)
+  const b = bestFor(spec.id, lv)
+  if (b === null) return lv ? ` (${levelName(spec, lv)})` : ''
+  return ` (${lv ? `${levelName(spec, lv)} best` : 'best'} ${formatValue(spec, b)})`
 }
 export const listActivities = () => [...specs.values()]
 
@@ -253,11 +327,35 @@ export function cycleBriefing(dir: 1 | -1) {
   useActivityHud.setState({ briefing: next.id })
   sfx.tick()
 }
-/** X on the card: change its option row (Easy / Pro). */
-export function cycleCardOption() {
+/** X on the card: the next difficulty level (wrapping round), else the option row. */
+export function cycleCardOption(dir: 1 | -1 = 1) {
   const spec = briefingSpec()
-  if (!spec?.cardOption) return
+  if (!spec) return
+  const d = spec.difficulty
+  if (d) {
+    const i = d.levels.findIndex((l) => l.id === levelOf(spec))
+    setCardLevel(d.levels[(i + dir + d.levels.length) % d.levels.length].id)
+    return
+  }
+  if (!spec.cardOption) return
   spec.cardOption.cycle()
+  useActivityHud.setState((h) => ({ cardTick: h.cardTick + 1 }))
+  sfx.pickup()
+}
+/** D-pad / arrow up and down on the card's score board: one level easier or harder, no wrapping. */
+export function stepCardLevel(dir: 1 | -1) {
+  const spec = briefingSpec()
+  const d = spec?.difficulty
+  if (!spec || !d) return
+  const i = d.levels.findIndex((l) => l.id === levelOf(spec))
+  const next = d.levels[i + dir]
+  if (next) setCardLevel(next.id)
+}
+/** Pick a level on the open card (X, or a click on its row in the score board). */
+export function setCardLevel(level: string) {
+  const spec = briefingSpec()
+  if (!spec?.difficulty || levelOf(spec) === level) return
+  spec.difficulty.set(level)
   useActivityHud.setState((h) => ({ cardTick: h.cardTick + 1 }))
   sfx.pickup()
 }
@@ -314,10 +412,11 @@ export function startActivity(id: string) {
   if (!spec) throw new Error(`no activity ${id}`)
   if (run) cancelActivity()
   const cd = spec.countdown ?? 3
-  run = { spec, phase: cd > 0 ? 'countdown' : 'running', elapsed: 0, countdown: cd, score: 0, data: {} }
+  const level = levelOf(spec)
+  run = { spec, phase: cd > 0 ? 'countdown' : 'running', elapsed: 0, countdown: cd, score: 0, level, data: {} }
   useActivityHud.setState({
     id, name: spec.name, units: spec.units ?? '', scoring: spec.scoring, decimals: spec.decimals ?? 0, scoreless: !!spec.scoreless, phase: run.phase, countdown: Math.ceil(cd),
-    clock: 0, timeLeft: spec.duration ?? null, score: 0, best: bestFor(id), callout: '', status: '', result: null, briefing: null,
+    clock: 0, timeLeft: spec.duration ?? null, score: 0, best: bestFor(id, level), levelName: levelName(spec, level), callout: '', status: '', result: null, briefing: null,
     controls: [...(spec.controls ?? []), QUIT_CONTROL],
   })
   spec.onStart?.(run)
@@ -376,17 +475,17 @@ function end(completed: boolean) {
   const r = run
   r.phase = 'done'
   const value = r.spec.scoring === 'time' ? r.elapsed : r.score
-  const prev = bestFor(r.spec.id)
+  const prev = bestFor(r.spec.id, r.level)
   const newBest = completed && isBetter(r.spec.scoring, value, prev)
-  if (newBest) saveBest(r.spec.id, value)
-  const result: Result = { value, completed, best: newBest ? value : prev, newBest }
+  if (newBest) saveBest(r.spec.id, r.level, value)
+  const result: Result = { value, completed, best: newBest ? value : prev, newBest, level: r.level, levelName: levelName(r.spec, r.level) || null }
   run = null
   r.spec.onEnd?.(r, result)
   useActivityHud.setState({
     id: null, phase: null, score: r.score, best: result.best, status: '', controls: [],
     result: { ...result, name: r.spec.name, blurb: r.spec.blurb, note: r.spec.resultNote?.(r, result) },
   })
-  emitGameEvent('activity:end', { id: r.spec.id, value, completed, newBest })
+  emitGameEvent('activity:end', { id: r.spec.id, value, completed, newBest, level: r.level })
   if (newBest) sfx.fanfare()
   else if (completed) sfx.ding()
   else sfx.fail()
@@ -440,8 +539,8 @@ export function tickActivities(dt: number, player?: { x: number; z: number }) {
 export function activityState() {
   const h = useActivityHud.getState()
   return {
-    running: run ? { id: run.spec.id, phase: run.phase, elapsed: Math.round(run.elapsed * 100) / 100, score: run.score } : null,
-    lastResult: h.result ? { name: h.result.name, value: h.result.value, completed: h.result.completed, newBest: h.result.newBest } : null,
+    running: run ? { id: run.spec.id, phase: run.phase, elapsed: Math.round(run.elapsed * 100) / 100, score: run.score, level: run.level } : null,
+    lastResult: h.result ? { name: h.result.name, value: h.result.value, completed: h.result.completed, newBest: h.result.newBest, level: h.result.level } : null,
     registered: listActivities().map((a) => a.id),
   }
 }

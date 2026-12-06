@@ -8,7 +8,7 @@
  */
 import { create } from 'zustand'
 import { registerInteractable } from '../interact'
-import { shout } from '../activities'
+import { shout, type Difficulty } from '../activities'
 import { sfx } from '../../audio/sfx'
 import type { RockPondLayout } from './layout'
 
@@ -42,6 +42,14 @@ export function setRockAssist(level: RockAssist) {
     /* storage blocked: keep it for this visit */
   }
   useRockAssist.setState({ level })
+}
+
+/** The rock games' levels: bests and the skip board are kept per level, and X on the start card changes it. */
+export const ROCK_DIFFICULTY: Difficulty = {
+  label: 'Rock help',
+  levels: ORDER.map((id) => ({ id, name: ROCK_ASSIST[id].name })),
+  current: () => useRockAssist.getState().level,
+  set: (id) => setRockAssist(id as RockAssist),
 }
 
 export function cycleRockAssist() {

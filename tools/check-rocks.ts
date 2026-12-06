@@ -120,7 +120,18 @@ check(recordBest('throw', 3, 'Cora') && !recordBest('throw', 2, 'Cora') && bestO
 recordBest('skipIt', 40, 'Roland')
 check(boardRows().length === 3 && bestOf('skipIt', 'Roland') === 40 && bestOf('skipIt', 'Cora') === null, 'players are kept apart')
 const saved = mem.get(BOARD_KEY)!
-check(JSON.parse(saved).rows.Cora.best.throw === 3, 'it is plain JSON in localStorage (survives a reload)')
+check(JSON.parse(saved).levels.normal.Cora.best.throw === 3, 'it is plain JSON in localStorage (survives a reload)')
+// One board per rock help level.
+setRockAssist('pro')
+check(boardRows().length === 0 && bestOf('throw', 'Cora') === null, 'the Pro board starts empty: Normal throws stay on Normal')
+check(recordBest('throw', 2, 'Cora') && bestOf('throw', 'Cora') === 2 && bestOf('throw', 'Cora', 'normal') === 3, 'a Pro throw goes on the Pro board only')
+check(boardRows('normal').length === 3, 'another level\'s board can still be read')
+setRockAssist('normal')
+// A board saved before the split goes on the level the pond is on.
+const before = mem.get(BOARD_KEY)!
+mem.set(BOARD_KEY, JSON.stringify({ v: 1, rows: { Haw: { name: 'Haw', best: { throw: 9 }, at: {} } } }))
+check(bestOf('throw', 'Haw') === 9 && bestOf('throw', 'Haw', 'pro') === null, 'an old single board shows on the current level')
+mem.set(BOARD_KEY, before)
 mem.set(BOARD_KEY, '{not json')
 check(boardRows().length === 0 && recordBest('throw', 1, 'Cora'), 'a corrupt board is ignored and started fresh')
 clearBoard()

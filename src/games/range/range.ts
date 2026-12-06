@@ -19,7 +19,7 @@ import { slingshot, blaster } from '../tools'
 import { liveProjectiles, removeProjectile, type Projectile, type ProjectileEvent } from '../projectiles'
 import { fx } from '../fx'
 import { sfx } from '../../audio/sfx'
-import { helperLevel, registerHelperSign } from './helper'
+import { RANGE_DIFFICULTY, helperLevel, registerHelperSign } from './helper'
 import { rangeSpots, type RangeSpots } from './spots'
 import {
   BALLOON, BLASTER, BOARD, BOARD_REST, CAN, HELPERS, LAYOUT, POINTS, PYRAMID, ROUND_SECONDS, TIN,
@@ -282,6 +282,7 @@ function onEnd(run: Run) {
 export function registerHayBaleRange(hm: Heightmap): () => void {
   const offSign = registerHelperSign()
   const offGame = registerActivity({
+    difficulty: RANGE_DIFFICULTY,
     id: RANGE_ID,
     name: 'Hay Bale Range',
     blurb: 'Knock cans, pop balloons, hit the bullseye. Win a ribbon.',

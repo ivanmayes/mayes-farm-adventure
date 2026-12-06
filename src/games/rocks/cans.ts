@@ -9,6 +9,7 @@ import { onRockThrow, dropRocks, handOutOnGo, thrownInRun } from './rocks'
 import { recordBest } from './board'
 import { ROCK_CONTROLS } from './controls'
 import type { RockPondLayout } from './layout'
+import { ROCK_DIFFICULTY } from './assist'
 
 export const CAN_RADIUS = 0.14 // big coffee cans: small ones were near impossible past 15 m (dogfood)
 export const CAN_HEIGHT = 0.3
@@ -16,6 +17,7 @@ export const CAN_HEIGHT = 0.3
 export function registerCans(l: RockPondLayout): () => void {
   let offs: (() => void)[] = []
   return registerActivity({
+    difficulty: ROCK_DIFFICULTY,
     id: 'knock-cans',
     name: 'Knock the cans',
     blurb: 'Nine cans around the pond. Knock them all off.',

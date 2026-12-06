@@ -138,13 +138,14 @@ real aim and throw and writes scores to `dogfood-runs/`. Easy and Normal bend a 
 
 Shared pieces every mini game builds on. Walk into a game's glowing start ring and press E: a card
 shows how to win, the rules and the controls (E / Enter to start, Esc / R to cancel). Then a 3-2-1
-countdown, a panel with the clock, score and your best (saved in the browser), a controls strip
+countdown, a panel with the clock, score and your best (saved in the browser, one per difficulty
+level: the card's score board shows each level's best, X or D-pad up/down changes level), a controls strip
 bottom left, and a result card at the end. R (pad Start) quits a game and leaves you just outside
 its start ring. **Making a new game: follow [docs/mini-games.md](docs/mini-games.md).**
 
 | Module | What it gives a game |
 | --- | --- |
-| `activities.ts` | `registerActivity({ id, name, blurb, goal, rules, controls, place, start, scoring: 'time' \| 'points', duration, onStart, onTick, onEnd, resultNote })`, `addPoints`, `shout`, `setStatus`, `finishActivity`, `failActivity`, `quitActivity`, best scores. Several games on one ring: `group` (tabs on the card), plus `cardOption` (an X setting row), `scoreless`, `decimals` |
+| `activities.ts` | `registerActivity({ id, name, blurb, goal, rules, controls, place, start, scoring: 'time' \| 'points', duration, onStart, onTick, onEnd, resultNote })`, `addPoints`, `shout`, `setStatus`, `finishActivity`, `failActivity`, `quitActivity`, best scores per level via `difficulty` (required for any game with levels). Several games on one ring: `group` (tabs on the card), plus `cardOption` (an X setting row), `scoreless`, `decimals` |
 | `interact.ts` | `registerInteractable({ id, x, z, radius, label, use })`: anything E can use when no vehicle is near |
 | `aim.ts`, `tools.ts` | hold right mouse / LT to aim (over-the-shoulder camera, arc preview), click / RT to fire, hold to charge. Tools: `stones()`, `slingshot()`, `blaster()`; `arcLength` trims the arc preview |
 | `projectiles.ts` | `launch()` stones, pellets, darts, balls, lures; gravity, bounces, stone skipping on ponds and creeks, splashes; `hitscan()` |

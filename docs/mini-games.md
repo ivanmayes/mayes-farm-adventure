@@ -10,8 +10,9 @@ is the example for targets and tools: pure rules in `rules.ts`, world spots in `
 colliders in `src/physics/colliders.ts`, one session object per run, and a `resultNote`.
 
 Other examples: `src/games/drone/` is a game where you control something other than the
-character (a `pilot` state the player checks, like driving, and the game owns the camera), with
-Easy/Pro variants registered under separate ids so each keeps its own best.
+character (a `pilot` state the player checks, like driving, and the game owns the camera); its
+Easy/Pro rules differ enough that it re-registers the same ids with the new level's rules when the
+level changes.
 
 ## What every game gets for free
 
@@ -32,8 +33,27 @@ You get these by calling `registerActivity` (`src/games/activities.ts`). Don't r
   were, looking at it. They are not sent to the respawn point. R does not respawn while a game
   runs or its card is open. If the player walks further than `leaveRadius` from the start, the
   game cancels and they stay where they are.
-- **End.** A results card and the saved best (localStorage `farm-adventure:best:<id>`). The
-  sounds are tick, go, ding, fanfare and fail.
+- **End.** A results card and the saved best (localStorage `farm-adventure:best:<id>@<level>`, or
+  `farm-adventure:best:<id>` for a game with no levels). The sounds are tick, go, ding, fanfare and fail.
+
+## Difficulty levels: every score board is per level (Ivan, 2026-12-06)
+
+A game with levels (Easy / Pro, Little / Normal / Pro, helper levels...) **must** set
+`difficulty: { label, levels: [{ id, name }] (easiest first), current(), set(id) }` on its spec.
+Share one object between a game's modes (see `BOUNCE_DIFFICULTY` in `trampoline/assist.ts`). Then:
+
+- Each level keeps its own best. A run is scored on the level it **started** on.
+- The start card shows a score board: one row per level with its best, the level you'll play lit.
+  X cycles the level, D-pad up / down (↑ ↓ on a keyboard) steps easier / harder, a click picks a row.
+  It opens on the level last played, since the level is saved.
+- The ring prompt, the panel while playing and the results card name the level ("Pro best 1:02",
+  "New Pro best!").
+- A best saved before the split moves onto the level the game is on (`adoptLegacyBest` for anything else).
+- Don't register a separate id per level and don't add a `cardOption` for difficulty.
+- A game's own board (the rock pond's skip board) keeps one board per level too and shows the
+  level it's on (`src/games/rocks/board.ts`). A game whose difficulty is set in the world (a sign)
+  can keep the sign: it changes the same setting the card does.
+- e2e: `tests/e2e/games.spec.ts` "the start card keeps a best per level" is the pattern.
 - Aim and throw, projectiles, targets, courses, events, effects and player clips: see the
   table in README "Mini games".
 
@@ -44,7 +64,8 @@ ring and one card with a tab per game. Give each the same `group: { id, name, ta
 and its prompt ("E · start <group name>") come from the member with the lowest `order`, the card opens
 on the last tab used, and LB / RB (← / → on a keyboard, or a click) switch tabs. Other options:
 
-- `cardOption: { label, value, cycle }`: a setting row on the card that X changes (the swing's Easy / Pro).
+- `difficulty`: the swing's Easy / Pro (see "Difficulty levels" above).
+- `cardOption: { label, value, cycle }`: a non-difficulty setting row on the card that X changes.
 - `scoreless: true`: no clock, score or best (Free swing). End it with `cancelActivity()`.
 - `decimals: 1`: a points score with a decimal (Swing Jump's metres).
 

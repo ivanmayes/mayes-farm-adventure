@@ -12,6 +12,7 @@ import { player } from '../../player/motor'
 import { sfx } from '../../audio/sfx'
 import { STEER_CONTROLS } from './controls'
 import { registerGameState } from '../../debug/testHooks'
+import { BOUNCE_DIFFICULTY } from './assist'
 
 /** Heights above the mat, metres. */
 // Playtest (2026-12-06): with ten stars up to 5.4 m, any order and a 0.9 m reach, everyone
@@ -43,6 +44,7 @@ export function registerSkyStars(hm: Heightmap): () => void {
   // The stars a player can see, for bots that play like one (tests/dogfood/).
   const offState = registerGameState('skyStars', () => skyStars.list.map((s) => ({ x: +s.x.toFixed(2), y: +s.y.toFixed(2), z: +s.z.toFixed(2), got: s.got })))
   const off = registerActivity({
+    difficulty: BOUNCE_DIFFICULTY,
     id: 'sky-stars',
     name: 'Sky stars',
     blurb: 'Catch the ten stars in order, lowest first. Finish fast for bonus points.',

@@ -16,7 +16,7 @@ import { aimState } from '../games/aim'
  * The rock games' pieces at the big pond (logic in src/games/rocks): two rock
  * piles, can posts along the north edge, a floating log, three floating
  * rings that flash when a skip goes through, a red buoy, the help sign and the
- * skip board, a painted plank with each player's bests.
+ * skip board, a painted plank with each player's bests on the level the help sign is on.
  */
 
 const mat = {
@@ -46,6 +46,7 @@ export function RockPond({ hm }: { hm: Heightmap }) {
     thrown: rockHand.thrown,
     last: rockHand.last,
     board: boardRows().slice(0, 6).map((r) => ({ name: r.name, ...r.best })),
+    boardLevel: useRockAssist.getState().level,
   })), [])
 
   useFrame((_, rawDt) => {
@@ -190,6 +191,12 @@ function drawBoard(g: CanvasRenderingContext2D, W: number, H: number, rows: Boar
   g.textAlign = 'left'
   g.font = `900 ${H * 0.13}px ${FONT}`
   g.fillText('Skip board', W * 0.05, H * 0.11)
+  // Which level's board this is (the one the help sign is on).
+  g.textAlign = 'right'
+  g.fillStyle = '#ffd27a'
+  g.font = `900 ${H * 0.09}px ${FONT}`
+  g.fillText(rockAssist().name, W * 0.96, H * 0.11)
+  g.textAlign = 'left'
   const cols = [['Skips', 'throw'], ['Skip it', 'skipIt'], ['Cans', 'cans'], ['Splash', 'splash']] as const
   const x0 = W * 0.42, cw = (W * 0.56) / cols.length
   g.font = `800 ${H * 0.058}px ${FONT}`
