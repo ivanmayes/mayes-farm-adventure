@@ -1,6 +1,7 @@
 import { useLayoutEffect, useMemo, useRef } from 'react'
 import { useGLTF } from '@react-three/drei'
 import * as THREE from 'three'
+import { makeRockMaterial } from './rockMaterial'
 import type { Heightmap } from '../terrain/heightmap'
 import { sampleHeight, slopeDegrees } from '../terrain/heightmap'
 import { mulberry32 } from '../world/geometry'
@@ -90,7 +91,7 @@ export function Bluffs({ hm }: { hm: Heightmap }) {
       const m = models.get(n)!
       // The kit's rock texture is dark green moss; Ozark limestone is pale grey, so
       // keep the kit's chiselled shape and colour it per rock instead.
-      const material = new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0, flatShading: true })
+      const material = makeRockMaterial({ moss: 0.55 })
       return { geometry: unitRock(m.mid[0].geometry), material }
     })
   }, [scene])

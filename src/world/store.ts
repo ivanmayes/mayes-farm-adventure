@@ -12,7 +12,7 @@ import type { StuckReason } from '../vehicles/sim'
 export type CameraMode = 'walk' | 'free' | 'tour'
 
 /** What the character is doing, shown in the HUD. */
-export type PlayerStatus = 'idle' | 'walking' | 'jogging' | 'sprinting' | 'crouching' | 'jumping' | 'falling' | 'wading' | 'swimming' | 'flying' | 'emote' | 'driving' | 'burrowing' | 'scurrying' | 'digging'
+export type PlayerStatus = 'idle' | 'swinging' | 'walking' | 'jogging' | 'sprinting' | 'crouching' | 'jumping' | 'falling' | 'wading' | 'swimming' | 'flying' | 'emote' | 'driving' | 'burrowing' | 'scurrying' | 'digging'
 
 interface WorldState {
   heightmap: Heightmap | null

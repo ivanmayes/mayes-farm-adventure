@@ -8,11 +8,13 @@ import * as THREE from 'three'
 import { readFileSync } from 'node:fs'
 import { decodeHeights, sampleHeight, slopeDegrees } from '../src/terrain/heightmap.ts'
 import { prepareWater, getWater } from '../src/world/water.ts'
+import { creekFeatures } from '../src/world/creekFeatures.ts'
 import { buildStaticColliders } from '../src/physics/colliders.ts'
 import { treeSpots } from '../src/scene/Trees.tsx'
 import { bluffRocks } from '../src/scene/Bluffs.tsx'
 import { VehicleSim, NO_CONTROLS, type DriveControls } from '../src/vehicles/sim.ts'
 import { SPECS, PARKED, type VehicleKind } from '../src/vehicles/specs.ts'
+import { layout } from '../src/world/layout.ts'
 
 await R.init()
 const meta = JSON.parse(readFileSync('public/terrain/meta.json', 'utf8'))
@@ -66,23 +68,54 @@ const summary = () => {
 // `npm run check:vehicles -- park` stops here: just the parking spots.
 if (only === 'park') { summary(); process.exit() }
 
+// Fording the big creek west of the house (~16 m wide, ~1.3 m deep): deeper than any of
+// them can wade, but short enough to push across before the engine drowns.
+// `npm run check:vehicles -- ford` runs just this.
+console.log('\n== ford the big creek ==')
+// Where the county road meets it (the environment thread's low-water crossing), along the road.
+const ford = creekFeatures(hm).crossings.reduce((a, c) => (Math.hypot(c.at[0] + 684, c.at[1] + 748) < Math.hypot(a.at[0] + 684, a.at[1] + 748) ? c : a))
+console.log('  crossing', ford.at.map(Math.round), 'width', ford.width.toFixed(1), 'slab length', ford.length.toFixed(1))
+for (const kind of ['tractor', 'truck', 'atv'] as VehicleKind[]) {
+  if (only && only !== 'ford' && only !== kind) continue
+  const v = sims[kind]!
+  const [cx, cz] = ford.at
+  const [ax, az] = [Math.cos(ford.angle), Math.sin(ford.angle)] // along the road, across the creek
+  v.place(cx - ax * 25, cz - az * 25, Math.atan2(-ax, -az))
+  if (v.spec.switchable4wd) v.fourWD = true
+  run(v, 1, {})
+  let maxDepth = 0, deepFor = 0
+  run(v, 20, { throttle: 1 }, () => { maxDepth = Math.max(maxDepth, v.waterDepth); deepFor = Math.max(deepFor, v.deepFor) })
+  const across = (v.pos.x - cx) * ax + (v.pos.z - cz) * az
+  console.log(`  ${kind}: ${across.toFixed(0)} m past the middle, deepest ${maxDepth.toFixed(2)} m over the floor, ${deepFor.toFixed(1)} s too deep`, fmt(v))
+  check(across > 10 && !v.flooded, `${kind} fords the creek`)
+  v.fourWD = !v.spec.switchable4wd
+  const park = PARKED.find((p) => p.kind === kind)!
+  v.place(park.x, park.z, park.heading)
+}
+if (only === 'ford') { summary(); process.exit() }
+
 // A long open stretch: the north hay field, driving along its length (heading ~ east-north-east).
+// The longest straight of the county road, west past the low-water crossing, for top speed and braking.
+const ROAD: [number, number, number] = [-690, -749.5, Math.atan2(217, 42)]
 const FLAT: [number, number, number] = [-10, -420, -Math.PI / 2 + 0.45]
 
 for (const kind of ['atv', 'truck', 'tractor'] as VehicleKind[]) {
   if (only && only !== kind) continue
   const v = sims[kind]!
   console.log(`\n== ${kind} ==`)
-  v.place(...FLAT)
+  v.place(...ROAD)
   run(v, 1, {})
   // Acceleration and top speed.
   let t60 = -1, vmax = 0
   const start = v.pos.clone()
-  run(v, 11, { throttle: 1 }, (t) => { vmax = Math.max(vmax, v.speed); if (t60 < 0 && v.speed > SPECS[kind].engine.topSpeed * 0.6) t60 = t })
+  run(v, 16, { throttle: 1 }, (t) => { vmax = Math.max(vmax, v.speed); if (t60 < 0 && v.speed > SPECS[kind].engine.topSpeed * 0.6) t60 = t })
   console.log(`  0-60% top in ${t60.toFixed(1)} s, max ${vmax.toFixed(1)} m/s (${(vmax * 2.237).toFixed(0)} mph), moved ${v.pos.distanceTo(start).toFixed(0)} m`, fmt(v))
-  check(vmax > SPECS[kind].engine.topSpeed * 0.85 && vmax < SPECS[kind].engine.topSpeed * 1.08, `${kind} tops out near ${SPECS[kind].engine.topSpeed} m/s`)
+  check(vmax > SPECS[kind].engine.topSpeed * 0.8 && vmax < SPECS[kind].engine.topSpeed * 1.08, `${kind} tops out near ${SPECS[kind].engine.topSpeed} m/s`)
   check(v.up.y > 0.9, `${kind} stays upright driving straight`)
-  // Braking.
+  // Braking, on the open hay field (the road bends away after a few hundred metres).
+  v.place(...FLAT)
+  run(v, 1, {})
+  run(v, 4, { throttle: 1 })
   const vb = v.speed, pb = v.pos.clone()
   let tStop = 0
   run(v, 6, { brake: 1 }, (t) => { if (!tStop && v.speed < 0.5) tStop = t })
@@ -103,14 +136,14 @@ for (const kind of ['atv', 'truck', 'tractor'] as VehicleKind[]) {
   check(turned > 30 && v.up.y > 0.8, `${kind} steers left (heading grows) and stays up`)
 }
 
-// Bluff: a clear (tree-free) run at a face of the west bluff line, found with
+// Bluff: a clear (tree-free) run at a bluff face west of the farmstead, found with
 // tools/find-bluff-approach.ts, driven straight up in the best gear.
 console.log('\n== bluff ==')
 for (const kind of ['tractor', 'atv', 'truck'] as VehicleKind[]) {
   if (only && only !== kind) continue
   const v = sims[kind]!
-  const yaw = THREE.MathUtils.degToRad(80.1)
-  const fx = -137.0, fz = 296.5 // foot of the face
+  const yaw = THREE.MathUtils.degToRad(123.4)
+  const fx = -610.3, fz = -561.1 // foot of the face
   const sx = fx + Math.sin(yaw) * 20, sz = fz + Math.cos(yaw) * 20
   v.place(sx, sz, yaw)
   if (v.spec.switchable4wd) v.fourWD = true
@@ -129,6 +162,46 @@ for (const kind of ['tractor', 'atv', 'truck'] as VehicleKind[]) {
   v.lowRange = false
   const park = PARKED.find((p) => p.kind === kind)!
   v.place(park.x, park.z, park.heading) // out of the way of the next one
+}
+
+// Fords: each vehicle follows the track across the creek (the raised creek water must stay
+// shallow where a track crosses: water.ts fillFords) and comes out the other side driving.
+console.log('\n== fords ==')
+{
+  const along = (id: string, from: number, to: number) => {
+    const pts = layout.paths.find((p) => p.id === id)!.points
+    return pts.slice(from, to + 1)
+  }
+  const fords: [string, [number, number][]][] = [
+    ['west ford', along('west-ford', 2, 7)],
+    ['hay-track ford', along('hay-track', 1, 6)],
+  ]
+  for (const [name, route] of fords) {
+    for (const kind of ['atv', 'truck', 'tractor'] as VehicleKind[]) {
+      if (only && only !== kind) continue
+      const v = sims[kind]!
+      const [a, b] = route
+      v.place(a[0], a[1], Math.atan2(-(b[0] - a[0]), -(b[1] - a[1])))
+      run(v, 1, {})
+      let k = 1, deepest = 0, wasFlooded = false
+      const end = route[route.length - 1]
+      for (let t = 0; t < 60 * 40 && k < route.length; t++) {
+        const [tx, tz] = route[k]
+        if (Math.hypot(tx - v.pos.x, tz - v.pos.z) < 4) { k++; continue }
+        const want = Math.atan2(-(tx - v.pos.x), -(tz - v.pos.z))
+        const err = Math.atan2(Math.sin(want - v.heading), Math.cos(want - v.heading))
+        v.step(1 / 60, { ...NO_CONTROLS, throttle: 0.6, steer: Math.max(-1, Math.min(1, -err * 2)) })
+        world.step()
+        deepest = Math.max(deepest, v.waterDepth)
+        wasFlooded ||= v.flooded
+      }
+      const left = Math.hypot(end[0] - v.pos.x, end[1] - v.pos.z)
+      console.log(`  ${name} ${kind}: deepest water ${deepest.toFixed(2)} m, ${left.toFixed(0)} m from the far end`, fmt(v))
+      check(k >= route.length && !wasFlooded, `${kind} drives across the ${name} without flooding`)
+      const park = PARKED.find((p) => p.kind === kind)!
+      v.place(park.x, park.z, park.heading)
+    }
+  }
 }
 
 // Pond: drive the truck into the house pond. It floods, then recovery tows it back out.

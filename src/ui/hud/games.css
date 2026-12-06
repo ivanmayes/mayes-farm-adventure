@@ -177,6 +177,12 @@ button.minigame-key:hover {
   font-weight: 900;
 }
 
+.minigame-result-note {
+  margin-bottom: 4px;
+  font-size: 18px;
+  font-weight: 900;
+}
+
 .minigame-result-hint {
   margin-top: 8px;
   font-size: 13px;
@@ -322,4 +328,60 @@ button.minigame-key:hover {
 .hud .minigame-card-buttons button:focus-visible {
   outline: 2px solid var(--gold-bright);
   outline-offset: 2px;
+}
+
+/* Grouped games (one ring, several modes): a tab per game, LB / RB or the arrow keys switch. */
+.minigame-card-tabs {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: -4px 0 12px;
+}
+.minigame-card-tabs .keycap {
+  min-width: 26px;
+  height: 22px;
+  font-size: 11px;
+}
+.hud .minigame-card-tab {
+  flex: 1;
+  padding: 6px 4px;
+  border: 0;
+  border-radius: 10px;
+  background: rgb(246 241 228 / 0.1);
+  color: var(--cream-soft);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 900;
+  cursor: pointer;
+}
+.hud .minigame-card-tab.is-on {
+  background: var(--gold);
+  color: var(--umber);
+}
+
+/* A setting X changes (Easy / Pro). */
+.hud .minigame-card-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  margin-top: 12px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 12px;
+  background: rgb(246 241 228 / 0.1);
+  color: var(--cream);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 800;
+  text-align: left;
+  cursor: pointer;
+}
+.minigame-card-option strong {
+  color: var(--gold-bright);
+}
+.minigame-card-option .keycap {
+  min-width: 22px;
+  height: 22px;
+  font-size: 12px;
 }

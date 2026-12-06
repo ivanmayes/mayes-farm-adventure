@@ -5,7 +5,7 @@
  * then tuned by feel with `npm run check:vehicles`.
  */
 
-export type VehicleKind = 'atv' | 'truck' | 'pickup' | 'flatbed' | 'tractor'
+export type VehicleKind = 'atv' | 'utv' | 'truck' | 'pickup' | 'flatbed' | 'tractor'
 
 export interface WheelSpec {
   /** Where the suspension is mounted on the chassis (the wheel centre at full droop is `rest` below). */
@@ -106,6 +106,40 @@ const BASE_SPECS: Record<Exclude<VehicleKind, 'pickup' | 'flatbed'>, VehicleSpec
     camera: { dist: 5.5, height: 2.0 },
     reach: 2.2,
   },
+  // A side-by-side (Ivan's photos: a green UTV down on the creek gravel bars). Heavier and
+  // steadier than the four-wheeler, slower, with switchable 4WD and a bench for two.
+  utv: {
+    kind: 'utv',
+    name: 'Side-by-side',
+    mass: 820,
+    com: [0, 0.5, 0.1],
+    inertia: [420, 480, 200],
+    boxes: [
+      [0, 0.72, 0.05, 0.68, 0.22, 1.4], // frame, floor, hood, bed
+      [0, 1.55, 0.05, 0.66, 0.5, 0.62], // roll cage
+    ],
+    wheels: [
+      { x: -0.6, y: 0.62, z: 0.98, radius: 0.33, width: 0.26, steer: true, drive: 'awd' },
+      { x: 0.6, y: 0.62, z: 0.98, radius: 0.33, width: 0.26, steer: true, drive: 'awd' },
+      { x: -0.6, y: 0.62, z: -0.98, radius: 0.33, width: 0.28, steer: false, drive: 'always' },
+      { x: 0.6, y: 0.62, z: -0.98, radius: 0.33, width: 0.28, steer: false, drive: 'always' },
+    ],
+    suspension: { rest: 0.32, travel: 0.2, stiffness: 30, compression: 2.6, relaxation: 3.2, maxForce: 26000 },
+    engine: { maxForce: 6500, power: 32_000, topSpeed: 13, reverseSpeed: 5, coastBrake: 900 },
+    switchable4wd: true,
+    brakeForce: 7000,
+    handbrakeForce: 6500,
+    steerMax: 0.6,
+    steerRate: 2.6,
+    steerFadeSpeed: 8,
+    grip: 1.05,
+    sideStiffness: 1.0,
+    wadeDepth: 0.5,
+    seat: [-0.32, 0.98, -0.15],
+    exit: [-1.4, 0, 0],
+    camera: { dist: 6.5, height: 2.4 },
+    reach: 2.6,
+  },
   truck: {
     kind: 'truck',
     name: 'Old farm truck',
@@ -155,6 +189,7 @@ const BASE_SPECS: Record<Exclude<VehicleKind, 'pickup' | 'flatbed'>, VehicleSpec
       [-0.92, 1.35, -0.75, 0.3, 0.25, 0.55], // rear fenders
       [0.92, 1.35, -0.75, 0.3, 0.25, 0.55],
       [0, 0.95, -2.1, 0.55, 0.25, 0.75], // hay spear on the three-point hitch
+      [0, 1.3, 2.8, 0.95, 0.3, 0.35], // loader bucket (carried off the ground)
     ],
     wheels: [
       { x: -0.82, y: 0.85, z: 1.55, radius: 0.48, width: 0.3, steer: true, drive: 'awd' },
@@ -218,10 +253,12 @@ export const SPECS: Record<VehicleKind, VehicleSpec> = {
 /**
  * Where each one is parked when the farm loads: x, z, heading in radians (0 = facing north, -z).
  * All in a row on the open grass west of the house, by the end of the driveway, facing north
+ * (the UTV and ATV backed up to the pole shed, facing south)
  * with a clear run ahead (checked by `npm run check:vehicles -- park`).
  */
 export const PARKED: { kind: VehicleKind; x: number; z: number; heading: number }[] = [
-  { kind: 'atv', x: -146, z: -538, heading: 0 },
+  { kind: 'utv', x: -141.5, z: -538, heading: Math.PI }, // backed up to the pole shed, nose to the yard
+  { kind: 'atv', x: -146.5, z: -538, heading: Math.PI },
   { kind: 'pickup', x: -153, z: -538, heading: 0 },
   { kind: 'truck', x: -160, z: -538, heading: 0 },
   { kind: 'flatbed', x: -167, z: -538, heading: 0 },

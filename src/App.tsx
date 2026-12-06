@@ -9,11 +9,12 @@ import { Forest } from './scene/Forest'
 import { Understory } from './scene/Understory'
 import { treeSpots } from './scene/Trees'
 import { Animals } from './scene/Animals'
+import { Wildlife } from './wildlife/Wildlife'
 import { Mist } from './scene/Mist'
 import { Props } from './scene/Props'
+import { FarmDetails } from './scene/FarmDetails'
 import { Fireflies } from './scene/Fireflies'
 import { Water } from './scene/Water'
-import { Paths } from './scene/Paths'
 import { Fences } from './scene/Fences'
 import { CreekDetails } from './scene/CreekDetails'
 import { WoodsFloor } from './scene/WoodsFloor'
@@ -22,9 +23,15 @@ import { Ambience } from './audio/Ambience'
 import { Bluffs, bluffRocks } from './scene/Bluffs'
 import { Buildings } from './scene/Buildings'
 import { Trampolines } from './scene/Trampoline'
+import { RangeScene } from './games/range/RangeScene'
+import { RockPond } from './scene/RockPond'
 import { Games } from './games/Games'
+import { Drone } from './games/drone/Drone'
+import { Swing } from './games/swing/Swing'
 import { MoleView } from './games/mole/MoleView'
 import { Fields } from './scene/Fields'
+import { Grass } from './scene/Grass'
+import { Entrance } from './scene/Entrance'
 import { Atmosphere } from './scene/Atmosphere'
 import { Physics } from '@react-three/rapier'
 import { CameraRig } from './controls/CameraRig'
@@ -37,7 +44,7 @@ import { prepareWater } from './world/water'
 import { levelBuildingPads } from './world/pads'
 import { Hud, hudReadout } from './ui/Hud'
 import { NavProbe } from './ui/hud/nav'
-import { TestHooks, TEST_MODE, PERF_MODE } from './debug/testHooks'
+import { TestHooks, TEST_MODE, PERF_MODE, OFF } from './debug/testHooks'
 import { PerfOverlay } from './debug/PerfOverlay'
 import { LoadingScreen, LoadProbe } from './ui/LoadingScreen'
 
@@ -48,10 +55,12 @@ function Readout({ hm }: { hm: Heightmap }) {
   const acc = useRef(0)
   useFrame((_, dt) => {
     acc.current += dt
-    if (acc.current < 0.2 || !hudReadout.el) return
+    if (acc.current < 0.2) return
     acc.current = 0
-    // Handy when checking performance from the browser console.
+    // Handy when checking performance from the browser console, and tools/perf.mjs waits for it,
+    // so set it even when the HUD has no readout to write to.
     ;(window as unknown as { renderInfo: unknown }).renderInfo = { ...gl.info.render, fps: Math.round(1 / dt) }
+    if (!hudReadout.el) return
     const m = player.motor
     const onFoot = useWorld.getState().mode === 'walk' ? m : null
     const { x, y, z } = onFoot ? onFoot.pos : camera.position
@@ -73,26 +82,33 @@ function World({ hm }: { hm: Heightmap }) {
       <Terrain hm={hm} />
       <Bluffs hm={hm} />
       <Water hm={hm} />
-      <Paths hm={hm} />
       <Fences hm={hm} />
       <CreekDetails hm={hm} />
       <Fields hm={hm} />
+      {!OFF.has('grass') && <Grass hm={hm} />}
       <Forest hm={hm} />
       <Understory hm={hm} />
       <WoodsFloor hm={hm} />
       <FallingLeaves hm={hm} />
       <Ambience hm={hm} />
-      <Animals hm={hm} />
+      {!OFF.has('animals') && <Animals hm={hm} />}
+      {!OFF.has('wildlife') && <Wildlife hm={hm} />}
       <Props hm={hm} />
+      <Entrance hm={hm} />
+      <FarmDetails hm={hm} />
       <Mist hm={hm} />
       <Fireflies hm={hm} />
       <Buildings hm={hm} />
       <Trampolines hm={hm} />
+      <RangeScene hm={hm} />
+      <RockPond hm={hm} />
       <InputPump />
       <Physics gravity={[0, -9.81, 0]}>
         <Player hm={hm} />
         <Vehicles hm={hm} />
         <Games hm={hm} />
+        <Drone hm={hm} />
+        <Swing hm={hm} />
         <MoleView hm={hm} />
       </Physics>
       <CameraRig hm={hm} />

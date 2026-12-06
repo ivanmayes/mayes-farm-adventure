@@ -15,6 +15,20 @@
     "easting": 441852.50645061233,
     "northing": 3992036.892053377
   },
-  "treeGrid": 600,
-  "groundGrid": 1200
+  "treeGrid": 1200,
+  "groundGrid": 1200,
+  "bare": {
+    "x0": -740,
+    "z0": -960,
+    "cell": 2,
+    "width": 720,
+    "depth": 960
+  },
+  "creekbed": {
+    "x0": -740,
+    "z0": -960,
+    "cell": 2,
+    "width": 720,
+    "depth": 960
+  }
 }

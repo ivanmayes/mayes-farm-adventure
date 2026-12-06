@@ -1,0 +1,115 @@
+import * as THREE from 'three'
+
+/**
+ * Long hair that swings. Characters whose GLB has the bones hair_01, hair_02, hair_03, hair_end
+ * (a chain under Head, see scripts/blender/kids/hairbones.mjs) get a small rope simulation: three
+ * points that want to hang where the hair hangs in the rest pose, lag behind the head, and can
+ * swing away from the back but never through it. Characters without those bones: update() is a no-op.
+ * Call update(dt) after the animation mixer and after the model has been placed in the world.
+ */
+const STIFF = [90, 60, 45] // pull back to the hanging shape (1/s^2), softer towards the tips
+const DAMP = 4.5 // 1/s
+const MAX_DT = 1 / 30
+const MARGIN = 0.012 // keep the hair this far (m) behind the back plane
+
+export function createHairSpring(model: THREE.Object3D) {
+  const names = ['hair_01', 'hair_02', 'hair_03', 'hair_end']
+  const bones = names.map((n) => model.getObjectByName(n))
+  const spine0 = model.getObjectByName('spine_03')
+  const pelvis0 = model.getObjectByName('pelvis')
+  if (bones.some((b) => !b) || !spine0 || !pelvis0) return { update: (_dt: number) => {}, reset: () => {} }
+  const b = bones as THREE.Object3D[]
+  const spine: THREE.Object3D = spine0
+  const pelvis: THREE.Object3D = pelvis0
+
+  model.updateWorldMatrix(true, true)
+  const rootInv = new THREE.Matrix4().copy(model.matrixWorld).invert()
+  const rootQ = new THREE.Quaternion()
+  const rootS = new THREE.Vector3()
+  model.matrixWorld.decompose(new THREE.Vector3(), rootQ, rootS)
+  // Rest shape in the model's own frame.
+  const restLocalQ = b.slice(0, 3).map((x) => x.quaternion.clone())
+  const restP = b.map((x) => x.getWorldPosition(new THREE.Vector3()).applyMatrix4(rootInv))
+  const restOff = restP.map((p) => p.clone().sub(restP[0]))
+  const len = restOff.map((_, k) => (k === 0 ? 0 : restP[k].distanceTo(restP[k - 1])))
+  // The back: a plane through the nape that tilts with the chest. No point may go in front of it.
+  const spineQ0 = spine.getWorldQuaternion(new THREE.Quaternion())
+  const spineP0 = spine.getWorldPosition(new THREE.Vector3())
+  const backWorld0 = new THREE.Vector3(0, 0, -1).applyQuaternion(rootQ)
+  const backLocal = backWorld0.clone().applyQuaternion(spineQ0.clone().invert())
+  const depth = b.map((x) => x.getWorldPosition(new THREE.Vector3()).sub(spineP0).dot(backWorld0) / rootS.x)
+
+  const p = restP.map(() => new THREE.Vector3())
+  const v = restP.map(() => new THREE.Vector3())
+  let ready = false
+  const t = {
+    a: new THREE.Vector3(), q: new THREE.Quaternion(), s: new THREE.Vector3(), pos: new THREE.Vector3(), target: new THREE.Vector3(), pred: new THREE.Vector3(),
+    back: new THREE.Vector3(), sp: new THREE.Vector3(), sq: new THREE.Quaternion(), cur: new THREE.Vector3(), want: new THREE.Vector3(),
+    qd: new THREE.Quaternion(), bw: new THREE.Quaternion(), pw: new THREE.Quaternion(), child: new THREE.Vector3(),
+  }
+
+  function update(dtRaw: number) {
+    const dt = Math.min(dtRaw, MAX_DT)
+    for (let k = 0; k < 3; k++) b[k].quaternion.copy(restLocalQ[k])
+    b[0].parent!.updateWorldMatrix(true, false)
+    spine.updateWorldMatrix(true, false)
+    for (const x of b) x.updateWorldMatrix(false, false)
+    model.matrixWorld.decompose(t.pos, t.q, t.s)
+    const scale = t.s.x
+    t.a.setFromMatrixPosition(b[0].matrixWorld)
+    spine.matrixWorld.decompose(t.sp, t.sq, t.s)
+    t.back.copy(backLocal).applyQuaternion(t.sq)
+    // Tilt the plane to the line from the nape down to the small of the back, which is what the
+    // back really does; the chest bone alone bows much further in a sprint.
+    pelvis.updateWorldMatrix(true, false)
+    t.want.setFromMatrixPosition(pelvis.matrixWorld).addScaledVector(t.back, depth[0] * scale).sub(t.a).normalize()
+    t.back.addScaledVector(t.want, -t.back.dot(t.want)).normalize()
+
+    const jumped = !ready || p[0].distanceToSquared(t.a) > 1
+    p[0].copy(t.a)
+    for (let k = 1; k < 4; k++) {
+      t.target.copy(restOff[k]).multiplyScalar(scale).applyQuaternion(t.q).add(t.a)
+      if (jumped || dt <= 0) {
+        if (jumped) { p[k].copy(t.target); v[k].set(0, 0, 0) }
+        continue
+      }
+      // spring to the hanging shape, with damping
+      v[k].addScaledVector(t.pred.copy(t.target).sub(p[k]), STIFF[k - 1] * dt)
+      v[k].multiplyScalar(Math.exp(-DAMP * dt))
+      t.pred.copy(p[k]).addScaledVector(v[k], dt)
+      // keep the lock's length
+      t.cur.copy(t.pred).sub(p[k - 1])
+      const l = t.cur.length() || 1
+      t.pred.copy(p[k - 1]).addScaledVector(t.cur, (len[k] * scale) / l)
+      // stay behind the back
+      // (measured from the nape, so a bowed head does not shove the hair out behind)
+      const d = t.cur.copy(t.pred).sub(t.a).dot(t.back)
+      const min = (depth[k] - depth[0] + MARGIN) * scale
+      if (d < min) {
+        t.pred.addScaledVector(t.back, min - d)
+        t.cur.copy(t.pred).sub(p[k - 1])
+        const l2 = t.cur.length() || 1
+        t.pred.copy(p[k - 1]).addScaledVector(t.cur, (len[k] * scale) / l2)
+      }
+      v[k].copy(t.pred).sub(p[k]).divideScalar(dt)
+      p[k].copy(t.pred)
+    }
+    ready = true
+
+    // Aim each bone at the next point.
+    for (let k = 0; k < 3; k++) {
+      const bone = b[k]
+      bone.updateWorldMatrix(false, false)
+      t.child.copy(b[k + 1].position).applyMatrix4(bone.matrixWorld)
+      t.cur.copy(t.child).sub(p[k]).normalize()
+      t.want.copy(p[k + 1]).sub(p[k]).normalize()
+      t.qd.setFromUnitVectors(t.cur, t.want)
+      bone.matrixWorld.decompose(t.pos, t.bw, t.s)
+      bone.parent!.matrixWorld.decompose(t.pos, t.pw, t.s)
+      bone.quaternion.copy(t.pw.invert()).multiply(t.qd).multiply(t.bw)
+      bone.updateMatrix()
+      bone.updateWorldMatrix(false, false)
+    }
+  }
+  return { update, reset: () => { ready = false } }
+}

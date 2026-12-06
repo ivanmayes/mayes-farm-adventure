@@ -9,20 +9,24 @@
 import type { Heightmap } from '../terrain/heightmap'
 import { sampleHeight } from '../terrain/heightmap'
 import { layout } from './layout'
-import { footprint } from '../scene/Buildings'
+import { buildingScale, footprint } from '../scene/Buildings'
+import { gradeRoads } from './roads'
 
 const BLEND = 7
 
+/** Level the building pads, then grade the roads across (roads.ts), so every caller gets both. */
 export function levelBuildingPads(hm: Heightmap) {
   const { width: W, depth: D, sizeX, sizeZ } = hm.meta
   const cx = sizeX / (W - 1), cz = sizeZ / (D - 1)
   for (const b of layout.buildings) {
-    const half = (footprint[b.kind] * 1.3 * (b.scale ?? 1)) / 2 + 1.5
+    const [sx, , sz] = buildingScale(b)
+    const halfU = (footprint[b.kind] * 1.3 * sx) / 2 + 1.5, halfV = (footprint[b.kind] * 1.3 * sz) / 2 + 1.5
+    const half = Math.max(halfU, halfV)
     const cos = Math.cos(b.rotation), sin = Math.sin(b.rotation)
     // Pad level: average of the footprint.
     let sum = 0, n = 0
-    for (let u = -half; u <= half; u += 2) {
-      for (let v = -half; v <= half; v += 2) {
+    for (let u = -halfU; u <= halfU; u += 2) {
+      for (let v = -halfV; v <= halfV; v += 2) {
         sum += sampleHeight(hm, b.position[0] + u * cos + v * sin, b.position[1] - u * sin + v * cos)
         n++
       }
@@ -36,7 +40,7 @@ export function levelBuildingPads(hm: Heightmap) {
         const ox = -sizeX / 2 + c * cx - b.position[0], oz = -sizeZ / 2 + r * cz - b.position[1]
         // Into the building's frame (rotation about y, matching three's rotation.y).
         const u = ox * cos - oz * sin, v = ox * sin + oz * cos
-        const d = Math.max(Math.abs(u), Math.abs(v)) - half
+        const d = Math.max(Math.abs(u) - halfU, Math.abs(v) - halfV)
         if (d > BLEND) continue
         const t = d <= 0 ? 1 : 1 - (d / BLEND) * (d / BLEND) * (3 - 2 * (d / BLEND))
         const i = r * W + c
@@ -44,4 +48,5 @@ export function levelBuildingPads(hm: Heightmap) {
       }
     }
   }
+  gradeRoads(hm)
 }

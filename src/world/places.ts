@@ -65,23 +65,25 @@ export const PLACES: Place[] = [
   { id: 'trampoline', name: "Amirah's trampoline", kind: 'game', icon: 'chevrons-up', at: [-111, -525], arrive: [-116, -530, 225], discoverRadius: 25,
     blurb: 'Bounce, pump higher, flip and twist. Trick streak, Sky stars, Copy me.', game: { status: 'ready' } },
   // Ivan (2026-12-05): hang it from one of the big broadleaf trees on the east edge of the porch-side lawn.
-  // Tree: treeSpots broadleaf at (-101.0, -517.3), scale 0.98 (from trees.bin; headless scripts must load
-  // hm.treeCover to see it). The seat hangs on its lawn (west) side. Backup: broadleaf (-100.5, -502.4), scale 1.21.
-  { id: 'swing', name: 'Tree swing', kind: 'game', icon: 'tree-deciduous', at: [-103, -518], arrive: [-110, -514, 270], discoverRadius: 25,
-    blurb: 'Coming soon.', game: { status: 'soon' } },
+  // Tree: broadleaf at (-101.0, -517.3) (from trees.bin; headless scripts must load hm.treeCover to see it).
+  // Ivan (2026-12-06): swing away from the trampoline, where there's room: the limb grows north-east, the seat
+  // hangs at (-99.4, -519.2) and swings south-east (src/world/swings.ts). The start ring is 3 m north-east of it.
+  { id: 'swing', name: 'Tree swing', kind: 'game', icon: 'tree-deciduous', at: [-99.4, -519.2], arrive: [-95.2, -524.5, 140], discoverRadius: 25,
+    blurb: 'Pump high, then fly off, or kick your boot at the hay bale. Free swing, Swing Jump, Shoe Kick.', game: { status: 'ready' } },
+  { id: 'targets', name: 'Hay Bale Range', kind: 'game', icon: 'target', at: [-138, -610], arrive: [-138, -604, 0], discoverRadius: 30,
+    blurb: 'Slingshot and foam blaster: cans, bullseyes, balloons. Win a ribbon.', game: { status: 'ready' } },
   // Ivan (2026-12-06): too many games by the house, so the mole lives on the north hay field, south of the county road.
   { id: 'mole', name: 'Molehill', kind: 'game', icon: 'footprints', at: [40, -440], arrive: [50, -452, 40], discoverRadius: 30,
     blurb: 'Be the mole: burrow under the hay field, hunt worms, dig deep. Worm Hunt.', game: { status: 'ready' } },
-  { id: 'targets', name: 'Target range', kind: 'game', icon: 'target', at: [-40, -560], discoverRadius: 30, // PLACEHOLDER
-    blurb: 'Coming soon.', game: { status: 'soon' } },
   { id: 'whack', name: 'Whack-a-mole', kind: 'game', icon: 'hammer', at: [-60, -620], discoverRadius: 30, // PLACEHOLDER
     blurb: 'Coming soon.', game: { status: 'soon' } },
-  { id: 'rocks', name: 'Rock throwing', kind: 'game', icon: 'waves', at: [-140, -150], arrive: [-122, -160, 70], discoverRadius: 30, // PLACEHOLDER
-    blurb: 'Coming soon: skip rocks on the creek.', game: { status: 'soon' } },
+  // West bank of the big pond (Ivan, 2026-12-06): throw east along its 40 m length. Spots in src/games/rocks/layout.ts.
+  { id: 'rocks', name: 'Rock throwing', kind: 'game', icon: 'waves', at: [342, 505], arrive: [338, 505, 270], discoverRadius: 35,
+    blurb: 'Skip flat stones, knock cans off, make big splashes.', game: { status: 'ready' } },
   { id: 'race', name: 'Race start', kind: 'game', icon: 'timer', at: [40, -545], discoverRadius: 30, // PLACEHOLDER
     blurb: 'Coming soon: time trial down the hay track.', game: { status: 'soon' } },
-  { id: 'drone', name: 'Drone course', kind: 'game', icon: 'drone', at: [104, -350], discoverRadius: 40, // PLACEHOLDER
-    blurb: 'Coming soon: fly the rings.', game: { status: 'soon' } },
+  { id: 'drone', name: "Haw's drone pad", kind: 'game', icon: 'drone', at: [95, -455], arrive: [95, -443, 0], discoverRadius: 40,
+    blurb: 'Fly the drone through the rings, down the creek and along the bluff, or pop balloons with foam darts.', game: { status: 'ready' } },
   { id: 'haying', name: 'Haying', kind: 'game', icon: 'tractor', at: [60, -480], discoverRadius: 40, // PLACEHOLDER
     blurb: 'Coming soon: bale the north hay field.', game: { status: 'soon' } },
   { id: 'fishing', name: 'Fishing', kind: 'game', icon: 'fish', at: [350, 505], arrive: [340, 490, 240], discoverRadius: 40, // PLACEHOLDER
@@ -127,6 +129,11 @@ export const GOALS: Goal[] = [
       { text: 'Look out from the west bluff', place: 'west-bluff', radius: 45 },
       { text: 'Find the east pond', place: 'east-pond', radius: 35 },
     ],
+  },
+  {
+    id: 'drone-hop',
+    title: 'Fly the Hay Field Hop',
+    steps: [{ text: "Go to Haw's drone pad", place: 'drone', radius: 10 }],
   },
 ]
 

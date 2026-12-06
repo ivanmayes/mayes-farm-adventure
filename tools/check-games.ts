@@ -128,6 +128,32 @@ check(!getTarget('can')!.up && hits === 1, 'the stone knocks the can down')
 offHit()
 equipTool(null)
 
+// ---- Near-miss pad, shorter aim arcs, a note on the results card ----
+const { segmentHitsTarget } = await import('../src/games/targets.ts')
+const offPad = registerTarget({ id: 'pad-can', kind: 'can', x: 0, y: 0, z: 0, radius: 0.1, height: 0.3, points: 10 })
+const past = (a: THREE.Vector3, b2: THREE.Vector3) => segmentHitsTarget(a, b2, 0)?.target.id === 'pad-can'
+const p0 = new THREE.Vector3(0.2, 0.15, 2), p1 = new THREE.Vector3(0.2, 0.15, -2)
+check(!past(p0, p1), 'a shot 10 cm wide of a can misses')
+getTarget('pad-can')!.hitPad = 0.15
+check(past(p0, p1), '...and hits with a 0.15 m helper pad')
+offPad()
+
+const full = { ...stones(), arc: true }
+equipTool(full)
+updateAim(1 / 60, { aim: true, fireHeld: false, firePressed: false }, hand, look)
+const fullLen = aimState.path.length
+equipTool({ ...full, arcLength: 0.5 })
+updateAim(1 / 60, { aim: true, fireHeld: false, firePressed: false }, hand, look)
+const halfLen = aimState.path.length
+equipTool({ ...full, arcLength: 0 })
+updateAim(1 / 60, { aim: true, fireHeld: false, firePressed: false }, hand, look)
+check(Math.abs(halfLen - Math.ceil(fullLen / 2)) <= 1 && aimState.path.length === 3, `arcLength trims the aim arc (${fullLen} -> ${halfLen}, never under 3: ${aimState.path.length})`)
+equipTool(null)
+
+registerActivity({ id: 'test-note', name: 'Note', blurb: '', scoring: 'points', countdown: 0, resultNote: (r) => `scored ${r.score}` })
+startActivity('test-note'); addPoints(7); finishActivity()
+check(useActivityHud.getState().result?.note === 'scored 7', `a game can add a note to its results card (${useActivityHud.getState().result?.note})`)
+
 // ---- Course ----
 const course = { id: 'test', name: 'Test', gates: [
   { x: 0, z: 0, heading: 0, width: 6, kind: 'gate' as const },
@@ -148,7 +174,7 @@ check(go(0, -45) === 'finish' && cr.done, 'through the last gate finishes')
   const { emitGameEvent } = await import('../src/games/events.ts')
   const { registerTrickStreak } = await import('../src/games/trampoline/trickStreak.ts')
   const { registerSkyStars, skyStars, catchStars, STAR_HEIGHTS } = await import('../src/games/trampoline/skyStars.ts')
-  const { registerCopyMe, copyMe } = await import('../src/games/trampoline/copyMe.ts')
+  const { registerCopyMe, copyMe, WIN_ROUNDS } = await import('../src/games/trampoline/copyMe.ts')
   const { TRAMPOLINES, matTop } = await import('../src/world/trampolines.ts')
   const tr = TRAMPOLINES[0]
   const trick = (name: string, grade: 'clean' | 'wobbly' | 'flop' = 'clean', points = 100) =>
@@ -171,17 +197,20 @@ check(go(0, -45) === 'finish' && cr.done, 'through the last gate finishes')
   const top = matTop(hm, tr)
   check(skyStars.list.length === STAR_HEIGHTS.length, 'sky stars: ten stars over the mat')
   check(catchStars(tr.x + 2, top + 0.1, tr.z) === 0, 'sky stars: nothing caught off to the side')
-  check(catchStars(tr.x, top + 0.1, tr.z) === 1, 'sky stars: hips at 1 m catch the lowest star')
+  check(catchStars(tr.x, top + 0.3, tr.z) === 1, 'sky stars: hips at 1.2 m catch the lowest star')
+  const third = skyStars.list[2]
+  check(catchStars(third.x, third.y - 0.9, third.z) === 0 && !third.got, 'sky stars: out of order does not count (only the lit star)')
   // The higher stars hang round the mat, out of reach from the middle: bouncing straight up misses them.
   const { player } = await import('../src/player/motor.ts')
   const fake = { pos: new THREE.Vector3(tr.x, top, tr.z) }
   player.motor = fake as unknown as typeof player.motor
   run(1, (dt) => { fake.pos.y += 6 * dt })
-  check(activityState().running?.id === 'sky-stars' && skyStars.list.filter((s) => !s.got).length >= 6, 'sky stars: straight up the middle misses the outer stars')
+  check(activityState().running?.id === 'sky-stars' && skyStars.list.filter((s) => !s.got).length >= 8, 'sky stars: straight up the middle misses the outer stars')
   // The game reads the player's motor each tick: steer the fake under each star in turn.
   for (const star of skyStars.list.slice()) { fake.pos.set(star.x, star.y - 0.9, star.z); run(1 / 60) }
   player.motor = null
-  check(activityState().lastResult?.name === 'Sky stars' && skyStars.list.length === 0, 'sky stars: catching the last star finishes, stars cleared')
+  const sky = activityState().lastResult
+  check(sky?.name === 'Sky stars' && skyStars.list.length === 0 && sky.value >= 10 + 50, `sky stars: the last star finishes, seconds left are bonus points (${sky?.value})`)
 
   startActivity('copy-me'); run(3.1)
   check(copyMe.seq.join() === 'Front flip', 'copy me: starts with one trick')
@@ -189,7 +218,31 @@ check(go(0, -45) === 'finish' && cr.done, 'through the last gate finishes')
   check(copyMe.round === 1 && copyMe.seq.length === 2 && copyMe.letters === 0, 'copy me: plain bounce ignored, landing it adds a round')
   for (let i = 0; i < 5; i++) trick('Seat drop')
   check(activityState().lastResult?.name === 'Copy me' && activityState().lastResult?.value === 1 && copyMe.letters === 5, 'copy me: five misses spell TRAMP and end it')
+  // A good player wins at WIN_ROUNDS: one letter on the way, so 10 rounds + 2 x 4 letters left.
+  startActivity('copy-me'); run(3.1)
+  trick('Seat drop')
+  for (let r = 0; r < WIN_ROUNDS && activityState().running; r++) for (const name of copyMe.seq.slice()) trick(name)
+  check(activityState().running === null && activityState().lastResult?.value === WIN_ROUNDS + 8 && activityState().lastResult?.completed === true, `copy me: ${WIN_ROUNDS} rounds wins, with 2 points per letter left (${activityState().lastResult?.value})`)
   offs.forEach((o) => o())
+}
+
+// ---- Every game in the catalog: nothing to shoot or throw before "Go!" ----
+// onStart runs when the countdown begins, not at Go, and the player can move then. A game that
+// equips its tool in onStart lets kids knock targets down for no points; equip it in the first onTick.
+{
+  equipTool(null)
+  const { registerCatalog } = await import('../src/games/catalog.ts')
+  const { listActivities } = await import('../src/games/activities.ts')
+  const offCatalog = registerCatalog(hm)
+  for (const spec of listActivities()) {
+    if (spec.id.startsWith('test-')) continue
+    startActivity(spec.id)
+    if (activityState().running?.phase === 'countdown') {
+      check(aimState.tool === null, `${spec.id}: no tool in hand during the countdown (equip it in onTick, not onStart)`)
+    }
+    cancelActivity()
+  }
+  offCatalog()
 }
 
 console.log(failed ? `${failed} failed` : 'all passed')

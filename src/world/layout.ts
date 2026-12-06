@@ -13,6 +13,7 @@
  * them from photos.
  */
 import boundaryJson from './farm-boundary.json'
+import { FIELD_FENCES } from './fieldFences'
 import creeksJson from './creeks.json'
 
 export type Vec2 = [x: number, z: number]
@@ -33,7 +34,7 @@ export interface Field {
   bales?: number
 }
 
-export type BuildingKind = 'farmhouse' | 'barn' | 'silo' | 'shed' | 'grainBin' | 'coop'
+export type BuildingKind = 'farmhouse' | 'barn' | 'silo' | 'shed' | 'grainBin' | 'coop' | 'poleShed'
 
 export interface Building {
   id: string
@@ -41,6 +42,10 @@ export interface Building {
   position: Vec2
   rotation: number
   scale?: number
+  /** Real wall footprint in metres, [width (local x), length (local z)]; stretches the model to fit. */
+  size?: [number, number]
+  /** Roof colour seen from above (sharp aerial), when it differs from the model's default. */
+  roof?: string
 }
 
 export interface Pond {
@@ -56,6 +61,8 @@ export interface Path {
   width: number
   kind: 'gravel' | 'dirt' | 'paved' | 'track'
   fenced?: boolean
+  /** How it crosses a creek: a concrete low-water slab (default) or a natural gravel ford. */
+  ford?: 'slab' | 'gravel'
 }
 
 export interface Creek {
@@ -82,7 +89,9 @@ export interface FarmLayout {
 }
 
 /** Catchment (m²) above which a drainage line holds visible water. */
-export const CREEK_WATER_FLOW = 900_000
+// Lowered from 900k (2026-12-06): Ivan saw the creeks go dry where they hold water in real life.
+// Small creeks start as a narrow, shallow trickle that fades in (world/water.ts).
+export const CREEK_WATER_FLOW = 400_000
 /** Catchment above which a drainage line gets a band of streamside trees. */
 export const CREEK_TREE_FLOW = 250_000
 
@@ -97,16 +106,23 @@ export const layout: FarmLayout = {
     { id: 'southwest-pasture', center: [-160, 560], size: [260, 140], rotation: 0.1, crop: 'pasture', surface: false, bales: 5 },
   ],
 
-  // Positions traced from the USGS aerial (data/usgs-aerial-*.jpg), ~2 m accuracy.
-  // Which building is which is our best reading of the photo (A-F on
-  // farmstead-buildings.png); shapes are still placeholders.
+  // Footprints, headings and roof colours traced from the sharp aerial (0.4 m mosaic, 2026-12-06).
+  // Shapes are still the placeholder models, stretched to the real footprint.
   buildings: [
-    { id: 'barn', kind: 'barn', position: [-164, -599], rotation: Math.PI / 2 - 0.15, scale: 0.75 }, // A: grey roof, gravel pad
-    { id: 'house', kind: 'farmhouse', position: [-129, -521], rotation: 0.15 }, // B: in the yard trees
-    { id: 'shop', kind: 'shed', position: [-74, -537], rotation: 0.3, scale: 0.55 }, // C
-    { id: 'shed', kind: 'coop', position: [-189, -546], rotation: 0.15, scale: 2.4 }, // D
-    { id: 'machine-shed', kind: 'shed', position: [145, -581], rotation: 1.92, scale: 1.05 }, // E: white metal roof
-    { id: 'hay-shed', kind: 'coop', position: [207, -626], rotation: 0.35, scale: 2.4 }, // F
+    // Big barn: near-square mauve metal roof on a gravel pad, set diagonally.
+    { id: 'barn', kind: 'barn', position: [-166, -601], rotation: -0.714, size: [13.5, 16], roof: '#7a6260' },
+    // Lodge house: cross-gabled, about 21 m E-W by 26 m N-S with its wings; one box for now (porch faces east).
+    { id: 'house', kind: 'farmhouse', position: [-126.4, -519], rotation: 0, scale: 1.3, roof: '#80625c' },
+    // Shop: grey-mauve metal roof, about 16 x 8 m, at the east end of the gravel yard.
+    { id: 'shop', kind: 'shed', position: [-72.8, -540], rotation: 1.75, size: [8.3, 15.8], roof: '#76655f' },
+    // Little shed west of the house: rusty roof, partly under a tree.
+    { id: 'shed', kind: 'coop', position: [-191.7, -548.7], rotation: 2.29, size: [6.1, 7.7], roof: '#8a5c50' },
+    // Machine shed: long galvanised roof, about 30 x 10.5 m.
+    { id: 'machine-shed', kind: 'shed', position: [145.3, -581.1], rotation: 1.97, size: [10.5, 29.9], roof: '#c9c5ba' },
+    // (The "hay shed" read from the old USGS photo at (207,-626) is just trees in the sharp tiles.)
+    // Dark board pole shed at the west end of the gravel yard, open to the south (Ivan's photos,
+    // farm-refs/driveway-gravel); placed on its roof and back-wall shadow in the sharp aerial (Ivan, 2026-12-06).
+    { id: 'pole-shed', kind: 'poleShed', position: [-141, -544.6], rotation: -0.25 },
   ],
 
   ponds: [
@@ -149,7 +165,9 @@ export const layout: FarmLayout = {
     },
     // Farmstead roads, traced from the sharp tiles so they all join up: the drive comes in from the
     // county road, runs through the gravel yard between the house and the shop, and ends at the shop.
-    { id: 'driveway', points: [[-341, -588], [-257, -577], [-220, -568], [-190, -560], [-160, -550], [-140, -542], [-110, -538], [-86, -540]], width: 4, kind: 'gravel' },
+    { id: 'driveway', points: [[-355, -591], [-341, -588], [-257, -577], [-220, -568], [-190, -560], [-160, -550], [-140, -542], [-110, -538], [-86, -540]], width: 4, kind: 'gravel' },
+    // The gravel yard between the house and the shop: a wide patch, not just the drive's width.
+    { id: 'yard', points: [[-150, -543], [-120, -541], [-94, -541]], width: 12, kind: 'gravel' },
     // Gravel strip along the top of the yard past the shop, then the grass lane through the trees to the
     // machine shed, and the shed's spur down to the county road.
     { id: 'barn-lane', points: [[-140, -546], [-110, -551], [-80, -553], [-52, -555], [-35, -562], [20, -576], [80, -588], [128, -590]], width: 3.5, kind: 'dirt' },
@@ -159,6 +177,11 @@ export const layout: FarmLayout = {
     // Valley track: two tyre ruts from the county road, under the trees and across the creek ford,
     // down the west side of the valley past the corral to the south pastures. Traced from the sharp
     // tiles; the stretches hidden under the tree line join the ends seen on either side (Ivan, 2026-12-06).
+    // West ford: the gap in the creek's tree line with a gravel bar, seen in Ivan's 2019 winter
+    // imagery (data/leafoff-2019-0.4m.jpg), from the county road to the southwest pasture.
+    { id: 'west-ford', points: [
+      [-298, -502], [-330, -470], [-370, -452], [-396, -440], [-402, -428], [-404, -410], [-410, -385], [-425, -355],
+    ], width: 3.4, kind: 'track', ford: 'gravel' },
     { id: 'hay-track', points: [
       [-97, -398], [-96, -365], [-102, -340], [-115, -318], [-124, -298], [-121, -270], [-109, -244],
       [-96, -210], [-84, -175], [-69, -131], [-55, -105], [-41, -81], [-29, -60], [0, -25], [30, -5],
@@ -172,12 +195,9 @@ export const layout: FarmLayout = {
   // Hedgerows and yard trees now come from the aerial photo's tree cover (trees.bin).
   treeLines: [],
 
-  // Cross fences splitting the valley into hay ground and pastures (placeholders until we walk them).
-  // Each is clipped to the property line; gaps for roads, gates and creeks are cut in world/fences.ts.
-  fences: [
-    { id: 'north-cross', points: [[-620, -372], [300, -372]] },
-    { id: 'south-cross', points: [[-140, 58], [460, 58]] },
-  ],
+  // Pasture fences along the tree lines, traced from the sharp aerial (scripts/field-fences.ts).
+  // Each is clipped to the property line; gates and cattle guards are cut where roads cross (world/fences.ts).
+  fences: FIELD_FENCES,
 
   clearings: [],
 }

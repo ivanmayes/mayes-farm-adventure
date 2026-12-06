@@ -1,9 +1,12 @@
 import type { Heightmap } from '../terrain/heightmap'
+import { cedarChance } from '../world/treeKinds'
 import { sampleHeight, sampleTreeCover, slopeDegrees } from '../terrain/heightmap'
 import { CREEK_TREE_FLOW, layout, type Vec2 } from '../world/layout'
 import { distToPolyline, distToSegment, mulberry32, pointInPolygon, smoothstep } from '../world/geometry'
 import { BLUFF_START } from './Terrain'
 import { PARKED } from '../vehicles/specs'
+import { inFlightCorridor } from '../games/drone/courses'
+import { LONE_TREES } from '../world/loneTrees'
 
 export interface TreeSpot {
   x: number
@@ -68,6 +71,16 @@ export function gladeAt(hm: Heightmap, x: number, z: number): number {
 /** Metres kept clear of trees ahead of each parked vehicle. */
 const PARK_RUN = 50
 
+/** Spots no trunk may stand within r metres of (other threads' props that tree crowns would grow through). */
+const KEEP_CLEAR: { at: Vec2; r: number }[] = [
+  { at: [-333, -587], r: 7 }, // the entrance arch over the driveway (cows/entrance thread)
+]
+
+/** Trees that must stay put whatever the cover map says: [x, z, scale] broadleaf. */
+const PINNED_TREES: [number, number, number][] = [
+  [-101.0, -517.3, 0.98], // the tree swing hangs from it (places.ts 'swing')
+]
+
 function scatterTrees(hm: Heightmap): TreeSpot[] {
   const rand = mulberry32(2024)
   const spots: TreeSpot[] = []
@@ -83,11 +96,12 @@ function scatterTrees(hm: Heightmap): TreeSpot[] {
       return distToSegment(p, a, b).dist < d
     })
 
-  const blocked = (p: Vec2) => {
+  const blocked = (p: Vec2, buildingGap = 22) => {
     if (layout.paths.some((path) => distToPolyline(p, path.points) < path.width / 2 + 2.5)) return true
     if (layout.ponds.some((pd) => Math.hypot((p[0] - pd.center[0]) / pd.radius[0], (p[1] - pd.center[1]) / pd.radius[1]) < 1.3)) return true
-    if (layout.buildings.some((b) => Math.hypot(p[0] - b.position[0], p[1] - b.position[1]) < 22)) return true
+    if (layout.buildings.some((b) => Math.hypot(p[0] - b.position[0], p[1] - b.position[1]) < buildingGap)) return true
     if (nearCreek(p, 5)) return true // keep the channel itself open
+    if (KEEP_CLEAR.some((k) => Math.hypot(p[0] - k.at[0], p[1] - k.at[1]) < k.r)) return true
     // A clear run out of each vehicle's parking spot (heading 0 = north, -z).
     for (const v of PARKED) {
       const fx = -Math.sin(v.heading), fz = -Math.cos(v.heading)
@@ -95,6 +109,8 @@ function scatterTrees(hm: Heightmap): TreeSpot[] {
       const along = dx * fx + dz * fz, side = Math.abs(dx * fz - dz * fx)
       if (along > -4 && along < PARK_RUN && side < 3.5) return true
     }
+    // A trunk-free lane along the low legs of the drone courses (the crowns still close over it).
+    if (inFlightCorridor(hm, p[0], p[1])) return true
     return false
   }
   // Keep trunks at least MIN_GAP apart (centre to centre), so there is always room to walk between them.
@@ -112,6 +128,16 @@ function scatterTrees(hm: Heightmap): TreeSpot[] {
     const k = cellKey(Math.floor(x / MIN_GAP), Math.floor(z / MIN_GAP))
     taken.set(k, [...(taken.get(k) ?? []), [x, z]])
     spots.push({ x, z, y: sampleHeight(hm, x, z), scale, conifer, tint, ...(creek ? { creek } : {}) })
+  }
+
+  for (const [x, z, scale] of PINNED_TREES) add(x, z, false, scale, 0.5)
+  // Lone yard and pasture trees seen in the sharp aerial: the 6 m grid below would often miss a single crown.
+  if (hm.treeCover) {
+    for (const [x, z, scale] of LONE_TREES) {
+      const h = Math.abs(Math.sin(x * 12.9898 + z * 78.233) * 43758.5453) % 1
+      if (slopeDegrees(hm, x, z) > BLUFF_START - 5 || blocked([x, z], 12)) continue
+      add(x, z, h < (cedarChance(hm.cedar, x, z) ?? 0.15), scale, h, pointInPolygon([x, z], layout.boundary) && nearCreek([x, z], 22))
+    }
   }
 
   for (let gz = -sizeZ / 2; gz < sizeZ / 2; gz += SPACING) {
@@ -140,7 +166,8 @@ function scatterTrees(hm: Heightmap): TreeSpot[] {
       if (!fromPhoto) cover *= 1 - glade * 0.7
       if (roll > cover || blocked(p)) continue
       // Ozark hardwoods (oak/hickory) with scattered cedars; glades are mostly cedar.
-      add(p[0], p[1], kind < 0.12 + glade * 0.75, (0.75 + size * 0.55) * (1 - glade * 0.25), tint, creek)
+      // Where the leaf-off aerial shows them (cedar.bin), the real cedars.
+      add(p[0], p[1], kind < (cedarChance(hm.cedar, p[0], p[1]) ?? 0.12 + glade * 0.75), (0.75 + size * 0.55) * (1 - glade * 0.25), tint, creek)
     }
   }
 
