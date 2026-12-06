@@ -84,7 +84,7 @@ test('the start card keeps a best per level: X and the arrow keys switch, the ru
   await expect(rows).toHaveCount(3)
   await expect(rows.nth(0)).toContainText(/Little bouncer/)
   await expect(rows.nth(1)).toHaveClass(/is-on/)
-  await expect(rows.nth(2)).toContainText('4 flips')
+  await expect(rows.nth(2)).toContainText('4 pts')
   await page.waitForTimeout(500)
   await page.screenshot({ path: 'test-results/games-level-board.png' })
 
