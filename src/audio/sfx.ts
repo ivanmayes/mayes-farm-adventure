@@ -161,6 +161,11 @@ export const sfx = {
     if (!c) return
     burst(c, c.currentTime, 'highpass', 1500, 4000, 0.05, 0.18, 0.5)
   },
+  /** Flying through leaves: a soft rustle. */
+  rustle() {
+    const c = audio('rustle')
+    if (c) burst(c, c.currentTime, 'bandpass', 3200, 1400, 0.35, 0.07, 0.6)
+  },
   /** Picking something up. */
   pickup() {
     const c = audio('pickup')

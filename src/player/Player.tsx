@@ -26,6 +26,7 @@ import { playerRequests } from '../games/playerApi'
 import { ASSIST, canStartFlip, gradeLanding, landTrick, landingBounce, newAir, startFlip, startSeatDrop, stepTrick } from '../games/trampoline/tricks'
 import { assistLevel } from '../games/trampoline/assist'
 import { skyStars } from '../games/trampoline/skyStars'
+import { pilot } from '../games/drone/pilot'
 
 import { CHARACTERS, MANNEQUIN_URL, characterById } from './characters'
 import { stylize } from './characters/stylize'
@@ -334,6 +335,24 @@ export function Player({ hm }: { hm: Heightmap }) {
     const mx = active ? inp.moveX : 0
     const my = active ? inp.moveY : 0
     const a = active ? new Set<string>(inp.actions) : new Set<string>()
+
+    // ---- Flying the drone: stand at the pad watching it. No moving, no E, no camera: the drone
+    // takes all of that (src/games/drone/Drone.tsx), and E is its climb key. ----
+    if (pilot.active && pilot.sim) {
+      play(CLIP.idle, 0.3)
+      mixer.update(dt)
+      const g = group.current
+      if (g) {
+        s.facing = Math.atan2(pilot.sim.pos.x - motor.pos.x, pilot.sim.pos.z - motor.pos.z)
+        g.rotation.set(0, s.facing, 0)
+        g.position.copy(motor.pos)
+        pivot.current?.rotation.set(0, 0, 0)
+      }
+      s.camYaw = faceAway(s.facing)
+      s.snapCamera = true
+      if (world().prompt) useWorld.setState({ prompt: '' })
+      return
+    }
 
     // ---- Vehicles: get in / out (E, gamepad Y) ----
     if (a.has('interact')) {
