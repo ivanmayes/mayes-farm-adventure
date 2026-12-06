@@ -31,7 +31,7 @@ export const LAYOUT = {
   /** Round bales lying side by side, axis along x. */
   backstop: { dz: -27, count: 7, radius: 0.75, length: 1.25 },
   windSock: { dx: 4.6, dz: -6 },
-  sign: { dx: -2.6, dz: 0.8 },
+  sign: { dx: -3.4, dz: 1.4 },
 } as const
 
 export const POINTS = { can: 10, goldCan: 30, balloon: 20, tin: 40, pyramid: 50 } as const

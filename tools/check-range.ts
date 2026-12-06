@@ -60,7 +60,7 @@ const mem = new Map<string, string>()
 ;(globalThis as unknown as { performance: unknown }).performance ??= { now: () => Date.now() }
 
 const { startActivity, tickActivities, activityState, quitActivity, useActivityHud } = await import('../src/games/activities.ts')
-const { initProjectiles, tickProjectiles, liveProjectiles, launch } = await import('../src/games/projectiles.ts')
+const { initProjectiles, tickProjectiles, launch } = await import('../src/games/projectiles.ts')
 const { tickTargets, getTarget, listTargets } = await import('../src/games/targets.ts')
 const { aimState } = await import('../src/games/aim.ts')
 const { nearestInteractable } = await import('../src/games/interact.ts')
