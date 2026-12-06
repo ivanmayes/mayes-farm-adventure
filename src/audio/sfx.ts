@@ -11,6 +11,8 @@
 import { TEST_MODE } from '../debug/testHooks'
 
 const MUTE_KEY = 'farm-adventure:muted'
+import { settings, useSettings } from '../ui/hud/settings'
+
 let ctx: AudioContext | null = null
 let noise: AudioBuffer | null = null
 /** Sounds played, by name (tests read this; also handy in the console). */
@@ -39,7 +41,7 @@ function audio(name: string): AudioContext | null {
     const dull = ctx.createBiquadFilter()
     dull.type = 'lowpass'
     dull.frequency.value = 18000 * Math.pow(0.09, place.muffle)
-    pan.connect(dull).connect(ctx.destination)
+    pan.connect(dull).connect(masterOut(ctx))
     out = pan
   }
   return ctx
@@ -74,8 +76,21 @@ function env(c: AudioContext, t: number, peak: number, len: number, attack = 0.0
   g.gain.setValueAtTime(0.0001, t)
   g.gain.exponentialRampToValueAtTime(peak, t + attack)
   g.gain.exponentialRampToValueAtTime(0.0001, t + len)
-  g.connect(out ?? c.destination)
+  g.connect(out ?? masterOut(c))
   return g
+}
+
+/** Every effect goes through one gain set from the pause menu's volume sliders. */
+let master: GainNode | null = null
+function masterOut(c: AudioContext) {
+  if (!master || master.context !== c) {
+    master = c.createGain()
+    master.connect(c.destination)
+    const apply = () => { const st = settings(); master!.gain.value = st.volume * st.effects }
+    apply()
+    useSettings.subscribe(apply)
+  }
+  return master
 }
 
 function tone(c: AudioContext, t: number, type: OscillatorType, f0: number, f1: number, len: number, peak: number, attack = 0.01) {

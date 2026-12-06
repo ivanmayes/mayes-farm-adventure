@@ -127,8 +127,18 @@ function World({ hm }: { hm: Heightmap }) {
   )
 }
 
+/** The pause menu stops the loop; on resume, drop the paused time so nothing jumps a long step. */
+function ResumeClock() {
+  const clock = useThree((s) => s.clock)
+  useEffect(() => useWorld.subscribe((s, prev) => {
+    if (prev.paused && !s.paused) clock.getDelta()
+  }), [clock])
+  return null
+}
+
 export default function App() {
   const hm = useWorld((s) => s.heightmap)
+  const paused = useWorld((s) => s.paused)
   const setHeightmap = useWorld((s) => s.setHeightmap)
   const [error, setError] = useState<string | null>(null)
   // Test mode (?test) pins the pixel ratio and pauses the loop so screenshots repeat exactly.
@@ -156,7 +166,7 @@ export default function App() {
       <Canvas
         shadows
         dpr={dpr}
-        frameloop={TEST_MODE ? 'never' : 'always'}
+        frameloop={TEST_MODE || paused ? 'never' : 'always'}
         camera={{ fov: 60, near: 0.5, far: 4000 }}
         gl={{ antialias: true, toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: 0.95 }}
       >
@@ -166,6 +176,7 @@ export default function App() {
           <World hm={hm} />
         </Suspense>
         {!TEST_MODE && <LoadProbe />}
+        <ResumeClock />
       </Canvas>
       <Hud />
       {loading}
