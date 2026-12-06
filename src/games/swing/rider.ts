@@ -9,11 +9,13 @@ import type { Heightmap } from '../../terrain/heightmap'
 import { player } from '../../player/motor'
 import { SWING, alongLaunch, bearingDir, restPoint, seatAt, seatVelocity } from '../../world/swings'
 import { sampleHeight } from '../../terrain/heightmap'
-import { amplitude, inReleaseWindow, newSwing, pumpSwing, ropeSlack, stepSwing, type PumpGrade, type SwingLevel } from './pendulum'
+import { SWING_TUNING, amplitude, inReleaseWindow, newSwing, pumpSwing, ropeSlack, stepSwing, type PumpGrade, type SwingLevel } from './pendulum'
 import { canStartFlip, gradeLanding, newAir, startFlip, stepTrick, type Grade } from '../trampoline/tricks'
 import { emitGameEvent } from '../events'
 import { activeRun, cancelActivity, shout } from '../activities'
 import { sfx } from '../../audio/sfx'
+import { fx } from '../fx'
+import { playClip, playerRequests } from '../playerApi'
 
 export type SwingMode = 'free' | 'jump' | 'kick'
 
@@ -37,7 +39,12 @@ export interface SwingInput {
 }
 export const NO_SWING_INPUT: SwingInput = { pump: false, release: false, drag: false, jump: false, tuck: false, back: false, stick: 0, getOff: false }
 
-export interface SwingLanding { distance: number; grade: Grade; slack: boolean }
+export interface SwingLanding { distance: number; grade: Grade; slack: boolean; x: number; y: number; z: number; trail: number[] }
+
+/** Most points kept for a flight path (x, y, z each). */
+const TRAIL_MAX = 240
+/** Pro: past this the rope warns you (radians, 4 degrees under the slack line). */
+const SLACK_WARN = SWING_TUNING.slack - (4 * Math.PI) / 180
 
 export const swingRider = {
   state: newSwing(),
@@ -66,6 +73,10 @@ export const swingRider = {
   /** Free swing: E gets you off. */
   onGetOff: null as (() => void) | null,
   stickWas: 0,
+  /** This flight's path, x, y, z flat, from let-go to touchdown (Swing.tsx draws it). */
+  trail: [] as number[],
+  /** Pro: told once per sitting that the rope is going light. */
+  warned: false,
 }
 
 let hm: Heightmap | null = null
@@ -85,7 +96,7 @@ export function seatRider(mode: SwingMode, level: SwingLevel) {
   const r = swingRider
   const state = newSwing()
   state.theta = -BACK_UP
-  Object.assign(r, { state, seated: true, inFlight: false, mode, level, seatedT: 0, air: newAir(), slack: false, kickCooldown: 0 })
+  Object.assign(r, { state, seated: true, inFlight: false, mode, level, seatedT: 0, air: newAir(), slack: false, kickCooldown: 0, warned: false })
   m.collider.setEnabled(false)
   m.vel.set(0, 0, 0)
   m.flying = m.crouching = false
@@ -138,6 +149,7 @@ export function releaseRider(slack = false) {
   r.releaseSpeed = Math.hypot(v.x, v.y, v.z) * k
   r.releasedAt = r.time
   r.releaseTheta = r.state.theta
+  r.trail = [p.x, p.y, p.z]
   if (slack) shout('Slack rope! Hold on lower')
   sfx.whoosh(Math.min(1, r.releaseSpeed / 10))
 }
@@ -169,12 +181,23 @@ export function tickSwing(dt: number, inp: SwingInput) {
     if ((inp.pump || flick) && !(inp.release && r.mode !== 'kick')) {
       const g = pumpSwing(r.state, r.level)
       if (g !== 'spent') { r.lastPump = { grade: g, at: r.time }; r.pumps++ }
+      // A good pump you can hear: legs and rope snapping into the push.
+      if (g === 'perfect' || g === 'good') sfx.whoosh(g === 'perfect' ? 0.35 : 0.22)
     }
     const was = Math.sign(r.state.omega)
+    const side = Math.sign(r.state.theta)
     stepSwing(r.state, dt, { drag: inp.drag })
-    // A creak at each end of the swing.
+    // A creak at each end of the swing, and air rushing past at the bottom once you're going.
     const amp = amplitude(r.state)
-    if (was !== 0 && Math.sign(r.state.omega) !== was && amp > 0.15) sfx.creak(Math.min(1, amp / 1.4))
+    if (was !== 0 && Math.sign(r.state.omega) !== was && amp > 0.15) {
+      sfx.creak(Math.min(1, amp / 1.4))
+      // Pro: close to the slack line the rope groans and goes light at the top. Ease off!
+      if (r.level === 'pro' && amp > SLACK_WARN) {
+        sfx.creak(1)
+        if (!r.warned) { r.warned = true; shout('The rope is going light. Ease off!') }
+      }
+    }
+    if (side !== 0 && Math.sign(r.state.theta) !== side && amp > 0.7) sfx.whoosh(Math.min(0.3, (amp - 0.5) * 0.3))
     if (ropeSlack(r.state, r.level)) { releaseRider(true); return }
     if (inp.getOff && r.seatedT > 0.4) { r.onGetOff?.(); return }
     if (inp.release && r.seatedT > 0.4 && releaseOpen()) {
@@ -197,6 +220,7 @@ export function tickSwing(dt: number, inp: SwingInput) {
   const m = motor()
   if (!m) return
   r.flightT += dt
+  if (r.trail.length < TRAIL_MAX * 3) r.trail.push(m.pos.x, m.pos.y, m.pos.z)
   const trick = r.level === 'easy' ? 'little' : 'pro'
   if (inp.jump && canStartFlip(r.air, m.vel.y, r.releaseSpeed)) startFlip(r.air, inp.back ? -1 : 1, m.vel.y)
   stepTrick(r.air, dt, { tuck: inp.tuck, twist: 0 }, trick)
@@ -208,8 +232,17 @@ export function tickSwing(dt: number, inp: SwingInput) {
     m.ballistic = false
     r.lastDistance = distance
     r.air = newAir()
-    sfx.thunk(grade === 'flop' ? 0.9 : 0.5)
-    emitGameEvent('swing:landed', { distance, grade, slack: r.slack })
+    // Touchdown: a thud and a dust puff that grow with the fall, and a roll to soak up a long or messy one.
+    const fall = Math.min(1, Math.abs(m.vel.y) / 12)
+    const feet = m.pos.y
+    sfx.thunk(grade === 'flop' ? 0.9 : 0.45 + 0.4 * fall)
+    if (!m.swimming) {
+      fx.puff(m.pos.x, feet, m.pos.z, 0.45 + 0.6 * fall)
+      fx.puff(m.pos.x - m.vel.x * 0.04, feet, m.pos.z - m.vel.z * 0.04, 0.3 + 0.4 * fall)
+      if (grade === 'flop' || distance >= 6) playClip('Roll')
+      playerRequests.shake = Math.max(playerRequests.shake, 0.015 + 0.05 * fall)
+    }
+    emitGameEvent('swing:landed', { distance, grade, slack: r.slack, x: m.pos.x, y: feet, z: m.pos.z, trail: r.trail.slice() })
   }
 }
 

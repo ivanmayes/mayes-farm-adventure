@@ -4,6 +4,11 @@ import type { DriveControls, VehicleSim } from './sim'
 export const garage: { sims: VehicleSim[]; driving: VehicleSim | null } = { sims: [], driving: null }
 
 /** A game can help the driver (a race on Easy: gas and steering): it gets the pedals and wheel and returns new ones. */
+/**
+ * Extra camera feel for the chase camera (a race sets these): `fov` degrees added to the
+ * view while it's set, and `jolt` (metres, decays by itself) a landing knock.
+ */
+export const camFx = { fov: 0, jolt: 0 }
 export const driveHelp: { fn: ((v: VehicleSim, c: DriveControls) => DriveControls) | null } = { fn: null }
 
 /**

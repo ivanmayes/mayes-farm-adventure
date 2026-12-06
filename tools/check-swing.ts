@@ -224,7 +224,11 @@ const off = registerSwing(hm)
 // ---- Swing Jump ----
 {
   const landings: number[] = []
-  const offL = onGameEvent('swing:landed', (e) => landings.push(e.distance))
+  const trails: number[] = []
+  const offL = onGameEvent('swing:landed', (e) => { landings.push(e.distance); trails.push(e.trail.length / 3) })
+  // Each landing leaves a peg, and the best jump's path is kept to beat.
+  let pegsSeen = 0, bestTrailSeen = 0
+
   A.startActivity('swing-jump')
   for (let i = 0; i < 3.2 / dt; i++) frame()
   check(A.activityState().running?.phase === 'running' && rider.swingRider.seated, 'Swing Jump: seated, running after the countdown')
@@ -240,12 +244,16 @@ const off = registerSwing(hm)
     untilForward(30 + jump * 3)
     frame({ release: true })
     flyUntilLanded()
+    pegsSeen = Math.max(pegsSeen, swingScene.pegs.length)
+    bestTrailSeen = Math.max(bestTrailSeen, swingScene.bestTrail?.length ?? 0)
     for (let i = 0; i < 1.6 / dt && !rider.swingRider.seated && A.activityState().running; i++) frame()
   }
   offL()
   const r = A.activityState()
   console.log('  jumps', landings.map((d) => d.toFixed(2)).join(', '))
   check(landings.length === 3, 'three jumps')
+  check(trails.every((n) => n > 10), `each flight's path is recorded (${trails.join(', ')} points)`)
+  check(pegsSeen >= 2 && bestTrailSeen > 30, `landing pegs (${pegsSeen}) and the best jump's arc (${bestTrailSeen / 3} points) are shown`)
   check(r.running === null && r.lastResult?.completed === true, 'finishes after the third landing')
   const best = Math.round(Math.max(...landings) * 10) / 10
   check(r.lastResult?.value === best && A.bestFor('swing-jump') === best, `score is the best jump, saved (${r.lastResult?.value} m)`)

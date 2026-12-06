@@ -37,6 +37,12 @@
 .hud--dev:has(.minigame) .toasts {
   top: 208px;
 }
+.hud:has(.minigame :is(.minigame-meter, .minigame-mission)) .toasts {
+  top: 196px;
+}
+.hud--dev:has(.minigame :is(.minigame-meter, .minigame-mission)) .toasts {
+  top: 272px;
+}
 
 .minigame-name {
   font-size: 13px;
@@ -694,3 +700,370 @@ button.minigame-key:hover {
   .fishing-stage-say, .fishing-catch { animation: none; }
   .fishing-stage.is-run .fishing-stage-say { animation: none; }
 }
+
+/* ---- Race HUD: gate pips, you vs your best, the split at each gate ---- */
+.race-hud {
+  position: absolute;
+  top: 70px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px 10px;
+  border-radius: 14px;
+  background: var(--umber-deep);
+  color: var(--cream);
+  box-shadow: 0 6px 16px rgb(20 12 4 / 0.3);
+  pointer-events: none;
+  animation: toast-in 420ms var(--ease-out) both;
+}
+
+.race-pips {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.race-lap {
+  margin-right: 6px;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+}
+
+.race-pip {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border: 2px solid rgb(246 241 228 / 0.5);
+  transition: background 200ms, border-color 200ms, transform 200ms;
+}
+
+.race-pip.is-done {
+  background: var(--cream);
+  border-color: var(--cream);
+}
+
+.race-pip.is-next {
+  border-color: #f0c86a;
+  background: #d9a441;
+  transform: scale(1.35);
+  animation: race-pip-pulse 1s ease-in-out infinite;
+}
+
+.race-track {
+  position: relative;
+  width: 240px;
+  height: 6px;
+  border-radius: 3px;
+  background: rgb(246 241 228 / 0.18);
+}
+
+.race-fill {
+  height: 100%;
+  border-radius: 3px;
+  background: rgb(246 241 228 / 0.55);
+  transition: width 120ms linear;
+}
+
+.race-dot {
+  position: absolute;
+  top: 50%;
+  width: 14px;
+  height: 14px;
+  margin-left: -7px;
+  border-radius: 50%;
+  transform: translateY(-50%);
+  transition: left 120ms linear;
+}
+
+.race-dot.is-you {
+  background: var(--cream);
+  box-shadow: 0 0 0 2px var(--umber-deep);
+}
+
+.race-dot.is-ghost {
+  background: #bfe3ff;
+  opacity: 0.75;
+  box-shadow: 0 0 0 2px rgb(74 122 160 / 0.8);
+}
+
+.race-flash {
+  position: absolute;
+  top: 132px;
+  left: 50%;
+  transform: translateX(-50%);
+  text-align: center;
+  color: var(--cream);
+  text-shadow: 0 3px 14px rgb(20 12 4 / 0.65);
+  pointer-events: none;
+  animation: race-flash 1800ms var(--ease-out) both;
+}
+
+.race-flash-label {
+  font-size: 20px;
+  font-weight: 800;
+}
+
+.race-flash-value {
+  font-size: 56px;
+  font-weight: 900;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.race-flash.is-ahead .race-flash-value { color: #8fdc84; }
+.race-flash.is-behind .race-flash-value { color: #ff8a73; }
+
+/* Result card medal: a disc over the card's top edge. */
+.minigame-result.has-medal {
+  padding-top: 40px;
+}
+
+.minigame-result-medal {
+  position: absolute;
+  top: -34px;
+  left: 50%;
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  margin-left: -32px;
+  border-radius: 50%;
+  border: 4px solid rgb(255 255 255 / 0.55);
+  box-shadow: 0 6px 16px rgb(20 12 4 / 0.45), inset 0 -6px 0 rgb(0 0 0 / 0.15);
+  color: rgb(43 36 24 / 0.85);
+  font-size: 28px;
+  font-weight: 900;
+  animation: medal-in 700ms var(--ease-out) both;
+}
+
+.minigame-result-medal.is-gold { background: radial-gradient(circle at 35% 30%, #ffe9a3, #e0a930 60%, #a8741a); }
+.minigame-result-medal.is-silver { background: radial-gradient(circle at 35% 30%, #ffffff, #c5ccd3 60%, #87909a); }
+.minigame-result-medal.is-bronze { background: radial-gradient(circle at 35% 30%, #f6c69a, #c27a3e 60%, #8a4f22); }
+
+@keyframes race-pip-pulse {
+  50% { transform: scale(1.6); }
+}
+
+@keyframes race-flash {
+  0% { opacity: 0; transform: translateX(-50%) scale(1.4); }
+  12% { opacity: 1; transform: translateX(-50%) scale(1); }
+  75% { opacity: 1; }
+  100% { opacity: 0; transform: translateX(-50%) translateY(-12px); }
+}
+
+@keyframes medal-in {
+  0% { opacity: 0; transform: scale(0.2) rotate(-200deg); }
+  70% { transform: scale(1.15) rotate(10deg); }
+  100% { opacity: 1; transform: scale(1) rotate(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .race-hud, .race-flash, .race-pip.is-next, .minigame-result-medal { animation: none; }
+/* ---- Family boards: places with names (start card, results card, Records room) ---- */
+.minigame-board-holder {
+  margin-left: 6px;
+  font-weight: 800;
+  opacity: 0.8;
+}
+.minigame-places {
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 3px;
+}
+.minigame-place {
+  display: grid;
+  grid-template-columns: 22px 1fr auto;
+  align-items: baseline;
+  gap: 8px;
+  padding: 4px 10px;
+  border-radius: 10px;
+  background: rgb(246 241 228 / 0.06);
+  font-size: 14px;
+  font-weight: 800;
+  text-align: left;
+  animation: place-in 360ms var(--ease-out) both;
+}
+.minigame-place.is-you {
+  background: rgb(240 200 106 / 0.22);
+  color: var(--gold-bright);
+}
+.minigame-place-n {
+  font-weight: 900;
+  color: var(--cream-soft);
+}
+.minigame-place:nth-child(1) .minigame-place-n { color: #f2c94c; }
+.minigame-places[start="1"] .minigame-place:nth-child(2) .minigame-place-n,
+.minigame-places[start="2"] .minigame-place:nth-child(1) .minigame-place-n { color: #d8dde3; }
+.minigame-place-value {
+  font-variant-numeric: tabular-nums;
+  font-weight: 900;
+}
+@keyframes place-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+.minigame-board-level-wrap .minigame-places {
+  margin: 4px 0 2px 12px;
+}
+
+/* The results card's rank: a medal disc that pops in. */
+.minigame-result-rank {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  margin: 4px 0 6px;
+  font-size: 20px;
+  font-weight: 900;
+  color: var(--gold-bright);
+  animation: rank-pop 620ms 180ms var(--ease-out) both;
+}
+.minigame-medal {
+  display: inline-grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  font-size: 16px;
+  color: var(--umber);
+  background: radial-gradient(circle at 35% 30%, #fff6d0, #f2c94c 55%, #b8860b);
+  box-shadow: 0 0 0 3px rgb(242 201 76 / 0.35), 0 4px 10px rgb(0 0 0 / 0.35);
+}
+.is-medal-2 .minigame-medal { background: radial-gradient(circle at 35% 30%, #ffffff, #c9d0d8 55%, #7d8894); box-shadow: 0 0 0 3px rgb(201 208 216 / 0.35), 0 4px 10px rgb(0 0 0 / 0.35); }
+.is-medal-3 .minigame-medal { background: radial-gradient(circle at 35% 30%, #ffe2c4, #cd7f32 55%, #7a4a1c); box-shadow: 0 0 0 3px rgb(205 127 50 / 0.35), 0 4px 10px rgb(0 0 0 / 0.35); }
+@keyframes rank-pop {
+  0% { opacity: 0; transform: scale(0.6); }
+  60% { opacity: 1; transform: scale(1.12); }
+  100% { transform: scale(1); }
+}
+.minigame-result .minigame-places {
+  min-width: 240px;
+  margin-top: 8px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .minigame-place, .minigame-result-rank { animation: none; }
+}
+
+/* ---- Records room: every game's board on every level ---- */
+.hud:has(.records-backdrop) :is(.prompt, .area-banner, .status) { visibility: hidden; }
+.records-backdrop {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: rgb(20 12 4 / 0.5);
+  pointer-events: auto;
+}
+.records {
+  width: min(760px, calc(100vw - 32px));
+  height: min(520px, calc(100vh - 48px));
+  display: flex;
+  flex-direction: column;
+  padding: 18px 22px;
+  border-radius: 20px;
+  background: var(--umber);
+  color: var(--cream);
+  text-shadow: none;
+  box-shadow: 0 10px 30px rgb(20 12 4 / 0.45);
+  animation: toast-in 320ms var(--ease-out) both;
+}
+.records-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.records-head h2 {
+  margin: 0;
+  font-size: 26px;
+  font-weight: 900;
+  color: var(--gold-bright);
+}
+.records-keys {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--cream-soft);
+}
+.records-keys .keycap { min-width: 22px; height: 22px; padding: 0 5px; font-size: 11px; margin-left: 6px; }
+.records-body {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 240px 1fr;
+  gap: 16px;
+}
+.records-games {
+  margin: 0;
+  padding: 0 4px 0 0;
+  list-style: none;
+  overflow-y: auto;
+  display: grid;
+  align-content: start;
+  gap: 3px;
+}
+.hud .records-game {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: 10px;
+  background: rgb(246 241 228 / 0.06);
+  color: var(--cream);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 800;
+  text-align: left;
+  cursor: pointer;
+}
+.records-game-top { color: var(--cream-soft); font-weight: 700; }
+.hud .records-game.is-on { background: var(--gold); color: var(--umber); }
+.records-game.is-on .records-game-top { color: var(--umber); }
+.records-board { min-width: 0; display: flex; flex-direction: column; }
+.records-board-title { margin: 0 0 8px; font-size: 20px; font-weight: 900; }
+.records-levels { display: flex; gap: 6px; margin-bottom: 8px; }
+.records-places .minigame-place { padding: 8px 12px; font-size: 16px; }
+.records-places .minigame-place-value small { margin-left: 8px; font-size: 11px; font-weight: 700; color: var(--cream-soft); }
+.minigame-place.is-empty { opacity: 0.45; font-style: italic; }
+.records-empty { font-size: 15px; font-weight: 700; color: var(--cream-soft); }
+.records-blurb { margin-top: auto; font-size: 13px; font-weight: 700; color: var(--cream-soft); }
+@media (max-width: 640px) {
+  .records-body { grid-template-columns: 1fr; }
+  .records-games { max-height: 140px; }
+}
+/* Streak meter and mission chip (setMeter / setMission in activities.ts). */
+.minigame-meter {
+  position: relative; height: 18px; margin-top: 8px; border-radius: 9px; overflow: hidden;
+  background: rgba(255, 246, 216, 0.16); box-shadow: inset 0 0 0 1.5px rgba(255, 246, 216, 0.35);
+}
+.minigame-meter-fill {
+  position: absolute; inset: 0; transform-origin: left center; border-radius: 9px;
+  background: linear-gradient(90deg, #f0a43a, #ffd23f); transition: transform 160ms var(--ease-out);
+}
+.minigame-meter-label {
+  position: relative; display: block; padding-left: 9px; font-size: 12px; font-weight: 800; line-height: 18px;
+  letter-spacing: 0.04em; text-transform: uppercase; color: #3a2412;
+}
+.minigame-meter.is-full .minigame-meter-fill, .minigame-meter.is-hot .minigame-meter-fill {
+  background: linear-gradient(90deg, #ffd23f, #fff3a8, #ffd23f); background-size: 200% 100%;
+  animation: meter-shine 700ms linear infinite;
+}
+@keyframes meter-shine { from { background-position: 0 0 } to { background-position: -200% 0 } }
+.minigame-mission {
+  display: inline-flex; align-items: center; gap: 6px; margin-top: 8px; padding: 3px 10px 3px 6px;
+  border-radius: 999px; font-size: 13px; font-weight: 700; background: rgba(255, 246, 216, 0.14); color: #fff6d8;
+}
+.minigame-mission-mark { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: #ffd23f; color: #3a2412; font-size: 11px; }
+.minigame-mission.is-done { background: #5aa335; color: #fff; animation: callout-pop 300ms var(--ease-out) both; }
+.minigame-mission.is-done .minigame-mission-mark { background: #fff; color: #3a6e22; }
+@media (prefers-reduced-motion: reduce) { .minigame-meter-fill, .minigame-meter.is-hot .minigame-meter-fill { animation: none; transition: none; } }

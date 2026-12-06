@@ -10,7 +10,7 @@ import { frameInput } from '../controls/frameInput'
 import { player } from '../player/motor'
 import { garage } from '../vehicles/garage'
 import { registerGameState, TEST_MODE } from '../debug/testHooks'
-import { activeRun, activityState, closeBriefing, confirmBriefing, cycleBriefing, cycleCardOption, stepCardLevel, listActivities, onQuit, ownsRing, quitActivity, quitSpot, startOf, tickActivities, useActivityHud } from './activities'
+import { activeRun, activityState, addPoints, finishActivity, closeBriefing, confirmBriefing, cycleBriefing, cycleCardOption, stepCardLevel, listActivities, onQuit, ownsRing, quitActivity, quitSpot, startOf, tickActivities, useActivityHud } from './activities'
 import { freezePlayer, playerRequests } from './playerApi'
 import { useWorld } from '../world/store'
 import { initProjectiles, liveProjectiles, tickProjectiles } from './projectiles'
@@ -26,6 +26,7 @@ import { castAt, fishing, fishingState, tickFishing } from './fishing/fishing'
 import { FishingView } from './fishing/FishingView'
 import { pilot } from './drone/pilot'
 import { RaceView } from './race/RaceView'
+import { JuiceView } from './JuiceView'
 
 function hudOnScreen() {
   const h = useActivityHud.getState()
@@ -47,6 +48,12 @@ export function Games({ hm }: { hm: Heightmap }) {
     initProjectiles(rapier, world, hm, () => (pilot.active && pilot.sim ? pilot.sim.collider : player.motor?.collider))
   }, [rapier, world, hm])
   useEffect(() => registerCatalog(hm), [hm])
+  // ?test only: let a browser test score and finish a run without playing it (tests/e2e/records.spec.ts).
+  useEffect(() => {
+    if (!TEST_MODE) return
+    ;(window as unknown as { __games__?: unknown }).__games__ = { addPoints, finishActivity }
+    return () => { delete (window as unknown as { __games__?: unknown }).__games__ }
+  }, [])
   useEffect(() => registerGameState('games', () => ({
     ...activityState(),
     projectiles: liveProjectiles().length,
@@ -123,6 +130,7 @@ export function Games({ hm }: { hm: Heightmap }) {
       </Suspense>
       <Shots />
       <Effects />
+      <JuiceView />
       <AimArc />
       <CourseView hm={hm} />
       {/* Blender models load here; until then these draw nothing (the rest of the games keep running). */}
@@ -307,6 +315,26 @@ function Targets() {
   return <group ref={group} />
 }
 
+/** A soft round blob (white, fading to clear at the edge) for dust puffs. */
+let dot: THREE.CanvasTexture | null = null
+function softDot() {
+  if (dot) return dot
+  const c = document.createElement('canvas')
+  c.width = c.height = 64
+  const g = c.getContext('2d')!
+  // A few overlapping blobs, so a puff isn't a perfect disc.
+  for (const [x, y, r] of [[32, 34, 28], [22, 28, 16], [42, 26, 15], [36, 42, 14]] as const) {
+    const gr = g.createRadialGradient(x, y, 0, x, y, r)
+    gr.addColorStop(0, 'rgba(255,255,255,0.75)')
+    gr.addColorStop(1, 'rgba(255,255,255,0)')
+    g.fillStyle = gr
+    g.fillRect(0, 0, 64, 64)
+  }
+  dot = new THREE.CanvasTexture(c)
+  dot.colorSpace = THREE.SRGBColorSpace
+  return dot
+}
+
 /** Splash crowns, ripples, dust puffs and pops (fx.ts). */
 function Effects() {
   const group = useRef<THREE.Group>(null)
@@ -321,7 +349,9 @@ function Effects() {
       const mat = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide })
       // Drawn over the grass (no depth test): a ring hidden in tall grass tells you nothing.
       const markMat = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, depthTest: false, side: THREE.DoubleSide })
-      return { ring: new THREE.Mesh(ring, mat), ball: new THREE.Mesh(ball, mat), cone: new THREE.Mesh(cone, mat), mark: Object.assign(new THREE.Mesh(markGeo, markMat), { renderOrder: 6 }), mat, markMat }
+      // Dust puffs: a soft round billboard, so a cloud of them reads as dust, not as balls.
+      const puffMat = new THREE.SpriteMaterial({ map: softDot(), transparent: true, depthWrite: false })
+      return { ring: new THREE.Mesh(ring, mat), ball: new THREE.Mesh(ball, mat), cone: new THREE.Mesh(cone, mat), mark: Object.assign(new THREE.Mesh(markGeo, markMat), { renderOrder: 6 }), puff: new THREE.Sprite(puffMat), mat, markMat, puffMat }
     })
   }, [])
   const zAxis = useMemo(() => new THREE.Vector3(0, 0, 1), [])
@@ -329,13 +359,13 @@ function Effects() {
   const toCam = useMemo(() => new THREE.Vector3(), [])
   useEffect(() => {
     const g = group.current!
-    for (const p of pool) { p.ring.rotation.x = -Math.PI / 2; g.add(p.ring, p.ball, p.cone, p.mark) }
+    for (const p of pool) { p.ring.rotation.x = -Math.PI / 2; g.add(p.ring, p.ball, p.cone, p.mark, p.puff) }
   }, [pool])
   useFrame(() => {
     const items = liveFx()
     pool.forEach((p, i) => {
       const it = items[i]
-      p.ring.visible = p.ball.visible = p.cone.visible = p.mark.visible = false
+      p.ring.visible = p.ball.visible = p.cone.visible = p.mark.visible = p.puff.visible = false
       if (!it) return
       const k = it.age / it.life
       if (it.kind === 'mark') {
@@ -364,6 +394,14 @@ function Effects() {
         p.cone.visible = true
         p.cone.position.set(it.x, it.y + it.size * 0.5 * Math.sin(k * Math.PI), it.z)
         p.cone.scale.set(it.size * (0.3 + 0.6 * k), it.size * Math.sin(k * Math.PI) + 0.01, it.size * (0.3 + 0.6 * k))
+      } else if (it.kind === 'puff') {
+        // Billows up and out, thinning as it goes.
+        p.puff.visible = true
+        p.puffMat.color.set(it.colour)
+        p.puffMat.opacity = Math.min(1, k * 8) * (1 - k) * 0.95
+        p.puffMat.rotation = it.x * 7.3 + k * 0.6
+        p.puff.position.set(it.x, it.y + it.size * 0.7 * k, it.z)
+        p.puff.scale.setScalar(it.size * (0.9 + 1.6 * k) * 2)
       } else {
         p.ball.visible = true
         p.ball.position.set(it.x, it.y + it.size * 0.6 * k, it.z)

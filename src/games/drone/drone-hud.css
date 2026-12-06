@@ -1,0 +1,93 @@
+/* Drone cockpit HUD (DroneHud.tsx). Shares the HUD's Nunito face and warm palette. */
+.drone-piloting .status { display: none; }
+
+.drone-hud {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.drone-hud__cluster {
+  position: absolute;
+  left: 50%;
+  bottom: 28px;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 8px 16px;
+  border-radius: 999px;
+  background: rgb(34 29 20 / 0.55);
+}
+
+.drone-hud__gauge {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  min-width: 70px;
+  justify-content: center;
+}
+.drone-hud__gauge span {
+  font-size: 24px;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+}
+.drone-hud__gauge small,
+.drone-hud__battery small {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  opacity: 0.8;
+}
+
+.drone-hud__battery {
+  position: relative;
+  width: 150px;
+  height: 18px;
+  border-radius: 999px;
+  background: rgb(246 241 228 / 0.18);
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+}
+.drone-hud__battery small { position: relative; }
+.drone-hud__fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: #3a8fd0;
+  transition: width 80ms linear;
+}
+.drone-hud__fill.is-on { background: #6fd0ff; }
+.drone-hud__fill.is-turbo { background: linear-gradient(90deg, #6fd0ff, #e8f8ff, #6fd0ff); }
+.drone-hud__fill.is-low { background: #e0704a; }
+
+.drone-hud__streak {
+  position: absolute;
+  left: 50%;
+  bottom: 84px;
+  transform: translateX(-50%);
+  font-size: 18px;
+  font-weight: 900;
+  color: #f0c86a;
+}
+
+.drone-hud__arrow {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  font-size: 12px;
+  font-weight: 800;
+}
+.drone-hud__chevron {
+  width: 0;
+  height: 0;
+  border-top: 14px solid transparent;
+  border-bottom: 14px solid transparent;
+  border-left: 22px solid #f0c86a;
+  transform: rotate(var(--turn, 0rad));
+  filter: drop-shadow(0 1px 2px rgb(20 16 8 / 0.6));
+}

@@ -112,6 +112,38 @@ export const sfx = {
     const t = c.currentTime
     ;[523, 659, 784, 1047].forEach((f, i) => tone(c, t + i * 0.11, 'triangle', f, f, i === 3 ? 0.6 : 0.16, 0.13, 0.005))
   },
+  /**
+   * Race gate: a bell that climbs as you get round (`k` 0..1). Ahead of your best adds a bright
+   * rising note, behind a low one; none without a best.
+   */
+  gate(k = 0, vs: 'ahead' | 'behind' | null = null) {
+    const c = audio('gate')
+    if (!c) return
+    const t = c.currentTime, f = 880 * Math.pow(2, k * 0.75)
+    tone(c, t, 'sine', f, f, 0.45, 0.11, 0.003)
+    tone(c, t, 'sine', f * 2.01, f * 2.01, 0.25, 0.035, 0.003)
+    if (vs === 'ahead') tone(c, t + 0.1, 'triangle', f * 1.5, f * 1.5, 0.3, 0.07, 0.004)
+    if (vs === 'behind') tone(c, t + 0.1, 'triangle', f * 0.5, f * 0.47, 0.32, 0.07, 0.004)
+  },
+  /** A heavy landing off a jump: a low thump and a scuff of dirt. */
+  land(k = 0.6) {
+    const c = audio('land')
+    if (!c) return
+    const t = c.currentTime
+    tone(c, t, 'sine', 120, 38, 0.3, 0.12 + 0.2 * k, 0.004)
+    burst(c, t, 'lowpass', 1400, 300, 0.35, 0.05 + 0.1 * k, 0.7)
+  },
+  /** Across the finish line: a crowd-ish cheer and, after it, a jingle for the medal. */
+  finishLine(medal: 'gold' | 'silver' | 'bronze' | null) {
+    const c = audio('finish')
+    if (!c) return
+    const t = c.currentTime
+    burst(c, t, 'bandpass', 1800, 1200, 1.4, 0.09, 0.8)
+    burst(c, t + 0.15, 'bandpass', 2600, 1700, 1.1, 0.06, 1.2)
+    const notes = medal === 'gold' ? [523, 659, 784, 1047, 1319] : medal === 'silver' ? [523, 659, 784, 988] : medal === 'bronze' ? [392, 523, 659] : [392, 440]
+    notes.forEach((f, i) => tone(c, t + 0.75 + i * 0.12, medal === 'gold' ? 'square' : 'triangle', f, f, i === notes.length - 1 ? 0.8 : 0.18, medal === 'gold' ? 0.06 : 0.1, 0.005))
+    if (medal === 'gold') [1047, 1319, 1568].forEach((f) => tone(c, t + 0.75 + notes.length * 0.12, 'sine', f, f, 1.1, 0.05, 0.01))
+  },
   /** Run over without a result: two falling notes. */
   fail() {
     const c = audio('fail')
@@ -241,6 +273,44 @@ export const sfx = {
     const t = c.currentTime
     tone(c, t, 'sine', 2400, 1600, 0.5, 0.035, 0.06)
     tone(c, t, 'triangle', 2420, 1620, 0.5, 0.015, 0.06)
+  },
+  /** Garden Guard: a cartoon squeak from a bonked mole; pitch climbs with the streak. */
+  squeak(pitch = 1) {
+    const c = audio('squeak')
+    if (!c) return
+    const t = c.currentTime
+    tone(c, t, 'triangle', 900 * pitch, 1500 * pitch, 0.09, 0.07, 0.003)
+    tone(c, t + 0.08, 'sine', 1500 * pitch, 700 * pitch, 0.14, 0.05, 0.003)
+  },
+  /** Garden Guard: a carrot yanked down into the dirt. */
+  tug() {
+    const c = audio('tug')
+    if (!c) return
+    const t = c.currentTime
+    tone(c, t, 'sine', 520, 140, 0.32, 0.08, 0.01)
+    burst(c, t + 0.18, 'lowpass', 900, 200, 0.2, 0.06, 0.8)
+  },
+  /** Garden Guard: the ground grumbling as the mole rush starts. */
+  rumble() {
+    const c = audio('rumble')
+    if (!c) return
+    const t = c.currentTime
+    burst(c, t, 'lowpass', 260, 90, 1.1, 0.16, 1)
+    tone(c, t, 'sine', 70, 45, 1.0, 0.1, 0.08)
+  },
+  /** Garden Guard: the barn cat's offended "mrrow" (cute, not scary). */
+  mrrow() {
+    const c = audio('mrrow')
+    if (!c) return
+    const t = c.currentTime
+    tone(c, t, 'triangle', 620, 880, 0.12, 0.06, 0.01)
+    tone(c, t + 0.11, 'triangle', 880, 520, 0.3, 0.06, 0.01)
+  },
+  /** Garden Guard: three rising notes as saved carrots are counted. */
+  tally(n = 0) {
+    const c = audio('tally')
+    if (!c) return
+    tone(c, c.currentTime, 'sine', 660 * Math.pow(1.122, n), 660 * Math.pow(1.122, n), 0.16, 0.07, 0.003)
   },
   /** Mole pops out of a molehill. */
   popUp() {

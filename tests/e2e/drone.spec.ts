@@ -45,6 +45,9 @@ test('Hay Field Hop: take off, fly at ring 1, switch cameras, R quits back by th
   const stood = (await player(page)).position
   expect((await drone(page)).piloting).toBe(true)
 
+  // The cockpit HUD replaces the character's status line while flying.
+  await expect(page.locator('.drone-hud__cluster')).toBeVisible()
+  await expect(page.locator('.hud .status')).toBeHidden()
   // Space lifts the drone; the character stays put.
   await page.keyboard.down('Space')
   await advance(page, 1200)
@@ -105,6 +108,7 @@ test('Hay Field Hop: take off, fly at ring 1, switch cameras, R quits back by th
   d = await drone(page)
   expect(d.piloting).toBe(false)
   expect(Math.hypot(d.position[0] - 95, d.position[2] + 455)).toBeLessThan(0.5)
+  await expect(page.locator('.drone-hud__cluster')).toBeHidden()
   const after = (await player(page)).position
   const fromRing = Math.hypot(after[0] - 95, after[2] + 461)
   expect(fromRing).toBeGreaterThan(1.6)
