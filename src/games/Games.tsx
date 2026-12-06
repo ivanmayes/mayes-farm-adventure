@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef } from 'react'
-import { useFrame } from '@react-three/fiber'
+import { useFrame, useThree } from '@react-three/fiber'
 import { useRapier } from '@react-three/rapier'
 import * as THREE from 'three'
 import type { Heightmap } from '../terrain/heightmap'
@@ -12,6 +12,7 @@ import { activeRun, activityState, closeBriefing, confirmBriefing, cycleBriefing
 import { freezePlayer, playerRequests } from './playerApi'
 import { useWorld } from '../world/store'
 import { initProjectiles, liveProjectiles, tickProjectiles } from './projectiles'
+import { Shots } from './ShotView'
 import { listTargets, targetsVersion, tickTargets, type Target } from './targets'
 import { liveFx, tickFx } from './fx'
 import { aimState } from './aim'
@@ -114,7 +115,7 @@ export function Games({ hm }: { hm: Heightmap }) {
     <>
       <StartRings hm={hm} />
       <Targets />
-      <Projectiles />
+      <Shots />
       <Effects />
       <AimArc />
       <CourseView hm={hm} />
@@ -255,56 +256,53 @@ function Targets() {
   return <group ref={group} />
 }
 
-const MAX_SHOTS = 64
-/** Every live projectile as one instanced mesh (stones grey, the rest bright). */
-function Projectiles() {
-  const mesh = useMemo(() => {
-    const m = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 10, 8), new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.8 }), MAX_SHOTS)
-    m.frustumCulled = false
-    m.count = 0
-    return m
-  }, [])
-  const colour = useMemo(() => ({ stone: new THREE.Color('#8a8580'), pellet: new THREE.Color('#5b4a3a'), dart: new THREE.Color('#f08a24'), ball: new THREE.Color('#e8e2d0'), lure: new THREE.Color('#e33b2e'), bolt: new THREE.Color('#7fe0ff'), boot: new THREE.Color('#6b4426') }), [])
-  const m4 = useMemo(() => new THREE.Matrix4(), [])
-  useFrame(() => {
-    const ps = liveProjectiles()
-    mesh.count = Math.min(ps.length, MAX_SHOTS)
-    for (let i = 0; i < mesh.count; i++) {
-      const p = ps[i]
-      const r = p.kind === 'stone' ? p.radius * 1.2 : p.radius
-      m4.makeScale(r * (p.kind === 'stone' ? 1.3 : 1), r * (p.kind === 'stone' ? 0.6 : 1), r).setPosition(p.pos)
-      mesh.setMatrixAt(i, m4)
-      mesh.setColorAt(i, colour[p.kind])
-    }
-    mesh.instanceMatrix.needsUpdate = true
-    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true
-  })
-  return <primitive object={mesh} />
-}
-
 /** Splash crowns, ripples, dust puffs and pops (fx.ts). */
 function Effects() {
   const group = useRef<THREE.Group>(null)
+  const camera = useThree((st) => st.camera)
   const pool = useMemo(() => {
     const ring = new THREE.RingGeometry(0.8, 1, 32)
     const ball = new THREE.SphereGeometry(1, 8, 6)
     const cone = new THREE.CylinderGeometry(0.4, 1, 1, 16, 1, true)
+    // A landing ring with a dot in the middle, lying in the XY plane (turned onto the surface normal).
+    const markGeo = mergeRingDot()
     return Array.from({ length: 64 }, () => {
       const mat = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide })
-      return { ring: new THREE.Mesh(ring, mat), ball: new THREE.Mesh(ball, mat), cone: new THREE.Mesh(cone, mat), mat }
+      // Drawn over the grass (no depth test): a ring hidden in tall grass tells you nothing.
+      const markMat = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, depthTest: false, side: THREE.DoubleSide })
+      return { ring: new THREE.Mesh(ring, mat), ball: new THREE.Mesh(ball, mat), cone: new THREE.Mesh(cone, mat), mark: Object.assign(new THREE.Mesh(markGeo, markMat), { renderOrder: 6 }), mat, markMat }
     })
   }, [])
+  const zAxis = useMemo(() => new THREE.Vector3(0, 0, 1), [])
+  const normal = useMemo(() => new THREE.Vector3(), [])
+  const toCam = useMemo(() => new THREE.Vector3(), [])
   useEffect(() => {
     const g = group.current!
-    for (const p of pool) { p.ring.rotation.x = -Math.PI / 2; g.add(p.ring, p.ball, p.cone) }
+    for (const p of pool) { p.ring.rotation.x = -Math.PI / 2; g.add(p.ring, p.ball, p.cone, p.mark) }
   }, [pool])
   useFrame(() => {
     const items = liveFx()
     pool.forEach((p, i) => {
       const it = items[i]
-      p.ring.visible = p.ball.visible = p.cone.visible = false
+      p.ring.visible = p.ball.visible = p.cone.visible = p.mark.visible = false
       if (!it) return
       const k = it.age / it.life
+      if (it.kind === 'mark') {
+        // Pops in, stays, fades over the last third.
+        p.mark.visible = true
+        p.markMat.color.set(it.colour)
+        p.markMat.opacity = Math.min(1, (1 - k) * 3) * 0.95
+        p.mark.position.set(it.x, it.y, it.z)
+        // Tipped part way toward the camera: flat on the grass it would be a thin line seen from the firing line.
+        toCam.subVectors(camera.position, p.mark.position)
+        const camDist = toCam.length()
+        normal.set(it.nx, it.ny, it.nz).addScaledVector(toCam, 1 / Math.max(camDist, 1e-3)).normalize()
+        p.mark.quaternion.setFromUnitVectors(zAxis, normal)
+        // Never smaller than about 1.4 degrees across, so a miss 25 m away still shows.
+        const far = Math.max(1, (camDist * 0.012) / it.size)
+        p.mark.scale.setScalar(it.size * far * Math.min(1, 0.4 + it.age * 6))
+        return
+      }
       p.mat.color.set(it.colour)
       p.mat.opacity = (1 - k) * 0.8
       if (it.kind === 'ripple') {
@@ -495,4 +493,19 @@ function Props() {
     }
   })
   return <group ref={group} />
+}
+
+/** A ring with a dot in its middle, in the XY plane, radius 1. */
+function mergeRingDot() {
+  const ring = new THREE.RingGeometry(0.72, 1, 28)
+  const dot = new THREE.CircleGeometry(0.28, 16)
+  const pos = [...ring.attributes.position.array, ...dot.attributes.position.array]
+  const off = ring.attributes.position.count
+  const index = [...ring.index!.array, ...Array.from(dot.index!.array, (i) => i + off)]
+  const g = new THREE.BufferGeometry()
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
+  g.setIndex(index)
+  ring.dispose()
+  dot.dispose()
+  return g
 }

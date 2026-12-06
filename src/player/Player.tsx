@@ -940,8 +940,9 @@ export function Player({ hm }: { hm: Heightmap }) {
         const r = restPoint()
         target.set(r.x + SWING_LAUNCH.x * SWING_CAM_AIM, seatAt(hm, 0).y - SWING.seatHeight + 1.7, r.z + SWING_LAUNCH.z * SWING_CAM_AIM)
       }
-      // Aiming: look over the right shoulder.
-      if (aimingNow) target.addScaledVector(tmp.right, 0.6)
+      // Aiming: look over the right shoulder, far enough out and up that the body doesn't hide
+      // the shot or what it's aimed at.
+      if (aimingNow) target.addScaledVector(tmp.right, 0.95).y += 0.22
       // A game showing something off (a caught fish): close in from the front, a little to the side.
       const showcase = playerRequests.showcase
       playerRequests.showcase = null
