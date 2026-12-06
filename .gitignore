@@ -31,6 +31,7 @@ blob-report
 # Character build tools (bpy venv, MPFB 2)
 .cache/
 perf-results
+dogfood-runs
 
 # Impeccable runtime files
 .impeccable/hook.cache.json

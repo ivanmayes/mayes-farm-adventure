@@ -18,6 +18,14 @@ import { aimState } from './aim'
 import { shownCourse, travelDir } from './course'
 import { registerCatalog } from './catalog'
 
+function hudOnScreen() {
+  const h = useActivityHud.getState()
+  return {
+    briefing: h.briefing, countdown: Math.ceil(h.countdown), timeLeft: h.timeLeft === null ? null : Math.round(h.timeLeft * 10) / 10,
+    status: h.status, callout: h.callout, controls: h.controls.map((c) => `${c.key}: ${c.label}`),
+  }
+}
+
 /**
  * The mini-game layer in the scene: ticks activities, projectiles, targets and
  * effects once a frame, and draws the shared pieces (start rings, targets,
@@ -37,6 +45,9 @@ export function Games({ hm }: { hm: Heightmap }) {
     aiming: aimState.aiming,
     shots: aimState.shots,
     course: shownCourse.run ? { id: shownCourse.run.course.id, passed: shownCourse.run.passed, total: shownCourse.run.total } : null,
+    // What the player can read on screen, for bots that play like one (tests/dogfood/).
+    hud: hudOnScreen(),
+    starts: Object.fromEntries(listActivities().map((a) => [a.id, startOf(a)])),
   })), [])
 
   // Quitting puts you just outside the game's start ring, not back at the respawn point.

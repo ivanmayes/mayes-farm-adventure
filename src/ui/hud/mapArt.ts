@@ -278,7 +278,7 @@ function paint(hm: Heightmap): MapArt {
   for (const f of layout.fences) { line(f.points); ctx.stroke() }
 
   // Buildings: footprints by kind, with a crisp edge.
-  const FOOT: Record<string, [number, number]> = { farmhouse: [16, 11], barn: [24, 16], shed: [22, 13], coop: [7, 5], silo: [5, 5], grainBin: [6, 6] }
+  const FOOT: Record<string, [number, number]> = { farmhouse: [16, 11], barn: [24, 16], shed: [22, 13], coop: [7, 5], silo: [5, 5], grainBin: [6, 6], poleShed: [10, 6] }
   for (const b of layout.buildings) {
     const [w, h] = FOOT[b.kind] ?? [10, 8]
     const sc = b.scale ?? 1

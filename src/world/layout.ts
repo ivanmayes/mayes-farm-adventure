@@ -33,7 +33,7 @@ export interface Field {
   bales?: number
 }
 
-export type BuildingKind = 'farmhouse' | 'barn' | 'silo' | 'shed' | 'grainBin' | 'coop'
+export type BuildingKind = 'farmhouse' | 'barn' | 'silo' | 'shed' | 'grainBin' | 'coop' | 'poleShed'
 
 export interface Building {
   id: string
@@ -109,6 +109,8 @@ export const layout: FarmLayout = {
     { id: 'shed', kind: 'coop', position: [-189, -546], rotation: 0.15, scale: 2.4 }, // D
     { id: 'machine-shed', kind: 'shed', position: [145, -581], rotation: 1.92, scale: 1.05 }, // E: white metal roof
     { id: 'hay-shed', kind: 'coop', position: [207, -626], rotation: 0.35, scale: 2.4 }, // F
+    // Dark board pole shed between the drive and the yard lane, open to the south (Ivan's photos, farm-refs/driveway-gravel).
+    { id: 'pole-shed', kind: 'poleShed', position: [-120.6, -543.5], rotation: 0 },
   ],
 
   ponds: [
