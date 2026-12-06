@@ -155,11 +155,14 @@ check(go(0, -45) === 'finish' && cr.done, 'through the last gate finishes')
   check(skyStars.list.length === STAR_HEIGHTS.length, 'sky stars: ten stars over the mat')
   check(catchStars(tr.x + 2, top + 0.1, tr.z) === 0, 'sky stars: nothing caught off to the side')
   check(catchStars(tr.x, top + 0.1, tr.z) === 1, 'sky stars: hips at 1 m catch the lowest star')
-  // The game reads the player's motor each tick: fake one rising up through the column of stars.
+  // The higher stars hang round the mat, out of reach from the middle: bouncing straight up misses them.
   const { player } = await import('../src/player/motor.ts')
   const fake = { pos: new THREE.Vector3(tr.x, top, tr.z) }
   player.motor = fake as unknown as typeof player.motor
   run(1, (dt) => { fake.pos.y += 6 * dt })
+  check(activityState().running?.id === 'sky-stars' && skyStars.list.filter((s) => !s.got).length >= 6, 'sky stars: straight up the middle misses the outer stars')
+  // The game reads the player's motor each tick: steer the fake under each star in turn.
+  for (const star of skyStars.list.slice()) { fake.pos.set(star.x, star.y - 0.9, star.z); run(1 / 60) }
   player.motor = null
   check(activityState().lastResult?.name === 'Sky stars' && skyStars.list.length === 0, 'sky stars: catching the last star finishes, stars cleared')
 

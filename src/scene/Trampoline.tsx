@@ -1,11 +1,11 @@
 import { useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
-import type { Heightmap } from '../terrain/heightmap'
+import { sampleHeight, type Heightmap } from '../terrain/heightmap'
 import { TRAMPOLINES, matDip, matTop, timeToLand, trampolineFx, type Trampoline as Tramp } from '../world/trampolines'
 import { player } from '../player/motor'
 import { ASSIST } from '../games/trampoline/tricks'
-import { assistLevel } from '../games/trampoline/assist'
+import { assistLevel, ASSIST_SIGN } from '../games/trampoline/assist'
 import { skyStars, STAR_HEIGHTS } from '../games/trampoline/skyStars'
 
 /**
@@ -19,10 +19,10 @@ const mat = {
   pad: new THREE.MeshStandardMaterial({ color: '#2f6fd0', roughness: 0.55, flatShading: true }),
   mat: new THREE.MeshStandardMaterial({ color: '#1d1f22', roughness: 0.85, side: THREE.DoubleSide }),
   spring: new THREE.MeshStandardMaterial({ color: '#c9cfd2', metalness: 0.7, roughness: 0.3 }),
-  /** The shadow ring under a bouncer: turns green when a jump press would pump you higher. */
+  /** The ring under a bouncer: pale while you wait, green when a jump press would pump you higher. */
   ring: new THREE.MeshBasicMaterial({ color: '#000000', transparent: true, opacity: 0.3, depthWrite: false }),
 }
-const RING_WAIT = new THREE.Color('#000000')
+const RING_WAIT = new THREE.Color('#e8e2cf')
 const RING_NOW = new THREE.Color('#3ad06b')
 
 const RINGS = 8
@@ -73,7 +73,7 @@ function TrampolineModel({ hm, t }: { hm: Heightmap; t: Tramp }) {
         r.position.set(m.pos.x - t.x, top + 0.02, m.pos.z - t.z)
         r.scale.setScalar(THREE.MathUtils.clamp(1 - h / 7, 0.35, 1))
         mat.ring.color.copy(toLand < m.pumpWindow ? RING_NOW : RING_WAIT)
-        mat.ring.opacity = toLand < m.pumpWindow ? 0.6 : 0.3
+        mat.ring.opacity = toLand < m.pumpWindow ? 0.75 : 0.3
       }
     }
     const dip = m && trampolineFx.id === t.id ? matDip(trampolineFx.impact, m.time - trampolineFx.at) : 0
@@ -143,6 +143,43 @@ function TrampolineModel({ hm, t }: { hm: Heightmap; t: Tramp }) {
   )
 }
 
+/** The "who's bouncing" sign by the mat (src/games/trampoline/assist.ts): press E there to change level. */
+function AssistSign({ hm }: { hm: Heightmap }) {
+  const t = TRAMPOLINES[0]
+  const x = t.x + ASSIST_SIGN.dx, z = t.z + ASSIST_SIGN.dz
+  const y = sampleHeight(hm, x, z)
+  const face = useMemo(() => {
+    const c = document.createElement('canvas')
+    c.width = 256; c.height = 128
+    const g = c.getContext('2d')!
+    g.fillStyle = '#f3ead2'; g.fillRect(0, 0, 256, 128)
+    g.fillStyle = '#3b2a1a'; g.textAlign = 'center'
+    g.font = 'bold 34px sans-serif'; g.fillText("WHO'S", 128, 50); g.fillText('BOUNCING?', 128, 92)
+    const tex = new THREE.CanvasTexture(c)
+    tex.colorSpace = THREE.SRGBColorSpace
+    return new THREE.MeshStandardMaterial({ map: tex, roughness: 0.8 })
+  }, [])
+  // Face the trampoline.
+  const yaw = Math.atan2(t.x - x, t.z - z)
+  return (
+    <group position={[x, y, z]} rotation-y={yaw}>
+      <mesh material={signWood} position-y={0.55} castShadow>
+        <boxGeometry args={[0.08, 1.1, 0.08]} />
+      </mesh>
+      <mesh material={signWood} position={[0, 1.1, 0.02]} castShadow>
+        <boxGeometry args={[0.72, 0.4, 0.04]} />
+      </mesh>
+      <mesh material={face} position={[0, 1.1, 0.045]}>
+        <planeGeometry args={[0.66, 0.34]} />
+      </mesh>
+      <mesh material={face} position={[0, 1.1, -0.005]} rotation-y={Math.PI}>
+        <planeGeometry args={[0.66, 0.34]} />
+      </mesh>
+    </group>
+  )
+}
+const signWood = new THREE.MeshStandardMaterial({ color: '#7a5634', roughness: 0.9, flatShading: true })
+
 const starMat = new THREE.MeshStandardMaterial({ color: '#ffd23f', emissive: '#ffb000', emissiveIntensity: 0.6, flatShading: true })
 
 /** The Sky stars game's stars, spinning over the mat while the game runs; caught ones vanish. */
@@ -174,6 +211,7 @@ export function Trampolines({ hm }: { hm: Heightmap }) {
   return (
     <>
       <SkyStars />
+      <AssistSign hm={hm} />
       {TRAMPOLINES.map((t) => (
         <TrampolineModel key={t.id} hm={hm} t={t} />
       ))}

@@ -25,6 +25,7 @@ import { aimState, heldTool, updateAim } from '../games/aim'
 import { playerRequests } from '../games/playerApi'
 import { ASSIST, canStartFlip, gradeLanding, landTrick, landingBounce, newAir, startFlip, startSeatDrop, stepTrick } from '../games/trampoline/tricks'
 import { assistLevel } from '../games/trampoline/assist'
+import { skyStars } from '../games/trampoline/skyStars'
 
 const MODEL_URL = `${import.meta.env.BASE_URL}models/mannequin.glb`
 useGLTF.preload(MODEL_URL)
@@ -386,15 +387,17 @@ export function Player({ hm }: { hm: Heightmap }) {
     const level = assistLevel()
     motor.pumpWindow = ASSIST[level].pumpWindow
     const inAir = motor.bouncing && !motor.grounded
+    // Sky stars needs steering in the air, so the stick moves you there instead of twisting.
+    const steerInAir = skyStars.list.length > 0
     if (inAir) {
       // Jump on the way up starts a somersault (pull back for a back flip); Q / B lands you sitting.
       if (a.has('seatDrop')) startSeatDrop(s.air)
       if (a.has('jump') && canStartFlip(s.air, motor.vel.y, motor.bounceSpeed)) startFlip(s.air, my < -0.3 ? -1 : 1, motor.vel.y)
-      stepTrick(s.air, dt, { tuck: active && inp.up, twist: Math.abs(mx) > 0.5 ? Math.sign(mx) : 0 }, level)
+      stepTrick(s.air, dt, { tuck: active && inp.up, twist: !steerInAir && Math.abs(mx) > 0.5 ? Math.sign(mx) : 0 }, level)
       motor.landing = landingBounce(gradeLanding(s.air, level).grade)
     }
     // In the air on the mat, sideways on the stick twists instead of drifting.
-    const sideways = inAir ? 0 : mx
+    const sideways = inAir && !steerInAir ? 0 : mx
     motor.step(dt, {
       wishX: frozen ? 0 : tmp.fwd.x * my + tmp.right.x * sideways,
       wishZ: frozen ? 0 : tmp.fwd.z * my + tmp.right.z * sideways,
@@ -439,7 +442,9 @@ export function Player({ hm }: { hm: Heightmap }) {
       emitGameEvent('trampoline:trick', { id, ...landed, height: s.bounceHeight })
       s.lastTrick = { name: landed.name, grade: landed.grade, points: landed.points }
       if (landed.name || landed.grade !== 'clean') {
-        s.trickText = landed.name ? `${landed.name}${landed.grade === 'clean' ? '!' : ` · ${landed.grade}`}` : landed.grade === 'flop' ? 'Flop!' : 'Wobbly!'
+        // A flop doesn't count as the trick, so don't name it: just say so.
+        s.trickText = landed.grade === 'flop' ? 'Flop! · land upright to count it'
+          : landed.name ? `${landed.name}${landed.grade === 'clean' ? '!' : ' · wobbly'}` : 'Wobbly!'
         s.trickAt = motor.time
       }
       if (landed.grade === 'flop') {

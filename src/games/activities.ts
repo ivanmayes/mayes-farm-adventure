@@ -83,12 +83,14 @@ export interface ActivityHud {
   /** A short shout in the middle of the screen ("+10", "Gate 3/8"), cleared after a moment. */
   callout: string
   calloutAt: number
+  /** A line under the score that stays up while the game runs ("Next: Back flip", "x1.5 streak"). */
+  status: string
   result: (Result & { name: string; blurb: string }) | null
 }
 
 export const useActivityHud = create<ActivityHud>(() => ({
   id: null, name: '', units: '', scoring: 'points', phase: null, countdown: 0, clock: 0, timeLeft: null, score: 0, best: null,
-  callout: '', calloutAt: 0, result: null,
+  callout: '', calloutAt: 0, status: '', result: null,
 }))
 
 const specs = new Map<string, ActivitySpec>()
@@ -162,7 +164,7 @@ export function startActivity(id: string) {
   run = { spec, phase: cd > 0 ? 'countdown' : 'running', elapsed: 0, countdown: cd, score: 0, data: {} }
   useActivityHud.setState({
     id, name: spec.name, units: spec.units ?? '', scoring: spec.scoring, phase: run.phase, countdown: Math.ceil(cd),
-    clock: 0, timeLeft: spec.duration ?? null, score: 0, best: bestFor(id), callout: '', result: null,
+    clock: 0, timeLeft: spec.duration ?? null, score: 0, best: bestFor(id), callout: '', status: '', result: null,
   })
   spec.onStart?.(run)
   emitGameEvent('activity:start', { id })
@@ -182,6 +184,11 @@ export function setScore(n: number) {
   if (!run) return
   run.score = n
   useActivityHud.setState({ score: n })
+}
+
+/** The game's standing line under the score; '' hides it. */
+export function setStatus(text: string) {
+  if (useActivityHud.getState().status !== text) useActivityHud.setState({ status: text })
 }
 
 /** A short message in the middle of the screen. */
@@ -204,7 +211,7 @@ export function cancelActivity() {
   const r = run
   run = null
   r.spec.onEnd?.(r, null)
-  useActivityHud.setState({ id: null, phase: null, result: null, callout: '' })
+  useActivityHud.setState({ id: null, phase: null, result: null, callout: '', status: '' })
 }
 export function dismissResult() {
   useActivityHud.setState({ result: null })
@@ -222,7 +229,7 @@ function end(completed: boolean) {
   run = null
   r.spec.onEnd?.(r, result)
   useActivityHud.setState({
-    id: null, phase: null, score: r.score, best: result.best,
+    id: null, phase: null, score: r.score, best: result.best, status: '',
     result: { ...result, name: r.spec.name, blurb: r.spec.blurb },
   })
   emitGameEvent('activity:end', { id: r.spec.id, value, completed, newBest })

@@ -3,7 +3,7 @@
  * multiplier up to x3; repeating the same trick scores half, then nothing; a wobble
  * or a flop ends the streak (scoring rules in tricks.ts).
  */
-import { registerActivity, addPoints, shout, activityState } from '../activities'
+import { registerActivity, addPoints, shout, setStatus, activityState } from '../activities'
 import { onGameEvent } from '../events'
 import { TRAMPOLINES } from '../../world/trampolines'
 import { Streak } from './tricks'
@@ -25,6 +25,7 @@ export function registerTrickStreak(): () => void {
     leaveRadius: 25,
     onStart: () => {
       streak.reset()
+      setStatus('Land a clean trick to start a streak')
       off = onGameEvent('trampoline:trick', (e) => {
         if (e.id !== t.id || activityState().running?.phase !== 'running') return
         const mult = streak.mult
@@ -32,6 +33,7 @@ export function registerTrickStreak(): () => void {
         if (pts > 0) addPoints(pts, `${e.name} +${pts}${mult > 1 ? ` (x${mult})` : ''}`)
         else if (e.grade !== 'clean') shout(mult > 1 ? 'Streak over!' : e.grade === 'flop' ? 'Flop!' : 'Wobbly!')
         else if (e.name) shout(`${e.name} again: try another trick`)
+        setStatus(streak.mult > 1 ? `x${streak.mult} streak` : 'Land a clean trick to start a streak')
       })
     },
     onEnd: () => {
