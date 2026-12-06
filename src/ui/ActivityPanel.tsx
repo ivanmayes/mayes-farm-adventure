@@ -152,6 +152,7 @@ function ResultCard() {
     <section className={`minigame-result ${r.newBest ? 'is-best' : ''}`} role="status" onClick={dismissResult}>
       <div className="minigame-name">{r.name}</div>
       <div className="minigame-result-value">{r.completed ? formatValue(spec, r.value) : 'Not finished'}</div>
+      {r.note && <div className="minigame-result-note">{r.note}</div>}
       {r.newBest ? <div className="minigame-result-best">New best!</div>
         : r.best !== null && <div className="minigame-best">Best {formatValue(spec, r.best)}</div>}
       <div className="minigame-result-hint">{r.blurb}</div>

@@ -177,6 +177,12 @@ button.minigame-key:hover {
   font-weight: 900;
 }
 
+.minigame-result-note {
+  margin-bottom: 4px;
+  font-size: 18px;
+  font-weight: 900;
+}
+
 .minigame-result-hint {
   margin-top: 8px;
   font-size: 13px;

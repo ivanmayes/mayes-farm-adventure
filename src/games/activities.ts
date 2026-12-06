@@ -50,6 +50,8 @@ export interface ActivitySpec {
   onStart?: (run: Run) => void
   /** Every frame while running (not during the countdown). */
   onTick?: (run: Run, dt: number) => void
+  /** A line for the results card under the score ("Blue ribbon!"); called when a run finishes or fails. */
+  resultNote?: (run: Run, result: Result) => string
   /** Always called when the run ends: finished, out of time, failed or cancelled. Clean up here. */
   onEnd?: (run: Run, result: Result | null) => void
 }
@@ -100,7 +102,7 @@ export interface ActivityHud {
   controls: GameControl[]
   /** The game whose start card is open (rules, controls, Start or Cancel), or null. */
   briefing: string | null
-  result: (Result & { name: string; blurb: string }) | null
+  result: (Result & { name: string; blurb: string; note?: string }) | null
 }
 
 export const useActivityHud = create<ActivityHud>(() => ({
@@ -300,7 +302,7 @@ function end(completed: boolean) {
   r.spec.onEnd?.(r, result)
   useActivityHud.setState({
     id: null, phase: null, score: r.score, best: result.best, status: '', controls: [],
-    result: { ...result, name: r.spec.name, blurb: r.spec.blurb },
+    result: { ...result, name: r.spec.name, blurb: r.spec.blurb, note: r.spec.resultNote?.(r, result) },
   })
   emitGameEvent('activity:end', { id: r.spec.id, value, completed, newBest })
   if (newBest) sfx.fanfare()
