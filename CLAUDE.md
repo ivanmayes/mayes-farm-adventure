@@ -14,6 +14,10 @@ Read README.md for controls, the data pipeline and the stack.
   (tuning and parking spots), `Vehicles.tsx` (models, chase camera, dashboard). Getting in and out is
   in `src/player/Player.tsx`. Run `npm run check:vehicles` after changing vehicle physics.
 
+- `src/games/` is the shared mini-game layer. **Before building or changing a mini game, read
+  `docs/mini-games.md`**: what every game gets (start card, controls strip, quit spot, bests) and the
+  checklist each new game must meet.
+
 Units and axes: metres; x = east, z = south (north is -z), y = up.
 Game y = real elevation minus `hm.meta.baseHeight`.
 

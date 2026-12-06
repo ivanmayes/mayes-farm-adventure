@@ -598,7 +598,7 @@ export function Player({ hm }: { hm: Heightmap }) {
     if (s.hudTimer > 0.15) {
       s.hudTimer = 0
       const w = world()
-      if (w.status !== status || w.flying !== motor.flying) useWorld.setState({ status, flying: motor.flying })
+      if (w.status !== status || w.flying !== motor.flying || w.bouncing !== motor.bouncing) useWorld.setState({ status, flying: motor.flying, bouncing: motor.bouncing })
       const key = inp.gamepad ? 'Y' : 'E'
       const jumpKey = inp.gamepad ? 'A' : 'Space'
       const near = active && !motor.flying ? vehicleWithinReach(motor.pos.x, motor.pos.z, motor.pos.y) : null
@@ -606,12 +606,10 @@ export function Player({ hm }: { hm: Heightmap }) {
       const prompt = stuck && (!near || isStranded(near)) ? `${key} · tow the ${stuck.spec.name.toLowerCase()} out`
         : near ? `${key} · drive the ${near.spec.name.toLowerCase()}`
         : motor.bouncing
-          // The last trick for a moment, the how-to until they've got the hang of it, then the numbers.
+          // The last trick for a moment, then the numbers (the keys are in the strip bottom left, ActivityPanel.tsx).
           ? (motor.time - s.trickAt < 1.5
             ? `${s.trickText} · ${s.bounceHeight.toFixed(1)} m`
-            : s.flips < 2 || s.bestBounce < 3
-              ? `${jumpKey} · on landing: higher · going up: flip${ASSIST[level].autoFlip ? '' : ' (hold to tuck)'} · C: stop · ${s.bounceHeight.toFixed(1)} m`
-              : `${s.bounceHeight.toFixed(1)} m high, best ${s.bestBounce.toFixed(1)} m${s.flips ? `, ${s.flips} flip${s.flips > 1 ? 's' : ''}` : ''}`)
+            : `${s.bounceHeight.toFixed(1)} m high, best ${s.bestBounce.toFixed(1)} m${s.flips ? `, ${s.flips} flip${s.flips > 1 ? 's' : ''}` : ''}`)
           : (() => {
             const it = active && !motor.flying ? nearestInteractable(motor.pos.x, motor.pos.z) : null
             if (it) return `${key} · ${it.label}`

@@ -84,13 +84,15 @@ misses spell T-R-A-M-P) and the 30-second **flip challenge**. Every landing emit
 
 ### Mini games (src/games)
 
-Shared pieces every mini game builds on. Walk into a game's glowing start ring and press E; a
-3-2-1 countdown, a panel with the clock, score and your best (saved in the browser), and a result
-card follow. R quits a game. The first game on it is the trampoline's 30-second **flip challenge**.
+Shared pieces every mini game builds on. Walk into a game's glowing start ring and press E: a card
+shows how to win, the rules and the controls (E / Enter to start, Esc / R to cancel). Then a 3-2-1
+countdown, a panel with the clock, score and your best (saved in the browser), a controls strip
+bottom left, and a result card at the end. R (pad Start) quits a game and leaves you just outside
+its start ring. **Making a new game: follow [docs/mini-games.md](docs/mini-games.md).**
 
 | Module | What it gives a game |
 | --- | --- |
-| `activities.ts` | `registerActivity({ id, name, place, start, scoring: 'time' \| 'points', duration, onStart, onTick, onEnd })`, `addPoints`, `shout`, `finishActivity`, `failActivity`, best scores |
+| `activities.ts` | `registerActivity({ id, name, blurb, goal, rules, controls, place, start, scoring: 'time' \| 'points', duration, onStart, onTick, onEnd })`, `addPoints`, `shout`, `setStatus`, `finishActivity`, `failActivity`, `quitActivity`, best scores |
 | `interact.ts` | `registerInteractable({ id, x, z, radius, label, use })`: anything E can use when no vehicle is near |
 | `aim.ts`, `tools.ts` | hold right mouse / LT to aim (over-the-shoulder camera, arc preview), click / RT to fire, hold to charge. Tools: `stones()`, `slingshot()`, `blaster()` |
 | `projectiles.ts` | `launch()` stones, pellets, darts, balls, lures; gravity, bounces, stone skipping on ponds and creeks, splashes; `hitscan()` |

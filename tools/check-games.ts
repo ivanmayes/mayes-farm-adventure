@@ -22,7 +22,7 @@ const mem = new Map<string, string>()
 }
 ;(globalThis as unknown as { performance: unknown }).performance ??= { now: () => Date.now() }
 
-const { registerActivity, startActivity, tickActivities, addPoints, finishActivity, activityState, bestFor, cancelActivity } = await import('../src/games/activities.ts')
+const { registerActivity, startActivity, tickActivities, addPoints, finishActivity, activityState, bestFor, cancelActivity, openBriefing, confirmBriefing, closeBriefing, useActivityHud, quitActivity, onQuit, quitSpot } = await import('../src/games/activities.ts')
 const { nearestInteractable } = await import('../src/games/interact.ts')
 const { initProjectiles, launch, tickProjectiles, liveProjectiles } = await import('../src/games/projectiles.ts')
 const { registerTarget, getTarget } = await import('../src/games/targets.ts')
@@ -70,6 +70,23 @@ const t1 = activityState().lastResult!.value
 check(Math.abs(t1 - 2) < 0.05 && bestFor('test-time') !== null, `time games record the time (${t1.toFixed(2)} s)`)
 startActivity('test-time'); run(1); cancelActivity()
 check(activityState().running === null && bestFor('test-time') === t1, 'cancelling saves nothing')
+
+// Start card: E opens it, Cancel closes it with nothing started, Start starts.
+openBriefing('test-time')
+check(useActivityHud.getState().briefing === 'test-time' && activityState().running === null, 'E opens the start card, nothing runs yet')
+closeBriefing()
+check(useActivityHud.getState().briefing === null && activityState().running === null, 'cancel on the card starts nothing')
+openBriefing('test-time'); confirmBriefing()
+check(useActivityHud.getState().briefing === null && activityState().running?.id === 'test-time', 'start on the card starts the game')
+
+// Quitting puts you just outside the start ring, facing it.
+registerActivity({ id: 'test-ring', name: 'Ring', blurb: '', scoring: 'points', countdown: 0, start: { x: 10, z: 20, radius: 2 } })
+let quitTo: { x: number; z: number; yawDeg: number } | null = null
+onQuit((spec) => { quitTo = quitSpot(spec, { x: 10, z: 40 }) })
+startActivity('test-ring'); run(1); quitActivity(); onQuit(null)
+const q = quitTo as { x: number; z: number; yawDeg: number } | null
+check(activityState().running === null && !!q && Math.abs(q.x - 10) < 1e-6 && Math.abs(q.z - 16.8) < 1e-6 && Math.abs(Math.abs(q.yawDeg) - 180) < 1e-6,
+  `quit lands on the far side of the ring, 1.2 m outside it, looking back at it (${JSON.stringify(q)})`)
 
 // ---- Stones skip on a pond ----
 const pond = layout.ponds.find((p) => p.id === 'big-pond')!

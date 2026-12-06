@@ -52,6 +52,55 @@
   font-variant-numeric: tabular-nums;
 }
 
+.minigame-keys {
+  position: absolute;
+  left: 20px;
+  bottom: 20px;
+  display: grid;
+  gap: 4px;
+  padding: 8px 12px;
+  border-radius: 14px;
+  background: var(--umber-glass);
+  color: var(--cream);
+  font-size: 13px;
+  font-weight: 800;
+  text-shadow: none;
+  pointer-events: auto;
+}
+
+.minigame-key {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.minigame-key .keycap {
+  min-width: 22px;
+  height: 22px;
+  font-size: 12px;
+  background: var(--cream);
+  color: var(--umber);
+}
+
+button.minigame-key {
+  margin: 2px -6px 0;
+  padding: 2px 6px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+button.minigame-key:hover {
+  background: rgb(255 255 255 / 0.12);
+}
+
+/* The game's keys sit where the first-time hint goes. */
+.hud:has(.minigame-keys) .first-hint {
+  display: none;
+}
+
 .minigame-status {
   margin-top: 2px;
   font-size: 15px;
@@ -149,5 +198,128 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .minigame, .minigame-countdown, .minigame-callout, .minigame-result { animation: none; }
+  .minigame, .minigame-countdown, .minigame-callout, .minigame-result, .minigame-card { animation: none; }
+}
+
+/* ---- Start card: rules and keys before a game, Start or Cancel ---- */
+/* While it's up, the world prompts and place titles under it step aside. */
+.hud:has(.minigame-card-backdrop) :is(.prompt, .area-banner, .status) {
+  visibility: hidden;
+}
+
+.minigame-card-backdrop {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: rgb(20 12 4 / 0.35);
+  pointer-events: auto;
+}
+
+.minigame-card {
+  width: min(420px, calc(100vw - 32px));
+  max-height: calc(100vh - 48px);
+  overflow-y: auto;
+  padding: 20px 24px 18px;
+  border-radius: 20px;
+  background: var(--umber);
+  color: var(--cream);
+  text-shadow: none;
+  box-shadow: 0 10px 30px rgb(20 12 4 / 0.45);
+  animation: toast-in 360ms var(--ease-out) both;
+}
+
+.minigame-card-title {
+  margin: 0;
+  font-size: 26px;
+  font-weight: 900;
+  color: var(--gold-bright);
+}
+
+.minigame-card-blurb {
+  margin: 4px 0 12px;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.minigame-card-block {
+  margin-top: 10px;
+}
+.minigame-card-block h3 {
+  margin: 0 0 4px;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--cream-soft);
+}
+.minigame-card-block p,
+.minigame-card-block li {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.4;
+}
+.minigame-card-block ul {
+  margin: 0;
+  padding-left: 18px;
+}
+
+.minigame-card-keys {
+  display: grid;
+  gap: 4px;
+  padding: 0 !important;
+  list-style: none;
+}
+.minigame-card-keys li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+.minigame-card-keys .keycap,
+.minigame-card-buttons .keycap {
+  min-width: 22px;
+  height: 22px;
+  font-size: 12px;
+}
+
+.minigame-card-score {
+  margin-top: 14px;
+  padding-top: 10px;
+  border-top: 1px solid rgb(246 241 228 / 0.15);
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--cream-soft);
+}
+
+.minigame-card-buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 14px;
+}
+.hud .minigame-card-buttons button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 16px;
+  border: 0;
+  border-radius: 12px;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 900;
+  cursor: pointer;
+}
+.minigame-card-buttons .minigame-card-cancel {
+  background: rgb(246 241 228 / 0.12);
+  color: var(--cream);
+}
+.minigame-card-buttons .minigame-card-start {
+  background: var(--gold);
+  color: var(--umber);
+}
+.hud .minigame-card-buttons button:focus-visible {
+  outline: 2px solid var(--gold-bright);
+  outline-offset: 2px;
 }

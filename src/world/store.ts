@@ -35,6 +35,8 @@ interface WorldState {
   /** Character state for the HUD (written a few times a second, not every frame). */
   status: PlayerStatus
   flying: boolean
+  /** On a trampoline: the HUD shows its controls. */
+  bouncing: boolean
   /** Show skeleton, capsule and nearby colliders. */
   debug: boolean
   toggleDebug: () => void
@@ -66,6 +68,7 @@ export const useWorld = create<WorldState>((set) => ({
   touchLift: 0,
   status: 'idle',
   flying: false,
+  bouncing: false,
   debug: false,
   toggleDebug: () => set((s) => ({ debug: !s.debug })),
   gamepad: '',

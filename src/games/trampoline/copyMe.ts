@@ -8,6 +8,7 @@ import { onGameEvent } from '../events'
 import { TRAMPOLINES } from '../../world/trampolines'
 import { assistLevel } from './assist'
 import type { AssistLevel } from './tricks'
+import { BOUNCE_CONTROLS } from './controls'
 
 export const WORD = 'TRAMP'
 
@@ -38,7 +39,15 @@ export function registerCopyMe(pick: (pool: string[]) => string = (p) => p[Math.
     id: 'copy-me',
     name: 'Copy me',
     blurb: 'Land the tricks in order. Each round adds one. Miss and you get a letter: spell TRAMP and you are out.',
+    goal: 'Last as many rounds as you can.',
+    rules: [
+      'Land the tricks shown under the score, in order.',
+      'Get the whole list right and one more trick is added: that is a round.',
+      'Land the wrong trick or flop and you get a letter, then start the list again.',
+      'Spell T-R-A-M-P and the game is over.',
+    ],
     place: 'trampoline',
+    controls: BOUNCE_CONTROLS,
     start: { x: t.x - 4, z: t.z - 3.5, radius: 1.6 },
     scoring: 'points',
     units: 'rounds',

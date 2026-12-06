@@ -41,12 +41,23 @@ export interface ActivitySpec {
   countdown?: number
   /** Unit after a points score, e.g. 'flips', 'cans'. */
   units?: string
+  /** The game's own keys, shown in a strip bottom left while it runs (quit is always added) and on the start card. */
+  controls?: GameControl[]
+  /** How to win, one short line for the start card ("Spell nothing: land every trick in order"). */
+  goal?: string
+  /** The rules, a few short lines for the start card. */
+  rules?: string[]
   onStart?: (run: Run) => void
   /** Every frame while running (not during the countdown). */
   onTick?: (run: Run, dt: number) => void
   /** Always called when the run ends: finished, out of time, failed or cancelled. Clean up here. */
   onEnd?: (run: Run, result: Result | null) => void
 }
+
+/** One line of a game's controls strip: keyboard key, gamepad button, what it does. */
+export interface GameControl { key: string; pad: string; label: string }
+/** Every game ends the same way. Walking out of the game's area also quits. */
+export const QUIT_CONTROL: GameControl = { key: 'R', pad: 'Start', label: 'quit game' }
 
 export interface Run {
   spec: ActivitySpec
@@ -85,12 +96,16 @@ export interface ActivityHud {
   calloutAt: number
   /** A line under the score that stays up while the game runs ("Next: Back flip", "x1.5 streak"). */
   status: string
+  /** The running game's controls strip, quit last. Empty when no game runs. */
+  controls: GameControl[]
+  /** The game whose start card is open (rules, controls, Start or Cancel), or null. */
+  briefing: string | null
   result: (Result & { name: string; blurb: string }) | null
 }
 
 export const useActivityHud = create<ActivityHud>(() => ({
   id: null, name: '', units: '', scoring: 'points', phase: null, countdown: 0, clock: 0, timeLeft: null, score: 0, best: null,
-  callout: '', calloutAt: 0, status: '', result: null,
+  callout: '', calloutAt: 0, status: '', controls: [], briefing: null, result: null,
 }))
 
 const specs = new Map<string, ActivitySpec>()
@@ -121,8 +136,8 @@ export function registerActivity(spec: ActivitySpec): () => void {
       x: start.x,
       z: start.z,
       radius: start.radius,
-      label: () => (run ? null : `start ${spec.name}${bestLabel(spec)}`),
-      use: () => startActivity(spec.id),
+      label: () => (run || useActivityHud.getState().briefing ? null : `start ${spec.name}${bestLabel(spec)}`),
+      use: () => openBriefing(spec.id),
     }))
   }
   return () => unregister(spec.id)
@@ -155,6 +170,60 @@ export function formatValue(spec: Pick<ActivitySpec, 'scoring' | 'units'>, v: nu
   return `${Math.round(v)}${spec.units ? ` ${spec.units}` : ''}`
 }
 
+// ---- Start card ----
+/** E at a start ring: show the game's card (rules, controls, best) before anything starts. */
+export function openBriefing(id: string) {
+  const spec = specs.get(id)
+  if (!spec || run) return
+  useActivityHud.setState({ briefing: id, result: null })
+}
+export const briefingSpec = () => {
+  const id = useActivityHud.getState().briefing
+  return id ? specs.get(id) ?? null : null
+}
+/** Start on the card: E / Enter / pad A. */
+export function confirmBriefing() {
+  const spec = briefingSpec()
+  useActivityHud.setState({ briefing: null })
+  if (spec) startActivity(spec.id)
+}
+/** Cancel on the card: R / Esc / pad B. */
+export function closeBriefing() {
+  useActivityHud.setState({ briefing: null })
+}
+
+// ---- Quitting ----
+let quitHandler: ((spec: ActivitySpec) => void) | null = null
+/** The scene's way to put the player back by the start ring when they quit (see Games.tsx). */
+export function onQuit(fn: ((spec: ActivitySpec) => void) | null) {
+  quitHandler = fn
+}
+/** R, pad Start or the quit button: stop the run and stand just outside its start ring. */
+export function quitActivity() {
+  if (!run) return
+  const spec = run.spec
+  cancelActivity()
+  quitHandler?.(spec)
+}
+
+/**
+ * Where to stand after quitting: just outside the start ring, on the side away
+ * from the player (so the ring is in front of you and its prompt isn't up yet).
+ * Camera yaw in degrees as fast travel and #at= take it.
+ */
+export function quitSpot(spec: ActivitySpec, from: { x: number; z: number }): { x: number; z: number; yawDeg: number } | null {
+  const st = startOf(spec)
+  if (!st) return null
+  let dx = st.x - from.x, dz = st.z - from.z
+  const d = Math.hypot(dx, dz)
+  if (d < 0.5) { dx = 0; dz = 1 } else { dx /= d; dz /= d }
+  const r = st.radius + 1.2
+  const x = st.x + dx * r, z = st.z + dz * r
+  // Look back at the ring. Camera forward is (-sin yaw, -cos yaw): 0 = north (-z), 90 = west (-x).
+  const yawDeg = (Math.atan2(-(st.x - x), -(st.z - z)) * 180) / Math.PI
+  return { x, z, yawDeg }
+}
+
 // ---- Lifecycle ----
 export function startActivity(id: string) {
   const spec = specs.get(id)
@@ -164,7 +233,8 @@ export function startActivity(id: string) {
   run = { spec, phase: cd > 0 ? 'countdown' : 'running', elapsed: 0, countdown: cd, score: 0, data: {} }
   useActivityHud.setState({
     id, name: spec.name, units: spec.units ?? '', scoring: spec.scoring, phase: run.phase, countdown: Math.ceil(cd),
-    clock: 0, timeLeft: spec.duration ?? null, score: 0, best: bestFor(id), callout: '', status: '', result: null,
+    clock: 0, timeLeft: spec.duration ?? null, score: 0, best: bestFor(id), callout: '', status: '', result: null, briefing: null,
+    controls: [...(spec.controls ?? []), QUIT_CONTROL],
   })
   spec.onStart?.(run)
   emitGameEvent('activity:start', { id })
@@ -205,13 +275,13 @@ export function failActivity(reason = '') {
   if (reason) shout(reason)
   end(false)
 }
-/** Stops the run with no result (walked away, pressed R). */
+/** Stops the run with no result, leaving the player where they are (walked away). R uses quitActivity(). */
 export function cancelActivity() {
   if (!run) return
   const r = run
   run = null
   r.spec.onEnd?.(r, null)
-  useActivityHud.setState({ id: null, phase: null, result: null, callout: '', status: '' })
+  useActivityHud.setState({ id: null, phase: null, result: null, callout: '', status: '', controls: [] })
 }
 export function dismissResult() {
   useActivityHud.setState({ result: null })
@@ -229,7 +299,7 @@ function end(completed: boolean) {
   run = null
   r.spec.onEnd?.(r, result)
   useActivityHud.setState({
-    id: null, phase: null, score: r.score, best: result.best, status: '',
+    id: null, phase: null, score: r.score, best: result.best, status: '', controls: [],
     result: { ...result, name: r.spec.name, blurb: r.spec.blurb },
   })
   emitGameEvent('activity:end', { id: r.spec.id, value, completed, newBest })

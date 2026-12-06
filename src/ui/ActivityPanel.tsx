@@ -1,14 +1,17 @@
 import { useEffect, useState } from 'react'
-import { useActivityHud, formatValue, dismissResult } from '../games/activities'
+import { useActivityHud, formatValue, dismissResult, quitActivity, briefingSpec, bestFor, confirmBriefing, closeBriefing, QUIT_CONTROL, type GameControl } from '../games/activities'
+import { BOUNCE_CONTROLS } from '../games/trampoline/controls'
+import { useWorld } from '../world/store'
 import './hud/games.css'
 
 /**
  * Mini-game HUD (src/games/activities.ts): the panel top left while a game runs
  * (name, clock, score, best), the big countdown, short callouts ("+10",
- * "Gate 3/8") and the results card at the end.
+ * "Gate 3/8"), the start card before a game and the results card at the end.
  */
 export function ActivityPanel() {
   const h = useActivityHud()
+  const bouncing = useWorld((s) => s.bouncing && s.mode === 'walk')
   const spec = { scoring: h.scoring, units: h.units }
   return (
     <>
@@ -27,9 +30,95 @@ export function ActivityPanel() {
       )}
       {h.phase === 'countdown' && h.countdown > 0 && <div className="minigame-countdown" key={h.countdown}>{h.countdown}</div>}
       <Callout text={h.callout} at={h.calloutAt} />
+      <GameKeys controls={h.controls.length ? h.controls : bouncing ? BOUNCE_CONTROLS : []} />
       {h.result && <ResultCard />}
+      {h.briefing && <StartCard key={h.briefing} />}
     </>
   )
+}
+
+/**
+ * The keys for what you're doing, bottom left: the running game's (quit last,
+ * and clickable) or the trampoline's while you bounce. Gamepad names when one is in use.
+ */
+function GameKeys({ controls }: { controls: GameControl[] }) {
+  const pad = useWorld((s) => !!s.gamepad)
+  if (!controls.length) return null
+  return (
+    <section className="minigame-keys" aria-label="Game controls">
+      {controls.map((c) => {
+        const k = <kbd className="keycap">{pad ? c.pad : c.key}</kbd>
+        return c.label === 'quit game'
+          ? <button key={c.label} type="button" className="minigame-key is-quit" onClick={quitActivity}>{k}{c.label}</button>
+          : <div key={c.label} className="minigame-key">{k}{c.label}</div>
+      })}
+    </section>
+  )
+}
+
+/**
+ * The card you get at a start ring before anything begins: what the game is,
+ * how to win, the rules, its keys and your best. Start (E, Enter, pad A) or
+ * Cancel (R, Esc, pad B); Games.tsx handles the game keys, this the Enter/Esc.
+ */
+function StartCard() {
+  const spec = briefingSpec()
+  const pad = useWorld((s) => !!s.gamepad)
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.code === 'Enter' || e.code === 'NumpadEnter') confirmBriefing()
+      else if (e.code === 'Escape') closeBriefing()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+  if (!spec) return null
+  const best = bestFor(spec.id)
+  const length = spec.duration === undefined ? null
+    : spec.scoring === 'points' ? `${formatDuration(spec.duration)} to score` : `${formatDuration(spec.duration)} limit`
+  const win = spec.scoring === 'time' ? 'Fastest time is your best' : 'Most points is your best'
+  const controls = [...(spec.controls ?? []), QUIT_CONTROL]
+  return (
+    <div className="minigame-card-backdrop">
+      <section className="minigame-card" role="dialog" aria-modal="true" aria-labelledby="minigame-card-title">
+        <h2 id="minigame-card-title" className="minigame-card-title">{spec.name}</h2>
+        <p className="minigame-card-blurb">{spec.blurb}</p>
+        {spec.goal && (
+          <div className="minigame-card-block">
+            <h3>How to win</h3>
+            <p>{spec.goal}</p>
+          </div>
+        )}
+        {spec.rules?.length ? (
+          <div className="minigame-card-block">
+            <h3>Rules</h3>
+            <ul>{spec.rules.map((r) => <li key={r}>{r}</li>)}</ul>
+          </div>
+        ) : null}
+        <div className="minigame-card-block">
+          <h3>Controls</h3>
+          <ul className="minigame-card-keys">
+            {controls.map((c) => <li key={c.label}><kbd className="keycap">{pad ? c.pad : c.key}</kbd>{c.label}</li>)}
+          </ul>
+        </div>
+        <div className="minigame-card-score">
+          {[length, win, best !== null ? `Your best: ${formatValue(spec, best)}` : 'No best yet'].filter(Boolean).join(' · ')}
+        </div>
+        <div className="minigame-card-buttons">
+          <button type="button" className="minigame-card-cancel" onClick={closeBriefing}>
+            <kbd className="keycap">{pad ? 'B' : 'Esc'}</kbd>Cancel
+          </button>
+          <button type="button" className="minigame-card-start" onClick={confirmBriefing} autoFocus>
+            <kbd className="keycap">{pad ? 'A' : 'E'}</kbd>Start
+          </button>
+        </div>
+      </section>
+    </div>
+  )
+}
+
+function formatDuration(s: number) {
+  return s >= 60 && s % 60 === 0 ? `${s / 60} minute${s === 60 ? '' : 's'}` : `${s} seconds`
 }
 
 function formatClock(s: number) {
