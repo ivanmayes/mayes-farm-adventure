@@ -123,11 +123,19 @@ const targetMats = {
   red: new THREE.MeshStandardMaterial({ color: '#c8402f', roughness: 0.7 }),
 }
 
+const canMats = new Map<string, THREE.Material>()
+const canMat = (colour: string) => {
+  let m = canMats.get(colour)
+  if (!m) canMats.set(colour, (m = new THREE.MeshStandardMaterial({ color: colour, metalness: 0.5, roughness: 0.4 })))
+  return m
+}
+
 function targetMesh(t: Target): THREE.Object3D {
   const g = new THREE.Group()
   const h = t.height ?? t.radius * 2
   if (t.kind === 'can' || t.kind === 'bottle') {
-    const m = new THREE.Mesh(new THREE.CylinderGeometry(t.radius, t.radius, h, 12), t.kind === 'can' ? targetMats.can : targetMats.bottle)
+    const mat = t.kind === 'bottle' ? targetMats.bottle : t.colour ? canMat(t.colour) : targetMats.can
+    const m = new THREE.Mesh(new THREE.CylinderGeometry(t.radius, t.radius, h, 12), mat)
     m.position.y = h / 2
     m.castShadow = true
     g.add(m)

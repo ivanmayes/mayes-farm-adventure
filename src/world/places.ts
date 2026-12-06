@@ -69,8 +69,8 @@ export const PLACES: Place[] = [
   // hm.treeCover to see it). The seat hangs on its lawn (west) side. Backup: broadleaf (-100.5, -502.4), scale 1.21.
   { id: 'swing', name: 'Tree swing', kind: 'game', icon: 'tree-deciduous', at: [-103, -518], arrive: [-110, -514, 270], discoverRadius: 25,
     blurb: 'Coming soon.', game: { status: 'soon' } },
-  { id: 'targets', name: 'Target range', kind: 'game', icon: 'target', at: [-40, -560], discoverRadius: 30, // PLACEHOLDER
-    blurb: 'Coming soon.', game: { status: 'soon' } },
+  { id: 'targets', name: 'Hay Bale Range', kind: 'game', icon: 'target', at: [-138, -610], arrive: [-138, -604, 0], discoverRadius: 30,
+    blurb: 'Slingshot and foam blaster: cans, bullseyes, balloons. Win a ribbon.', game: { status: 'ready' } },
   { id: 'whack', name: 'Whack-a-mole', kind: 'game', icon: 'hammer', at: [-60, -620], discoverRadius: 30, // PLACEHOLDER
     blurb: 'Coming soon.', game: { status: 'soon' } },
   { id: 'rocks', name: 'Rock throwing', kind: 'game', icon: 'waves', at: [-140, -150], arrive: [-122, -160, 70], discoverRadius: 30, // PLACEHOLDER

@@ -42,6 +42,145 @@ check(top.length === 0, 'knocking the top can drops nothing else')
 check(HELPERS.little.wind === 0 && HELPERS.little.pad > HELPERS.big.pad && HELPERS.grown.pad === 0, 'helper levels: Little has no wind and the biggest pad, Grown-up no pad')
 check(HELPERS.little.arcLength === 1 && HELPERS.grown.arcLength < HELPERS.big.arcLength, 'helper levels: Little sees the whole arc, Grown-up the least')
 
-// GAME-CHECKS
+// ---- The game on the real farm (with the yard trees from trees.bin, like the browser) ----
+const R = (await import('@dimforge/rapier3d-compat')).default
+const THREE = await import('three')
+const { readFileSync } = await import('node:fs')
+const { decodeHeights } = await import('../src/terrain/heightmap.ts')
+const { prepareWater } = await import('../src/world/water.ts')
+const { levelBuildingPads } = await import('../src/world/pads.ts')
+const { buildStaticColliders } = await import('../src/physics/colliders.ts')
+const { treeSpots } = await import('../src/scene/Trees.tsx')
+const { bluffRocks } = await import('../src/scene/Bluffs.tsx')
+
+const mem = new Map<string, string>()
+;(globalThis as unknown as { localStorage: unknown }).localStorage = {
+  getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => void mem.set(k, v), removeItem: (k: string) => void mem.delete(k),
+}
+;(globalThis as unknown as { performance: unknown }).performance ??= { now: () => Date.now() }
+
+const { startActivity, tickActivities, activityState, quitActivity, useActivityHud } = await import('../src/games/activities.ts')
+const { initProjectiles, tickProjectiles, liveProjectiles, launch } = await import('../src/games/projectiles.ts')
+const { tickTargets, getTarget, listTargets } = await import('../src/games/targets.ts')
+const { aimState } = await import('../src/games/aim.ts')
+const { nearestInteractable } = await import('../src/games/interact.ts')
+const { registerCatalog } = await import('../src/games/catalog.ts')
+const { RANGE_ID, rangeState, switchRangeTool } = await import('../src/games/range/range.ts')
+const { setHelperLevel } = await import('../src/games/range/helper.ts')
+const { rangeSpots } = await import('../src/games/range/spots.ts')
+const { RANGE, ROUND_SECONDS } = await import('../src/games/range/rules.ts')
+
+await R.init()
+const meta = JSON.parse(readFileSync('public/terrain/meta.json', 'utf8'))
+const hb = readFileSync('public/terrain/heights.bin')
+const hm = { meta, heights: decodeHeights(meta, new Uint16Array(hb.buffer, hb.byteOffset, hb.length / 2)), treeCover: Float32Array.from(readFileSync('public/terrain/trees.bin'), (v) => v / 255) }
+treeSpots(hm); bluffRocks(hm); prepareWater(hm); levelBuildingPads(hm)
+const world = new R.World({ x: 0, y: -9.81, z: 0 })
+const statics = buildStaticColliders(R, world, hm)
+world.step()
+initProjectiles(R, world, hm)
+check(statics.counts.range === 7 + 2 + 1, `range colliders: 7 backstop bales, 2 board bales, the plank (${statics.counts.range})`)
+
+const spots = rangeSpots(hm)
+const hand = new THREE.Vector3(RANGE.x + 0.25, spots.start.y + 1.55, RANGE.z)
+
+// Nothing else stands in the lane: a ray from the hand to each target reaches it.
+const sights = [...spots.cans.slice(0, 3).map((c) => ({ x: c.x, y: c.y + 0.12, z: c.z, what: 'can' })), ...spots.boards.map((b) => ({ ...b, what: `board ${b.id}` })),
+  ...spots.balloonPosts.map((p) => ({ x: p.x, y: p.y + 1.85, z: p.z, what: 'balloon' }))]
+for (const t of sights) {
+  const d = new THREE.Vector3(t.x, t.y, t.z).sub(hand)
+  const len = d.length()
+  const hit = world.castRay(new R.Ray(hand, d.normalize()), len - 0.3, true)
+  check(!hit, `clear line of sight from the firing line to the ${t.what} (${len.toFixed(1)} m)`)
+}
+
+const offCatalog = registerCatalog(hm)
+check(nearestInteractable(RANGE.x, RANGE.z)?.label.startsWith('start Hay Bale Range') === true, 'the firing line shows "start Hay Bale Range"')
+check(nearestInteractable(spots.sign.x, spots.sign.z)?.label.startsWith('helper: Big kid') === true, 'the sign shows the helper level (Big kid by default)')
+
+const tick = (secs: number) => { const dt = 1 / 60; for (let i = 0; i < Math.round(secs / dt); i++) { tickActivities(dt, { x: RANGE.x, z: RANGE.z }); tickProjectiles(dt); tickTargets(dt) } }
+
+/** Fire the held tool so it lands on (x, y, z): the low ballistic solution for its speed and gravity. */
+function shootAt(x: number, y: number, z: number) {
+  const tool = aimState.tool!
+  const v = tool.speed, g = tool.gravity ?? 9.81
+  const dx = x - hand.x, dz = z - hand.z, h = y - hand.y
+  const d = Math.hypot(dx, dz)
+  const disc = v ** 4 - g * (g * d * d + 2 * h * v * v)
+  const theta = Math.atan((v * v - Math.sqrt(disc)) / (g * d))
+  const dir = new THREE.Vector3((dx / d) * Math.cos(theta), Math.sin(theta), (dz / d) * Math.cos(theta))
+  tool.fire({ origin: hand.clone(), dir, power: 1, speed: v, velocity: dir.clone().multiplyScalar(v) })
+}
+
+setHelperLevel('big')
+startActivity(RANGE_ID)
+check(aimState.tool?.id === 'slingshot' && (aimState.tool.chargeTime ?? 0) > 0 && aimState.tool.arcLength === 0.5, 'starting hands you a charging slingshot with half the aim arc (Big kid)')
+check(listTargets().filter((t) => t.id.startsWith('range:') && t.up).length === 6 + 2 + 4, 'six cans, two bullseyes and four balloons stand up; the tin waits for round 2')
+tick(3.1)
+check(activityState().running?.phase === 'running', 'running after the countdown')
+
+// The bottom middle can takes the three above it with it.
+const c1 = spots.cans[1]
+shootAt(c1.x, c1.y + 0.1, c1.z)
+tick(1.5)
+const st1 = rangeState()!
+check(st1.cansUp === 2 && st1.hits === 1, `one shot at the bottom middle can drops four cans (${st1.cansUp} left, ${st1.hits} hit)`)
+const score1 = activityState().running!.score
+check(score1 >= 40 && score1 <= 60, `four cans score 40, more with the gold can (${score1})`)
+
+// A shot into the grass breaks the streak.
+shootAt(RANGE.x + 3, spots.start.y, RANGE.z - 6)
+tick(1.5)
+check(rangeState()!.streak === 0 && rangeState()!.misses === 1, 'a shot into the grass is a miss and resets the streak')
+
+// Bullseye: dead centre of the left board scores 50 and leaves a mark; the board stays up.
+const bl = spots.boards[0]
+const before = activityState().running!.score
+shootAt(bl.x, bl.y, bl.z)
+tick(1.5)
+const gained = activityState().running!.score - before
+check(gained === 50 && rangeState()!.marks.L === 1 && getTarget('range:board:L')!.up, `dead centre on the left board: +${gained}, one mark, still standing`)
+
+// Into the backstop: the bales stop it (a solid hit, a miss).
+const back = spots.backstop[3]
+let stopped = false
+launch({ kind: 'pellet', pos: new THREE.Vector3(back.x, back.y + 0.9, back.z + 3), vel: new THREE.Vector3(0, 0, -30), gravity: 0, onEvent: (e) => { if (e.type === 'solid') stopped = true } })
+tick(0.5)
+check(stopped, 'the bale backstop stops a shot')
+
+// The blaster.
+switchRangeTool()
+check(aimState.tool?.id === 'blaster' && rangeState()!.tool === 'blaster' && aimState.tool.arc === false, 'Q switches to the foam blaster (no aim line on Big kid)')
+const b0 = getTarget('range:balloon:0')!
+shootAt(b0.x, b0.y, b0.z)
+tick(0.8)
+check(!getTarget('range:balloon:0')!.up, 'a dart pops a balloon')
+tick(3)
+check(getTarget('range:balloon:0')!.up, '...and a new one is up 2.5 s later')
+
+// Round 2.
+tick(ROUND_SECONDS - activityState().running!.elapsed + 0.5)
+const r2 = rangeState()!
+check(r2.round === 2 && r2.tinUp && Math.abs(r2.wind) === 0.6, `after a minute: round 2, the tin is up, wind ${r2.wind} on Big kid`)
+const tinX0 = getTarget('range:tin')!.x
+tick(1)
+check(Math.abs(getTarget('range:tin')!.x - tinX0) > 0.3, 'the tin slides along the clothesline')
+
+// The end.
+tick(ROUND_SECONDS + 1)
+const res = useActivityHud.getState().result
+check(activityState().running === null && res?.completed === true, `the run ends at two minutes (${res?.value} points)`)
+check(typeof res?.note === 'string' && res.note.length > 0, `the results card names a ribbon or what's next (${res?.note})`)
+check(aimState.tool === null && listTargets().every((t) => !t.id.startsWith('range:')), 'the tool and every range target are gone')
+
+// Little: no wind, the whole arc; quitting cleans up too.
+setHelperLevel('little')
+startActivity(RANGE_ID)
+check(aimState.tool?.arcLength === 1 && getTarget('range:can:0')!.hitPad === 0.35, 'Little: the whole aim line and a 0.35 m near-miss pad')
+tick(3.1 + ROUND_SECONDS + 0.5)
+check(rangeState()!.wind === 0, 'Little: no wind in round 2')
+quitActivity()
+check(activityState().running === null && aimState.tool === null && listTargets().every((t) => !t.id.startsWith('range:')), 'quitting takes the tool and the targets away')
+offCatalog()
 
 if (failed) { console.log(`\n${failed} failed`); process.exitCode = 1 } else console.log('\nall passed')

@@ -15,6 +15,8 @@ import { bluffRocks } from '../scene/Bluffs'
 import { baleTransforms } from '../scene/Fields'
 import { propPlacements } from '../scene/Props'
 import { TRAMPOLINES, matTop } from '../world/trampolines'
+import { rangeSpots, BOARD_BALE_BACK } from '../games/range/spots'
+import { LAYOUT } from '../games/range/rules'
 
 type Rapier = typeof RAPIER
 
@@ -123,6 +125,15 @@ export function buildStaticColliders(R: Rapier, world: RAPIER.World, hm: Heightm
       add('prop', R.ColliderDesc.cylinder(0.625, 0.75).setTranslation(p.x, p.y, p.z).setRotation(rq))
     }
   }
+
+  // The target range: the bale backstop, the bales behind the bullseyes and the can plank stop shots.
+  const rs = rangeSpots(hm)
+  const { radius: br, length: bl } = LAYOUT.backstop
+  rq.setFromEuler(ax.set(0, 0, Math.PI / 2))
+  for (const b of rs.backstop) add('range', R.ColliderDesc.cylinder(bl / 2, br).setTranslation(b.x, b.y + br, b.z).setRotation(rq))
+  rq.setFromEuler(ax.set(Math.PI / 2, 0, 0))
+  for (const b of rs.boards) add('range', R.ColliderDesc.cylinder(bl / 2, br).setTranslation(b.x, b.ground + br, b.z - BOARD_BALE_BACK).setRotation(rq))
+  add('range', R.ColliderDesc.cuboid(LAYOUT.plank.halfWidth, 0.025, 0.13).setTranslation(rs.plank.x, rs.plankTop - 0.025, rs.plank.z))
 
   // Trampolines: a solid drum up to the mat, so you jump on and can't walk underneath.
   // The bounce itself is in the character motor (src/player/motor.ts).
