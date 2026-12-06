@@ -120,8 +120,9 @@ export const layout: FarmLayout = {
     // Machine shed: long galvanised roof, about 30 x 10.5 m.
     { id: 'machine-shed', kind: 'shed', position: [145.3, -581.1], rotation: 1.97, size: [10.5, 29.9], roof: '#c9c5ba' },
     // (The "hay shed" read from the old USGS photo at (207,-626) is just trees in the sharp tiles.)
-    // Dark board pole shed between the drive and the yard lane, open to the south (Ivan's photos, farm-refs/driveway-gravel).
-    { id: 'pole-shed', kind: 'poleShed', position: [-120.6, -543.5], rotation: 0 },
+    // Dark board pole shed at the west end of the gravel yard, open to the south (Ivan's photos,
+    // farm-refs/driveway-gravel); placed on its roof and back-wall shadow in the sharp aerial (Ivan, 2026-12-06).
+    { id: 'pole-shed', kind: 'poleShed', position: [-141, -544.6], rotation: -0.25 },
   ],
 
   ponds: [
