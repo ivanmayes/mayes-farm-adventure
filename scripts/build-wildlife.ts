@@ -19,9 +19,9 @@
  */
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { basename, extname, join, resolve } from 'node:path'
-import { NodeIO, type Document } from '@gltf-transform/core'
+import { NodeIO, type Animation, type Document } from '@gltf-transform/core'
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions'
-import { dedup, getBounds, prune, resample } from '@gltf-transform/functions'
+import { dedup, getBounds, metalRough, prune, resample } from '@gltf-transform/functions'
 import { MeshoptDecoder, MeshoptEncoder } from 'meshoptimizer'
 import { joinQuaternius } from './quaternius'
 
@@ -37,11 +37,30 @@ const VERB_PATTERNS: Record<Verb, RegExp[]> = {
   glide: [/glide|soar/i, /fly/i],
   dead: [/death|dead|die|lie/i],
 }
+/** Drop a clip with its samplers, so prune() can free their keyframe data. */
+function dropClip(a: Animation) {
+  for (const c of a.listChannels()) c.dispose()
+  for (const s of a.listSamplers()) s.dispose()
+  a.dispose()
+}
+
 /** Quaternius pack animals built here, and the clips kept. */
 const QUATERNIUS: Record<string, string> = { Fox: 'fox', Wolf: 'wolf' }
 const QUATERNIUS_CLIPS = new Set(['Eating', 'Walk', 'Idle', 'Idle_2_HeadLow', 'Gallop'])
 /** Ids accepted from the downloads folder. */
 const DOWNLOAD_IDS = ['elk', 'squirrel', 'bird', 'crow', 'eagle', 'vulture', 'owl', 'bear', 'skunk', 'heron', 'rabbit', 'raccoon', 'frog', 'bat', 'rat']
+/**
+ * Clip choices that the name patterns get wrong for a download (clip names after
+ * dropping any "Rig|Rig|" prefix), and a turn so the model faces +z like the rest.
+ */
+const OVERRIDES: Record<string, { verbs?: Partial<Record<Verb, string>>; yaw?: number }> = {
+  elk: { verbs: { idle: 'Stand_Breathing_01', eat: 'Stand_Eating_01', walk: 'Walk', run: 'Trot', dead: 'Lying_Idle_02' } },
+  bear: { verbs: { idle: 'Stand_Idle_01', eat: 'Stand_Eating_01', walk: 'Walk', run: 'Trot', dead: 'Lying_Idle_01' } },
+  squirrel: { verbs: { idle: 'Idle', eat: 'lookaround', walk: 'run', run: 'run' } },
+  crow: { verbs: { idle: 'idle_1', eat: 'idle_2', fly: 'flapping' } },
+  heron: { verbs: { idle: 'Scene' } },
+}
+
 /** Models already in the game, used as they are. */
 const EXISTING: Record<string, string> = { deer: '../animals/Deer.glb', stag: '../animals/Stag.glb' }
 
@@ -49,6 +68,8 @@ interface ManifestModel {
   file: string
   clips: string[]
   verbs: Partial<Record<Verb, string>>
+  /** Turn (radians about y) that makes the model face +z. */
+  yaw?: number
   /** Longest horizontal size of the model as built, metres (before the game scales it). */
   length: number
   source: string
@@ -102,7 +123,7 @@ if (qDir) {
     const src = join(qDir, `${name}.gltf`)
     if (!existsSync(src)) { console.log(`skip ${id}: no ${src}`); continue }
     const doc = await io.read(src)
-    for (const a of doc.getRoot().listAnimations()) if (!QUATERNIUS_CLIPS.has(a.getName())) a.dispose()
+    for (const a of doc.getRoot().listAnimations()) if (!QUATERNIUS_CLIPS.has(a.getName())) dropClip(a)
     joinQuaternius(doc, name)
     // No meshopt quantization: it moves positions into the node transform, which skinning ignores.
     await doc.transform(resample(), prune(), dedup())
@@ -121,15 +142,22 @@ if (dlDir) {
     if ((ext !== '.glb' && ext !== '.gltf') || !DOWNLOAD_IDS.includes(id)) continue
     const doc = await io.read(join(dlDir, f))
     const root = doc.getRoot()
-    // Keep the clips the game can use when there are many.
     const anims = root.listAnimations()
+    // "Bird1014_Rig|Bird1014_Rig|fly" -> "fly"
+    for (const a of anims) a.setName(a.getName().split('|').pop()!)
+    const over = OVERRIDES[id] ?? {}
+    // Keep only the clips the game uses when there are many.
     if (anims.length > 12) {
-      const keep = new Set(Object.values(verbsFor(anims.map((a) => a.getName()))))
-      for (const a of anims) if (!keep.has(a.getName())) a.dispose()
+      const keep = new Set(Object.values({ ...verbsFor(anims.map((a) => a.getName())), ...over.verbs }))
+      for (const a of anims) if (!keep.has(a.getName())) dropClip(a)
     }
-    await doc.transform(resample(), prune(), dedup())
+    // metalRough: the game's three.js no longer reads spec-gloss materials (they come out white).
+    await doc.transform(metalRough(), resample(), prune(), dedup())
     await io.write(join(outDir, `${id}.glb`), doc)
-    manifest.models[id] = describe(doc, `${id}.glb`, `free download: ${f}`)
+    const m = describe(doc, `${id}.glb`, `free download: ${f}`)
+    m.verbs = { ...m.verbs, ...over.verbs }
+    if (over.yaw) m.yaw = over.yaw
+    manifest.models[id] = m
     console.log(`${id}: ${manifest.models[id].clips.join(', ')}`)
   }
 }

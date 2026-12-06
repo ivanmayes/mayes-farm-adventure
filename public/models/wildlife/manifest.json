@@ -73,6 +73,211 @@
       },
       "length": 5.553,
       "source": "Quaternius Ultimate Animated Animal Pack (CC0): Wolf.gltf"
+    },
+    "bat": {
+      "file": "bat.glb",
+      "clips": [
+        "Bat_Attack",
+        "Bat_Attack2",
+        "Bat_Death",
+        "Bat_Flying",
+        "Bat_Hit"
+      ],
+      "verbs": {
+        "eat": "Bat_Death",
+        "fly": "Bat_Flying",
+        "glide": "Bat_Flying",
+        "dead": "Bat_Death"
+      },
+      "length": 4.314,
+      "source": "free download: bat.glb"
+    },
+    "bear": {
+      "file": "bear.glb",
+      "clips": [
+        "Stand_Eating_01",
+        "Lying_Idle_01",
+        "Stand_Idle_01",
+        "Trot",
+        "Walk"
+      ],
+      "verbs": {
+        "idle": "Stand_Idle_01",
+        "eat": "Stand_Eating_01",
+        "walk": "Walk",
+        "run": "Trot",
+        "dead": "Lying_Idle_01"
+      },
+      "length": 0.026,
+      "source": "free download: bear.glb"
+    },
+    "bird": {
+      "file": "bird.glb",
+      "clips": [
+        "fly",
+        "idle",
+        "landing"
+      ],
+      "verbs": {
+        "idle": "idle",
+        "fly": "fly",
+        "glide": "fly"
+      },
+      "length": 0.005,
+      "source": "free download: bird.glb"
+    },
+    "crow": {
+      "file": "crow.glb",
+      "clips": [
+        "flapping",
+        "idle_1",
+        "idle_2",
+        "sleep"
+      ],
+      "verbs": {
+        "idle": "idle_1",
+        "fly": "flapping",
+        "eat": "idle_2"
+      },
+      "length": 0.498,
+      "source": "free download: crow.glb"
+    },
+    "elk": {
+      "file": "elk.glb",
+      "clips": [
+        "Stand_Eating_01",
+        "Lying_Idle_02",
+        "Walk",
+        "Trot",
+        "Stand_Breathing_01"
+      ],
+      "verbs": {
+        "idle": "Stand_Breathing_01",
+        "eat": "Stand_Eating_01",
+        "walk": "Walk",
+        "run": "Trot",
+        "dead": "Lying_Idle_02"
+      },
+      "length": 1.352,
+      "source": "free download: elk.glb"
+    },
+    "frog": {
+      "file": "frog.glb",
+      "clips": [
+        "Frog_Attack",
+        "Frog_Death",
+        "Frog_Idle",
+        "Frog_Jump"
+      ],
+      "verbs": {
+        "idle": "Frog_Idle",
+        "eat": "Frog_Death",
+        "run": "Frog_Jump",
+        "dead": "Frog_Death"
+      },
+      "length": 3.502,
+      "source": "free download: frog.glb"
+    },
+    "heron": {
+      "file": "heron.glb",
+      "clips": [
+        "Scene"
+      ],
+      "verbs": {
+        "idle": "Scene"
+      },
+      "length": 11.232,
+      "source": "free download: heron.glb"
+    },
+    "owl": {
+      "file": "owl.glb",
+      "clips": [
+        "fly",
+        "headtwist",
+        "idle",
+        "landing",
+        "sleep"
+      ],
+      "verbs": {
+        "idle": "idle",
+        "fly": "fly",
+        "glide": "fly"
+      },
+      "length": 0.015,
+      "source": "free download: owl.glb"
+    },
+    "rat": {
+      "file": "rat.glb",
+      "clips": [
+        "Rat_Attack",
+        "Rat_Death",
+        "Rat_Idle",
+        "Rat_Jump",
+        "Rat_Run",
+        "Rat_Walk"
+      ],
+      "verbs": {
+        "idle": "Rat_Idle",
+        "eat": "Rat_Death",
+        "walk": "Rat_Walk",
+        "run": "Rat_Run",
+        "dead": "Rat_Death"
+      },
+      "length": 6.976,
+      "source": "free download: rat.glb"
+    },
+    "skunk": {
+      "file": "skunk.glb",
+      "clips": [
+        "Idle",
+        "Run",
+        "walk"
+      ],
+      "verbs": {
+        "idle": "Idle",
+        "walk": "walk",
+        "run": "Run"
+      },
+      "length": 3.062,
+      "source": "free download: skunk.glb"
+    },
+    "squirrel": {
+      "file": "squirrel.glb",
+      "clips": [
+        "Idle",
+        "lookaround",
+        "run",
+        "sleep",
+        "snow"
+      ],
+      "verbs": {
+        "idle": "Idle",
+        "run": "run",
+        "eat": "lookaround",
+        "walk": "run"
+      },
+      "length": 1.033,
+      "source": "free download: squirrel.glb"
+    },
+    "vulture": {
+      "file": "vulture.glb",
+      "clips": [
+        "flapping",
+        "fly",
+        "gliding",
+        "idle",
+        "landing",
+        "leap",
+        "lookaround",
+        "sleep"
+      ],
+      "verbs": {
+        "idle": "idle",
+        "fly": "fly",
+        "glide": "fly"
+      },
+      "length": 6.239,
+      "source": "free download: vulture.glb"
     }
   }
 }
