@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useRef } from 'react'
+import { Suspense, useEffect, useMemo, useRef } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
+import { useGLTF } from '@react-three/drei'
 import { useRapier } from '@react-three/rapier'
 import * as THREE from 'three'
 import type { Heightmap } from '../terrain/heightmap'
@@ -120,8 +121,11 @@ export function Games({ hm }: { hm: Heightmap }) {
       <Effects />
       <AimArc />
       <CourseView hm={hm} />
-      <Props />
-      <FishingView hm={hm} />
+      {/* Blender models load here; until then these draw nothing (the rest of the games keep running). */}
+      <Suspense fallback={null}>
+        <Props />
+        <FishingView hm={hm} />
+      </Suspense>
       <RaceView hm={hm} />
     </>
   )
@@ -443,7 +447,21 @@ const PROP_GEOS = {
   ear: new THREE.SphereGeometry(0.025, 6, 4),
 }
 
-function propMesh(p: Prop): THREE.Object3D {
+/** Blender models of the props (scripts/blender/props/farmprops.py): roots barrel, bale, hive, mouse. */
+const FARM_PROPS_URL = '/models/props/farmprops.glb'
+useGLTF.preload(FARM_PROPS_URL)
+
+function propMesh(p: Prop, models?: THREE.Object3D): THREE.Object3D {
+  const model = models?.getObjectByName(p.kind)
+  if (model) {
+    const g = new THREE.Group()
+    const m = model.clone(true)
+    m.position.set(0, 0, 0)
+    m.traverse((o) => { if ((o as THREE.Mesh).isMesh) o.castShadow = true })
+    g.add(m)
+    g.rotation.y = p.rot ?? 0
+    return g
+  }
   const g = new THREE.Group()
   const add = (geo: THREE.BufferGeometry, mat: THREE.Material, x = 0, y = 0, z = 0) => {
     const m = new THREE.Mesh(geo, mat)
@@ -474,6 +492,7 @@ function propMesh(p: Prop): THREE.Object3D {
 
 /** Game props (src/games/props.ts): barrels, bales, hives, mice. Mice only show when a game unhides them. */
 function Props() {
+  const models = useGLTF(FARM_PROPS_URL).scene
   const group = useRef<THREE.Group>(null)
   const version = useRef(-1)
   const meshes = useRef<{ p: Prop; o: THREE.Object3D }[]>([])
@@ -484,7 +503,7 @@ function Props() {
       version.current = propsVersion.n
       g.clear()
       meshes.current = allProps().map((p) => {
-        const o = propMesh(p)
+        const o = propMesh(p, models)
         g.add(o)
         return { p, o }
       })

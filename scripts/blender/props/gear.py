@@ -139,6 +139,26 @@ ROD_GREEN = hexc('#24331f')
 CORK = hexc('#b98f5c')
 
 
+
+def cork(name, z0, z1, r0, r1, rings=24):
+    """Cork grip: many rings so the pits and the rings between cork discs show."""
+    rr = []
+    for k in range(rings + 1):
+        t = k / rings
+        z = z0 + (z1 - z0) * t
+        r = r0 + (r1 - r0) * t + 0.0006 * math.sin(t * math.pi)
+        rr.append([(math.cos(a) * r, math.sin(a) * r, z) for a in (j / 20 * 2 * math.pi for j in range(20))])
+    o = new_obj(name, loft(rr))
+
+    def col(p, n):
+        c = mix(CORK, hexc('#9a7144'), smoothstep(0.5, 0.75, fbm(p.x * 400, p.y * 400, p.z * 400)))
+        if abs(math.sin(p.z * 180)) < 0.08:
+            c = tuple(x * 0.8 for x in c)  # seams between cork rings
+        return c
+    paint(o, col)
+    return o
+
+
 def rod_section(i):
     r0 = 0.0105 - i * 0.0017
     r1 = 0.0105 - (i + 1) * 0.0017
@@ -146,27 +166,38 @@ def rod_section(i):
     root = empty(f'rod_seg_{i}')
     parts = []
     blank = new_obj('blank', cylinder((0, 0, 0), (0, 0, SEG), r0, r1, 14, caps=True))
-
-    def blank_col(p, n):
-        z = p.z
-        c = ROD_GREEN
-        # thread wraps either side of each guide and at the ferrule
-        for gz in ([0.4] if i == 0 else [0.12, 0.33]):
-            if abs(z - gz) < 0.012:
-                c = hexc('#a8892f') if abs(z - gz) < 0.004 else hexc('#7a1f1a')
-        if z > SEG - 0.02 and i < SEGMENTS - 1:
-            c = hexc('#151d12')  # ferrule
-        return c
-    paint(blank, blank_col)
+    paint(blank, lambda p, n: ROD_GREEN)
     parts.append(blank)
+
+    def rad(z):
+        return r0 + (r1 - r0) * z / SEG
+
+    def ring(z0, z1, extra, colour, segs=14):
+        o = new_obj('band', cylinder((0, 0, z0), (0, 0, z1), rad(z0) + extra, rad(z1) + extra, segs))
+        paint(o, lambda p, n: hexc(colour))
+        parts.append(o)
+    guides = [0.4] if i == 0 else [0.12, 0.33] if i < SEGMENTS - 1 else [0.2]
+    for gz in guides:  # red thread wraps with gold trim either side of each guide foot
+        ring(gz - 0.014, gz + 0.014, 0.0007, '#7a1f1a')
+        ring(gz - 0.016, gz - 0.014, 0.0009, '#c6a23c')
+        ring(gz + 0.014, gz + 0.016, 0.0009, '#c6a23c')
+    if i < SEGMENTS - 1:
+        ring(SEG - 0.03, SEG, 0.0012, '#141a11')  # ferrule
+        ring(SEG - 0.032, SEG - 0.03, 0.0014, '#c6a23c')
+    if i > 0:
+        ring(0.0, 0.006, 0.0008, '#7a1f1a')
     if i == 0:
         # cork grip, reel seat, butt cap, fore grip
-        grip = new_obj('grip', cylinder((0, 0, -0.05), (0, 0, 0.08), 0.017, 0.0155, 18))
-        paint(grip, lambda p, n: mix(CORK, hexc('#8a6438'), smoothstep(0.55, 0.8, fbm(p.x * 300, p.y * 300, p.z * 300))))
+        grip = cork('grip', -0.05, 0.08, 0.017, 0.0155)
         seat = new_obj('seat', cylinder((0, 0, 0.08), (0, 0, 0.16), 0.0125, 0.0125, 18))
-        paint(seat, lambda p, n: hexc('#2b2b2d') if abs(p.z - 0.12) > 0.03 else hexc('#c7c9cc'))
-        fore = new_obj('fore', cylinder((0, 0, 0.16), (0, 0, 0.23), 0.0145, 0.012, 18))
-        paint(fore, lambda p, n: mix(CORK, hexc('#8a6438'), smoothstep(0.55, 0.8, fbm(p.x * 300 + 5, p.y * 300, p.z * 300))))
+        paint(seat, lambda p, n: hexc('#2b2b2d'))
+        hoods = [new_obj('hood', cylinder((0, 0, z0), (0, 0, z1), 0.0138, 0.0138, 18)) for z0, z1 in ((0.08, 0.094), (0.146, 0.16))]
+        for h in hoods:
+            paint(h, lambda p, n: hexc('#c7c9cc'))
+        nut = new_obj('nut', cylinder((0, 0, 0.16), (0, 0, 0.17), 0.0145, 0.0145, 10))
+        paint(nut, lambda p, n: hexc('#a9adb2'))
+        fore = cork('fore', 0.17, 0.23, 0.0145, 0.012, 12)
+        parts += hoods + [nut]
         cap = new_obj('butt', uv_sphere((0, 0, -0.05), 0.017, 16, 8, (1, 1, 0.7)))
         paint(cap, lambda p, n: hexc('#1b1b1c'))
         parts += [grip, seat, fore, cap]
@@ -184,8 +215,11 @@ def rod_section(i):
         paint(ring, lambda p, n: hexc('#d4d6d9'))
         parts.append(ring)
     if i == SEGMENTS - 1:
-        tip = new_obj('tiptop', uv_sphere((0, 0, SEG), 0.0035, 10, 6))
+        tip = torus((0, 0.004, SEG), 0.003, 0.0009, 12, 5)
         paint(tip, lambda p, n: hexc('#c7c9cc'))
+        tube_ = new_obj('tiptube', cylinder((0, 0, SEG - 0.012), (0, 0, SEG), r1 + 0.0006, r1 + 0.0006, 10))
+        paint(tube_, lambda p, n: hexc('#c7c9cc'))
+        parts.append(tube_)
         parts.append(tip)
     o = join(parts, f'rod_seg_{i}_mesh')
     o.data.materials.append(material('rod', rough=0.3, metal=0.05))
@@ -212,23 +246,35 @@ def torus(centre, R, r, segs=20, rsegs=6):
     return new_obj('torus', bm)
 
 
+def lathe_z(name, prof, segs=24):
+    """Surface of revolution about the z axis: prof = [(radius, z)]."""
+    rings = [[(math.cos(a) * r, math.sin(a) * r, z) for a in (j / segs * 2 * math.pi for j in range(segs))] for r, z in prof]
+    return new_obj(name, loft(rings))
+
+
 def reel():
-    """A small spinning reel hanging under the reel seat (foot at z 0.12)."""
+    """A spinning reel under the reel seat: foot, stem, gearbox with side plate, rotor, a rimmed
+    spool wound with line, bail, crank and knob. Hangs 0.06 below the rod, spool towards the tip."""
     parts = []
-    stem = new_obj('reel_stem', cylinder((0, -0.012, 0.12), (0, -0.045, 0.115), 0.004, 0.005, 10))
-    body = new_obj('reel_body', uv_sphere((0, -0.055, 0.11), 0.022, 18, 12, (0.8, 1, 1.15)))
-    spool = new_obj('reel_spool', cylinder((0, -0.055, 0.135), (0, -0.055, 0.165), 0.021, 0.019, 22))
-    line = new_obj('reel_line', cylinder((0, -0.055, 0.139), (0, -0.055, 0.16), 0.0205, 0.0185, 22, caps=False))
-    nose = new_obj('reel_nose', cylinder((0, -0.055, 0.165), (0, -0.055, 0.175), 0.008, 0.004, 12))
-    bail = torus((0, -0.055, 0.162), 0.024, 0.0012, 24, 5)
-    crank = new_obj('reel_crank', cylinder((0.018, -0.055, 0.1), (0.045, -0.07, 0.1), 0.0025, 0.0025, 8))
-    knob = new_obj('reel_knob', uv_sphere((0.048, -0.072, 0.1), 0.007, 12, 8, (1.3, 0.8, 0.8)))
-    for o, c in ((stem, '#2b2b2d'), (body, '#3a3f47'), (spool, '#c7c9cc'), (nose, '#c7c9cc'), (bail, '#d4d6d9'),
-                 (crank, '#2b2b2d'), (knob, '#c8402f'), (line, '#e9e4c9')):
+    Y = -0.062  # reel axis
+    foot = new_obj('reel_foot', cylinder((0, -0.013, 0.1), (0, -0.013, 0.145), 0.004, 0.004, 8))
+    stem = new_obj('reel_stem', cylinder((0, -0.014, 0.112), (0, Y + 0.02, 0.104), 0.0045, 0.006, 12))
+    box = new_obj('reel_box', uv_sphere((0, Y, 0.1), 1, 20, 14, (0.016, 0.022, 0.026)))
+    plate = new_obj('reel_plate', cylinder((0.014, Y, 0.1), (0.019, Y, 0.1), 0.017, 0.016, 24))
+    rotor = lathe_z('reel_rotor', [(0.0, 0.122), (0.012, 0.124), (0.02, 0.132), (0.021, 0.138), (0.0, 0.138)], 24)
+    spool = lathe_z('reel_spool', [(0.0, 0.138), (0.022, 0.138), (0.0225, 0.141), (0.0185, 0.142), (0.0185, 0.158),
+                                    (0.0215, 0.159), (0.021, 0.163), (0.008, 0.166), (0.0, 0.166)], 28)
+    line = lathe_z('reel_line', [(0.0186, 0.1425), (0.0205, 0.1435), (0.0205, 0.1575), (0.0186, 0.1585)], 28)
+    for o in (rotor, spool, line):
+        for v in o.data.vertices:
+            v.co.z += Y  # lathe is about the z axis through y=0: drop it onto the reel axis (Blender z = glTF y)
+    bail = torus((0, Y, 0.15), 0.025, 0.0011, 24, 5)
+    arm = new_obj('reel_arm', cylinder((0.018, Y, 0.1), (0.04, Y - 0.018, 0.1), 0.002, 0.002, 8))
+    knob = new_obj('reel_knob', uv_sphere((0.044, Y - 0.021, 0.1), 1, 12, 8, (0.006, 0.006, 0.011)))
+    for o, c in ((foot, '#2b2b2d'), (stem, '#2b2b2d'), (box, '#30353c'), (plate, '#8e959c'), (rotor, '#30353c'),
+                 (spool, '#c2c6ca'), (line, '#e9e4c9'), (bail, '#d4d6d9'), (arm, '#2b2b2d'), (knob, '#c8402f')):
         paint(o, lambda p, n, c=c: hexc(c))
         parts.append(o)
-    # a gold stripe round the body
-    paint(body, lambda p, n: hexc('#c39a33') if abs(p.z - 0.11) < 0.003 else hexc('#3a3f47'))
     return parts
 
 
@@ -244,14 +290,16 @@ def bobber():
             return hexc('#1d1d1d')  # the seam
         return hexc('#d8322a') if p.y > 0 else hexc('#f6f3ea')
     paint(ball, col)
-    stem = new_obj('stem', cylinder((0, 0.045, 0), (0, 0.09, 0), 0.0065, 0.005, 12))
+    stem = new_obj('stem', cylinder((0, 0.045, 0), (0, 0.088, 0), 0.0065, 0.005, 12))
+    knob = new_obj('stemtop', uv_sphere((0, 0.088, 0), 0.0055, 10, 6))
+    stem = join([stem, knob], 'stem')
     paint(stem, lambda p, n: hexc('#d8322a'))
     clip = new_obj('clip', cylinder((0, -0.045, 0), (0, -0.065, 0), 0.004, 0.003, 10))
     paint(clip, lambda p, n: hexc('#c7c9cc'))
     hook = torus((0, -0.068, 0), 0.004, 0.0012, 12, 5)
     paint(hook, lambda p, n: hexc('#c7c9cc'))
     o = join([ball, stem, clip, hook], 'bobber_mesh')
-    o.data.materials.append(material('bobber', rough=0.25))
+    o.data.materials.append(material('bobber', rough=0.45))
     o.parent = root
     return root
 
@@ -320,7 +368,15 @@ def rack():
     weather(rail, seed=3, dark=0.95)
     parts.append(rail)
     # two pegs the rod rests in
-    for dz in (-0.45, -0.2):
+    for dz in (-0.62, 0.62):
+        foot = new_obj('footing', uv_sphere((0, 0.02, dz), 1, 10, 6, (0.11, 0.06, 0.11)))
+        paint(foot, lambda p, n: mix(hexc('#8a8a84'), hexc('#a9a79e'), fbm(p.x * 20, p.y * 20, p.z * 20)))
+        parts.append(foot)
+        for y in (1.13, 1.17):
+            nail = new_obj('nail', uv_sphere((0.051, y, dz), 0.006, 8, 4, (0.4, 1, 1)))
+            paint(nail, lambda p, n: hexc('#3d3a36'))
+            parts.append(nail)
+    for dz in (-0.5, -0.38, 0.38, 0.5):
         peg = new_obj('peg', cylinder((0.05, 1.12, dz), (0.12, 1.15, dz), 0.012, 0.012, 10))
         wood_uvs(peg, 'x')
         weather(peg, seed=dz, dark=0.55)
@@ -335,7 +391,7 @@ def sign():
     """Post with a framed board in front of it; sign_board is the painted board (the game
     colours it Helper / Normal / Pro) and a white fish is fixed on both faces."""
     root = empty('sign')
-    BX = 0.075  # board sits in front of the post
+    BX = 0.1  # board sits in front of the post
     pst = board('sign_post', 0.09, 1.5, 0.09, (0, 0.75, 0), 0.008, 1)
     wood_uvs(pst, 'y')
     weather(pst, seed=4, moss=0.3, dark=0.7)
@@ -345,13 +401,21 @@ def sign():
     parts = [pst, frame]
     for side in (-1, 1):
         fx = BX + side * 0.044
-        body = new_obj('sign_fish', uv_sphere((fx, 1.25, 0.02), 1, 20, 12, (0.006, 0.075, 0.2)))
-        tail = new_obj('sign_tail', uv_sphere((fx, 1.25, -0.21), 1, 3, 2, (0.005, 0.085, 0.07)))
-        eye = new_obj('sign_eye', uv_sphere((fx + side * 0.004, 1.275, 0.15), 0.013, 10, 6, (0.4, 1, 1)))
-        paint(body, lambda p, n: (0.95, 0.94, 0.9))
-        paint(tail, lambda p, n: (0.95, 0.94, 0.9))
-        paint(eye, lambda p, n: (0.05, 0.05, 0.05))
-        parts += [body, tail, eye]
+        body = new_obj('sign_fish', uv_sphere((fx, 1.25, 0.03), 1, 28, 14, (0.006, 0.08, 0.19)))
+        tail = new_obj('sign_tail', uv_sphere((fx, 1.25, -0.19), 1, 16, 8, (0.005, 0.085, 0.06)))
+        for v in tail.data.vertices:  # forked: pull the middle of the trailing edge in
+            g = Vector((v.co.x, v.co.z, -v.co.y))
+            if g.z < -0.19:
+                g.z += 0.05 * max(0.0, 1 - abs(g.y - 1.25) / 0.05)
+            v.co = P(*g)
+        fin = new_obj('sign_fin', uv_sphere((fx, 1.33, 0.0), 1, 14, 8, (0.005, 0.03, 0.08)))
+        eye = new_obj('sign_eye', uv_sphere((fx + side * 0.004, 1.275, 0.15), 0.013, 12, 8, (0.4, 1, 1)))
+        mouth = new_obj('sign_mouth', cylinder((fx + side * 0.004, 1.235, 0.2), (fx + side * 0.004, 1.24, 0.18), 0.003, 0.003, 6))
+        for o in (body, tail, fin):
+            paint(o, lambda p, n: (0.95, 0.94, 0.9))
+        for o in (eye, mouth):
+            paint(o, lambda p, n: (0.05, 0.05, 0.05))
+        parts += [body, tail, fin, eye, mouth]
     o = join(parts, 'sign_mesh')
     o.data.materials.append(wood_material('wood'))
     # the fish and eye are vertex-coloured; give them their own plain material slot
