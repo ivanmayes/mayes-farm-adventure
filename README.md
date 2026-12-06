@@ -230,7 +230,8 @@ Re-run them whenever the source data changes.
 
 ## Art
 
-Stylized, with real ground. All assets are CC0 (free for any use, no credit required, credited anyway).
+Stylized, with real ground. Most assets are CC0; some wildlife models are CC BY or CC BY-NC
+(fine for this private family game; see `public/models/CREDITS.md`).
 
 - **Trees and rocks**: [Quaternius Stylized Nature MegaKit](https://quaternius.com).
   `npm run models:env` merges the models we use into one `nature.glb` with
@@ -257,6 +258,41 @@ Stylized, with real ground. All assets are CC0 (free for any use, no credit requ
 
 Coordinates: x = east, z = south, y = up, in meters. The origin is the
 centre of the terrain tile. Its real-world position is in `public/terrain/meta.json`.
+
+## Wildlife
+
+Wild animals live on the farm by habitat and time of day, in `src/wildlife/`. They have no physics
+bodies: they walk on the heightmap. They never attack and can't be hit; a stone landing near them
+only startles them.
+
+- `habitat.ts` bakes an 8 m grid at load (woods, edge, open, yard, creek side, pond shore, bluff, water)
+  with distance fields and a "towards the woods" flow field that fleeing animals follow.
+- `species.ts` is the table: habitat score, day/night pattern, seasons, group sizes, how far off they
+  notice you, calls, and which models they may use (first one present wins).
+  Deer, elk (rare), squirrels, songbirds, crows, turkey vultures, hawks, bald eagles (rare, winter),
+  herons, bullfrogs, opossums, skunks, coyotes, barred owls, bats, red foxes, black bears (rare).
+  Rabbits and raccoons have rows but no model yet, so they are skipped.
+- `spawner.ts`: residents (deer, elk, vultures, hawks, herons, coyotes, eagle, bear) are seeded once
+  with a bed and feeding spots; small critters come and go in a ring 40 to 140 m around you.
+  Rare species roll once per day.
+- `brain.ts`: each animal fills a "noticed" meter when you are close (sprinting fills it fast, crouching
+  `C` slowly, a vehicle fastest). Half full: it looks up and calls. Full: it runs for the woods, a
+  squirrel climbs, an opossum plays dead, a frog plops into the water, birds fly off.
+- `Wildlife.tsx` draws up to 24 animated animals within 75 m and the rest as one frozen pose per model
+  (instanced) out to 650 m. Small birds and bats are drawn in code with flapping wings.
+
+URL options: `#wildlife=elk,bear` puts those rare animals out today. `?critters&verb=walk` shows
+every wildlife model with one clip. `?test` exposes `wildlife` in the game state.
+
+Models: `npm run models:wildlife -- --quaternius <folder with Fox.gltf, Wolf.gltf> --downloads <folder>`
+builds `public/models/wildlife/*.glb` and `manifest.json`. The downloads folder holds files named by
+model id (`elk.glb`, `squirrel.glb`, `rabbit.glb` ...); the script keeps the clips the game needs and
+records each model's author and page in the manifest.
+
+To add a species: add a row to `SPECIES`, drop its model in the downloads folder under a new id (add the
+id to `DOWNLOAD_IDS`, and clip names to `OVERRIDES` if the automatic verb match misses), rebuild and check
+it in `?critters`. `npm run check:wildlife` checks habitat, seeding, behaviour and timing headless;
+`tests/e2e/wildlife.spec.ts` checks it in the browser.
 
 ## Layout
 

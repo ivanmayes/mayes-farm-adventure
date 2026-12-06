@@ -134,6 +134,19 @@ if (qDir) {
 }
 
 // ---- Free downloads (Sketchfab, Poly Pizza) ----
+// Poly Pizza files carry no credit, so it is kept here.
+const POLY_PIZZA: Record<string, string> = {
+  frog: 'https://poly.pizza/m/9Z2V8fpazF',
+  bat: 'https://poly.pizza/m/hNO9XvjlKa',
+  rat: 'https://poly.pizza/m/iltq5bVNaV',
+}
+/** Sketchfab downloads name their author, licence and page in asset.extras. */
+function sourceOf(asset: { extras?: Record<string, unknown> }, id: string, file: string): string {
+  const x = asset.extras ?? {}
+  if (x.source) return `${x.title} by ${x.author}, ${x.license}: ${x.source}`
+  if (POLY_PIZZA[id]) return `Quaternius (CC0) via Poly Pizza: ${POLY_PIZZA[id]}`
+  return `free download: ${file}`
+}
 const dlDir = arg('downloads')
 if (dlDir) {
   for (const f of readdirSync(dlDir)) {
@@ -154,7 +167,7 @@ if (dlDir) {
     // metalRough: the game's three.js no longer reads spec-gloss materials (they come out white).
     await doc.transform(metalRough(), resample(), prune(), dedup())
     await io.write(join(outDir, `${id}.glb`), doc)
-    const m = describe(doc, `${id}.glb`, `free download: ${f}`)
+    const m = describe(doc, `${id}.glb`, sourceOf(root.getAsset(), id, f))
     m.verbs = { ...m.verbs, ...over.verbs }
     if (over.yaw) m.yaw = over.yaw
     manifest.models[id] = m
