@@ -3,6 +3,7 @@ import { useActivityHud, formatValue, dismissResult, quitActivity, briefingSpec,
 import { BOUNCE_CONTROLS } from '../games/trampoline/controls'
 import { FISHING_CONTROLS, useFishingHud } from '../games/fishing/fishing'
 import { FishingPanel } from './FishingPanel'
+import { DEEP_CONTROLS, MOLE_CONTROLS } from '../games/mole/controls'
 import { useRockHud } from '../games/rocks/rocks'
 import { ROCK_CONTROLS, HEAVE_CONTROLS } from '../games/rocks/controls'
 import { gameTimeout } from '../debug/clock'
@@ -19,6 +20,7 @@ export function ActivityPanel() {
   const h = useActivityHud()
   const bouncing = useWorld((s) => s.bouncing && s.mode === 'walk')
   const fishing = useFishingHud((s) => s.rod)
+  const moleMode = useWorld((s) => s.mole)
   const rocks = useRockHud((s) => s.holding)
   const spec = { scoring: h.scoring, units: h.units, decimals: h.decimals }
   return (
@@ -47,7 +49,7 @@ export function ActivityPanel() {
       </div>
       {h.phase === 'countdown' && h.countdown > 0 && <div className="minigame-countdown" key={h.countdown}>{h.countdown}</div>}
       <Callout text={h.callout} at={h.calloutAt} />
-      <GameKeys controls={h.controls.length ? h.controls : bouncing ? BOUNCE_CONTROLS : rocks === 'flat' ? ROCK_CONTROLS : rocks === 'big' ? HEAVE_CONTROLS : fishing ? FISHING_CONTROLS : []} />
+      <GameKeys controls={h.controls.length ? h.controls : moleMode === 'deep' ? DEEP_CONTROLS : moleMode ? MOLE_CONTROLS : bouncing ? BOUNCE_CONTROLS : rocks === 'flat' ? ROCK_CONTROLS : rocks === 'big' ? HEAVE_CONTROLS : fishing ? FISHING_CONTROLS : []} />
       {h.result && <ResultCard />}
       {h.briefing && <StartCard key={h.briefing} />}
     </>

@@ -21,6 +21,7 @@ import type { VehicleSim } from '../vehicles/sim'
 import { TRAMPOLINES, matTop, trampolineFx } from '../world/trampolines'
 import { boing, sfx } from '../audio/sfx'
 import { nearestInteractable } from '../games/interact'
+import { leaveMole, mole } from '../games/mole/mole'
 import { emitGameEvent } from '../games/events'
 import { aimState, heldTool, updateAim } from '../games/aim'
 import { playerRequests } from '../games/playerApi'
@@ -257,8 +258,34 @@ export function Player({ hm }: { hm: Heightmap }) {
     st.current.emote = ''
   }, [actions])
 
+  // Playing the mole (src/games/mole): the character steps out of the world while
+  // MoleView drives the camera, and comes back where the mole climbs out.
+  useEffect(() => {
+    mole.host = {
+      become: () => {
+        mole.camYaw = st.current.camYaw
+        motor.collider.setEnabled(false)
+        motor.crouching = false
+        st.current.emote = ''
+      },
+      leave: (x, y, z) => {
+        motor.collider.setEnabled(true)
+        motor.teleport(new THREE.Vector3(x, y, z))
+        const s = st.current
+        s.camYaw = mole.camYaw
+        s.facing = faceAway(mole.camYaw)
+        s.camPitch = -0.22
+        s.snapCamera = true
+      },
+    }
+    return () => {
+      mole.host = null
+    }
+  }, [motor])
+
   // Reset: back to the spawn point.
   useEffect(() => {
+    leaveMole()
     const [x, z, yaw] = SPAWN
     dropRider()
     motor.teleport(new THREE.Vector3(x, sampleHeight(hm, x, z) + 0.3, z))
@@ -343,6 +370,7 @@ export function Player({ hm }: { hm: Heightmap }) {
   const travel = useWorld((s) => s.travel)
   useEffect(() => {
     if (!travel.token) return
+    leaveMole()
     if (garage.driving) exit(garage.driving)
     dropRider()
     const [x, z] = safeSpot(hm, travel.x, travel.z)
@@ -363,6 +391,15 @@ export function Player({ hm }: { hm: Heightmap }) {
     const s = st.current
     const inp = frameInput
     const active = world().mode === 'walk'
+
+    // Being the mole: MoleView has the controls and the camera; the character waits, hidden, over the mole.
+    if (group.current) group.current.visible = !mole.active
+    if (mole.active && mole.sim) {
+      motor.pos.set(mole.sim.x, mole.sim.ground(), mole.sim.z)
+      s.camYaw = mole.camYaw
+      s.snapCamera = true
+      return
+    }
 
     // ---- Camera-relative movement intent ----
     // While piloting, look and zoom belong to the drone camera.
