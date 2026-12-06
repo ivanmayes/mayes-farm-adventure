@@ -235,12 +235,12 @@ export const sfx = {
     tone(c, c.currentTime, 'triangle', 2200, 1900, 0.12, 0.06, 0.002)
   },
   /** The hawk calling, far off: a soft falling "kee-eer" (not scary). */
-  screech() {
+  screech(k = 1) {
     const c = audio('screech')
     if (!c) return
     const t = c.currentTime
-    tone(c, t, 'sine', 2400, 1600, 0.5, 0.035, 0.06)
-    tone(c, t, 'triangle', 2420, 1620, 0.5, 0.015, 0.06)
+    tone(c, t, 'sine', 2400, 1600, 0.5, 0.035 * k, 0.06)
+    tone(c, t, 'triangle', 2420, 1620, 0.5, 0.015 * k, 0.06)
   },
   /** Mole pops out of a molehill. */
   popUp() {
@@ -345,3 +345,47 @@ export const sfx = {
 
 /** Older name, kept for the trampoline. */
 export const boing = (impact: number) => sfx.boing(impact)
+
+/**
+ * Sounds that keep going (the mole's digging, the hum underground): call
+ * loop(name, level) every frame with a level 0..1; 0 fades it out. Built once,
+ * then only the volume (and tone) moves, so it costs nothing to hold.
+ */
+type LoopName = 'dig' | 'hum'
+const loops = new Map<LoopName, { gain: GainNode; filter: BiquadFilterNode }>()
+export function loop(name: LoopName, level: number) {
+  let l = loops.get(name)
+  if (!l) {
+    if (level <= 0) return
+    const c = audio(`loop:${name}`)
+    if (!c) return
+    const src = c.createBufferSource()
+    src.buffer = noiseBuffer(c)
+    src.loop = true
+    const filter = c.createBiquadFilter()
+    filter.type = name === 'dig' ? 'bandpass' : 'lowpass'
+    filter.frequency.value = name === 'dig' ? 500 : 140
+    filter.Q.value = name === 'dig' ? 0.9 : 0.7
+    const gain = c.createGain()
+    gain.gain.value = 0
+    src.connect(filter).connect(gain).connect(c.destination)
+    src.start()
+    if (name === 'hum') {
+      // A low steady note under the rumble, like being inside the earth.
+      const o = c.createOscillator()
+      o.frequency.value = 55
+      const og = c.createGain()
+      og.gain.value = 0.35
+      o.connect(og).connect(gain)
+      o.start()
+    }
+    l = { gain, filter }
+    loops.set(name, l)
+  }
+  const c = l.gain.context
+  const muted = typeof localStorage !== 'undefined' && localStorage.getItem(MUTE_KEY) === '1'
+  const k = muted ? 0 : Math.max(0, Math.min(1, level))
+  const peak = name === 'dig' ? 0.07 : 0.09
+  if (Math.abs(l.gain.gain.value - k * peak) > 0.001) l.gain.gain.setTargetAtTime(k * peak, c.currentTime, 0.08)
+  if (name === 'dig') l.filter.frequency.setTargetAtTime(320 + k * 520, c.currentTime, 0.1)
+}

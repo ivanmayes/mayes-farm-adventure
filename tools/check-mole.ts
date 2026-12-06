@@ -22,7 +22,9 @@ const { mole, initMole, becomeMole, leaveMole, tickMole, DEN, enterDeep } = awai
 const { registerWormHunt, HUNT_START } = await import('../src/games/mole/wormHunt.ts')
 const { DeepDig, ROWS, COLS } = await import('../src/games/mole/deepDig.ts')
 const { nearestInteractable } = await import('../src/games/interact.ts')
-const { activityState, tickActivities, openBriefing, confirmBriefing } = await import('../src/games/activities.ts')
+const { activityState, tickActivities, openBriefing, confirmBriefing, setScore, cancelActivity, bestFor } = await import('../src/games/activities.ts')
+const { setMoleLevel, medalFor, TUNING } = await import('../src/games/mole/level.ts')
+const { WormField } = await import('../src/games/mole/worms.ts')
 
 const meta = JSON.parse(readFileSync('public/terrain/meta.json', 'utf8'))
 const b = readFileSync('public/terrain/heights.bin')
@@ -132,6 +134,37 @@ check(deep.eaten > 0 && activityState().running!.score === before, 'deep-dig wor
 run(90)
 const res = activityState().lastResult
 check(res?.completed === true && !mole.active, `the hunt ends after 90 s and you are yourself again (${res?.value} worms)`)
+
+// ---- Levels (Easy / Pro) ----
+const hawkTakes = (level: 'easy' | 'pro') => {
+  setMoleLevel(level)
+  openBriefing('worm-hunt'); confirmBriefing()
+  run(3.1)
+  setScore(5)
+  tickMole(dt, { wishX: 0, wishZ: 0, fast: false, actions: new Set(['jump']) })
+  const swoops = mole.hawk.swoops
+  for (let i = 0; i < 25 / dt && mole.hawk.swoops === swoops; i++) { tickMole(dt, { wishX: 0, wishZ: 0, fast: false, actions: NONE }); tickActivities(dt, { x: mole.sim!.x, z: mole.sim!.z }) }
+  const lost = 5 - activityState().running!.score
+  const lv = activityState().running!.level
+  cancelActivity()
+  if (mole.active) leaveMole()
+  return { lost, lv }
+}
+const easy = hawkTakes('easy')
+check(easy.lost === 0 && easy.lv === 'easy', `Easy: the hawk takes no worms (lost ${easy.lost})`)
+const pro = hawkTakes('pro')
+check(pro.lost === 2 && pro.lv === 'pro', `Pro: the hawk snatches 2 worms (lost ${pro.lost})`)
+check(TUNING.pro.hawkAfter < TUNING.easy.hawkAfter && TUNING.pro.hawkCloseIn > TUNING.easy.hawkCloseIn, 'Pro: the hawk comes sooner and faster')
+const field = new WormField(dig)
+field.list.push({ id: 1, x: 40, z: -440, gold: false, alive: true })
+const fled = field.flee(40, -442, TUNING.pro.shyRadius)
+const fw = field.list[0]
+check(fled.length === 1 && Math.hypot(fw.x - 40, fw.z + 442) > 3 && dig.at(fw.x, fw.z).level === 0, 'Pro: a worm feels you coming and dives away onto soft ground')
+check(field.flee(fw.x, fw.z + 1, TUNING.pro.shyRadius).length === 0, 'it only dives away once')
+check(field.flee(40, -442, TUNING.easy.shyRadius).length === 0, 'Easy: worms never dive away')
+check(medalFor('easy', 9) === null && medalFor('easy', 10) === 'bronze' && medalFor('easy', 30) === 'gold' && medalFor('pro', 16) === 'silver', 'medals per level')
+check(res?.level === 'easy' && bestFor('worm-hunt', 'easy') === res?.value && bestFor('worm-hunt', 'pro') === null, 'Worm Hunt bests are kept per level')
+setMoleLevel('easy')
 
 // ---- Deep dig ----
 const d = new DeepDig(40, -440, 7, false)
