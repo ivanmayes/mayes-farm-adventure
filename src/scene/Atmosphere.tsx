@@ -21,7 +21,8 @@ export function Atmosphere() {
     // Snap to a 10 m grid so shadows don't shimmer while flying.
     const cx = Math.round(camera.position.x / 10) * 10
     const cz = Math.round(camera.position.z / 10) * 10
-    target.position.set(cx, camera.position.y - 40, cz)
+    // y snaps too: any change to the light moves the shadow camera and rebuilds the shadow cache.
+    target.position.set(cx, Math.round(camera.position.y / 10) * 10 - 40, cz)
     light.position.copy(target.position).addScaledVector(L.dir, 400)
     target.updateMatrixWorld()
   })

@@ -7,6 +7,7 @@ import { treeSpots, type TreeSpot } from './Trees'
 import { NATURE_URL, WIND, applySeasonToPlants, extractModels, type ModelLods, type ModelPart } from './natureModels'
 import { lightingAt, useTime, type Season } from '../world/time'
 import { registerGameState } from '../debug/testHooks'
+import { STRESS } from '../debug/stress'
 import { patchSeeThrough } from './seeThrough'
 
 /**
@@ -22,8 +23,8 @@ import { patchSeeThrough } from './seeThrough'
  * (in the vertex shader) inside the mid radius.
  */
 
-const NEAR = 45
-const MID = 160
+const NEAR = STRESS.near ?? 45
+const MID = STRESS.mid ?? 160
 const REBUILD_MOVE = 8
 const GRID = 50
 
@@ -92,6 +93,19 @@ function inSeason(t: PlacedTree, season: Season) {
   if (season !== 'winter' || !DECIDUOUS.has(t.model)) return { model: t.model, scale: t.scale, spread: t.spread, tint: tintFor(t, season) }
   const bare = BARE[Math.floor(hash(t.spot.x, t.spot.z, 5) * BARE.length)]
   return { model: TREE_MODELS.indexOf(bare), scale: t.spot.scale * familyScale(bare) * (TREE_MODELS[t.model] === SYCAMORE ? 1.2 : 1), spread: 1, tint: WHITE }
+}
+
+/** Stress testing (?trees=N): N trees per real one, the copies a few metres off. Rendering only. */
+function densify(trees: PlacedTree[], n: number): PlacedTree[] {
+  if (n <= 1) return trees
+  const out = [...trees]
+  for (let k = 1; k < n; k++) {
+    for (const t of trees) {
+      const a = hash(t.spot.x, t.spot.z, 10 + k) * Math.PI * 2, r = 2.5 + hash(t.spot.x, t.spot.z, 20 + k) * 2
+      out.push({ ...t, spot: { ...t.spot, x: t.spot.x + Math.cos(a) * r, z: t.spot.z + Math.sin(a) * r }, rot: t.rot + k })
+    }
+  }
+  return out
 }
 
 /** Which model, size and tint each tree spot gets. Deterministic. */
@@ -335,7 +349,7 @@ export function Forest({ hm }: { hm: Heightmap }) {
   useMemo(() => {
     for (const m of models) for (const p of [...m.near, ...m.mid]) patchSeeThrough(p.material)
   }, [models])
-  const trees = useMemo(() => placeTrees(treeSpots(hm)), [hm])
+  const trees = useMemo(() => densify(placeTrees(treeSpots(hm)), STRESS.trees), [hm])
   const season = useTime((s) => s.season)
   const atlas = useMemo(() => bakeAtlas(gl, models), [gl, models])
   useEffect(() => () => atlas.texture.dispose(), [atlas])

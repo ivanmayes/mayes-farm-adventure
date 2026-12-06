@@ -47,6 +47,9 @@ import { Hud, hudReadout } from './ui/Hud'
 import { NavProbe } from './ui/hud/nav'
 import { TestHooks, TEST_MODE, PERF_MODE, OFF } from './debug/testHooks'
 import { PerfOverlay } from './debug/PerfOverlay'
+import { ShadowCache, DynamicShadows } from './render/ShadowCache'
+import { PerfHooks, PERF_MODE as PERF_GPU } from './debug/perfHooks'
+import { STRESS } from './debug/stress'
 import { LoadingScreen, LoadProbe } from './ui/LoadingScreen'
 
 /** Writes position/altitude into the HUD a few times a second, without React re-renders. */
@@ -90,10 +93,13 @@ function World({ hm }: { hm: Heightmap }) {
       <Forest hm={hm} />
       <Understory hm={hm} />
       <WoodsFloor hm={hm} />
-      <FallingLeaves hm={hm} />
       <Ambience hm={hm} />
-      {!OFF.has('animals') && <Animals hm={hm} />}
-      {!OFF.has('wildlife') && <Wildlife hm={hm} />}
+      {/* Always moving: keep them out of the shadow cache instead of letting them flip in and out. */}
+      <DynamicShadows>
+        <FallingLeaves hm={hm} />
+        {!OFF.has('animals') && <Animals hm={hm} />}
+        {!OFF.has('wildlife') && <Wildlife hm={hm} />}
+      </DynamicShadows>
       <Props hm={hm} />
       <Entrance hm={hm} />
       <FarmDetails hm={hm} />
@@ -105,7 +111,7 @@ function World({ hm }: { hm: Heightmap }) {
       <GardenScene hm={hm} />
       <RockPond hm={hm} />
       <InputPump />
-      <Physics gravity={[0, -9.81, 0]}>
+      <Physics gravity={[0, -9.81, 0]} paused={!STRESS.physics}>
         <Player hm={hm} />
         <Vehicles hm={hm} />
         <Games hm={hm} />
@@ -113,11 +119,13 @@ function World({ hm }: { hm: Heightmap }) {
         <Swing hm={hm} />
         <MoleView hm={hm} />
       </Physics>
+      <ShadowCache />
       <CameraRig hm={hm} />
       <Readout hm={hm} />
       <NavProbe />
       <TestHooks hm={hm} />
       <PerfOverlay />
+      <PerfHooks />
     </>
   )
 }
@@ -149,7 +157,7 @@ export default function App() {
       <Canvas
         shadows
         dpr={dpr}
-        frameloop={TEST_MODE ? 'never' : 'always'}
+        frameloop={TEST_MODE || PERF_GPU ? 'never' : 'always'}
         camera={{ fov: 60, near: 0.5, far: 4000 }}
         gl={{ antialias: true, toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: 0.95 }}
       >
