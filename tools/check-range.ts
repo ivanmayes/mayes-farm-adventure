@@ -114,10 +114,13 @@ function shootAt(x: number, y: number, z: number) {
 
 setHelperLevel('big')
 startActivity(RANGE_ID)
-check(aimState.tool?.id === 'slingshot' && (aimState.tool.chargeTime ?? 0) > 0 && aimState.tool.arcLength === 0.5, 'starting hands you a charging slingshot with half the aim arc (Big kid)')
+check(aimState.tool === null, 'no tool during the countdown, so nothing can be knocked down before "Go!"')
+switchRangeTool()
+check(rangeState()!.tool === 'slingshot', 'Q during the countdown does nothing')
 check(listTargets().filter((t) => t.id.startsWith('range:') && t.up).length === 6 + 2 + 4, 'six cans, two bullseyes and four balloons stand up; the tin waits for round 2')
 tick(3.1)
 check(activityState().running?.phase === 'running', 'running after the countdown')
+check(aimState.tool?.id === 'slingshot' && (aimState.tool.chargeTime ?? 0) > 0 && aimState.tool.arcLength === 0.5, 'at "Go!" you get a charging slingshot with half the aim arc (Big kid)')
 
 // The bottom middle can takes the three above it with it.
 const c1 = spots.cans[1]
@@ -140,6 +143,26 @@ shootAt(bl.x, bl.y, bl.z)
 tick(1.5)
 const gained = activityState().running!.score - before
 check(gained === 50 && rangeState()!.marks.L === 1 && getTarget('range:board:L')!.up, `dead centre on the left board: +${gained}, one mark, still standing`)
+
+// Clearing the last two cans: +50 Pyramid, and a fresh pyramid 1.5 s later.
+const beforePyramid = activityState().running!.score
+for (const i of [0, 2]) { const c = spots.cans[i]; shootAt(c.x, c.y + 0.1, c.z); tick(1.2) }
+const pyramidGain = activityState().running!.score - beforePyramid
+check(rangeState()!.cansUp === 0 && pyramidGain >= 70, `the last two cans and the Pyramid bonus: +${pyramidGain}`)
+tick(1.6)
+check(rangeState()!.cansUp === 6 && listTargets().filter((t) => t.id.startsWith('range:can:') && t.up).length === 6, 'a fresh pyramid stands up')
+
+// Streak: bullseye and two cans make 3; the 4th hit scores 20, the 5th doubles to 40.
+check(rangeState()!.streak === 3, `three hits in a row (${rangeState()!.streak})`)
+const gains: number[] = []
+for (const i of [1, 2]) {
+  const b = getTarget(`range:balloon:${i}`)!
+  const s0 = activityState().running!.score
+  shootAt(b.x, b.y, b.z); tick(1)
+  gains.push(activityState().running!.score - s0)
+}
+check(gains[0] === 20 && gains[1] === 40, `4th hit +${gains[0]}, 5th hit doubled +${gains[1]}`)
+tick(2)
 
 // Into the backstop: the bales stop it (a solid hit, a miss).
 const back = spots.backstop[3]
@@ -176,8 +199,9 @@ check(aimState.tool === null && listTargets().every((t) => !t.id.startsWith('ran
 // Little: no wind, the whole arc; quitting cleans up too.
 setHelperLevel('little')
 startActivity(RANGE_ID)
+tick(3.1)
 check(aimState.tool?.arcLength === 1 && getTarget('range:can:0')!.hitPad === 0.35, 'Little: the whole aim line and a 0.35 m near-miss pad')
-tick(3.1 + ROUND_SECONDS + 0.5)
+tick(ROUND_SECONDS + 0.5)
 check(rangeState()!.wind === 0, 'Little: no wind in round 2')
 quitActivity()
 check(activityState().running === null && aimState.tool === null && listTargets().every((t) => !t.id.startsWith('range:')), 'quitting takes the tool and the targets away')

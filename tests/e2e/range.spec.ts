@@ -28,13 +28,14 @@ test('the range: start card, slingshot and blaster, shots, quit beside the ring'
   await advance(page, 300)
   let s = await read(page)
   expect(s.games.running?.id).toBe('hay-bale-range')
-  expect(s.games.tool).toBe('slingshot')
+  expect(s.games.tool).toBeNull()
   expect(s.range?.round).toBe(1)
   expect(s.range?.cansUp).toBe(6)
 
   await advance(page, 3200)
   s = await read(page)
   expect(s.games.running?.phase).toBe('running')
+  expect(s.games.tool).toBe('slingshot')
   await expect(page.locator('.minigame-keys')).toContainText(/slingshot \/ blaster/i)
   await expect(page.locator('.minigame')).toContainText(/round 1/i)
 

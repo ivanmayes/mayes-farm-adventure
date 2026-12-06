@@ -5,8 +5,10 @@
  * clothesline, rising balloons and wind. Streaks double points, knocked cans
  * take the ones on top with them, and you win a fair ribbon.
  *
- * Game state lives in one RangeSession per run (not loose module state), so a
- * second player can get their own later.
+ * Game state lives in one RangeSession per run, kept on run.data. Shots are
+ * bound to the session they were fired in, so a pellet still flying from an
+ * earlier run scores nothing. The module handle is only for the scene and
+ * test hooks; a second player can get their own session later.
  */
 import * as THREE from 'three'
 import type { Heightmap } from '../../terrain/heightmap'
@@ -34,7 +36,7 @@ export const MARKS_KEPT = 8
 
 export const RANGE_CONTROLS: GameControl[] = [
   { key: 'Right mouse', pad: 'LT', label: 'aim' },
-  { key: 'Hold + let go', pad: 'Hold RT + let go', label: 'slingshot: pull back, shoot' },
+  { key: 'Hold + let go', pad: 'Hold RT + let go', label: 'pull back, shoot' },
   { key: 'Click', pad: 'RT', label: 'blaster: fire' },
   { key: 'Q', pad: 'B', label: 'slingshot / blaster' },
 ]
@@ -58,6 +60,7 @@ export class RangeSession {
   resolved = new Set<number>()
   hits = 0
   misses = 0
+  armed = false
   offs: (() => void)[] = []
   canOffs: (() => void)[] = []
   constructor(level: HelperLevel, spots: RangeSpots) {
@@ -145,9 +148,8 @@ function onTargetHit(s: RangeSession, t: Target, point: THREE.Vector3, p: Projec
 }
 
 /** Every event of the range's shots: the first target hit counts for the streak, ending with none is a miss. */
-function onShot(e: ProjectileEvent, p: Projectile) {
-  const s = session
-  if (!s) return
+function onShot(s: RangeSession, e: ProjectileEvent, p: Projectile) {
+  if (s !== session) return
   if (e.type === 'target') {
     if (!s.resolved.has(p.id)) { s.resolved.add(p.id); s.streak.hit(); s.hits++ }
     onTargetHit(s, e.target, e.point, p)
@@ -156,19 +158,21 @@ function onShot(e: ProjectileEvent, p: Projectile) {
   }
 }
 
-function makeTool(kind: RangeTool, level: HelperLevel): Tool {
-  const arcLength = HELPERS[level].arcLength
-  return kind === 'slingshot'
-    ? { ...slingshot(onShot), minSpeed: 14, speed: 34, chargeTime: 0.8, arc: true, arcLength }
-    : { ...blaster(onShot), arc: level === 'little', arcLength }
+function makeTool(s: RangeSession): Tool {
+  const arcLength = HELPERS[s.level].arcLength
+  const onEvent = (e: ProjectileEvent, p: Projectile) => onShot(s, e, p)
+  return s.tool === 'slingshot'
+    ? { ...slingshot(onEvent), minSpeed: 14, speed: 34, chargeTime: 0.8, arc: true, arcLength }
+    : { ...blaster(onEvent), arc: s.level === 'little', arcLength }
 }
 
 /** Q / pad B at the line: swap slingshot and blaster. */
 export function switchRangeTool() {
   const s = session
   if (!s) return
+  if (!s.armed) return
   s.tool = s.tool === 'slingshot' ? 'blaster' : 'slingshot'
-  equipTool(makeTool(s.tool, s.level))
+  equipTool(makeTool(s))
   shout(s.tool === 'slingshot' ? 'Slingshot' : 'Foam blaster')
   sfx.pickup()
 }
@@ -192,12 +196,13 @@ function onStart(run: Run, hm: Heightmap) {
   })
   const c = s.spots.line.centre
   s.offs.push(registerTarget({ id: TIN_ID, kind: 'custom', x: c.x, y: c.y + LAYOUT.line.tinY, z: c.z, radius: TIN.radius, points: POINTS.tin, hitPad: s.pad, up: false }))
-  equipTool(makeTool(s.tool, s.level))
 }
 
 function onTick(run: Run, dt: number) {
-  const s = session
+  const s = run.data.session as RangeSession | undefined
   if (!s) return
+  // The tool comes out at "Go!", so nothing can be knocked down during the countdown.
+  if (!s.armed) { s.armed = true; equipTool(makeTool(s)) }
   // Round 2: things move.
   if (s.round === 1 && run.elapsed >= ROUND_SECONDS) {
     s.round = 2
@@ -247,9 +252,9 @@ function statusLine(s: RangeSession, score: number) {
   return `Round ${s.round} · ${ribbon}${streak}`
 }
 
-function onEnd() {
-  const s = session
-  session = null
+function onEnd(run: Run) {
+  const s = run.data.session as RangeSession | undefined
+  if (session === s) session = null
   if (!s) return
   s.offs.forEach((off) => off())
   s.canOffs.forEach((off) => off())
