@@ -5,9 +5,13 @@
  *   npm run dogfood                                   # every trampoline game, as bot, adult and kid
  *   npm run dogfood -- --game sky-stars --as kid --clip
  *   npm run dogfood -- --as kid --seeds 5             # five kid runs per game, for hit rates
+ *   npm run dogfood -- --game swing-jump --as kid --swing easy --clip --draw-every 6
  *
  * Options:
- *   --game <id,...>   flip-challenge, trick-streak, sky-stars, copy-me (default: all)
+ *   --game <id,...>   flip-challenge, trick-streak, sky-stars, copy-me (default: all trampoline games),
+ *                     or the swing: swing-free, swing-jump, swing-shoe-kick
+ *   --swing <l>       tree swing level: easy, pro (default easy)
+ *   --draw-every <n>  draw only every n-th frame (in the cloud ~1 s a frame: try 6)
  *   --as <p,...>      bot, adult, kid (tests/dogfood/kit.ts PLAYERS; default: all three)
  *   --level <l>       trampoline assist: little, normal, pro (default normal)
  *   --seeds <n>       runs per game and player, seeds 1..n (default 1)
@@ -26,6 +30,7 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { Session, PLAYERS } from '../tests/dogfood/kit'
 import { playTrampolineGame, type GameRun } from '../tests/dogfood/trampoline'
+import { playSwingGame, type SwingRun } from '../tests/dogfood/swing'
 
 const arg = (name: string, def = '') => {
   const i = process.argv.indexOf(`--${name}`)
@@ -37,6 +42,8 @@ const GAMES = arg('game', 'flip-challenge,trick-streak,sky-stars,copy-me').split
 const WHO = arg('as', 'bot,adult,kid').split(',')
 const LEVEL = arg('level', 'normal') as 'little' | 'normal' | 'pro'
 const SEEDS = Number(arg('seeds', '1'))
+const SWING_LEVEL = arg('swing', 'easy') as 'easy' | 'pro'
+const DRAW_EVERY = Number(arg('draw-every', '0')) || undefined
 const CLIP = flag('clip')
 let base = arg('url')
 
@@ -62,7 +69,7 @@ const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)
 const root = join('dogfood-runs', stamp)
 mkdirSync(root, { recursive: true })
 
-interface Row { game: string; who: string; seed: number; run: GameRun; dir: string; clip: string | null; wallS: number }
+interface Row { game: string; who: string; seed: number; run: GameRun; swing?: SwingRun; dir: string; clip: string | null; wallS: number }
 const rows: Row[] = []
 let gpu = ''
 try {
@@ -74,11 +81,15 @@ try {
         const dir = join(root, `${game}-${who}-s${seed}`)
         const page = await browser.newPage({ viewport: { width: 1280, height: 720 } })
         page.on('pageerror', (e) => console.error(`  page error: ${e.message}`))
-        const s = new Session(page, skill, seed, CLIP ? { dir } : undefined)
+        const s = new Session(page, skill, seed, CLIP ? { dir } : undefined, { drawEvery: DRAW_EVERY })
         const wall = Date.now()
         let run: GameRun
+        let swing: SwingRun | undefined
         try {
-          run = await playTrampolineGame(s, base, game, LEVEL, { trickPump: !flag('no-trick-pump') })
+          if (game.startsWith('swing')) {
+            swing = await playSwingGame(s, base, game, SWING_LEVEL)
+            run = { game, result: swing.result, bounces: [], seconds: swing.seconds }
+          } else run = await playTrampolineGame(s, base, game, LEVEL, { trickPump: !flag('no-trick-pump') })
         } catch (e) {
           s.note(`stopped: ${(e as Error).message}`)
           run = { game, result: null, bounces: [], seconds: 0 }
@@ -89,9 +100,9 @@ try {
           return ext ? String(gl!.getParameter(ext.UNMASKED_RENDERER_WEBGL)) : 'unknown'
         })
         const clip = s.finishClip()
-        s.save(dir, { game, level: LEVEL, seed, ...run })
+        s.save(dir, swing ? { game, level: SWING_LEVEL, seed, ...swing } : { game, level: LEVEL, seed, ...run })
         await page.close()
-        const row = { game, who, seed, run, dir, clip, wallS: Math.round((Date.now() - wall) / 1000) }
+        const row = { game, who, seed, run, swing, dir, clip, wallS: Math.round((Date.now() - wall) / 1000) }
         rows.push(row)
         console.log(line(row))
       }
@@ -112,7 +123,16 @@ function stats(r: GameRun) {
   return { tried: tried.length, landed, wobbly, flops, accidental, top }
 }
 
+function swingLine(r: Row) {
+  const sw = r.swing!
+  const res = sw.result ? `${sw.result.value}${sw.result.completed ? '' : ' (not finished)'}` : 'no result'
+  const each = sw.jumps.map((j) => `${j.ampDeg}°/${Number.isNaN(j.releaseDeg) ? '?' : j.releaseDeg}° ${j.distance !== null ? `${j.distance} m` : j.callout || '-'}`).join(', ')
+  const pumps = Object.entries(sw.pumps).map(([k, v]) => `${v} ${k}`).join(', ')
+  return `${r.game.padEnd(15)} ${r.who.padEnd(6)} s${r.seed}  score ${String(res).padEnd(10)} [${each}]  pumps: ${pumps}  ${sw.seconds}s game, ${r.wallS}s wall`
+}
+
 function line(r: Row) {
+  if (r.swing) return swingLine(r)
   const st = stats(r.run)
   const res = r.run.result ? `${r.run.result.value}${r.run.result.completed ? '' : ' (not finished)'}` : 'no result'
   return `${r.game.padEnd(15)} ${r.who.padEnd(6)} s${r.seed}  score ${String(res).padEnd(18)} tricks ${st.landed}/${st.tried} clean, ${st.wobbly} wobbly, ${st.flops} flops, ${st.accidental} unplanned  top ${st.top} m/s  ${r.run.seconds}s game, ${r.wallS}s wall`
@@ -131,6 +151,12 @@ const md = [
     return `| ${r.game} | ${r.who} | ${r.seed} | ${res} | ${st.landed} / ${st.tried} | ${st.wobbly} | ${st.flops} | ${st.accidental} | ${st.top} m/s | ${r.clip ? `[clip](${r.clip.replace(root + '/', '')})` : ''} |`
   }),
   '',
+  ...(rows.some((r) => r.swing) ? [
+    `Tree swing level: ${SWING_LEVEL}. Each jump or boot: swing height / angle at let-go, then distance or what the boot scored.`,
+    '',
+    ...rows.filter((r) => r.swing).map((r) => `- ${swingLine(r)}`),
+    '',
+  ] : []),
   'Players (tests/dogfood/kit.ts):',
   ...WHO.map((w) => `- **${w}**: ${PLAYERS[w].about}. Sees ${PLAYERS[w].lagMs} ms late, reacts in ${PLAYERS[w].reactMs} ms, timing ±${PLAYERS[w].jitterMs} ms, misses ${Math.round(PLAYERS[w].missRate * 100)}% of presses.`),
   '',

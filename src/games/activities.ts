@@ -42,6 +42,18 @@ export interface ActivitySpec {
   countdown?: number
   /** Unit after a points score, e.g. 'flips', 'cans'. */
   units?: string
+  /** Decimal places for a points score (a jump of 5.3 m). Default 0. */
+  decimals?: number
+  /** No score, clock or best: just play (Free swing). End it with cancelActivity(). */
+  scoreless?: boolean
+  /**
+   * Games that share one start ring: E opens one card with a tab per game (LB / RB or
+   * the arrow keys switch). The ring comes from the member with the lowest `order`,
+   * and the card opens on the last tab played.
+   */
+  group?: { id: string; name: string; tab: string; order: number }
+  /** A setting row on the start card that X changes ("Who's swinging: Easy"). */
+  cardOption?: { label: string; value: () => string; cycle: () => void }
   /** The game's own keys, shown in a strip bottom left while it runs (quit is always added) and on the start card. */
   controls?: GameControl[]
   /** How to win, one short line for the start card ("Spell nothing: land every trick in order"). */
@@ -86,6 +98,8 @@ export interface ActivityHud {
   name: string
   units: string
   scoring: Scoring
+  decimals: number
+  scoreless: boolean
   phase: Phase | null
   countdown: number
   clock: number
@@ -101,12 +115,14 @@ export interface ActivityHud {
   controls: GameControl[]
   /** The game whose start card is open (rules, controls, Start or Cancel), or null. */
   briefing: string | null
+  /** Bumped when the card's option row changes, so the card redraws. */
+  cardTick: number
   result: (Result & { name: string; blurb: string }) | null
 }
 
 export const useActivityHud = create<ActivityHud>(() => ({
-  id: null, name: '', units: '', scoring: 'points', phase: null, countdown: 0, clock: 0, timeLeft: null, score: 0, best: null,
-  callout: '', calloutAt: 0, status: '', controls: [], briefing: null, result: null,
+  id: null, name: '', units: '', scoring: 'points', decimals: 0, scoreless: false, phase: null, countdown: 0, clock: 0, timeLeft: null, score: 0, best: null,
+  callout: '', calloutAt: 0, status: '', controls: [], briefing: null, cardTick: 0, result: null,
 }))
 
 const specs = new Map<string, ActivitySpec>()
@@ -127,9 +143,16 @@ function saveBest(id: string, v: number) {
 export const isBetter = (s: Scoring, a: number, b: number | null) => b === null || (s === 'time' ? a < b : a > b)
 
 // ---- Registry ----
+/** One start ring (interactable) per group, while the group has members. */
+const groupRings = new Map<string, () => void>()
+
 export function registerActivity(spec: ActivitySpec): () => void {
   if (specs.has(spec.id)) unregister(spec.id)
   specs.set(spec.id, spec)
+  if (spec.group) {
+    registerGroupRing(spec.group.id)
+    return () => unregister(spec.id)
+  }
   const start = startOf(spec)
   if (start) {
     offs.set(spec.id, registerInteractable({
@@ -145,9 +168,46 @@ export function registerActivity(spec: ActivitySpec): () => void {
 }
 function unregister(id: string) {
   if (run?.spec.id === id) cancelActivity()
+  const g = specs.get(id)?.group
   specs.delete(id)
   offs.get(id)?.()
   offs.delete(id)
+  if (g) registerGroupRing(g.id)
+}
+
+/** The group's games in tab order. */
+export function groupMembers(groupId: string): ActivitySpec[] {
+  return [...specs.values()].filter((s) => s.group?.id === groupId).sort((a, b) => a.group!.order - b.group!.order)
+}
+
+/** (Re)builds a group's one interactable from its first member, or removes it when the group is empty. */
+function registerGroupRing(groupId: string) {
+  groupRings.get(groupId)?.()
+  groupRings.delete(groupId)
+  const first = groupMembers(groupId)[0]
+  const start = first && startOf(first)
+  if (!first || !start) return
+  groupRings.set(groupId, registerInteractable({
+    id: `activity-group:${groupId}`,
+    x: start.x,
+    z: start.z,
+    radius: start.radius,
+    label: () => (run || useActivityHud.getState().briefing ? null : `start ${first.group!.name}`),
+    use: () => openBriefing(lastTab(groupId)),
+  }))
+}
+
+const TAB_KEY = (groupId: string) => `farm-adventure:tab:${groupId}`
+/** The tab the group's card opens on: the last one started or looked at, else the first. */
+export function lastTab(groupId: string): string {
+  const members = groupMembers(groupId)
+  const saved = storage()?.getItem(TAB_KEY(groupId))
+  return members.find((m) => m.id === saved)?.id ?? members[0]?.id ?? ''
+}
+
+/** Whether this activity draws a start ring of its own (grouped games share their first member's). */
+export function ownsRing(spec: ActivitySpec) {
+  return !spec.group || groupMembers(spec.group.id)[0] === spec
 }
 function bestLabel(spec: ActivitySpec) {
   const b = bestFor(spec.id)
@@ -163,12 +223,13 @@ export function startOf(spec: ActivitySpec): { x: number; z: number; radius: num
 }
 export const activeRun = () => run
 
-export function formatValue(spec: Pick<ActivitySpec, 'scoring' | 'units'>, v: number) {
+export function formatValue(spec: Pick<ActivitySpec, 'scoring' | 'units' | 'decimals'>, v: number) {
   if (spec.scoring === 'time') {
     const m = Math.floor(v / 60), s = v - m * 60
     return m ? `${m}:${s.toFixed(2).padStart(5, '0')}` : `${s.toFixed(2)} s`
   }
-  return `${Math.round(v)}${spec.units ? ` ${spec.units}` : ''}`
+  const n = spec.decimals ? v.toFixed(spec.decimals) : `${Math.round(v)}`
+  return `${n}${spec.units ? ` ${spec.units}` : ''}`
 }
 
 // ---- Start card ----
@@ -176,7 +237,27 @@ export function formatValue(spec: Pick<ActivitySpec, 'scoring' | 'units'>, v: nu
 export function openBriefing(id: string) {
   const spec = specs.get(id)
   if (!spec || run) return
+  if (spec.group) storage()?.setItem(TAB_KEY(spec.group.id), id)
   useActivityHud.setState({ briefing: id, result: null })
+}
+/** LB / RB (or the arrow keys) on a grouped card: the previous / next game's tab. */
+export function cycleBriefing(dir: 1 | -1) {
+  const spec = briefingSpec()
+  if (!spec?.group) return
+  const members = groupMembers(spec.group.id)
+  const next = members[(members.indexOf(spec) + dir + members.length) % members.length]
+  if (next === spec) return
+  storage()?.setItem(TAB_KEY(spec.group.id), next.id)
+  useActivityHud.setState({ briefing: next.id })
+  sfx.tick()
+}
+/** X on the card: change its option row (Easy / Pro). */
+export function cycleCardOption() {
+  const spec = briefingSpec()
+  if (!spec?.cardOption) return
+  spec.cardOption.cycle()
+  useActivityHud.setState((h) => ({ cardTick: h.cardTick + 1 }))
+  sfx.pickup()
 }
 export const briefingSpec = () => {
   const id = useActivityHud.getState().briefing
@@ -233,7 +314,7 @@ export function startActivity(id: string) {
   const cd = spec.countdown ?? 3
   run = { spec, phase: cd > 0 ? 'countdown' : 'running', elapsed: 0, countdown: cd, score: 0, data: {} }
   useActivityHud.setState({
-    id, name: spec.name, units: spec.units ?? '', scoring: spec.scoring, phase: run.phase, countdown: Math.ceil(cd),
+    id, name: spec.name, units: spec.units ?? '', scoring: spec.scoring, decimals: spec.decimals ?? 0, scoreless: !!spec.scoreless, phase: run.phase, countdown: Math.ceil(cd),
     clock: 0, timeLeft: spec.duration ?? null, score: 0, best: bestFor(id), callout: '', status: '', result: null, briefing: null,
     controls: [...(spec.controls ?? []), QUIT_CONTROL],
   })

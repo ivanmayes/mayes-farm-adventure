@@ -23,6 +23,7 @@ import { Bluffs, bluffRocks } from './scene/Bluffs'
 import { Buildings } from './scene/Buildings'
 import { Trampolines } from './scene/Trampoline'
 import { Games } from './games/Games'
+import { Swing } from './games/swing/Swing'
 import { Fields } from './scene/Fields'
 import { Grass } from './scene/Grass'
 import { Entrance } from './scene/Entrance'
@@ -98,6 +99,7 @@ function World({ hm }: { hm: Heightmap }) {
         <Player hm={hm} />
         <Vehicles hm={hm} />
         <Games hm={hm} />
+        <Swing hm={hm} />
       </Physics>
       <CameraRig hm={hm} />
       <Readout hm={hm} />

@@ -19,7 +19,7 @@ import { emitGameEvent } from './events'
 import { fx } from './fx'
 import { sfx } from '../audio/sfx'
 
-export type ProjectileKind = 'stone' | 'pellet' | 'dart' | 'ball' | 'lure' | 'bolt'
+export type ProjectileKind = 'stone' | 'pellet' | 'dart' | 'ball' | 'lure' | 'bolt' | 'boot'
 
 export type ProjectileEvent =
   | { type: 'target'; target: Target; point: THREE.Vector3; speed: number }
@@ -59,7 +59,7 @@ export interface Projectile extends Required<Omit<LaunchOptions, 'onEvent' | 'po
   onEvent?: LaunchOptions['onEvent']
 }
 
-const DEFAULT_RADIUS: Record<ProjectileKind, number> = { stone: 0.05, pellet: 0.015, dart: 0.02, ball: 0.12, lure: 0.03, bolt: 0.05 }
+const DEFAULT_RADIUS: Record<ProjectileKind, number> = { stone: 0.05, pellet: 0.015, dart: 0.02, ball: 0.12, lure: 0.03, bolt: 0.05, boot: 0.1 }
 
 let physics: { R: typeof RAPIER; world: RAPIER.World; hm: Heightmap; ignore?: () => RAPIER.Collider | undefined } | null = null
 const live: Projectile[] = []
@@ -69,6 +69,9 @@ let nextId = 1
 export function initProjectiles(R: typeof RAPIER, world: RAPIER.World, hm: Heightmap, ignore?: () => RAPIER.Collider | undefined) {
   physics = { R, world, hm, ignore }
 }
+
+/** The physics world projectiles fly in, for games that add their own solid things (the swing's hay bale). */
+export const projectileWorld = () => (physics ? { R: physics.R, world: physics.world } : null)
 
 export function launch(o: LaunchOptions): Projectile {
   const p: Projectile = {

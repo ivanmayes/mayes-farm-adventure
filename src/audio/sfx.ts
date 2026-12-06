@@ -161,6 +161,14 @@ export const sfx = {
     if (!c) return
     burst(c, c.currentTime, 'highpass', 1500, 4000, 0.05, 0.18, 0.5)
   },
+  /** The swing's rope creaking on the limb at the end of a swing; k 0..1 with how high it goes. */
+  creak(k = 0.5) {
+    const c = audio('creak')
+    if (!c) return
+    const t = c.currentTime
+    burst(c, t, 'bandpass', 380 + 260 * k, 240 + 120 * k, 0.22 + 0.1 * k, 0.025 + 0.05 * k, 9)
+    tone(c, t, 'sawtooth', 120 + 50 * k, 95 + 30 * k, 0.18, 0.012 + 0.02 * k, 0.03)
+  },
   /** Picking something up. */
   pickup() {
     const c = audio('pickup')
