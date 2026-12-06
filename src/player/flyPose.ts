@@ -3,7 +3,7 @@ import * as THREE from 'three'
 /**
  * Procedural flying poses, layered on top of the hover clip after the mixer runs.
  *
- *   forward   Superman: body flat, right arm reaching ahead, left arm along the side, legs trailing
+ *   forward   Superman: body flat, both arms along the sides, legs trailing
  *   up        upright, right fist overhead, legs hanging
  *   down      knees drawn up, arms out for balance
  *   sideways  the body banks into the direction of travel (and into turns)
@@ -35,11 +35,11 @@ const HOVER: Pose = {
   neck: [0, 1, 0.1],
 }
 const FORWARD: Pose = {
-  upperarmR: [-0.12, 1, 0.12], lowerarmR: [-0.05, 1, 0.1],
+  upperarmR: [-0.22, -1, -0.12], lowerarmR: [-0.12, -1, 0.05],
   upperarmL: [0.22, -1, -0.12], lowerarmL: [0.12, -1, 0.05],
   thighR: [-0.06, -1, -0.04], calfR: [-0.03, -1, -0.12],
   thighL: [0.06, -1, 0.02], calfL: [0.03, -1, -0.02],
-  neck: [0, 0.55, 0.85],
+  neck: [0, 0.5, -0.85],
 }
 const UP: Pose = {
   upperarmR: [-0.15, 1, 0.08], lowerarmR: [-0.05, 1, 0.05],
