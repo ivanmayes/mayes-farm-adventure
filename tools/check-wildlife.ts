@@ -182,7 +182,7 @@ const { playCalls } = await import('../src/wildlife/calls.ts')
 const { sfxLog } = await import('../src/audio/sfx.ts')
 ;(globalThis as unknown as { localStorage: unknown }).localStorage ??= { getItem: () => null }
 const caller = fresh(); caller.event = 'alert'
-playCalls([caller, { ...caller, id: 999 }], caller.x + 20, caller.z, 100, 1 / 60, 7.5, 'fall', () => 1)
+playCalls([caller, { ...caller, id: 999 }], caller.x + 20, caller.z, 0, -1, 100, 1 / 60, 7.5, 'fall', () => 1)
 check(sfxLog.filter((n) => n === 'snort').length === 1, `an alerted deer snorts once (${sfxLog.join(' ')})`)
 
 // Activity curves.

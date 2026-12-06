@@ -16,6 +16,10 @@ let noise: AudioBuffer | null = null
 /** Sounds played, by name (tests read this; also handy in the console). */
 export const sfxLog: string[] = []
 
+/** Where the next sound goes: set by spatial() for the one sound it plays, else the speakers. */
+let place: { pan: number; muffle: number } | null = null
+let out: AudioNode | null = null
+
 function audio(name: string): AudioContext | null {
   sfxLog.push(name)
   if (sfxLog.length > 50) sfxLog.shift()
@@ -27,7 +31,33 @@ function audio(name: string): AudioContext | null {
     return null
   }
   if (ctx.state === 'suspended') void ctx.resume()
+  out = null
+  if (place) {
+    // Left/right from where it is, and duller the farther away (high notes fade first in the woods).
+    const pan = ctx.createStereoPanner()
+    pan.pan.value = place.pan
+    const dull = ctx.createBiquadFilter()
+    dull.type = 'lowpass'
+    dull.frequency.value = 18000 * Math.pow(0.09, place.muffle)
+    pan.connect(dull).connect(ctx.destination)
+    out = pan
+  }
   return ctx
+}
+
+/**
+ * Plays one sound from a place in the world: `pan` -1 (left) .. 1 (right),
+ * `muffle` 0 (close) .. 1 (far off, low-passed).
+ *   spatial(0.6, 0.4, () => sfx.snort(0.5))
+ */
+export function spatial(pan: number, muffle: number, play: () => void) {
+  place = { pan: Math.max(-1, Math.min(1, pan)), muffle: Math.max(0, Math.min(1, muffle)) }
+  try {
+    play()
+  } finally {
+    place = null
+    out = null
+  }
 }
 
 function noiseBuffer(c: AudioContext) {
@@ -44,7 +74,7 @@ function env(c: AudioContext, t: number, peak: number, len: number, attack = 0.0
   g.gain.setValueAtTime(0.0001, t)
   g.gain.exponentialRampToValueAtTime(peak, t + attack)
   g.gain.exponentialRampToValueAtTime(0.0001, t + len)
-  g.connect(c.destination)
+  g.connect(out ?? c.destination)
   return g
 }
 

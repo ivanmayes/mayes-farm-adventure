@@ -98,6 +98,10 @@ interface Slot {
   mixer: THREE.AnimationMixer
   actions: Map<string, THREE.AnimationAction>
   current: THREE.AnimationAction | null
+  /** The head bone, its rest rotation, and how far (radians) it is turned to watch a threat. */
+  head: THREE.Bone | null
+  headRest: THREE.Quaternion
+  look: number
   materials: THREE.MeshStandardMaterial[]
   baseColors: THREE.Color[]
   agent: Agent | null
@@ -230,10 +234,12 @@ function WildlifeScene({ hm, manifest }: { hm: Heightmap; manifest: Manifest }) 
         ambient: pop.ambientCount,
         skinned: stats.current.skinned,
         instanced: stats.current.instanced,
+        /** Animals (ids) turning their heads to watch you. */
+        watching: pool.watching(),
         near,
       }
     })
-  }, [pop])
+  }, [pop, pool])
 
   const threats = useRef<Threat[]>([])
   const frustum = useMemo(() => new THREE.Frustum(), [])
@@ -263,7 +269,8 @@ function WildlifeScene({ hm, manifest }: { hm: Heightmap; manifest: Manifest }) 
       stats.current.ready = true
     }
     pop.tick(dt, px, pz, collectThreats(hm, threats.current))
-    playCalls(pop.agents, px, pz, elapsed.current, dt, hour, season, callRand)
+    camera.getWorldDirection(tmp.v)
+    playCalls(pop.agents, px, pz, tmp.v.x, tmp.v.z, elapsed.current, dt, hour, season, callRand)
 
     // ---- LOD: nearest SKINNED_CAP get a skeleton, the rest a frozen pose ----
     const cx = camera.position.x, cz = camera.position.z
@@ -355,12 +362,14 @@ class SkinnedPool {
       baseColors.push((m.material as THREE.MeshStandardMaterial).color.clone())
       m.frustumCulled = false
     })
+    let head: THREE.Bone | null = null
+    obj.traverse((o) => { if (!head && (o as THREE.Bone).isBone && HEAD_BONE.test(o.name) && !NOT_HEAD.test(o.name)) head = o as THREE.Bone })
     const root = new THREE.Group()
     root.add(obj)
     const mixer = new THREE.AnimationMixer(obj)
     const actions = new Map(s.clips.map((c) => [c.name, mixer.clipAction(c)]))
     this.group.add(root)
-    return { model, root, mixer, actions, current: null, materials, baseColors, agent: null }
+    return { model, root, mixer, actions, current: null, materials, baseColors, agent: null, head, headRest: (head as THREE.Bone | null)?.quaternion.clone() ?? new THREE.Quaternion(), look: 0 }
   }
 
   /** Give the animals in `keep` a slot (reusing theirs); `overflow` draws any that get none. Returns how many hold one. */
@@ -382,6 +391,7 @@ class SkinnedPool {
         slots.push((s = this.makeSlot(a.model)))
       }
       s.agent = a
+      s.look = 0
       s.current?.stop()
       s.current = null
       s.mixer.setTime(a.seed * 5)
@@ -403,14 +413,45 @@ class SkinnedPool {
       s.root.rotation.set(0, a.heading, a.verb === 'dead' && !src.verbs.dead ? Math.PI / 2 : 0)
       s.root.scale.setScalar(k)
       play(s, src, a.verb, a.speed, a.sp.walk, a.sp.run)
+      // Heads the clip doesn't move would keep last frame's turn: start from rest.
+      s.head?.quaternion.copy(s.headRest)
       s.mixer.update(dt)
+      if (s.head) watch(s, s.head, a, dt)
     }
+  }
+
+  watching() {
+    return this.slots.filter((s) => s.agent && Math.abs(s.look) > 0.2).map((s) => s.agent!.id)
   }
 
   dispose() {
     for (const s of this.slots) disposeSlot(s)
     this.slots = []
   }
+}
+
+const HEAD_BONE = /head/i
+const NOT_HEAD = /tail|end|top/i
+/** Calm-ish animals that have noticed you turn their head to keep you in view. */
+const WATCHING = new Set(['alert', 'rest', 'forage', 'wander', 'hide'])
+const MAX_LOOK = 1.1
+const lookTmp = { q: new THREE.Quaternion(), p: new THREE.Quaternion(), pi: new THREE.Quaternion(), up: new THREE.Vector3(0, 1, 0) }
+
+/** Turns the head (on top of the clip) towards the threat the animal has noticed, easing in and out. */
+function watch(s: Slot, head: THREE.Bone, a: Agent, dt: number) {
+  let want = 0
+  if (a.meter > 0.3 && WATCHING.has(a.state)) {
+    let d = Math.atan2(a.thx - a.x, a.thz - a.z) - a.heading
+    d = Math.atan2(Math.sin(d), Math.cos(d))
+    want = Math.max(-MAX_LOOK, Math.min(MAX_LOOK, d))
+  }
+  s.look += (want - s.look) * Math.min(1, dt * 5)
+  if (Math.abs(s.look) < 0.01 || !head.parent) return
+  // A yaw about world up, moved into the parent's space: head = parent⁻¹ · yaw · parent · head.
+  head.parent.getWorldQuaternion(lookTmp.p)
+  lookTmp.q.setFromAxisAngle(lookTmp.up, s.look)
+  lookTmp.q.premultiply(lookTmp.pi.copy(lookTmp.p).invert()).multiply(lookTmp.p)
+  head.quaternion.premultiply(lookTmp.q)
 }
 
 /** Frees what a slot owns; the geometry is shared with the source model. */
