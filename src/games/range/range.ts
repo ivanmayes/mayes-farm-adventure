@@ -22,7 +22,7 @@ import { sfx } from '../../audio/sfx'
 import { RANGE_DIFFICULTY, helperLevel, registerHelperSign } from './helper'
 import { rangeSpots, type RangeSpots } from './spots'
 import {
-  BALLOON, BLASTER, BOARD, BOARD_REST, CAN, HELPERS, LAYOUT, POINTS, PYRAMID, ROUND_SECONDS, TIN,
+  BALLOON, BLASTER, BOARD, BOARD_REST, CAN, HELPERS, LAYOUT, POINTS, PYRAMID, ROUND_SECONDS, SCOPE, TIN,
   Streak, fallsWith, nextRibbon, ribbonFor, ringPoints, type HelperLevel,
 } from './rules'
 
@@ -169,11 +169,12 @@ function onShot(s: RangeSession, e: ProjectileEvent, p: Projectile) {
 }
 
 function makeTool(s: RangeSession): Tool {
-  const arcLength = HELPERS[s.level].arcLength
+  const { rangefinder, nearest } = HELPERS[s.level]
+  const scope = { ...SCOPE, rangefinder, nearest }
   const onEvent = (e: ProjectileEvent, p: Projectile) => onShot(s, e, p)
   return s.tool === 'slingshot'
-    ? { ...slingshot(onEvent), minSpeed: 14, speed: 34, chargeTime: 0.8, arc: true, arcLength }
-    : { ...blaster(onEvent), arc: s.level === 'little', arcLength, ammo: s.darts }
+    ? { ...slingshot(onEvent), minSpeed: 14, speed: 34, chargeTime: 0.8, arc: false, scope }
+    : { ...blaster(onEvent), arc: false, scope, ammo: s.darts }
 }
 
 /** Q / pad B at the line: swap slingshot and blaster. */

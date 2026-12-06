@@ -288,8 +288,11 @@ and gates, `props.ts` rally pieces and colliders, `race.ts` the activities, `med
 
 **Hay Bale Range** (`src/games/range/`, north of the big barn): two 60 s rounds with the slingshot
 (hold to pull, let go to shoot) or the foam blaster (click). Q (pad B) switches
-tool at the line. E at the Helper sign by the line cycles Little kid / Big kid / Grown-up (wider hit
-zones, a longer arc preview, less wind). A bullseye board scores once every 3 s (grey veil while it
+tool at the line. Aiming (right mouse / LT) looks through a scope: 1.8x zoom, a crosshair and a line
+for each distance (10 / 15 / 20 / 25 m) drawn where the shot really is at that distance; put the
+line for the target's distance on it (`src/games/ScopeView.tsx`, any tool can have a `scope`). E at the
+Helper sign cycles Little kid (rangefinder lights the right line) / Big kid (rangefinder) / Grown-up
+(judge the distance yourself); easier levels also get wider hit zones and less wind. A bullseye board scores once every 3 s (grey veil while it
 rests), the blaster holds 6 darts then reloads for 1.5 s, and ribbons are White 300 / Red 800 /
 Blue 1500 / Grand Champion 2500. `npm run check:range`, `tests/e2e/range.spec.ts`,
 `npm run dogfood:range [-- --as kid --level little --tool blaster]` (headless players, summary in `dogfood-runs/`).

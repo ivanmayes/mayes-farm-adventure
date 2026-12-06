@@ -23,6 +23,7 @@ import { boing, sfx } from '../audio/sfx'
 import { nearestInteractable } from '../games/interact'
 import { leaveMole, mole } from '../games/mole/mole'
 import { emitGameEvent } from '../games/events'
+import { scopeState } from '../games/ScopeView'
 import { aimState, heldTool, updateAim } from '../games/aim'
 import { playerRequests } from '../games/playerApi'
 import { activeRun } from '../games/activities'
@@ -521,9 +522,10 @@ export function Player({ hm }: { hm: Heightmap }) {
         s.camPitch = playerRequests.view.pitch
         playerRequests.view = null
       }
-      s.camYaw -= inp.lookX
+      // A zoomed scope (ScopeView) turns slower, so aiming stays steady.
+      s.camYaw -= inp.lookX / scopeState.zoom
       // Up to ~20° below the head: further and the camera ends up in the ground looking up.
-      s.camPitch = THREE.MathUtils.clamp(s.camPitch - inp.lookY, -1.35, 0.35)
+      s.camPitch = THREE.MathUtils.clamp(s.camPitch - inp.lookY / scopeState.zoom, -1.35, 0.35)
       // LB / RB switch tabs on a start card, and aiming a tool that tilts (rocks) borrows the wheel / bumpers: don't zoom then.
       if (!useActivityHud.getState().briefing && !(aimState.tool?.tilt && aimState.aiming)) s.camDist = THREE.MathUtils.clamp(s.camDist * Math.pow(1.15, inp.zoom), 1.6, 18)
     }
@@ -747,7 +749,7 @@ export function Player({ hm }: { hm: Heightmap }) {
     if (tool && active && !motor.flying && !motor.swimming && !frozen && !onSwing && !animalState.id) {
       const look = camera.getWorldDirection(new THREE.Vector3())
       const hand = new THREE.Vector3(motor.pos.x, motor.pos.y + 1.55, motor.pos.z).addScaledVector(tmp.right, 0.25)
-      const fired = updateAim(dt, { aim: inp.aim, fireHeld: inp.fireHeld, firePressed: a.has('fire') }, hand, look)
+      const fired = updateAim(dt, { aim: inp.aim, fireHeld: inp.fireHeld, firePressed: a.has('fire') }, hand, look, camera.position)
       if (fired) { s.action = fired; s.actionT = 0; s.current = '' }
     } else if (aimState.aiming || aimState.path.length) {
       aimState.aiming = aimState.charging = false
