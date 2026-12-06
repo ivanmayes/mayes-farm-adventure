@@ -26,7 +26,7 @@ const nrm = []
 for (let i=0;i<n;i++){ const v=N.getElement(i,[]), jj=J.getElement(i,[]), ww=W.getElement(i,[]); const o=new THREE.Vector3()
   for(let k=0;k<4;k++){ if(!ww[k]) continue; o.addScaledVector(new THREE.Vector3(...v).transformDirection(jm[jj[k]]), ww[k]) } o.normalize(); nrm.push([o.x*sx,o.y,o.z]) }
 for (const r of rest) r[0]*=sx
-const Y0=0.98, SEG=0.14, ZB=-0.13
+const Y0=0.98, SEG=0.14, ZB=-0.13, TAPER=+(process.env.TAPER ?? 0.5), LIFT=+(process.env.LIFT ?? 0.03)
 const chain=[[0,Y0,ZB],[0,Y0-SEG,ZB],[0,Y0-2*SEG,ZB],[0,Y0-3*SEG,ZB]]
 const headNode = joints[jn('Head')]; let parent=headNode, pw=M(headNode.getWorldMatrix()); const newNodes=[]
 chain.forEach((c,k)=>{ const nd=d.createNode(k<3?`hair_0${k+1}`:'hair_end'); const world=new THREE.Matrix4().makeTranslation(...c); const local=pw.clone().invert().multiply(world)
@@ -40,6 +40,10 @@ for (let i=0;i<n;i++){ const r=rest[i]; pos.set(r,i*3); no.set(nrm[i],i*3)
   const jj=J.getElement(i,[]), ww=W.getElement(i,[]); const m=new Map(); for(let k=0;k<4;k++) if(ww[k]>0) m.set(jj[k],(m.get(jj[k])||0)+ww[k])
   // share of the chain: below the nape and behind the ears
   const f = sm(Y0+0.07, Y0-0.05, r[1]) * sm(0.045, -0.015, r[2]); if (f>0){ moved++
+    // taper: narrow the hair below the shoulders so swinging elbows pass outside it
+    r[0] *= 1 - f*TAPER*sm(Y0+0.04, Y0-0.2, r[1])
+    // and lift it off the back so the shirt does not poke through
+    r[2] -= f*LIFT*sm(Y0+0.04, Y0-0.12, r[1]); pos.set(r,i*3)
     for (const [k,v] of m) m.set(k, v*(1-f))
     const u=(Y0-r[1])/SEG - 0.5 // 0 at middle of bone 1
     const k0=Math.min(2,Math.max(0,Math.floor(u))), t=Math.min(1,Math.max(0,u-k0)); const k1=Math.min(2,k0+1)
