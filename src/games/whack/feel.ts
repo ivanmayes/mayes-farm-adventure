@@ -19,7 +19,7 @@ export const feel = {
   /** In the last seconds of the round: mounds rumble. */
   rush: false,
   /** Counts for tests (Playwright reads them through whackState). */
-  shown: { clods: 0, popups: 0, rings: 0, tugs: 0 },
+  shown: { tugs: 0 },
 }
 
 export function pushFeel(e: FeelEvent) {
