@@ -8,11 +8,13 @@ import { registerActivity, addPoints } from '../activities'
 import { onGameEvent } from '../events'
 import { TRAMPOLINES } from '../../world/trampolines'
 import { BOUNCE_CONTROLS } from './controls'
+import { BOUNCE_DIFFICULTY } from './assist'
 
 export function registerFlipChallenge(_hm: Heightmap): () => void {
   const t = TRAMPOLINES[0]
   let off: (() => void) | null = null
   const unregister = registerActivity({
+    difficulty: BOUNCE_DIFFICULTY,
     id: 'flip-challenge',
     name: 'Flip challenge',
     blurb: 'Most flips in 30 seconds. Back flips score more.',

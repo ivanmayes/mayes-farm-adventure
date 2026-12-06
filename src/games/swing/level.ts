@@ -5,6 +5,7 @@
  */
 import { create } from 'zustand'
 import type { SwingLevel } from './pendulum'
+import type { Difficulty } from '../activities'
 
 const KEY = 'farm-adventure:swing:level'
 const storage = () => (typeof localStorage !== 'undefined' ? localStorage : null)
@@ -19,3 +20,11 @@ export function setSwingLevel(level: SwingLevel) {
   useSwingLevel.setState({ level })
 }
 export const toggleSwingLevel = () => setSwingLevel(swingLevel() === 'easy' ? 'pro' : 'easy')
+
+/** The swing games' levels: bests are kept per level, and X on the start card changes it. */
+export const SWING_DIFFICULTY: Difficulty = {
+  label: "Who's swinging",
+  levels: [{ id: 'easy', name: SWING_LEVEL_NAME.easy }, { id: 'pro', name: SWING_LEVEL_NAME.pro }],
+  current: () => swingLevel(),
+  set: (id) => setSwingLevel(id as SwingLevel),
+}

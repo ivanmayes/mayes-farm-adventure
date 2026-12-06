@@ -5,7 +5,7 @@
 import { create } from 'zustand'
 import { HELPERS, HELPER_ORDER, RANGE, LAYOUT, type HelperLevel } from './rules'
 import { registerInteractable } from '../interact'
-import { activeRun, shout } from '../activities'
+import { activeRun, shout, type Difficulty } from '../activities'
 import { sfx } from '../../audio/sfx'
 
 const KEY = 'farm-adventure:range:helper'
@@ -28,6 +28,14 @@ const SAYS: Record<HelperLevel, string> = {
   little: 'the whole aim line, near misses count, no wind',
   big: 'half the aim line, a little wind',
   grown: 'a few aim dots, gusty wind',
+}
+
+/** The range's levels: bests are kept per level, and X on the start card changes it. */
+export const RANGE_DIFFICULTY: Difficulty = {
+  label: 'Helper',
+  levels: HELPER_ORDER.map((id) => ({ id, name: HELPERS[id].name })),
+  current: () => helperLevel(),
+  set: (id) => setHelperLevel(id as HelperLevel),
 }
 
 export function cycleHelperLevel() {

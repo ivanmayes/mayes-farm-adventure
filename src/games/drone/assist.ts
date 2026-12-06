@@ -1,12 +1,12 @@
 /**
  * Easy or Pro for Haw's drone, kept in the browser, and the sign at the pad
- * that switches it with E / Y. Switching re-registers the drone games under
- * their Pro ids (droneGames.ts), so Easy and Pro keep separate bests.
+ * that switches it with E / Y (X on a start card does too). Switching re-registers
+ * the drone games with that level's rules (droneGames.ts); each keeps a best per level.
  */
 import { create } from 'zustand'
 import type { Assist } from './sim'
 import { registerInteractable } from '../interact'
-import { activeRun, shout } from '../activities'
+import { activeRun, shout, type Difficulty } from '../activities'
 import { sfx } from '../../audio/sfx'
 import { PAD } from './courses'
 
@@ -21,6 +21,14 @@ export const droneAssist = () => useDroneAssist.getState().level
 export function setDroneAssist(level: Assist) {
   storage()?.setItem(KEY, level)
   useDroneAssist.setState({ level })
+}
+
+/** The drone games' levels: bests are kept per level, and X on the start card changes it. */
+export const DRONE_DIFFICULTY: Difficulty = {
+  label: 'Drone',
+  levels: [{ id: 'easy', name: ASSIST_NAMES.easy }, { id: 'pro', name: ASSIST_NAMES.pro }],
+  current: () => droneAssist(),
+  set: (id) => setDroneAssist(id as Assist),
 }
 
 export function cycleDroneAssist() {

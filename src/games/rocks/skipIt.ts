@@ -8,6 +8,7 @@ import { onRockThrow, dropRocks, handOutOnGo, thrownInRun } from './rocks'
 import { recordBest } from './board'
 import { ROCK_CONTROLS } from './controls'
 import type { RockPondLayout } from './layout'
+import { ROCK_DIFFICULTY } from './assist'
 
 export const SKIP_IT_THROWS = 5
 export const FAR_BONUS = 12
@@ -17,6 +18,7 @@ export const medalFor = (score: number) => MEDALS.find(([m]) => score >= m)?.[1]
 export function registerSkipIt(l: RockPondLayout): () => void {
   let off: (() => void) | null = null
   return registerActivity({
+    difficulty: ROCK_DIFFICULTY,
     id: 'skip-it',
     name: 'Skip it',
     blurb: 'Five flat stones. Every skip is a point.',

@@ -64,3 +64,49 @@ test('E opens the start card, Start begins the flip challenge, R quits beside th
   expect(d).toBeGreaterThan(1.6)
   expect(d).toBeLessThan(4.5)
 })
+
+test('the start card keeps a best per level: X and the arrow keys switch, the run saves on its level', async ({ page }) => {
+  test.setTimeout(180_000)
+  // A saved Pro best and an old best from before the split (it goes on the level the trampoline is on: Normal).
+  await page.goto('about:blank')
+  await openAt(page, -106, -521.5, 90)
+  await page.evaluate(() => {
+    localStorage.setItem('farm-adventure:best:flip-challenge@pro', '4')
+    localStorage.setItem('farm-adventure:trampoline:assist', 'normal')
+  })
+  await page.goto('about:blank')
+  await openAt(page, -106, -521.5, 90)
+  await advance(page, 400)
+  await expect(page.locator('.prompt')).toContainText(/Normal/i)
+  await page.keyboard.press('KeyE')
+  await advance(page, 200)
+  const rows = page.locator('.minigame-board-row')
+  await expect(rows).toHaveCount(3)
+  await expect(rows.nth(0)).toContainText(/Little bouncer/)
+  await expect(rows.nth(1)).toHaveClass(/is-on/)
+  await expect(rows.nth(2)).toContainText('4 flips')
+  await page.waitForTimeout(500)
+  await page.screenshot({ path: 'test-results/games-level-board.png' })
+
+  // X: Normal -> Pro. Down arrow at the hardest stays. Up arrow: back to Normal, then Little.
+  await page.keyboard.press('KeyX')
+  await advance(page, 100)
+  await expect(rows.nth(2)).toHaveClass(/is-on/)
+  await page.keyboard.press('ArrowDown')
+  await advance(page, 100)
+  await expect(rows.nth(2)).toHaveClass(/is-on/)
+  await page.keyboard.press('ArrowUp')
+  await page.keyboard.press('ArrowUp')
+  await advance(page, 100)
+  await expect(rows.nth(0)).toHaveClass(/is-on/)
+  expect(await page.evaluate(() => localStorage.getItem('farm-adventure:trampoline:assist'))).toBe('little')
+
+  // Start on Little: the panel says which level's best it's chasing.
+  await page.keyboard.press('KeyE')
+  await advance(page, 3500)
+  const g = (await state(page)).games as { running: { id: string; level: string } | null }
+  expect(g.running?.level).toBe('little')
+  await expect(page.locator('.minigame')).toContainText(/Little bouncer best/)
+  await page.keyboard.press('KeyR')
+  await advance(page, 300)
+})
