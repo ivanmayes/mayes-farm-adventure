@@ -108,11 +108,18 @@ export type HelperLevel = 'little' | 'big' | 'grown'
 export const HELPER_ORDER: HelperLevel[] = ['little', 'big', 'grown']
 /**
  * How much the game helps; never the points. pad: extra hit radius (a near miss
- * still hits). arcLength: how much of the aim arc shows. wind: strongest
- * sideways push on slingshot pellets in round 2 (m/s²).
+ * still hits). rangefinder: the scope reads the distance under the crosshair;
+ * nearest: it also lights the distance line to use. wind: strongest sideways push
+ * on slingshot pellets in round 2 (m/s²).
  */
-export const HELPERS: Record<HelperLevel, { name: string; pad: number; arcLength: number; wind: number }> = {
-  little: { name: 'Little', pad: 0.35, arcLength: 1, wind: 0 },
-  big: { name: 'Big kid', pad: 0.15, arcLength: 0.5, wind: 0.6 },
-  grown: { name: 'Grown-up', pad: 0, arcLength: 0.12, wind: 1.4 },
+export const HELPERS: Record<HelperLevel, { name: string; pad: number; rangefinder: boolean; nearest: boolean; wind: number }> = {
+  little: { name: 'Little', pad: 0.35, rangefinder: true, nearest: true, wind: 0 },
+  big: { name: 'Big kid', pad: 0.15, rangefinder: true, nearest: false, wind: 0.6 },
+  grown: { name: 'Grown-up', pad: 0, rangefinder: false, nearest: false, wind: 1.4 },
 }
+
+/**
+ * The scope while aiming (Ivan 2026-12-06: a reticle with lines for each distance instead of the
+ * arc). The targets stand 10-20 m out; the backstop is at 27 m.
+ */
+export const SCOPE = { zoom: 1.8, marks: [10, 15, 20, 25] }

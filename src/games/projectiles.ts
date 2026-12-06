@@ -252,6 +252,20 @@ function settle(p: Projectile, point: THREE.Vector3) {
  * Instant shot along a ray (drone lasers, a foam blaster): the first target or solid it meets.
  * Returns what it hit, or null within `range`.
  */
+/** What a ray meets first (a target, a collider or the ground), without hitting it: rangefinders. */
+export function probe(origin: THREE.Vector3, dir: THREE.Vector3, range = 80): { target?: Target; point: THREE.Vector3 } | null {
+  const end = origin.clone().addScaledVector(dir, range)
+  const th = segmentHitsTarget(origin, end)
+  let solidT = Infinity
+  if (physics) {
+    const hit = physics.world.castRay(new physics.R.Ray(origin, dir), range, true, undefined, undefined, physics.ignore?.())
+    if (hit) solidT = hit.timeOfImpact / range
+  }
+  if (th && th.t <= solidT) return { target: th.target, point: origin.clone().lerp(end, th.t) }
+  if (solidT < Infinity) return { point: origin.clone().lerp(end, solidT) }
+  return null
+}
+
 export function hitscan(origin: THREE.Vector3, dir: THREE.Vector3, range = 80): { target?: Target; point: THREE.Vector3 } | null {
   const end = origin.clone().addScaledVector(dir, range)
   const th = segmentHitsTarget(origin, end)

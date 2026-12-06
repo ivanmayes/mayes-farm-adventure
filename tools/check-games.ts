@@ -26,7 +26,7 @@ const { registerActivity, startActivity, tickActivities, addPoints, finishActivi
 const { nearestInteractable } = await import('../src/games/interact.ts')
 const { initProjectiles, launch, tickProjectiles, liveProjectiles } = await import('../src/games/projectiles.ts')
 const { registerTarget, getTarget } = await import('../src/games/targets.ts')
-const { equipTool, updateAim, aimState } = await import('../src/games/aim.ts')
+const { equipTool, updateAim, aimState, scopeMarks } = await import('../src/games/aim.ts')
 const { CourseRun } = await import('../src/games/course.ts')
 const { onGameEvent } = await import('../src/games/events.ts')
 const { fxCount, liveFx } = await import('../src/games/fx.ts')
@@ -200,6 +200,36 @@ check(plunk === 0, 'a lobbed stone just plunks in')
   launch({ kind: 'stone', pos: new THREE.Vector3(gx, gy + 1.5, gz), vel: new THREE.Vector3(8, 2, 0) })
   run(3)
   check(fxCount.mark === before + 1, 'a thrown stone leaves no ring')
+}
+
+// ---- A scope's distance lines are where the shot really is ----
+{
+  // Well above the farm, so nothing gets in the way.
+  const gx = -140, gz = -470, gy = sampleHeight(hm, gx, gz) + 40
+  const o = new THREE.Vector3(gx, gy, gz)
+  const dir = new THREE.Vector3(0, 0.03, -1).normalize()
+  const marks = scopeMarks(o, dir, 34, 9.81, [10, 20])
+  const seen: (THREE.Vector3 | null)[] = [null, null]
+  const p = launch({ kind: 'pellet', pos: o, vel: dir.clone().multiplyScalar(34), life: 2 })
+  for (let i = 0; i < 480 && p.alive; i++) {
+    const prev = p.pos.clone()
+    const before = Math.hypot(prev.x - gx, prev.z - gz)
+    tickProjectiles(1 / 240)
+    const after = Math.hypot(p.pos.x - gx, p.pos.z - gz)
+    for (const [k, d] of [10, 20].entries()) if (before < d && after >= d) seen[k] = prev.lerp(p.pos, (d - before) / (after - before))
+  }
+  const off = marks.map((m, k) => (m.at && seen[k] ? m.at.distanceTo(seen[k]!) : Infinity))
+  check(off.every((e) => e < 0.05), `scope lines at 10 m and 20 m sit where the pellet passes (${off.map((e) => e.toFixed(3)).join(', ')} m)`)
+
+  // Aiming from the hand at the crosshair 15 m out: with no gravity the shot crosses the camera's line there.
+  const eye = new THREE.Vector3(gx + 0.7, gy + 0.3, gz + 2.5)
+  equipTool({ id: 'scoped', name: 'Scoped', speed: 30, gravity: 0, scope: { zoom: 1.8, marks: [15] }, fire: () => {} })
+  updateAim(1 / 60, { aim: true, fireHeld: false, firePressed: false }, o, dir, eye)
+  const at15 = o.clone().addScaledVector(aimState.dir, eye.clone().addScaledVector(dir, 15).distanceTo(o))
+  check(at15.distanceTo(eye.clone().addScaledVector(dir, 15)) < 0.01, 'a scoped shot from the hand crosses the crosshair 15 m out')
+  check(aimState.marks.length === 1 && aimState.marks[0].at !== null, 'aiming a scoped tool fills in its distance marks')
+  equipTool(null)
+  check(aimState.marks.length === 0, 'putting the tool away clears the marks')
 }
 
 // ---- A stone knocks a can off ----

@@ -40,7 +40,7 @@ const top = fallsWith(5, allUp())
 check(top.length === 0, 'knocking the top can drops nothing else')
 
 check(HELPERS.little.wind === 0 && HELPERS.little.pad > HELPERS.big.pad && HELPERS.grown.pad === 0, 'helper levels: Little has no wind and the biggest pad, Grown-up no pad')
-check(HELPERS.little.arcLength === 1 && HELPERS.grown.arcLength < HELPERS.big.arcLength, 'helper levels: Little sees the whole arc, Grown-up the least')
+check(HELPERS.little.nearest && HELPERS.little.rangefinder && HELPERS.big.rangefinder && !HELPERS.big.nearest && !HELPERS.grown.rangefinder, 'helper levels: Little lights the right distance line, Big kid reads the distance, Grown-up judges it')
 
 // ---- The game on the real farm (with the yard trees from trees.bin, like the browser) ----
 const R = (await import('@dimforge/rapier3d-compat')).default
@@ -120,7 +120,7 @@ check(rangeState()!.tool === 'slingshot', 'Q during the countdown does nothing')
 check(listTargets().filter((t) => t.id.startsWith('range:') && t.up).length === 6 + 2 + 4, 'six cans, two bullseyes and four balloons stand up; the tin waits for round 2')
 tick(3.1)
 check(activityState().running?.phase === 'running', 'running after the countdown')
-check(aimState.tool?.id === 'slingshot' && (aimState.tool.chargeTime ?? 0) > 0 && aimState.tool.arcLength === 0.5, 'at "Go!" you get a charging slingshot with half the aim arc (Big kid)')
+check(aimState.tool?.id === 'slingshot' && (aimState.tool.chargeTime ?? 0) > 0 && !aimState.tool.arc && aimState.tool.scope?.rangefinder === true && aimState.tool.scope.nearest === false, 'at "Go!" you get a charging slingshot with a scope and rangefinder, no arc (Big kid)')
 
 // The bottom middle can takes the three above it with it.
 const c1 = spots.cans[1]
@@ -222,7 +222,7 @@ check(aimState.tool === null && listTargets().every((t) => !t.id.startsWith('ran
 setHelperLevel('little')
 startActivity(RANGE_ID)
 tick(3.1)
-check(aimState.tool?.arcLength === 1 && getTarget('range:can:0')!.hitPad === 0.35, 'Little: the whole aim line and a 0.35 m near-miss pad')
+check(aimState.tool?.scope?.nearest === true && getTarget('range:can:0')!.hitPad === 0.35, 'Little: the scope lights the distance line and a 0.35 m near-miss pad')
 tick(ROUND_SECONDS + 0.5)
 check(rangeState()!.wind === 0, 'Little: no wind in round 2')
 quitActivity()
