@@ -1,10 +1,10 @@
 /**
  * Little bits of life around the animals, drawn with the shared games effects
- * (src/games/fx.ts): dust kicked up by bolting deer and elk, a puff of feathers
+ * (src/games/fx.ts): dust and grass clods kicked up by bolting deer and elk, a puff of feathers
  * when birds flush, rings on the water where a heron wades or a frog plops in.
  * Only near the player (the shared pool is small).
  */
-import { fx } from '../games/fx'
+import { fx, juice } from '../games/fx'
 import { sampleHeight, type Heightmap } from '../terrain/heightmap'
 import { waterLevelAt } from '../world/water'
 import type { Agent } from './brain'
@@ -30,7 +30,7 @@ export function animalFx(agents: readonly Agent[], px: number, pz: number, now: 
     // A frog plopping into the pond.
     if (a.event === 'flee' && sp.special === 'plop') { fx.splash(a.x, Math.max(water, ground), a.z, 0.35); continue }
     // Flushed birds: a puff of feathers in their colour.
-    if (a.event === 'flee' && sp.body === 'bird') { fx.pop(a.x, ground + a.lift + 0.3, a.z, tintOf(a), 0.3); continue }
+    if (a.event === 'flee' && sp.body === 'bird') { juice.sparkles(a.x, ground + a.lift + 0.3, a.z, 6, tintOf(a), 1.2); continue }
     if (a.hidden || a.lift > 0.5) continue
 
     const t = next.get(a) ?? 0
@@ -43,7 +43,10 @@ export function animalFx(agents: readonly Agent[], px: number, pz: number, now: 
       // Bolting deer and elk throw up dust behind them; the first bound is the biggest.
       const back = sp.length * 0.4
       const bx = a.x - Math.sin(a.heading) * back, bz = a.z - Math.cos(a.heading) * back
-      fx.puff(bx, sampleHeight(hm, bx, bz) + 0.1, bz, a.event === 'flee' ? 0.8 : 0.45)
+      const by = sampleHeight(hm, bx, bz) + 0.1
+      fx.puff(bx, by, bz, a.event === 'flee' ? 0.8 : 0.45)
+      // Torn-up turf flies off the first bound.
+      if (a.event === 'flee') juice.clods(bx, by, bz, 7, '#5d6b32', 2.2)
       next.set(a, now + DUST_EVERY)
     }
   }
