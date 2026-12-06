@@ -112,3 +112,58 @@ test('in the creek and bluff woods the drone and the next ring stay in view', as
     await advance(page, 400)
   }
 })
+
+test('with a controller: Y card, A start, A climbs, left stick flies, Y camera, Start quits', async ({ page }) => {
+  test.setTimeout(240_000)
+  // A fake standard-mapping pad in place of navigator.getGamepads, as in map-pad.spec.ts.
+  await page.addInitScript(() => {
+    const buttons = Array.from({ length: 17 }, () => ({ pressed: false, touched: false, value: 0 }))
+    const pad = { id: 'Test pad (STANDARD GAMEPAD)', index: 0, connected: true, mapping: 'standard', timestamp: 0, axes: [0, 0, 0, 0], buttons }
+    ;(window as unknown as { __pad: typeof pad }).__pad = pad
+    Object.defineProperty(navigator, 'getGamepads', { value: () => [pad, null, null, null] })
+  })
+  const BTN = { A: 0, Y: 3, START: 9 }
+  const set = (b: number, on: boolean) => page.evaluate(([b, on]) => {
+    const p = (window as unknown as { __pad: { buttons: { pressed: boolean; value: number }[] } }).__pad
+    p.buttons[b as number].pressed = on as boolean; p.buttons[b as number].value = on ? 1 : 0
+  }, [b, on] as const)
+  const stick = (ly: number) => page.evaluate((ly) => { (window as unknown as { __pad: { axes: number[] } }).__pad.axes[1] = ly }, ly)
+  const tap = async (b: number) => { await set(b, true); await advance(page, 100); await set(b, false); await advance(page, 100) }
+
+  await openAt(page, 95, -461, 180)
+  await advance(page, 400)
+  await tap(BTN.Y)
+  await expect(page.locator('.minigame-card')).toBeVisible()
+  await tap(BTN.A)
+  await advance(page, 3300)
+  expect((await games(page)).running?.phase).toBe('running')
+  expect((await drone(page)).piloting).toBe(true)
+
+  // Hold A: the drone climbs.
+  await set(BTN.A, true)
+  await advance(page, 1200)
+  await set(BTN.A, false)
+  let d = await drone(page)
+  expect(d.aboveGround).toBeGreaterThan(2)
+
+  // Left stick forward: toward ring 1.
+  const ring1 = [125, -475]
+  const before = Math.hypot(d.position[0] - ring1[0], d.position[2] - ring1[1])
+  await stick(-1)
+  await advance(page, 1500)
+  await stick(0)
+  d = await drone(page)
+  expect(Math.hypot(d.position[0] - ring1[0], d.position[2] - ring1[1])).toBeLessThan(before - 5)
+
+  // Y: nose camera.
+  await tap(BTN.Y)
+  expect((await drone(page)).camera).toBe('fpv')
+  await tap(BTN.Y)
+  expect((await drone(page)).camera).toBe('chase')
+
+  // Start quits the game.
+  await tap(BTN.START)
+  await advance(page, 600)
+  expect((await games(page)).running).toBeNull()
+  expect((await drone(page)).piloting).toBe(false)
+})
