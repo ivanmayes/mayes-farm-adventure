@@ -48,7 +48,8 @@ export function powerPoles(hm: Heightmap): { x: number; z: number; y: number; an
   // Then round the south side of the small red barn and across the lawn to the house's west wall,
   // staying behind the parked row so nothing stands in a vehicle's way out.
   pts.push([-205, -552], [-198, -530], [-165, -527], [-138.5, -521])
-  const kept = pts.filter((p) => Math.hypot(p[0] - ENTRANCE_ARCH[0], p[1] - ENTRANCE_ARCH[1]) > 10)
+  // None on the county road side of the entrance arch, and none within 10 m of it.
+  const kept = pts.filter((p) => p[0] > ENTRANCE_ARCH[0] + 8 && Math.hypot(p[0] - ENTRANCE_ARCH[0], p[1] - ENTRANCE_ARCH[1]) > 10)
   return kept.map((p, i) => {
     const q = kept[Math.min(i + 1, kept.length - 1)], o = kept[Math.max(i - 1, 0)]
     return { x: p[0], z: p[1], y: sampleHeight(hm, p[0], p[1]), angle: Math.atan2(q[1] - o[1], q[0] - o[0]) }
