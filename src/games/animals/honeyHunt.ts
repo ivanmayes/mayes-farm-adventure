@@ -47,11 +47,11 @@ export function registerHoneyHunt(hm: Heightmap): () => void {
     leaveRadius: 110,
     onStart: () => {
       becomeAnimal('bear')
-      const rand = roundRandom(Date.now() & 0xffff)
-      hives = Array.from({ length: HONEY_HUNT.hives }, () => {
+      const rand = roundRandom()
+      hives = Array.from({ length: HONEY_HUNT.hives }, (): Prop => {
         const [x, z] = spotNear(hm, den[0], den[1], HONEY_HUNT.near, HONEY_HUNT.far, rand, 34)
         // Hanging at bear height off a branch.
-        return { kind: 'hive', x, y: sampleHeight(hm, x, z) + 1.1, z, rot: rand() * 6 } as Prop
+        return { kind: 'hive', x, y: sampleHeight(hm, x, z) + 1.1, z, rot: rand() * 6 }
       })
       found = 0
       sparkle = 0

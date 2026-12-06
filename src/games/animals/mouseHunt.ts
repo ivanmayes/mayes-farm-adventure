@@ -10,8 +10,7 @@ import { onGameEvent } from '../events'
 import { fx } from '../fx'
 import { setProps, clearProps, type Prop } from '../props'
 import { placeById } from '../../world/places'
-import { becomeAnimal } from '../../animals/state'
-import { animalState } from '../../animals/state'
+import { animalState, becomeAnimal } from '../../animals/state'
 import { animalControls } from '../../animals/controls'
 import { player } from '../../player/motor'
 import { spotNear, roundRandom } from './common'
@@ -27,7 +26,7 @@ export const MOUSE_HUNT = {
   duration: 90,
 }
 
-interface Mouse { prop: Prop; rustle: number; shown: number }
+interface Mouse { prop: Prop; rustle: number }
 
 export function registerMouseHunt(hm: Heightmap): () => void {
   const den = placeById('fox-den')!.at
@@ -61,8 +60,8 @@ export function registerMouseHunt(hm: Heightmap): () => void {
     leaveRadius: 45,
     onStart: () => {
       becomeAnimal('fox')
-      rand = roundRandom(Date.now() & 0xffff)
-      mice = Array.from({ length: MOUSE_HUNT.mice }, () => ({ prop: { kind: 'mouse', x: 0, y: 0, z: 0 } as Prop, rustle: 0, shown: 0 }))
+      rand = roundRandom()
+      mice = Array.from({ length: MOUSE_HUNT.mice }, (): Mouse => ({ prop: { kind: 'mouse', x: 0, y: 0, z: 0 }, rustle: 0 }))
       mice.forEach(hide)
       setProps('mouse-hunt', mice.map((m) => m.prop))
       offs = [

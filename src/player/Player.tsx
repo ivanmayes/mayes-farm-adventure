@@ -27,10 +27,9 @@ import { ASSIST, canStartFlip, gradeLanding, landTrick, landingBounce, newAir, s
 import { assistLevel } from '../games/trampoline/assist'
 import { skyStars } from '../games/trampoline/skyStars'
 import { ANIMALS, type AnimalId } from '../animals/animals'
-import { RIDE_KINDS, animalState, becomeAnimal, becomeHuman, closePicker, movePicker, openPicker, pickEntry, rideKind } from '../animals/state'
+import { animalState, becomeAnimal, becomeHuman, closePicker, movePicker, openPicker, pickEntry, rideAnimalFor, rideKind, rideableNear } from '../animals/state'
 import { AnimalAvatar, animalView } from '../animals/AnimalAvatar'
 import { eagleFlight } from '../animals/eagle'
-import { nearestRideable } from '../scene/Animals'
 
 import { CHARACTERS, MANNEQUIN_URL, characterById } from './characters'
 import { stylize } from './characters/stylize'
@@ -387,8 +386,8 @@ export function Player({ hm }: { hm: Heightmap }) {
     const pos = tmp.dir.copy(motor.pos)
     if (motor.swimming && id === 'snake') pos.y = motor.waterLevel - 0.04
     animalView.update?.(dt, {
-      id, rideKind: rideKind(), pos, facing: animalState.facing, speed: hv, vy: motor.vel.y,
-      grounded: motor.grounded, flying, swimming: motor.swimming, low: motor.crouching, sensing: animalState.senseT > 0,
+      id, rideKind: rideKind(), pos, facing: animalState.facing, speed: hv,
+      grounded: motor.grounded, swimming: motor.swimming, low: motor.crouching, sensing: animalState.senseT > 0,
       sinceJump: motor.time - motor.jumpedAt,
       wings: !flying ? 'ground' : eagleFlight.diving ? 'dive' : eagleFlight.flapT > 0 ? 'flap' : 'glide',
       bank: turn, pitch: flying ? THREE.MathUtils.clamp(motor.vel.y * 0.04, -0.6, 0.4) : pitch,
@@ -458,10 +457,8 @@ export function Player({ hm }: { hm: Heightmap }) {
       if (a.has('jump') || a.has('interact')) pickEntry(world().animalPicker ?? 0)
       else if (a.has('seatDrop') || a.has('reset')) closePicker()
     }
-    if (picking) {
-      // The picker has the buttons this frame.
-      for (const act of [...a]) a.delete(act)
-    }
+    // The picker has the buttons this frame.
+    if (picking) a.clear()
     if (animalState.id) {
       // F / pad Y: back to being you. A quick double jump (flapping, pouncing) never does.
       if (a.has('toggleFly') && !a.has('doubleTap')) becomeHuman()
@@ -471,7 +468,7 @@ export function Player({ hm }: { hm: Heightmap }) {
         animalState.senseT = 4
         a.delete('seatDrop')
       }
-      for (const act of [...a]) if (act.startsWith('emote')) a.delete(act)
+      for (const act of a) if (act.startsWith('emote')) a.delete(act)
     }
     if (animalState.id && a.has('interact')) {
       // As an animal: a game's start ring first, otherwise E gets off a ridden animal.
@@ -483,9 +480,9 @@ export function Player({ hm }: { hm: Heightmap }) {
     if (!animalState.id && a.has('interact') && !garage.driving && !motor.flying) {
       // Next to a horse or the bull: climb on (vehicles and start rings come first, below).
       const v = vehicleWithinReach(motor.pos.x, motor.pos.z, motor.pos.y)
-      const ride = v || nearestInteractable(motor.pos.x, motor.pos.z) ? null : nearestRideable([...RIDE_KINDS.horse, ...RIDE_KINDS.bull], motor.pos.x, motor.pos.z, 3.2)
+      const ride = v || nearestInteractable(motor.pos.x, motor.pos.z) ? null : rideableNear(motor.pos.x, motor.pos.z)
       if (ride) {
-        becomeAnimal(ride.kind === 'Bull' ? 'bull' : 'horse', ride)
+        becomeAnimal(rideAnimalFor(ride.kind), ride)
         a.delete('interact')
         a.delete('toggleFly')
       }
@@ -797,8 +794,8 @@ export function Player({ hm }: { hm: Heightmap }) {
           : (() => {
             const it = active && !motor.flying ? nearestInteractable(motor.pos.x, motor.pos.z) : null
             if (it) return `${key} · ${it.label}`
-            const ride = human ? nearestRideable([...RIDE_KINDS.horse, ...RIDE_KINDS.bull], motor.pos.x, motor.pos.z, 3.2) : null
-            if (ride) return `${key} · ride the ${ride.kind === 'Bull' ? 'bull' : 'horse'}`
+            const ride = human ? rideableNear(motor.pos.x, motor.pos.z) : null
+            if (ride) return `${key} · ride the ${rideAnimalFor(ride.kind)}`
             if (animalState.ride) return `${key} · get off`
             return trampolineDist < 5 && active && !motor.flying ? `${jumpKey} · jump on ${TRAMPOLINES[0].name}` : ''
           })()

@@ -11,9 +11,7 @@ export const SNAKE_LENGTH = 1.5
 export interface SnakeModel {
   mesh: THREE.Mesh
   /** head: where the head is (world), facing: radians (atan2(x, z)), moving speed, coiled. */
-  update(dt: number, head: THREE.Vector3, facing: number, speed: number, coiled: boolean): void
-  /** Forget the trail (after a teleport). */
-  reset(head: THREE.Vector3, facing: number): void
+  update(head: THREE.Vector3, facing: number, speed: number, coiled: boolean): void
 }
 
 export function createSnake(): SnakeModel {
@@ -53,17 +51,17 @@ export function createSnake(): SnakeModel {
 
   return {
     mesh,
-    reset,
-    update(dt, head, facing, speed, coiled) {
+    update(head, facing, speed, coiled) {
       if (!trail.length) reset(head, facing)
       const last = trail[0]
       const d = last.distanceTo(head)
       if (d > 2) reset(head, facing)
       else if (d >= STEP) {
         const n = Math.floor(d / STEP)
-        for (let i = 1; i <= n; i++) trail.unshift(last.clone().lerp(head, i / n))
+        const from = tmp.t.copy(last)
+        // Reuse the oldest points as the newest, so the trail allocates nothing as it slithers.
+        for (let i = 1; i <= n; i++) trail.unshift((trail.pop() ?? new THREE.Vector3()).copy(from).lerp(head, i / n))
         travelled += d
-        trail.length = Math.min(trail.length, Math.ceil(SNAKE_LENGTH / STEP) + 2)
       } else trail[0].copy(head)
       while (trail.length < SNAKE_LENGTH / STEP + 2) trail.push(trail[trail.length - 1].clone())
 
@@ -112,8 +110,6 @@ export function createSnake(): SnakeModel {
       }
       geo.attributes.position.needsUpdate = true
       geo.computeVertexNormals()
-      geo.computeBoundingSphere()
-      void dt
     },
   }
 }

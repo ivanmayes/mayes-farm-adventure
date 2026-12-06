@@ -14,8 +14,8 @@ import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js
 import type { AnimalId } from './animals'
 import { createEagle } from './eagleModel'
 import { createSnake } from './snakeModel'
+import { animalModelUrl as url } from '../scene/Animals'
 
-const url = (name: string) => `${import.meta.env.BASE_URL}models/animals/${name}.glb`
 /** Skinned models: length nose to tail (m), and the speeds their walk and gallop clips were made for. */
 const SKINNED = {
   Fox: { length: 0.95, walk: 1.1, run: 5.5 },
@@ -36,9 +36,7 @@ export interface AvatarFrame {
   facing: number
   /** Horizontal speed, m/s. */
   speed: number
-  vy: number
   grounded: boolean
-  flying: boolean
   swimming: boolean
   /** The low verb is on (fox stalk, bear standing, snake coiled). */
   low: boolean
@@ -62,6 +60,12 @@ interface Skinned {
 
 /** Set while <AnimalAvatar/> is mounted. */
 export const animalView: { update: ((dt: number, f: AvatarFrame | null) => void) | null; clip: string } = { update: null, clip: '' }
+
+function skinnedFor(f: AvatarFrame): SkinnedName {
+  if (f.id === 'fox') return 'Fox'
+  if (f.id === 'bear') return 'Bear'
+  return f.rideKind in SKINNED ? (f.rideKind as SkinnedName) : 'Horse'
+}
 
 export function AnimalAvatar() {
   const gltfs = useGLTF(NAMES.map(url))
@@ -146,11 +150,11 @@ export function AnimalAvatar() {
       }
       if (f.id === 'snake') {
         show(snake.mesh)
-        snake.update(dt, f.pos, f.facing, f.speed, f.low && f.speed < 0.2)
+        snake.update(f.pos, f.facing, f.speed, f.low && f.speed < 0.2)
         animalView.clip = f.low ? 'coil' : f.speed > 0.2 ? 'slither' : 'rest'
         return
       }
-      const name: SkinnedName = f.id === 'fox' ? 'Fox' : f.id === 'bear' ? 'Bear' : (f.rideKind as SkinnedName) in SKINNED ? (f.rideKind as SkinnedName) : 'Horse'
+      const name = skinnedFor(f)
       const s = skinned[name]
       const spec = SKINNED[name]
       show(s.root)
@@ -164,7 +168,10 @@ export function AnimalAvatar() {
       s.pivot.rotation.x = THREE.MathUtils.lerp(s.pivot.rotation.x, want, 1 - Math.exp(-10 * dt))
       if (!f.grounded && !f.swimming && f.sinceJump < 1.2 && s.actions.has('Gallop_Jump')) play(s, 'Gallop_Jump', 1.2, 0.08)
       else if (!f.grounded && !f.swimming) play(s, 'Gallop', 0.6)
-      else if (f.speed < 0.25) play(s, f.sensing || (f.id === 'fox' && f.low) ? (s.actions.has('Idle_2_HeadLow') ? 'Idle_2_HeadLow' : 'Idle_Headlow') : 'Idle', 1, 0.3)
+      else if (f.speed < 0.25) {
+        const headDown = s.actions.has('Idle_2_HeadLow') ? 'Idle_2_HeadLow' : 'Idle_Headlow'
+        play(s, f.sensing || (f.id === 'fox' && f.low) ? headDown : 'Idle', 1, 0.3)
+      }
       else if (f.speed < spec.walk * 2.2) play(s, 'Walk', THREE.MathUtils.clamp(f.speed / spec.walk, 0.5, 2))
       else play(s, 'Gallop', THREE.MathUtils.clamp(f.speed / spec.run, 0.6, 1.8))
       s.mixer.update(dt)

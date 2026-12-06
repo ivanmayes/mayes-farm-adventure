@@ -79,7 +79,8 @@ export function registerBarrelRace(hm: Heightmap): () => void {
       if (next < barrels.length) {
         const b = barrels[next]
         const d = Math.hypot(p.x - b.x, p.z - b.z)
-        if (d < BARREL_RACE.loopRadius) {
+        const inLoop = d < BARREL_RACE.loopRadius
+        if (inLoop) {
           const ang = Math.atan2(p.x - b.x, p.z - b.z)
           if (lastAngle !== null) swept += Math.atan2(Math.sin(ang - lastAngle), Math.cos(ang - lastAngle))
           lastAngle = ang
@@ -98,7 +99,7 @@ export function registerBarrelRace(hm: Heightmap): () => void {
           swept = 0
           lastAngle = null
         }
-        setStatus(`Barrel ${next + 1} of 3${d < BARREL_RACE.loopRadius ? ` · ${Math.round((Math.abs(swept) / (Math.PI * 2)) * 100)}% round` : ''}`)
+        setStatus(`Barrel ${next + 1} of ${barrels.length}${inLoop ? ` · ${Math.round((Math.abs(swept) / (Math.PI * 2)) * 100)}% round` : ''}`)
       } else if (finishLine) {
         setStatus('Back over the start line!')
         if (finishLine.update(prev, p) === 'finish') finishActivity()

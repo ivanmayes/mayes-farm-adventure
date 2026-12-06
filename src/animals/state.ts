@@ -8,8 +8,7 @@
  * Becoming one claims the nearest herd animal of that kind (it disappears from the
  * herd while you ride); turning back leaves it standing where you got off.
  */
-import { player } from '../player/motor'
-import { HUMAN_BODY } from '../player/motor'
+import { HUMAN_BODY, player } from '../player/motor'
 import { useWorld } from '../world/store'
 import { emitGameEvent } from '../games/events'
 import { nearestRideable, type Rideable } from '../scene/Animals'
@@ -18,6 +17,13 @@ import { eagleFlight } from './eagle'
 
 /** Herd kinds each ridden animal can be. */
 export const RIDE_KINDS = { horse: ['Horse', 'Horse_White'], bull: ['Bull'] } as const
+export const ALL_RIDE_KINDS: readonly string[] = [...RIDE_KINDS.horse, ...RIDE_KINDS.bull]
+/** How close you must stand to a horse or the bull to climb on, metres. */
+export const RIDE_REACH = 3.2
+/** Which animal you become riding a herd animal of this kind. */
+export const rideAnimalFor = (kind: string): 'horse' | 'bull' => ((RIDE_KINDS.bull as readonly string[]).includes(kind) ? 'bull' : 'horse')
+/** The horse or bull you could climb on from here, if any. */
+export const rideableNear = (x: number, z: number) => nearestRideable(ALL_RIDE_KINDS, x, z, RIDE_REACH)
 
 export const animalState = {
   id: null as AnimalId | null,

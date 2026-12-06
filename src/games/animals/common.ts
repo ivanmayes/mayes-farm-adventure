@@ -16,5 +16,5 @@ export function spotNear(hm: Heightmap, x: number, z: number, rMin: number, rMax
   return [x, z]
 }
 
-/** A seeded random per game round, so a round's layout can be replayed in tests. */
-export const roundRandom = (seed: number) => mulberry32(seed)
+/** A seeded random per game round (a fresh seed unless one is given, as tests do). */
+export const roundRandom = (seed = Date.now() & 0xffff) => mulberry32(seed)

@@ -6,7 +6,7 @@
  */
 import type { Heightmap } from '../../terrain/heightmap'
 import { sampleHeight } from '../../terrain/heightmap'
-import { registerActivity, setScore, setStatus, shout, finishActivity, type Run } from '../activities'
+import { registerActivity, setScore, setStatus, shout, finishActivity, type GameControl, type Run } from '../activities'
 import { setProps, clearProps, type Prop } from '../props'
 import { freezePlayer } from '../playerApi'
 import { fx } from '../fx'
@@ -14,7 +14,6 @@ import { frameInput } from '../../controls/frameInput'
 import { placeById } from '../../world/places'
 import { animalState, becomeAnimal, becomeHuman } from '../../animals/state'
 import { player } from '../../player/motor'
-import type { GameControl } from '../activities'
 import { roundRandom } from './common'
 
 export const RODEO = {
@@ -50,8 +49,19 @@ export function registerRodeo(hm: Heightmap): () => void {
   })
   // The bales stand there all the time, so you can see the ring from the pasture.
   setProps('rodeo-ring', bales)
-  let balance = 0, drift = 0, nextBuck = 0, held = 0
+  let balance = 0, drift = 0, nextBuck = 0
   let rand = Math.random
+  const throwOff = (side: number) => {
+    const m = player.motor
+    becomeHuman()
+    if (m && side) {
+      const a = animalState.facing + (side > 0 ? -Math.PI / 2 : Math.PI / 2)
+      m.pos.x += Math.sin(a) * 1.6
+      m.pos.z += Math.cos(a) * 1.6
+      m.teleport(m.pos)
+    }
+  }
+
   const unregister = registerActivity({
     id: 'rodeo',
     name: 'Eight-second rodeo',
@@ -73,9 +83,8 @@ export function registerRodeo(hm: Heightmap): () => void {
       becomeAnimal('bull')
       balance = 0
       drift = 0
-      held = 0
       nextBuck = 0.8
-      rand = roundRandom(RODEO.seed || Date.now() & 0xffff)
+      rand = roundRandom(RODEO.seed || undefined)
     },
     onTick: (run: Run, dt: number) => {
       freezePlayer(dt + 0.05) // the bull goes where it likes, not where you steer
@@ -94,14 +103,13 @@ export function registerRodeo(hm: Heightmap): () => void {
       }
       balance += (drift * RODEO.push - frameInput.moveX * RODEO.lean) * dt
       balance *= 1 - dt * 0.3
-      held = run.elapsed
-      setScore(Math.round(held * 10))
+      setScore(Math.round(run.elapsed * 10))
       setStatus(balanceBar(Math.max(-1, Math.min(1, balance))))
       if (Math.abs(balance) >= 1) {
         shout('Thrown off!')
         throwOff(balance)
         finishActivity()
-      } else if (held >= RODEO.ride) {
+      } else if (run.elapsed >= RODEO.ride) {
         setScore(RODEO.ride * 10 + 20)
         shout('Eight seconds! Full ride!')
         throwOff(0)
@@ -112,16 +120,6 @@ export function registerRodeo(hm: Heightmap): () => void {
       setStatus('')
     },
   })
-  const throwOff = (side: number) => {
-    const m = player.motor
-    becomeHuman()
-    if (m && side) {
-      const a = animalState.facing + (side > 0 ? -Math.PI / 2 : Math.PI / 2)
-      m.pos.x += Math.sin(a) * 1.6
-      m.pos.z += Math.cos(a) * 1.6
-      m.teleport(m.pos)
-    }
-  }
   return () => {
     unregister()
     clearProps('rodeo-ring')

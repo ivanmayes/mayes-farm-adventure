@@ -2,7 +2,16 @@
 import type { GameControl } from '../games/activities'
 import { ANIMALS, type AnimalId } from './animals'
 
+const cache = new Map<AnimalId, GameControl[]>()
+
+/** The same list each time for an animal (the HUD compares it by reference). */
 export function animalControls(id: AnimalId): GameControl[] {
+  let list = cache.get(id)
+  if (!list) cache.set(id, (list = build(id)))
+  return list
+}
+
+function build(id: AnimalId): GameControl[] {
   const v = ANIMALS[id].verbs
   const ride = ANIMALS[id].ride
   return [

@@ -18,7 +18,8 @@ import { registerGameState } from '../debug/testHooks'
  * Animals far away stop animating, and very far ones aren't drawn.
  */
 
-const url = (name: string) => `${import.meta.env.BASE_URL}models/animals/${name}.glb`
+export const animalModelUrl = (name: string) => `${import.meta.env.BASE_URL}models/animals/${name}.glb`
+const url = animalModelUrl
 const KINDS = {
   Cow: { length: 2.3, walk: 1.1 },
   Bull: { length: 2.6, walk: 1.0 },
@@ -53,7 +54,7 @@ const HERDS: Herd[] = [
 type State = 'graze' | 'idle' | 'walk' | 'flee'
 
 /**
- * A herd animal you can ride (src/animals/ride.ts). While it's claimed the herd copy
+ * A herd animal you can ride (src/animals/state.ts). While it's claimed the herd copy
  * is hidden and stands still; releasing it puts it where you got off.
  */
 export interface Rideable {
@@ -174,7 +175,7 @@ export function Animals({ hm }: { hm: Heightmap }) {
     herdAnimals.push(...animals)
     return () => {
       animals.forEach((a) => a.mixer.stopAllAction())
-      herdAnimals.splice(0, herdAnimals.length)
+      herdAnimals.length = 0
     }
   }, [animals])
   useEffect(

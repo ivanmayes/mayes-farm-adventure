@@ -45,7 +45,7 @@ export const MOVE = {
 export type MoveSpec = typeof MOVE
 
 /**
- * A body the player can be: the human, or one of the animals (src/animals/bodies.ts).
+ * A body the player can be: the human, or one of the animals (src/animals/animals.ts).
  * The motor swaps bodies in place with setBody(); position and speed carry over.
  */
 export interface BodySpec {
