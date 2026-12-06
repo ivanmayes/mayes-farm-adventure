@@ -472,8 +472,14 @@ def truck_kind(kind):
         k.add('trim', rbox((0.05, 0.2, 0.14), (x * 1.03, 1.72, 0.95), 0.02))  # mirrors
         k.add('trim', tube((x * 0.93, 1.72, 0.92), (x * 1.0, 1.72, 0.95), 0.012, 6))
         k.add('chrome', rbox((0.03, 0.03, 0.14), (x * 0.945, 1.45, 0.05), 0.01, segs=1))  # door handles
-    # steering wheel and seat glimpsed through the glass
-    k.add('trim', rbox((1.7, 0.5, 0.2), (0, 1.62, -0.36), 0.05))
+    # bench seat (cushion top at y 1.19, driver's hips at specs.ts seat [-0.42, 1.2, -0.08]), dash, wheel
+    k.add('seat', rbox((1.66, 0.5, 0.16), (0, 1.5, -0.34), 0.06, segs=3, rot=(-0.1, 0, 0)))
+    k.add('seat', rbox((1.66, 0.16, 0.5), (0, 1.11, -0.04), 0.06, segs=3))
+    k.add('trim', rbox((1.7, 0.26, 0.3), (0, 1.48, 0.92), 0.05))
+    wheel_ring = path_tube([(-0.42 + 0.19 * math.cos(a), 1.6 + 0.19 * math.sin(a) * math.cos(0.9), 0.66 - 0.19 * math.sin(a) * math.sin(0.9))
+                            for a in [i / 22 * 2 * math.pi for i in range(23)]], 0.022, 8)
+    k.add('rubber', wheel_ring)
+    k.add('trim', tube((-0.42, 1.6, 0.66), (-0.42, 1.44, 0.86), 0.03, 8))
     if st['bed'] == 'pickup':
         k.add('trim', rbox((1.82, 0.1, 2.14), (0, 1.0, -1.55), 0.02))
         for x in (-1, 1):
@@ -522,6 +528,8 @@ def truck_kind(kind):
     colour(k.parts['glass'], solid(hexc('#2d3c48')))
     colour(k.parts['lamp'], solid(hexc('#fff6d8')))
     colour(k.parts['brake'], solid(hexc('#a01818')))
+    colour(k.parts['seat'], lambda p, n: mix(hexc('#5a4632'), hexc('#3e2f22'), fbm(p.x * 14, p.y * 14, p.z * 14)))
+    colour(k.parts['rubber'], solid(hexc('#1a1a1a')))
     if 'wood' in k.parts:
         colour(k.parts['wood'], lambda p, n: mix(hexc('#6e5232'), hexc('#9a7a4e'), fbm(p.x * 30, p.y * 6, p.z * 30)))
     if 'hay' in k.parts:
@@ -663,6 +671,8 @@ def main():
         print(kind)
         roots += fn()
     os.makedirs(os.path.dirname(os.path.abspath(OUT)), exist_ok=True)
+    from surface import texture_all
+    print('textured materials:', texture_all())
     export(OUT)
     print('wrote', OUT)
     if PREVIEW:

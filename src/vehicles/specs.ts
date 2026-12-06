@@ -66,6 +66,11 @@ export interface VehicleSpec {
   wadeDepth: number
   /** Driver's hips, chassis frame, and where you step out (left side). */
   seat: [number, number, number]
+  /**
+   * In a cab: the height (chassis frame) the driver's eyes should reach. A small driver sits up
+   * on a cushion until they do, so kids see over the dash; grown-ups stay on the seat.
+   */
+  eye?: number
   exit: [number, number, number]
   /** Chase camera distance and height. */
   camera: { dist: number; height: number }
@@ -101,7 +106,7 @@ const BASE_SPECS: Record<Exclude<VehicleKind, 'pickup' | 'flatbed'>, VehicleSpec
     grip: 1.05,
     sideStiffness: 1.0,
     wadeDepth: 0.45,
-    seat: [0, 0.98, -0.2],
+    seat: [0, 1.04, -0.22],
     exit: [-1.2, 0, 0],
     camera: { dist: 5.5, height: 2.0 },
     reach: 2.2,
@@ -135,7 +140,8 @@ const BASE_SPECS: Record<Exclude<VehicleKind, 'pickup' | 'flatbed'>, VehicleSpec
     grip: 1.05,
     sideStiffness: 1.0,
     wadeDepth: 0.5,
-    seat: [-0.32, 0.98, -0.15],
+    seat: [-0.32, 1.04, -0.2],
+    eye: 1.62,
     exit: [-1.4, 0, 0],
     camera: { dist: 6.5, height: 2.4 },
     reach: 2.6,
@@ -171,7 +177,8 @@ const BASE_SPECS: Record<Exclude<VehicleKind, 'pickup' | 'flatbed'>, VehicleSpec
     grip: 1.0,
     sideStiffness: 1.0,
     wadeDepth: 0.75,
-    seat: [-0.42, 1.05, 0.2],
+    seat: [-0.42, 1.2, -0.08],
+    eye: 1.86,
     exit: [-1.75, 0, 0.3],
     camera: { dist: 9, height: 3.2 },
     reach: 3.2,
@@ -209,7 +216,7 @@ const BASE_SPECS: Record<Exclude<VehicleKind, 'pickup' | 'flatbed'>, VehicleSpec
     grip: 1.1,
     sideStiffness: 1.1,
     wadeDepth: 1.05,
-    seat: [0, 1.6, -0.6],
+    seat: [0, 1.78, -0.68],
     exit: [-1.9, 0, -0.1],
     camera: { dist: 10, height: 3.8 },
     reach: 3.2,
