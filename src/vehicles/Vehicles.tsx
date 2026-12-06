@@ -13,6 +13,7 @@ import { NO_CONTROLS, VehicleSim, type DriveControls } from './sim'
 import { buildVehicleModel, useVehicleModels, type VehicleModel } from './models'
 import { driveHelp, garage } from './garage'
 import { activeRun } from '../games/activities'
+import { playerRequests } from '../games/playerApi'
 
 /**
  * The farm's vehicles: physics (src/vehicles/sim.ts), their models, the chase
@@ -163,6 +164,14 @@ export function Vehicles({ hm }: { hm: Heightmap }) {
       if (c.snap) c.pos.copy(want)
       else c.pos.lerp(want, 1 - Math.exp(-dt * 9))
       camera.position.copy(c.pos)
+      // A game's camera kick (a bale speared): jitter, then die away fast.
+      if (playerRequests.shake > 0.002) {
+        const k = playerRequests.shake
+        camera.position.x += (Math.random() * 2 - 1) * k
+        camera.position.y += (Math.random() * 2 - 1) * k
+        camera.position.z += (Math.random() * 2 - 1) * k
+        playerRequests.shake = k * Math.exp(-dt * 16)
+      } else playerRequests.shake = 0
       camera.lookAt(c.target)
       c.snap = false
     }

@@ -30,7 +30,8 @@ const { SPECS } = await import('../src/vehicles/specs.ts')
 const { layout } = await import('../src/world/layout.ts')
 const { fieldDistance } = await import('../src/world/geometry.ts')
 const { BALES, SLOTS, RING, TRACTOR_START, RULES, SPEAR_TIP, BALE_R, axisOff } = await import('../src/games/haying/spots.ts')
-const { registerBaleDash, hay, tickBaleDash, HAY_DIFFICULTY } = await import('../src/games/haying/baleDash.ts')
+const { registerBaleDash, hay, tickBaleDash, HAY_DIFFICULTY, hayRestart } = await import('../src/games/haying/baleDash.ts')
+const { juiceState } = await import('../src/games/fx.ts')
 const { baleColliders } = await import('../src/games/haying/baleColliders.ts')
 const act = await import('../src/games/activities.ts')
 const { garage, driveHelp } = await import('../src/vehicles/garage.ts')
@@ -169,6 +170,10 @@ if (!part || part === 'spear' || part === 'stack') {
     check(r.stacks === r.n, `${lv}: stacked ${r.stacks} / ${r.n} in the row`)
     check(r.completed && r.level === lv, `${lv}: run finished and scored on ${lv}`)
     check(act.bestFor('bale-dash', lv) !== null, `${lv}: best saved under ${lv}`)
+    // Game feel: hay flew, the combo ran (stacks came fast), and one press plays again.
+    check(juiceState.count.clod > 0 && juiceState.count.shake > 0, `${lv}: spear and stack fired hay and a camera kick`)
+    check(hay.combo >= 2 && hay.bonus > 0, `${lv}: fast stacks built a combo (x${hay.combo}, -${hay.bonus} s, ${hay.perfects} perfect)`)
+    check(hay.canRestart && hayRestart() && act.activeRun()?.spec.id === 'bale-dash' && hay.stacked === 0, `${lv}: one press plays again from the results card`)
     // Bales go back to the field for the next run.
     act.cancelActivity()
   }

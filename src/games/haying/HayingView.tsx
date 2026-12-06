@@ -7,7 +7,10 @@ import type { Heightmap } from '../../terrain/heightmap'
 import { sampleHeight } from '../../terrain/heightmap'
 import { registerGameState, TEST_MODE } from '../../debug/testHooks'
 import { baleColliders } from './baleColliders'
-import { hay, tickHayReturn } from './baleDash'
+import { hay, hayRestart, tickHayFeel, tickHayReturn } from './baleDash'
+import { frameInput } from '../../controls/frameInput'
+import { useActivityHud } from '../activities'
+import { juiceState } from '../fx'
 import { BALE_HALF, BALE_R, SLOTS, SPEAR_TIP } from './spots'
 
 const ringMat = new THREE.MeshBasicMaterial({ color: '#ffd54a', transparent: true, opacity: 0.85, depthWrite: false, side: THREE.DoubleSide })
@@ -51,6 +54,8 @@ export function HayingView({ hm }: { hm: Heightmap }) {
       spearTip: tip ? [r2(tip.x), r2(tip.z)] : null,
       colliders: live.current.length,
       returning: !!hay.returning,
+      combo: hay.combo, perfects: hay.perfects, bonus: hay.bonus, canRestart: hay.canRestart,
+      juice: { ...juiceState.count },
     }
   }), [])
 
@@ -63,8 +68,14 @@ export function HayingView({ hm }: { hm: Heightmap }) {
     return () => { delete window.__haying }
   }, [])
 
-  useFrame(() => {
+  useFrame((_, dt) => {
     tickHayReturn(hm)
+    tickHayFeel(hm, Math.min(dt, 0.1))
+    // One press plays again while Bale Dash's results card is up.
+    if (hay.canRestart && frameInput.actions.has('again')) {
+      if (useActivityHud.getState().result?.name === 'Bale Dash') hayRestart()
+      else hay.canRestart = false
+    }
     const b = body.current
     if (b && seen.current !== hay.version) {
       seen.current = hay.version

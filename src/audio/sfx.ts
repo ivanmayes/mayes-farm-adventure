@@ -242,6 +242,15 @@ export const sfx = {
     tone(c, t, 'sine', 2400, 1600, 0.5, 0.035, 0.06)
     tone(c, t, 'triangle', 2420, 1620, 0.5, 0.015, 0.06)
   },
+  /** Bale Dash: a bell for a bale in the row; pitch climbs one note per bale (pitchLadder). */
+  chime(pitch = 1, perfect = false) {
+    const c = audio('chime')
+    if (!c) return
+    const t = c.currentTime
+    tone(c, t, 'sine', 660 * pitch, 660 * pitch, 0.55, 0.1, 0.003)
+    tone(c, t, 'triangle', 1320 * pitch, 1320 * pitch, 0.3, 0.035, 0.003)
+    if (perfect) tone(c, t + 0.09, 'sine', 990 * pitch, 990 * pitch, 0.5, 0.07, 0.003)
+  },
   /** Garden Guard: a cartoon squeak from a bonked mole; pitch climbs with the streak. */
   squeak(pitch = 1) {
     const c = audio('squeak')

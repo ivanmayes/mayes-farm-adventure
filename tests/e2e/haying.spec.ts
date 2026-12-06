@@ -3,10 +3,10 @@ import { openAt, advance, state, playerState } from './game'
 
 /** Bale Dash (src/games/haying): the card's per-level board, the tractor fetched to the spur, spearing, stacking, quitting. */
 interface Bale { i: number; x: number; z: number; rot: number; carried: boolean; slot: number | null; out: boolean }
-interface Hay { running: boolean; level: string; stacked: number; nextSlot: number | null; carrying: number | null; bales: Bale[]; slots: [number, number, number][]; tractor: { x: number; z: number; heading: number; speed: number } | null; colliders: number }
+interface Hay { running: boolean; level: string; stacked: number; nextSlot: number | null; carrying: number | null; bales: Bale[]; slots: [number, number, number][]; tractor: { x: number; z: number; heading: number; speed: number } | null; colliders: number; combo: number; juice: { clod: number; shake: number; popup: number; ring: number } }
 const hay = async (page: Page) => (await state(page)).haying as Hay
 const games = async (page: Page) => (await state(page)).games as { running: { id: string; phase: string; level: string | null } | null; registered: string[] }
-const vehicles = async (page: Page) => (await state(page)).vehicles as { driving: string | null; list: { kind: string; position: [number, number, number] }[] }
+const vehicles = async (page: Page) => (await state(page)).vehicles as { driving: string | null; list: { kind: string; position: [number, number, number]; upright: number }[] }
 
 /** Puts the tractor `dist` m out from (x, z) along an axis rot, facing away from it, so reversing goes straight in. */
 const stage = (page: Page, x: number, z: number, rot: number, dist: number) => {
@@ -57,6 +57,10 @@ test('Bale Dash on Helper: card board per level, tractor on the spur, spear a ba
   h = await hay(page)
   expect(h.carrying).toBe(0)
   expect(h.colliders).toBe(2)
+  // The spear threw hay and kicked the camera; the mission chip counts the round.
+  expect(h.juice.clod).toBeGreaterThan(0)
+  expect(h.juice.shake).toBeGreaterThan(0)
+  await expect(page.locator('.minigame-mission')).toContainText('Stack 3 bales 0/3')
   await advance(page, 500)
   await page.screenshot({ path: 'test-results/haying-speared.png' })
 
@@ -70,7 +74,19 @@ test('Bale Dash on Helper: card board per level, tractor on the spur, spear a ba
   h = await hay(page)
   expect(h.stacked).toBe(1)
   expect(h.bales[0].slot).toBe(0)
+  // The stacked bale gets its collider once the tractor pulls clear (it would fling the tractor otherwise).
+  expect(h.colliders).toBe(2)
+  await page.keyboard.down('KeyW')
+  for (let i = 0; i < 15 && (await hay(page)).colliders < 3; i++) await advance(page, 300)
+  await page.keyboard.up('KeyW')
+  h = await hay(page)
   expect(h.colliders).toBe(3)
+  expect((await vehicles(page)).list.find((x) => x.kind === 'tractor')!.upright).toBeGreaterThan(0.9)
+  // The stack chimed, ringed and popped up its count, and the chip moved on.
+  expect(h.juice.popup).toBeGreaterThan(0)
+  expect(h.juice.ring).toBeGreaterThan(0)
+  expect(h.combo).toBe(1)
+  await expect(page.locator('.minigame-mission')).toContainText('1/3')
   await advance(page, 600)
   await page.screenshot({ path: 'test-results/haying-stacked.png' })
 
