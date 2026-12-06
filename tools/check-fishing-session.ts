@@ -52,6 +52,7 @@ export async function checkSession({ R, world, hm, check, rng }: Ctx) {
 
   // ---- Driving the line ----
   const at = { x: DOCK.x1 - 0.6, z: DOCK.z }
+  f.fishing.at = { ...at }
   const none = { hook: false, reel: false, reelIn: false }
   const dt = 1 / 60
   const frame = (input = none) => {
@@ -127,6 +128,36 @@ export async function checkSession({ R, world, hm, check, rng }: Ctx) {
   frame()
   check(f.fishing.held === null, '...and the fish is put back')
 
+  // A fish that runs while you hold the reel on Pro snaps the line; Q / B mid-fight lets it go.
+  f.setFishingMode('pro')
+  f.fishing.rng = rng(5)
+  let snapped = false
+  for (let i = 0; i < 6 && !snapped; i++) {
+    castTo(-293, -627)
+    run(3, none, () => s.state !== 'flying')
+    s.forceBite(); run(0.05)
+    frame({ ...none, hook: true })
+    run(40, { ...none, reel: true }, () => s.state !== 'fight')
+    snapped = f.useFishingHud.getState().message === 'The line snapped'
+    run(3, none, () => s.state === 'idle')
+  }
+  check(snapped, 'Pro, reel held flat out: a big fish snaps the line')
+  castTo(-293, -627)
+  run(3, none, () => s.state !== 'flying')
+  s.forceBite(); run(0.05)
+  frame({ ...none, hook: true })
+  frame({ ...none, reelIn: true })
+  check(s.state === 'idle' && f.useFishingHud.getState().message === 'It got away', 'Q / B mid-fight: "It got away"')
+  f.setFishingMode('normal')
+
+  // Respawning or fast travel with the line out ends it (the player isn't left frozen).
+  castTo(-293, -627)
+  run(3, none, () => s.state !== 'flying')
+  const away = { x: at.x - 50, z: at.z }
+  f.tickFishing(dt, away, none)
+  check(s.state === 'idle', 'moved far from where you cast: the line comes in')
+  f.tickFishing(dt, at, none)
+
   // Reel in early.
   castTo(-293, -627)
   run(3, none, () => s.state !== 'flying')
@@ -141,9 +172,11 @@ export async function checkSession({ R, world, hm, check, rng }: Ctx) {
   const creek = getWater().creeks.flatMap((c) => c.points.map((p, i) => ({ x: p[0], z: p[1], hw: c.halfWidths[i] }))).filter((p) => p.hw > 2 && Math.hypot(p.x - at.x, p.z - at.z) > 40)[0]
   if (creek) {
     const o = { x: creek.x, y: sampleHeight(hm, creek.x, creek.z) + 3, z: creek.z }
-    f.fishing.at.x = creek.x - 2
+    const bank = { x: creek.x - 2, z: creek.z }
+    f.fishing.at = { ...bank }
     f.castLine(o, { x: 0, y: -2, z: 0 })
-    run(3, none, () => s.state !== 'flying')
+    for (let t = 0; t < 3 && s.state === 'flying'; t += dt) { tickProjectiles(dt); f.tickFishing(dt, bank, none) }
+    f.fishing.at = { ...at }
     check(s.state === 'idle' && f.useFishingHud.getState().message === 'Cast into a pond', 'cast into the creek: "Cast into a pond"')
   } else check(false, 'found a creek to test')
 

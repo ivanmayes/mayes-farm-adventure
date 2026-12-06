@@ -10,7 +10,7 @@ import { onGameEvent } from '../events'
 import { sfx } from '../../audio/sfx'
 import { DERBY_START, MODE_SIGN, ROD_RACK } from '../../world/fishingSpot'
 import { MODES, derbyInches, speciesById } from './species'
-import { DERBY_ID, FISHING_CONTROLS, cycleFishingMode, fishing, fishingMode, putRodBack, rodHeld, takeRod } from './fishing'
+import { DERBY_ID, FISHING_CONTROLS, cycleFishingMode, endLine, fishing, fishingMode, putRodBack, rodHeld, takeRod } from './fishing'
 
 export { DERBY_ID }
 
@@ -74,8 +74,7 @@ function registerDerby(): () => void {
       offCatch?.()
       offCatch = null
       const s = fishing.session
-      if (s.state === 'landed') s.end()
-      else if (s.lineOut) s.end(result ? 'timeUp' : undefined)
+      endLine(s.lineOut && s.state !== 'landed' && result ? 'timeUp' : undefined)
       if (gaveRod) putRodBack()
       gaveRod = false
     },

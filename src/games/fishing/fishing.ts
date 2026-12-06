@@ -25,8 +25,8 @@ import { freezePlayer, playClip, playerRequests } from '../playerApi'
 import { activeRun, type GameControl } from '../activities'
 import { frameInput } from '../../controls/frameInput'
 import { sfx } from '../../audio/sfx'
-import { MODE_ORDER, weightLb, type ModeId, type Species } from './species'
-import { LineSession, OUTCOME_TEXT, SHOW_TIME, type LineState, type SessionEvent, type SessionInput } from './session'
+import { MODES, MODE_ORDER, weightLb, type ModeId, type Species } from './species'
+import { LineSession, OUTCOME_TEXT, SHOW_TIME, type LineState, type Outcome, type SessionEvent, type SessionInput } from './session'
 import { loadJournal, recordCatch, type Journal } from './journal'
 
 /** The rod's keys: the derby's controls strip, and the strip while you fish freely. */
@@ -91,6 +91,8 @@ export const fishing = {
   testReel: false,
   reelClick: 0,
   hudClock: 0,
+  /** Where the player stood when casting: a respawn or fast travel away from it ends the line. */
+  castFrom: { x: 0, z: 0 },
 }
 
 function message(text: string, secs: number) {
@@ -160,6 +162,7 @@ export function castLine(origin: { x: number; y: number; z: number }, velocity: 
   fishing.held = null
   sfx.whoosh(0.5)
   const from = { ...fishing.at }
+  fishing.castFrom = from
   fishing.lure = launch({
     kind: 'lure', pos: new THREE.Vector3(origin.x, origin.y, origin.z), vel: new THREE.Vector3(velocity.x, velocity.y, velocity.z),
     floats: true, bounce: 0, life: 12,
@@ -200,10 +203,15 @@ export function takeRod() {
   useFishingHud.setState({ rod: true })
 }
 
-export function putRodBack() {
-  fishing.session.end()
+/** Ends the line (quietly without an outcome) and takes the bobber out of the air. */
+export function endLine(outcome?: Outcome) {
+  fishing.session.end(outcome)
   fishing.held = null
   if (fishing.lure) { removeProjectile(fishing.lure); fishing.lure = null }
+}
+
+export function putRodBack() {
+  endLine()
   if (rodHeld()) equipTool(null)
   useFishingHud.setState({ rod: false, state: 'idle', tension: 0 })
 }
@@ -224,6 +232,7 @@ export function tickFishing(dt: number, at?: { x: number; z: number }, input?: S
   if (useFishingHud.getState().rod !== held) useFishingHud.setState({ rod: held })
   if (!held && s.lineOut) putRodBack()
   if (at) { fishing.at.x = at.x; fishing.at.z = at.z }
+  if (s.lineOut && Math.hypot(fishing.at.x - fishing.castFrom.x, fishing.at.z - fishing.castFrom.z) > 3) endLine('reeledIn')
   if (!s.lineOut) {
     fishing.held = null
     return syncHud(dt, true)
@@ -264,8 +273,8 @@ export function fishingPrompt(state: LineState, pad: boolean, mode: ModeId): str
   switch (state) {
     case 'idle': return `Hold ${fire} and let go to cast`
     case 'flying': return 'Casting...'
-    case 'floating': return mode === 'helper' ? 'Wait for a bite' : `Wait for the dunk, then ${pad ? 'A' : 'Space'}`
-    case 'bite': return mode === 'helper' ? 'A bite!' : `Hook it! ${pad ? 'A' : 'Space'}`
+    case 'floating': return MODES[mode].autoHook > 0 ? 'Wait for a bite' : `Wait for the dunk, then ${pad ? 'A' : 'Space'}`
+    case 'bite': return MODES[mode].autoHook > 0 ? 'A bite!' : `Hook it! ${pad ? 'A' : 'Space'}`
     case 'fight': return `Hold ${fire} to reel, ease off in the stripes`
     case 'landed': return 'Got it!'
   }
