@@ -70,8 +70,8 @@ export const PLACES: Place[] = [
   // hangs at (-99.4, -519.2) and swings south-east (src/world/swings.ts). The start ring is 3 m north-east of it.
   { id: 'swing', name: 'Tree swing', kind: 'game', icon: 'tree-deciduous', at: [-99.4, -519.2], arrive: [-95.2, -524.5, 140], discoverRadius: 25,
     blurb: 'Pump high, then fly off, or kick your boot at the hay bale. Free swing, Swing Jump, Shoe Kick.', game: { status: 'ready' } },
-  { id: 'targets', name: 'Target range', kind: 'game', icon: 'target', at: [-40, -560], discoverRadius: 30, // PLACEHOLDER
-    blurb: 'Coming soon.', game: { status: 'soon' } },
+  { id: 'targets', name: 'Hay Bale Range', kind: 'game', icon: 'target', at: [-138, -610], arrive: [-138, -604, 0], discoverRadius: 30,
+    blurb: 'Slingshot and foam blaster: cans, bullseyes, balloons. Win a ribbon.', game: { status: 'ready' } },
   { id: 'whack', name: 'Whack-a-mole', kind: 'game', icon: 'hammer', at: [-60, -620], discoverRadius: 30, // PLACEHOLDER
     blurb: 'Coming soon.', game: { status: 'soon' } },
   // West bank of the big pond (Ivan, 2026-12-06): throw east along its 40 m length. Spots in src/games/rocks/layout.ts.

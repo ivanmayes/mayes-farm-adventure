@@ -481,7 +481,7 @@ export function Player({ hm }: { hm: Heightmap }) {
     if (!inp.up) s.pumpHold = false
     if (inAir) {
       // Jump on the way up starts a somersault (pull back for a back flip); Q / B lands you sitting.
-      if (a.has('seatDrop')) startSeatDrop(s.air)
+      if (a.has('seatDrop') && !heldTool()) startSeatDrop(s.air)
       if (a.has('jump') && canStartFlip(s.air, motor.vel.y, motor.bounceSpeed, motor.time - motor.lastBounceAt, motor.lastPumped)) startFlip(s.air, my < -0.3 ? -1 : 1, motor.vel.y)
       // A press on the way down is a pump for the next bounce, not a tuck: holding it
       // used to keep spinning you past upright (playtest: landings ~43 deg over).

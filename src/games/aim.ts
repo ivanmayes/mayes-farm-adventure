@@ -28,6 +28,8 @@ export interface Tool {
   gravity?: number
   /** Draw the predicted arc while aiming. */
   arc?: boolean
+  /** How much of the arc to show, 0..1 (default 1, the whole way to where it lands; always at least 3 points). */
+  arcLength?: number
   /** Raise the aim this many degrees above the camera's look direction (throws feel better a bit up). */
   loft?: number
   /** Seconds between shots. */
@@ -116,6 +118,7 @@ export function updateAim(dt: number, inp: { aim: boolean; fireHeld: boolean; fi
 
   if (tool.arc && (s.aiming || s.charging)) {
     predictPath(s.origin, tmp.copy(s.dir).multiplyScalar(speedNow), tool.gravity ?? 9.81, s.path)
+    if (tool.arcLength !== undefined && tool.arcLength < 1) s.path.length = Math.min(s.path.length, Math.max(3, Math.ceil(s.path.length * tool.arcLength)))
   } else s.path.length = 0
   return fired
 }

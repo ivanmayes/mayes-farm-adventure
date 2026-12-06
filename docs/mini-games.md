@@ -5,7 +5,9 @@ this page says what it gives you and what your game must bring. The trampoline g
 (`src/games/trampoline/`) are the worked example: `flipChallenge.ts` is the smallest. The rock games
 (`src/games/rocks/`) show a held tool with its own controls strip outside a game, a per-player board saved
 in the browser, and a stand-in controller in the e2e spec (`tests/e2e/rocks.spec.ts`) for aiming and
-throwing, since headless Chrome won't lock the pointer.
+throwing, since headless Chrome won't lock the pointer. The Hay Bale Range (`src/games/range/`)
+is the example for targets and tools: pure rules in `rules.ts`, world spots in `spots.ts`, static
+colliders in `src/physics/colliders.ts`, one session object per run, and a `resultNote`.
 
 Other examples: `src/games/drone/` is a game where you control something other than the
 character (a `pilot` state the player checks, like driving, and the game owns the camera), with

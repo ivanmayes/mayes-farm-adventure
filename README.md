@@ -144,11 +144,11 @@ its start ring. **Making a new game: follow [docs/mini-games.md](docs/mini-games
 
 | Module | What it gives a game |
 | --- | --- |
-| `activities.ts` | `registerActivity({ id, name, blurb, goal, rules, controls, place, start, scoring: 'time' \| 'points', duration, onStart, onTick, onEnd })`, `addPoints`, `shout`, `setStatus`, `finishActivity`, `failActivity`, `quitActivity`, best scores. Several games on one ring: `group` (tabs on the card), plus `cardOption` (an X setting row), `scoreless`, `decimals` |
+| `activities.ts` | `registerActivity({ id, name, blurb, goal, rules, controls, place, start, scoring: 'time' \| 'points', duration, onStart, onTick, onEnd, resultNote })`, `addPoints`, `shout`, `setStatus`, `finishActivity`, `failActivity`, `quitActivity`, best scores. Several games on one ring: `group` (tabs on the card), plus `cardOption` (an X setting row), `scoreless`, `decimals` |
 | `interact.ts` | `registerInteractable({ id, x, z, radius, label, use })`: anything E can use when no vehicle is near |
-| `aim.ts`, `tools.ts` | hold right mouse / LT to aim (over-the-shoulder camera, arc preview), click / RT to fire, hold to charge. Tools: `stones()`, `slingshot()`, `blaster()` |
+| `aim.ts`, `tools.ts` | hold right mouse / LT to aim (over-the-shoulder camera, arc preview), click / RT to fire, hold to charge. Tools: `stones()`, `slingshot()`, `blaster()`; `arcLength` trims the arc preview |
 | `projectiles.ts` | `launch()` stones, pellets, darts, balls, lures; gravity, bounces, stone skipping on ponds and creeks, splashes; `hitscan()` |
-| `targets.ts` | `registerTarget()` cans, bullseyes, balloons, moles, bottles; hit tests, knock-down and reset |
+| `targets.ts` | `registerTarget()` cans, bullseyes, balloons, moles, bottles; hit tests (`hitPad` widens them for helpers), knock-down and reset |
 | `course.ts` | gates and rings in order, laps, for races and drone runs (`showCourse()` draws them) |
 | `events.ts` | typed events: `trampoline:flip`, `trampoline:trick`, `swing:landed`, `target:hit`, `projectile:water`, `course:gate`, `activity:start/end` |
 | `playerApi.ts` | `playClip('OverhandThrow')`, `freezePlayer()` |
@@ -188,6 +188,14 @@ flies every course with an autopilot headless; `tests/e2e/drone.spec.ts` checks 
 headless, with keyboard-and-mouse limits, lag and shaky timing (`--assist pro`, `--seeds 5`), and
 writes a summary to `dogfood-runs/`. `npm run dogfood -- --game drone-hay` plays it in the browser
 with real keys and a clip (`tests/dogfood/drone.ts`; use the Mac, the cloud renderer crawls).
+
+**Hay Bale Range** (`src/games/range/`, north of the big barn): two 60 s rounds with the slingshot
+(hold to pull, let go to shoot) or the foam blaster (click). Q (pad B) switches
+tool at the line. E at the Helper sign by the line cycles Little kid / Big kid / Grown-up (wider hit
+zones, a longer arc preview, less wind). A bullseye board scores once every 3 s (grey veil while it
+rests), the blaster holds 6 darts then reloads for 1.5 s, and ribbons are White 300 / Red 800 /
+Blue 1500 / Grand Champion 2500. `npm run check:range`, `tests/e2e/range.spec.ts`,
+`npm run dogfood:range [-- --as kid --level little --tool blaster]` (headless players, summary in `dogfood-runs/`).
 
 ### Vehicles
 

@@ -27,6 +27,8 @@ export interface Target {
   /** Bullseye: which way the face looks (radians, 0 = north). */
   facing?: number
   colour?: string
+  /** Extra hit radius (metres) that doesn't change how it looks: a near miss still hits. Helper levels set it. */
+  hitPad?: number
   /** Up and hittable. Hit targets go down until the game resets them. */
   up: boolean
   /** Seconds since it was hit (for the knock-over animation). */
@@ -89,7 +91,7 @@ export function segmentHitsTarget(p0: THREE.Vector3, p1: THREE.Vector3, radius =
   if (len2 < 1e-12) return null
   for (const t of targets.values()) {
     if (!t.up) continue
-    const r = t.radius + radius
+    const r = t.radius + (t.hitPad ?? 0) + radius
     let f: number | null = null
     if (t.height === undefined) {
       // Sphere.
@@ -106,7 +108,8 @@ export function segmentHitsTarget(p0: THREE.Vector3, p1: THREE.Vector3, radius =
       }
       if (f !== null) {
         const y = p0.y + d.y * Math.max(0, f)
-        if (y < t.y - radius || y > t.y + t.height + radius) f = null
+        const pad = radius + (t.hitPad ?? 0)
+        if (y < t.y - pad || y > t.y + t.height + pad) f = null
       }
     }
     if (f !== null && f >= 0 && f <= 1 && (!best || f < best.t)) best = { target: t, t: f }

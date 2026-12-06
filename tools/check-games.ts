@@ -128,6 +128,32 @@ check(!getTarget('can')!.up && hits === 1, 'the stone knocks the can down')
 offHit()
 equipTool(null)
 
+// ---- Near-miss pad, shorter aim arcs, a note on the results card ----
+const { segmentHitsTarget } = await import('../src/games/targets.ts')
+const offPad = registerTarget({ id: 'pad-can', kind: 'can', x: 0, y: 0, z: 0, radius: 0.1, height: 0.3, points: 10 })
+const past = (a: THREE.Vector3, b2: THREE.Vector3) => segmentHitsTarget(a, b2, 0)?.target.id === 'pad-can'
+const p0 = new THREE.Vector3(0.2, 0.15, 2), p1 = new THREE.Vector3(0.2, 0.15, -2)
+check(!past(p0, p1), 'a shot 10 cm wide of a can misses')
+getTarget('pad-can')!.hitPad = 0.15
+check(past(p0, p1), '...and hits with a 0.15 m helper pad')
+offPad()
+
+const full = { ...stones(), arc: true }
+equipTool(full)
+updateAim(1 / 60, { aim: true, fireHeld: false, firePressed: false }, hand, look)
+const fullLen = aimState.path.length
+equipTool({ ...full, arcLength: 0.5 })
+updateAim(1 / 60, { aim: true, fireHeld: false, firePressed: false }, hand, look)
+const halfLen = aimState.path.length
+equipTool({ ...full, arcLength: 0 })
+updateAim(1 / 60, { aim: true, fireHeld: false, firePressed: false }, hand, look)
+check(Math.abs(halfLen - Math.ceil(fullLen / 2)) <= 1 && aimState.path.length === 3, `arcLength trims the aim arc (${fullLen} -> ${halfLen}, never under 3: ${aimState.path.length})`)
+equipTool(null)
+
+registerActivity({ id: 'test-note', name: 'Note', blurb: '', scoring: 'points', countdown: 0, resultNote: (r) => `scored ${r.score}` })
+startActivity('test-note'); addPoints(7); finishActivity()
+check(useActivityHud.getState().result?.note === 'scored 7', `a game can add a note to its results card (${useActivityHud.getState().result?.note})`)
+
 // ---- Course ----
 const course = { id: 'test', name: 'Test', gates: [
   { x: 0, z: 0, heading: 0, width: 6, kind: 'gate' as const },
@@ -198,6 +224,25 @@ check(go(0, -45) === 'finish' && cr.done, 'through the last gate finishes')
   for (let r = 0; r < WIN_ROUNDS && activityState().running; r++) for (const name of copyMe.seq.slice()) trick(name)
   check(activityState().running === null && activityState().lastResult?.value === WIN_ROUNDS + 8 && activityState().lastResult?.completed === true, `copy me: ${WIN_ROUNDS} rounds wins, with 2 points per letter left (${activityState().lastResult?.value})`)
   offs.forEach((o) => o())
+}
+
+// ---- Every game in the catalog: nothing to shoot or throw before "Go!" ----
+// onStart runs when the countdown begins, not at Go, and the player can move then. A game that
+// equips its tool in onStart lets kids knock targets down for no points; equip it in the first onTick.
+{
+  equipTool(null)
+  const { registerCatalog } = await import('../src/games/catalog.ts')
+  const { listActivities } = await import('../src/games/activities.ts')
+  const offCatalog = registerCatalog(hm)
+  for (const spec of listActivities()) {
+    if (spec.id.startsWith('test-')) continue
+    startActivity(spec.id)
+    if (activityState().running?.phase === 'countdown') {
+      check(aimState.tool === null, `${spec.id}: no tool in hand during the countdown (equip it in onTick, not onStart)`)
+    }
+    cancelActivity()
+  }
+  offCatalog()
 }
 
 console.log(failed ? `${failed} failed` : 'all passed')

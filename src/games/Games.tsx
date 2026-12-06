@@ -139,26 +139,48 @@ const targetMats = {
   red: new THREE.MeshStandardMaterial({ color: '#c8402f', roughness: 0.7 }),
 }
 
+// Targets are rebuilt whenever the list changes (a game starts, a pyramid restocks), so meshes share
+// cached materials and geometries instead of allocating GPU buffers on every rebuild.
+const cached = <T,>(make: (key: string) => T) => {
+  const map = new Map<string, T>()
+  return (key: string) => {
+    let v = map.get(key)
+    if (v === undefined) map.set(key, (v = make(key)))
+    return v
+  }
+}
+const canMat = cached((colour) => new THREE.MeshStandardMaterial({ color: colour, metalness: 0.5, roughness: 0.4 }))
+const balloonMat = cached((colour) => new THREE.MeshStandardMaterial({ color: colour, roughness: 0.3 }))
+const geometry = cached((key) => {
+  const [shape, ...n] = key.split(':')
+  const [a, b] = n.map(Number)
+  if (shape === 'cylinder') return new THREE.CylinderGeometry(a, a, b, 12)
+  if (shape === 'sphere') return new THREE.SphereGeometry(a, 16, 12)
+  if (shape === 'capsule') return new THREE.CapsuleGeometry(a, b, 4, 12)
+  return new THREE.CircleGeometry(a, 32)
+})
+
 function targetMesh(t: Target): THREE.Object3D {
   const g = new THREE.Group()
   const h = t.height ?? t.radius * 2
   if (t.kind === 'can' || t.kind === 'bottle') {
-    const m = new THREE.Mesh(new THREE.CylinderGeometry(t.radius, t.radius, h, 12), t.kind === 'can' ? targetMats.can : targetMats.bottle)
+    const mat = t.kind === 'bottle' ? targetMats.bottle : t.colour ? canMat(t.colour) : targetMats.can
+    const m = new THREE.Mesh(geometry(`cylinder:${t.radius}:${h}`), mat)
     m.position.y = h / 2
     m.castShadow = true
     g.add(m)
   } else if (t.kind === 'balloon') {
-    const m = new THREE.Mesh(new THREE.SphereGeometry(t.radius, 16, 12), t.colour ? new THREE.MeshStandardMaterial({ color: t.colour, roughness: 0.3 }) : targetMats.balloon)
+    const m = new THREE.Mesh(geometry(`sphere:${t.radius}`), t.colour ? balloonMat(t.colour) : targetMats.balloon)
     m.scale.y = 1.15
     g.add(m)
   } else if (t.kind === 'mole') {
-    const m = new THREE.Mesh(new THREE.CapsuleGeometry(t.radius, h - t.radius * 2, 4, 12), targetMats.mole)
+    const m = new THREE.Mesh(geometry(`capsule:${t.radius}:${h - t.radius * 2}`), targetMats.mole)
     m.position.y = h / 2
     g.add(m)
   } else if (t.kind === 'bullseye') {
     const rings = [1, 0.75, 0.5, 0.25]
     rings.forEach((k, i) => {
-      const m = new THREE.Mesh(new THREE.CircleGeometry(t.radius * k, 32), i % 2 ? targetMats.red : targetMats.face)
+      const m = new THREE.Mesh(geometry(`circle:${t.radius * k}`), i % 2 ? targetMats.red : targetMats.face)
       m.position.z = i * 0.002
       g.add(m)
     })
