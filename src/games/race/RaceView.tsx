@@ -15,10 +15,20 @@ import { COURSES, drivenLine } from './courses'
 import { buildRallyColliders, rallyPieces, TRACK_WIDTH } from './props'
 import { raceState, tickRaceReturn } from './race'
 import { ghostAt } from './ghost'
+import { dirtTextures } from './dirtTexture'
 import { registerGameState } from '../../debug/testHooks'
 
-const dirtMat = new THREE.MeshStandardMaterial({ color: '#8a6a48', roughness: 1, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })
-const rampMat = new THREE.MeshStandardMaterial({ color: '#7a5a3c', roughness: 0.95 })
+// Made on first use (they paint a canvas): the track's dirt with its see-through edge, and the ramps' packed dirt.
+let mats: { dirt: THREE.MeshStandardMaterial; ramp: THREE.MeshStandardMaterial } | null = null
+function dirtMats() {
+  if (mats) return mats
+  const t = dirtTextures()
+  mats = {
+    dirt: new THREE.MeshStandardMaterial({ map: t.edge, roughness: 1, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
+    ramp: new THREE.MeshStandardMaterial({ map: t.solid, color: '#d9cbb8', roughness: 0.95, vertexColors: true, flatShading: true }),
+  }
+  return mats
+}
 const baleMat = new THREE.MeshStandardMaterial({ color: '#d8b864', roughness: 0.9 })
 const wrapMat = new THREE.MeshStandardMaterial({ color: '#f4f1ea', roughness: 0.5 })
 const woodMat = new THREE.MeshStandardMaterial({ color: '#6b5440', roughness: 0.9 })
@@ -27,22 +37,55 @@ const ghostMat = new THREE.MeshStandardMaterial({ color: '#bfe3ff', emissive: '#
 /** A strip of dirt along the rally line, laid on the ground. */
 function ribbon(hm: Heightmap): THREE.BufferGeometry {
   const line = drivenLine(COURSES.find((c) => c.id === 'rally')!)
-  const pos: number[] = [], idx: number[] = []
+  // Across: 9 vertices over the track plus a soft edge each side (the texture fades out there).
+  const half = TRACK_WIDTH / 2 + 2, cols = 9
+  const pos: number[] = [], uv: number[] = [], idx: number[] = []
+  let along = 0
   for (let i = 0; i < line.length; i++) {
+    if (i) along += Math.hypot(line[i][0] - line[i - 1][0], line[i][1] - line[i - 1][1])
     const a = line[Math.max(0, i - 1)], b = line[Math.min(line.length - 1, i + 1)]
     const dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz) || 1
     const sx = -dz / l, sz = dx / l
-    for (const w of [-TRACK_WIDTH / 2 - 0.5, TRACK_WIDTH / 2 + 0.5]) {
+    for (let k = 0; k < cols; k++) {
+      const u = k / (cols - 1), w = -half + u * half * 2
       const x = line[i][0] + sx * w, z = line[i][1] + sz * w
-      pos.push(x, sampleHeight(hm, x, z) + 0.06, z)
+      pos.push(x, sampleHeight(hm, x, z) + 0.05, z)
+      uv.push(u, along / 8)
     }
-    if (i) idx.push((i - 1) * 2, (i - 1) * 2 + 1, i * 2, (i - 1) * 2 + 1, i * 2 + 1, i * 2)
+    if (i) for (let k = 0; k < cols - 1; k++) {
+      const p0 = (i - 1) * cols + k, p1 = i * cols + k
+      idx.push(p0, p0 + 1, p1, p0 + 1, p1 + 1, p1)
+    }
   }
   const g = new THREE.BufferGeometry()
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2))
   g.setIndex(idx)
   g.computeVertexNormals()
   return g
+}
+
+/** Ramps and humps get the dirt too, laid on from above (every 5 m). */
+function withTopUV(geo: THREE.BufferGeometry) {
+  const p = geo.getAttribute('position')
+  const uv = new Float32Array(p.count * 2)
+  for (let i = 0; i < p.count; i++) { uv[i * 2] = p.getX(i) / 5; uv[i * 2 + 1] = p.getZ(i) / 5 + p.getY(i) / 5 }
+  geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2))
+  // Shade the faces so a ramp reads as a ramp: packed light top, sun-dried faces, darker damp sides and foot.
+  geo.computeVertexNormals()
+  const n = geo.getAttribute('normal')
+  let lo = Infinity, hi = -Infinity
+  for (let i = 0; i < p.count; i++) { lo = Math.min(lo, p.getY(i)); hi = Math.max(hi, p.getY(i)) }
+  const col = new Float32Array(p.count * 3)
+  for (let i = 0; i < p.count; i++) {
+    const up = n.getY(i)
+    const face = up > 0.97 ? 1.08 : up > 0.35 ? 0.92 : 0.66
+    const foot = 0.78 + 0.22 * Math.min(1, (p.getY(i) - lo) / Math.max(0.3, hi - lo) * 1.6)
+    const k = face * foot
+    col[i * 3] = k; col[i * 3 + 1] = k * 0.97; col[i * 3 + 2] = k * 0.92
+  }
+  geo.setAttribute('color', new THREE.BufferAttribute(col, 3))
+  return geo
 }
 
 export function RaceView({ hm }: { hm: Heightmap }) {
@@ -63,12 +106,13 @@ export function RaceView({ hm }: { hm: Heightmap }) {
   const track = useMemo(() => {
     const g = new THREE.Group()
     g.name = 'race-rally'
-    const strip = new THREE.Mesh(ribbon(hm), dirtMat)
+    const strip = new THREE.Mesh(ribbon(hm), dirtMats().dirt)
+    strip.renderOrder = 1
     strip.receiveShadow = true
     g.add(strip)
     for (const p of rallyPieces(hm)) {
       if (p.kind === 'hull') {
-        const m = new THREE.Mesh(new ConvexGeometry(p.points.map(([x, y, z]) => new THREE.Vector3(x, y, z))), rampMat)
+        const m = new THREE.Mesh(withTopUV(new ConvexGeometry(p.points.map(([x, y, z]) => new THREE.Vector3(x, y, z)))), dirtMats().ramp)
         m.castShadow = m.receiveShadow = true
         g.add(m)
         continue

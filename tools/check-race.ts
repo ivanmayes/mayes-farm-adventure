@@ -31,6 +31,7 @@ const { buildRallyColliders, rallyPieces } = await import('../src/games/race/pro
 const { MEDAL_BASE, medalTimes } = await import('../src/games/race/medals.ts')
 const { CourseRun } = await import('../src/games/course.ts')
 const { lookahead, bendAhead, fullLine } = await import('../src/games/race/line.ts')
+const { gateHit, gateNearMiss, stepGates } = await import('../src/games/race/gates.ts')
 const { registerRaces, raceState, RACE_DIFFICULTY, LAST_GATE_COST, tickRaceReturn } = await import('../src/games/race/race.ts')
 const { driveHelp } = await import('../src/vehicles/garage.ts')
 const act = await import('../src/games/activities.ts')
@@ -205,6 +206,33 @@ if (!part || part === 'bot') {
   console.log('  bot table:', JSON.stringify(table))
 }
 
+
+if (!part || part === 'gates') {
+  console.log('\n== gates ==')
+  // A gate at the origin, 16 m wide, going north (-z).
+  const G = { x: 0, z: 0, heading: 0, width: 16, height: 6, kind: 'gate' as const }
+  const V = (x: number, z: number, y = 0) => new THREE.Vector3(x, y, z)
+  check(gateHit(G, V(3, 2), V(3, -2), 'hard', 0.7), 'straight through counts')
+  check(gateHit(G, V(8.5, 2), V(8.5, -2), 'normal', 0.7), 'the body over the post line counts (centre 0.5 m outside, ride 0.7 m half-width)')
+  check(gateHit(G, V(3, 2, 30), V(3, -2, 30), 'hard', 0.7), 'flying over it on a jump counts (height ignored)')
+  check(gateHit(G, V(3, -2), V(3, 2), 'normal', 0.7) && !gateHit(G, V(3, -2), V(3, 2), 'hard', 0.7), 'backwards through: counts on Normal, not on Hard')
+  check(gateHit(G, V(-7, 5), V(5, 7), 'normal', 0.7) && !gateHit(G, V(-7, 5), V(5, 7), 'hard', 0.7), 'cutting the corner past its middle: counts on Easy/Normal, not Hard')
+  check(!gateHit(G, V(12, 2), V(12, -2), 'easy', 0.7) && gateNearMiss(G, V(12, 2), V(12, -2), 0.7), 'round the outside: no gate, a near miss')
+  check(!gateNearMiss(G, V(40, 2), V(40, -2), 0.7), 'far away: not a near miss')
+  // Easy forgives one skipped gate: three gates north, go round the middle one.
+  const course = { id: 't', name: 't', laps: 1, gates: [0, -30, -60].map((z) => ({ ...G, z })) }
+  const cr = new CourseRun(course, hm)
+  const ev: string[] = []
+  const pts = [V(0, 5), V(0, -5), V(20, -25), V(20, -35), V(0, -55), V(0, -65)]
+  for (let i = 1; i < pts.length; i++) ev.push(String(stepGates(cr, pts[i - 1], pts[i], 'easy', 0.7)))
+  check(ev.slice(0, 4).join(',') === 'gate,null,miss,finish', `Easy: missing gate 2 says so, then the last gate still finishes (${ev.join(',')})`)
+  const cr2 = new CourseRun({ ...course, gates: [0, -30, -60, -90].map((z) => ({ ...G, z })) }, hm)
+  const ev2 = [V(0, 5), V(0, -5), V(20, -25), V(20, -35), V(0, -55), V(0, -65)].map((p, i, a) => (i ? String(stepGates(cr2, a[i - 1], p, 'easy', 0.7)) : '')).slice(1)
+  check(ev2.includes('skip') && cr2.next === 3, `Easy: through gate 3 having gone round gate 2 counts both (${ev2.join(',')})`)
+  const cr3 = new CourseRun({ ...course, gates: [0, -30, -60, -90].map((z) => ({ ...G, z })) }, hm)
+  ;[V(0, 5), V(0, -5), V(20, -25), V(20, -35), V(0, -55), V(0, -65)].forEach((p, i, a) => { if (i) stepGates(cr3, a[i - 1], p, 'normal', 0.7) })
+  check(cr3.next === 1, 'Normal: a skipped gate has to be gone back for')
+}
 
 if (!part || part === 'games') {
   console.log('\n== the race games ==')

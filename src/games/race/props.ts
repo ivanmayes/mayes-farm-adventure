@@ -21,6 +21,8 @@ export type Piece =
 
 /** How wide the ramps and humps are across the track, metres. */
 export const TRACK_WIDTH = 7
+/** The jumps are wider than the track, so a wobbly line still lands on them. */
+export const RAMP_WIDTH = 10
 
 /** The nearest point on the driven line to (x, z) and the way the line runs there (unit vector). */
 export function nearestOnLine(line: P[], x: number, z: number): { x: number; z: number; dx: number; dz: number; d: number } {
@@ -51,9 +53,9 @@ export function rallyPieces(hm: Heightmap): Piece[] {
     const { dx, dz } = on
     const sx = -dz, sz = dx // across the track
     // A profile along the track (s from the start, height above ground), extruded across it.
-    const hull = (what: 'ramp' | 'hump', s0: number, prof: [number, number][]) => {
+    const hull = (what: 'ramp' | 'hump', s0: number, prof: [number, number][], width = TRACK_WIDTH) => {
       const pts: V3[] = []
-      for (const [s, h] of prof) for (const w of [-TRACK_WIDTH / 2, TRACK_WIDTH / 2]) {
+      for (const [s, h] of prof) for (const w of [-width / 2, width / 2]) {
         const x = f.x + dx * (s0 + s) + sx * w, z = f.z + dz * (s0 + s) + sz * w
         const y = g(x, z)
         pts.push([x, y + h, z], [x, y - 0.35, z])
@@ -87,10 +89,12 @@ export function rallyPieces(hm: Heightmap): Piece[] {
   return out
 }
 
-function kicker(f: Feature, hull: (what: 'ramp', s0: number, prof: [number, number][]) => void) {
-  const len = f.len ?? 5, h = f.h ?? 1
-  // Up a long gentle face to the lip, and a short back so a slow ride can roll off it.
-  hull('ramp', -len / 2, [[0, 0], [len * 0.5, h * 0.42], [len, h], [len + 1.6, 0]])
+function kicker(f: Feature, hull: (what: 'ramp', s0: number, prof: [number, number][], width?: number) => void) {
+  const up = f.len ?? 8, h = f.h ?? 2, top = f.table ?? 0, down = f.down ?? h * 5
+  // A table-top: a take-off face that steepens to the lip, a flat top and a long landing.
+  // Fast, you fly the top and land on the down slope; slow, you roll over it. One convex hull.
+  const total = up + top + down
+  hull('ramp', -total / 2, [[0, 0], [up * 0.5, h * 0.4], [up, h], [up + top, h], [up + top + down, 0]], RAMP_WIDTH)
 }
 
 /** Adds the rally pieces to a physics world as static colliders; returns a function that takes them out. */
