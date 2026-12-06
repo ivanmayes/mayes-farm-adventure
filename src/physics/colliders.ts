@@ -15,6 +15,7 @@ import { bluffRocks } from '../scene/Bluffs'
 import { baleTransforms } from '../scene/Fields'
 import { propPlacements } from '../scene/Props'
 import { TRAMPOLINES, matTop } from '../world/trampolines'
+import { powerPoles, POLE, GRAVEL_PILE, gravelPileBase } from '../world/farmDetails'
 
 type Rapier = typeof RAPIER
 
@@ -30,8 +31,21 @@ const BUILDING_BOXES: Record<Exclude<BuildingKind, 'silo' | 'grainBin'>, [number
     [0, 3, 0, 7, 3, 13], // walls
     [0, 8.5, 0, 5.2, 2.5, 13.3], // gambrel roof, upper part
   ],
+  // Hollow: four walls with the porch door in the east one, so you can walk into the great room.
   farmhouse: [
-    [0, 3.4, 0, 4.5, 3.2, 6.5],
+    [-4.4, 3.4, 0, 0.1, 3.2, 6.5], // west wall
+    [4.4, 3.4, -3.6, 0.1, 3.2, 2.85], // east wall, north of the door
+    [4.4, 3.4, 3.6, 0.1, 3.2, 2.85], // east wall, south of the door
+    [4.4, 4.65, 0, 0.1, 1.95, 0.75], // over the door
+    [0, 3.4, -6.4, 4.5, 3.2, 0.1], // north end
+    [0, 3.4, 6.4, 4.5, 3.2, 0.1], // south end
+    [0, 3.2, 3.6 + 0.15, 1.2, 3.2, 0.4], // fireplace and chimney breast
+    [0, 0.45, 3.6 - 0.55, 1.4, 0.25, 0.35], // hearth step
+    [-3.95, 0.65, -4.4, 0.33, 0.45, 1.7], // kitchen cabinets, west wall
+    [-2.1, 0.65, -5.95, 1.5, 0.45, 0.33], // kitchen cabinets, north end
+    [0, 0.45, 2.2 + 0.0, 1.15, 0.25, 0.48], // couch
+    [0, 3.2, -4.55, 4.3, 0.13, 1.8], // loft floor
+    [-1.2, 0.5, -0.6, 0.7, 0.3, 0.7], // table
     [0, 7.8, 0, 3, 1.4, 7], // roof
     [4.5 + 1.6, 0.2, 0, 1.6, 0.2, 5.5], // porch deck, low enough to step onto
   ],
@@ -40,6 +54,13 @@ const BUILDING_BOXES: Record<Exclude<BuildingKind, 'silo' | 'grainBin'>, [number
     [0, 6.2, 0, 5, 0.8, 15.5],
   ],
   coop: [[0, 1.1, 0, 1.5, 1.1, 2]],
+  // Open to the south: back and side walls plus the roof.
+  poleShed: [
+    [0, 1.8, -2.92, 5, 1.8, 0.08],
+    [-4.92, 1.8, 0, 0.08, 1.8, 3],
+    [4.92, 1.8, 0, 0.08, 1.8, 3],
+    [0, 3.95, 0.1, 5.3, 0.1, 3.45],
+  ],
 }
 
 export interface StaticWorld {
@@ -122,6 +143,16 @@ export function buildStaticColliders(R: Rapier, world: RAPIER.World, hm: Heightm
       rq.setFromEuler(ax.set(0, p.rot, Math.PI / 2, 'YXZ'))
       add('prop', R.ColliderDesc.cylinder(0.625, 0.75).setTranslation(p.x, p.y, p.z).setRotation(rq))
     }
+  }
+
+  // Power poles along the drive and the white gravel pile by the shop.
+  for (const p of powerPoles(hm)) {
+    add('prop', R.ColliderDesc.cylinder(POLE.height / 2, 0.16).setTranslation(p.x, p.y + POLE.height / 2, p.z))
+  }
+  {
+    const [gx, gz] = GRAVEL_PILE.at
+    const gy = gravelPileBase(hm)
+    add('prop', R.ColliderDesc.cone(GRAVEL_PILE.height / 2, GRAVEL_PILE.radius).setTranslation(gx, gy + GRAVEL_PILE.height / 2, gz))
   }
 
   // Trampolines: a solid drum up to the mat, so you jump on and can't walk underneath.
