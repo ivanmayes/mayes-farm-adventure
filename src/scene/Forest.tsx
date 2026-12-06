@@ -7,6 +7,7 @@ import { treeSpots, type TreeSpot } from './Trees'
 import { NATURE_URL, WIND, applySeasonToPlants, extractModels, type ModelLods, type ModelPart } from './natureModels'
 import { lightingAt, useTime, type Season } from '../world/time'
 import { registerGameState } from '../debug/testHooks'
+import { patchSeeThrough } from './seeThrough'
 
 /**
  * Stylized forest from the Quaternius models, in three detail levels:
@@ -327,6 +328,10 @@ export function Forest({ hm }: { hm: Heightmap }) {
       return m
     })
   }, [scene])
+  // The drone game cuts a see-through hole in the near and mid trees (seeThrough.ts).
+  useMemo(() => {
+    for (const m of models) for (const p of [...m.near, ...m.mid]) patchSeeThrough(p.material)
+  }, [models])
   const trees = useMemo(() => placeTrees(treeSpots(hm)), [hm])
   const season = useTime((s) => s.season)
   const atlas = useMemo(() => bakeAtlas(gl, models), [gl, models])
