@@ -88,7 +88,8 @@ interface Source {
   length: number
   minY: number
   pose: THREE.BufferGeometry
-  material: THREE.MeshStandardMaterial
+  /** One material per texture group of `pose`. */
+  materials: THREE.MeshStandardMaterial[]
 }
 
 interface Slot {
@@ -169,11 +170,9 @@ function WildlifeScene({ hm, manifest }: { hm: Heightmap; manifest: Manifest }) 
       const size = box.getSize(new THREE.Vector3())
       const verbs = manifest.models[id].verbs
       const clip = g.animations.find((c) => c.name === (verbs.eat ?? verbs.idle))
-      const pose = bakePose(g.scene, clip)
-      let map: THREE.Texture | null = null
-      g.scene.traverse((o) => { if (!map && (o as THREE.Mesh).isMesh) map = ((o as THREE.Mesh).material as THREE.MeshStandardMaterial).map ?? null })
-      const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, map: pose.getAttribute('uv') ? map : null })
-      out.set(id, { scene: g.scene, clips: g.animations, verbs, length: Math.max(size.x, size.z), minY: box.min.y, pose, material })
+      const { geometry: pose, maps } = bakePose(g.scene, clip)
+      const materials = maps.map((map) => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, map }))
+      out.set(id, { scene: g.scene, clips: g.animations, verbs, length: Math.max(size.x, size.z), minY: box.min.y, pose, materials })
     })
     return out
   }, [used, gltfs, manifest])
@@ -183,7 +182,7 @@ function WildlifeScene({ hm, manifest }: { hm: Heightmap; manifest: Manifest }) 
     const out = new Map<string, THREE.InstancedMesh>()
     const capacity = (id: string) => pop.residents.filter((a) => a.model === id).length + 40
     for (const [id, s] of sources) {
-      const m = new THREE.InstancedMesh(s.pose, s.material, capacity(id))
+      const m = new THREE.InstancedMesh(s.pose, s.materials.length === 1 ? s.materials[0] : s.materials, capacity(id))
       m.castShadow = true
       m.frustumCulled = false
       m.count = 0
