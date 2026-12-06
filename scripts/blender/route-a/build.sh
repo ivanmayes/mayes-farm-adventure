@@ -10,5 +10,5 @@ if [ -n "$NO_BARE_SKIN" ]; then cp /tmp/a1.png /tmp/a2.png; else python3 hairfix
 python3 hairfix.py /tmp/backtris.npy /tmp/a2.png /tmp/a3.png back
 python3 dilate.py /tmp/a3.png albedo2.png
 if [ -n "$HAIR_TINT" ]; then python3 tint.py albedo2.png albedo3.png $HAIR_TINT; export TEX_OUT=albedo3.png; fi
-SAVE_BLEND=$ID-t.blend $PY rig.py hyw.glb ~/w/fa/.cache/characters/cora.glb albedo2.png $ID-t.glb 2>&1 | grep "bridge\|exported\|Error\|Traceback\|long hair" -A4 | grep -v "ERROR\|INFO"
+SAVE_BLEND=$ID-t.blend $PY rig.py hyw.glb ~/w/fa/.cache/characters/cora.glb albedo2.png $ID-t.glb 2>&1 | grep "bridge\|exported\|Error\|Traceback\|long hair\|face mask" -A4 | grep -v "ERROR\|INFO"
 cd ~/w/fa && npx gltf-transform optimize ~/w/ro/$ID-t.glb public/models/characters/$ID.glb --compress meshopt --texture-compress webp 2>&1 | tail -1

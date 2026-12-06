@@ -52,3 +52,7 @@ What changed for a clothed boy with brown hair:
 - `FACE_SIDE_SLACK`: on a wide face the cheeks fall away steeply; without slack the inner-face removal deletes real
   cheek triangles and leaves dark holes. `FACE_HAIR_EDGE=1` makes the hairline follow the smoothed hair zone.
 - `LH_BOT`, `LH_WAVE`: length and waviness of the long hair piece.
+- `FACE_MASK=1` (`facemask.py`): the face becomes its own smooth grid surface 2 mm in front of the blurred depth
+  field, with the painted face as its own alpha-cut texture and a soft nose bump; the scan's face is pushed behind
+  it. Use this when smoothing the scan's face still leaves creases or holes (open mouth, steep cheeks, jaw).
+  `FACE_C`/`FACE_ES` move and scale the face ellipse, `FACE_KEEP_Z` keeps the mouth layers together.

@@ -21,7 +21,7 @@ print('back star texels',int(star.sum()),'shirt cluster',shirt_cl,cen[shirt_cl].
 cl[star]=shirt_cl
 # under the chin and the front of the neck are hidden from the front art; the scan paints them dark: make them skin
 skin_cl=np.bincount(cl[good&(np.abs(X[:,0])<0.05)&(X[:,2]>1.07)&(X[:,2]<1.11)&(X[:,1]<-0.08)],minlength=K).argmax()
-chin=~good&(X[:,2]>1.0)&(X[:,2]<1.06)&(np.abs(X[:,0])<0.085)&(X[:,1]<0.0)&(cl!=skin_cl)&(sath<0.75)
+chin=~good&(X[:,2]>1.0)&(X[:,2]<1.06)&(np.abs(X[:,0])<0.085)&(X[:,1]<0.0)&(cl!=skin_cl)&~((sath>0.5)&(hyc[:,0]>hyc[:,1]*1.4))
 print('under-chin texels',int(chin.sum()),'skin cluster',skin_cl)
 cl[chin]=skin_cl; star|=chin
 out=col.copy(); bad=~good

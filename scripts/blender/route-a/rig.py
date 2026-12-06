@@ -67,13 +67,14 @@ hair &= ~((np.abs(V[:, 0]) > 0.34) & (V[:, 2] < 0.95))
 # --- face clean-up: image-to-3D leaves strand-like ridges across the forehead and cheeks. Smooth the skin of
 # the face a little, and shade it with normals from a much smoother copy so it reads as one clean surface.
 _hz = V[:, 2] > H * 0.80
+_FC = float(os.environ.get('FACE_C', '1.10')); _FS = float(os.environ.get('FACE_ES', '1'))  # face ellipse centre height and size
 _hc = V[_hz].mean(0)
 # (painted brows and lips are hair-coloured: the inner face oval counts as face whatever its colour)
 _inface = ((V[:, 0] - 0.004) / 0.066) ** 2 + ((V[:, 2] - 1.09 * H / 1.3) / 0.088) ** 2 < 1
-facev = ((~hair) | _inface) & (V[:, 2] > H * 0.745) & (V[:, 1] < _hc[1] + 0.01) & (np.abs(V[:, 0]) < 0.105)
+facev = ((~hair) | _inface) & (V[:, 2] > H * 0.745) & (V[:, 1] < _hc[1] + 0.01) & (np.abs(V[:, 0]) < 0.105 * _FS)
 hair &= ~(_inface & (V[:, 1] < _hc[1]))
 # the face stops at the hairline and jaw: never the headband or neck
-facev &= ((V[:, 0] - 0.004) / 0.100) ** 2 + ((V[:, 2] - 1.10 * H / 1.3) / 0.118) ** 2 < 1
+facev &= ((V[:, 0] - 0.004) / (0.100 * _FS)) ** 2 + ((V[:, 2] - _FC * H / 1.3) / (0.118 * _FS)) ** 2 < 1
 # the scan has stray inner surfaces behind the face; only the front skin counts (within 2 cm of the front-most
 # point nearby), or smoothing drags inner triangles up through the cheeks
 from mathutils.kdtree import KDTree as _KD0
@@ -82,12 +83,17 @@ _k0 = _KD0(len(_fi))
 for j, i in enumerate(_fi): _k0.insert((V[i, 0], 0.0, V[i, 2]), j)
 _k0.balance()
 _SLK = float(os.environ.get('FACE_SIDE_SLACK', '0'))  # wide faces: the cheeks fall away steeply at the sides, allow for it
+_KZ = float(os.environ.get('FACE_KEEP_Z', '0')) * H / 1.3  # open-mouthed scans: below this height keep every layer and
+_deep = np.zeros(len(V), bool)                             # flatten them together (the mouth cavity collapses onto the face)
 for i in _fi:
     nb = _k0.find_range((V[i, 0], 0.0, V[i, 2]), 0.012)
-    if V[i, 1] > min(V[_fi[j], 1] for _, j, _ in nb) + 0.02 + _SLK * max(0.0, abs(V[i, 0]) - 0.045): facev[i] = False
+    _d = V[i, 1] - min(V[_fi[j], 1] for _, j, _ in nb) - _SLK * max(0.0, abs(V[i, 0]) - 0.045)
+    if _d > 0.02 and not (V[i, 2] < _KZ and _d < 0.05): facev[i] = False
+    _deep[i] = _d > 0.008
 _behind = np.zeros(len(V), bool); _behind[_fi] = True; _behind &= ~facev
 _bm = bmesh.new(); _bm.from_mesh(body.data); _bm.verts.ensure_lookup_table()
 _del = [f for f in _bm.faces if all(_behind[v.index] for v in f.verts)]
+if os.environ.get('FACE_MASK'): _del = []  # the mask covers the face; deleting risks holes at the jaw
 bmesh.ops.delete(_bm, geom=_del, context='FACES_ONLY')
 # triangles on the front of the head wound the wrong way are culled in the game and show as dark holes: turn them
 _nfl = 0
@@ -131,11 +137,11 @@ _SIG = float(os.environ.get('FACE_SIG', '0.007'))
 if _SIG > 0:
     from mathutils.kdtree import KDTree as _KD
     _vn0 = np.array([tuple(v.normal) for v in body.data.vertices])
-    _srcv = np.where(facev & (_vn0[:, 1] < -0.2))[0]
+    _srcv = np.where(facev & (_vn0[:, 1] < -0.2) & ~((V[:, 2] < _KZ) & _deep))[0]
     _k2 = _KD(len(_srcv))
     for j, i in enumerate(_srcv): _k2.insert((V2[i, 0], 0.0, V2[i, 2]), j)
     _k2.balance()
-    _er = np.sqrt(((V[:, 0] - 0.004) / 0.092) ** 2 + ((V[:, 2] - 1.10 * H / 1.3) / 0.112) ** 2)
+    _er = np.sqrt(((V[:, 0] - 0.004) / (0.092 * _FS)) ** 2 + ((V[:, 2] - _FC * H / 1.3) / (0.112 * _FS)) ** 2)
     _fw = 1 - np.clip((_er - 0.72) / 0.28, 0, 1); _fw = _fw * _fw * (3 - 2 * _fw)
     _ynew = V2[:, 1].copy()
     for i in np.where(facev & (_fw > 0))[0]:
@@ -570,6 +576,7 @@ bone_names = {b.name for b in src.data.bones}
 for g in list(body.vertex_groups):
     if g.name not in bone_names: body.vertex_groups.remove(g)
 EXTRA = []
+if os.environ.get('FACE_MASK'): exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'facemask.py')).read())
 if os.environ.get('LONGHAIR'): exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'longhair.py')).read())
 if os.environ.get('TEX_OUT'):  # masks above were computed on TEX; ship a recoloured copy (hair tint)
     _i2 = bpy.data.images.load(os.path.abspath(os.environ['TEX_OUT'])); _i2.pack()
