@@ -1,0 +1,275 @@
+/**
+ * Haw's drone: flight model and collisions, no React, so the game and Node
+ * checks (tools/check-drone.ts) fly the same drone.
+ *
+ * Moved by a Rapier kinematic character controller with a small ball, like the
+ * player motor: it slides along the ground, trunks, buildings, rocks and
+ * vehicles. A hard knock "bumps" it (a short wobble with no control), it never
+ * crashes. Tree crowns have no colliders: flying into leaves just slows it.
+ *
+ *   Easy: the sticks set the speed. Let go and it stops and holds its height.
+ *   Pro:  the sticks tilt it; it keeps drifting, and the throttle climbs.
+ */
+import * as THREE from 'three'
+import type RAPIER from '@dimforge/rapier3d-compat'
+import type { Heightmap } from '../../terrain/heightmap'
+import { sampleHeight } from '../../terrain/heightmap'
+import { GROUP_DRONE, GROUP_VEHICLE, GROUP_WORLD, groups } from '../../physics/colliders'
+import { treeSpots } from '../../scene/Trees'
+import { placeTrees, TREE_MODELS } from '../../scene/Forest'
+
+type Rapier = typeof RAPIER
+export type Assist = 'easy' | 'pro'
+
+export const DRONE = {
+  radius: 0.25,
+  easy: { speed: 10, boost: 15, climb: 4, response: 4 },
+  pro: { maxTilt: THREE.MathUtils.degToRad(35), drag: 0.25, climbAccel: 9, climbDrag: 0.6, maxSpeed: 22 },
+  /** Below `height` Easy comes down no faster than `speed` plus a little per metre up, so holding Down lands softly. */
+  softLanding: { height: 3, speed: 1.2 },
+  /** In the leaves: this fraction of the top speed. */
+  leafSlow: 0.45,
+  /** A knock faster than this (m/s into the surface) bumps the drone. */
+  bumpSpeed: 4,
+  bumpTime: 0.6,
+  ceiling: 120,
+  range: 650,
+  homeSpeed: 9,
+}
+
+export interface DroneControls {
+  /** Stick: strafe right (+) and forward (+), -1..1. */
+  moveX: number
+  moveY: number
+  /** Yaw change this step, radians (mouse / right stick); positive turns left. */
+  turn: number
+  /** Up (+1) / down (-1). */
+  vertical: number
+  boost: boolean
+}
+
+export const NO_CONTROLS: DroneControls = { moveX: 0, moveY: 0, turn: 0, vertical: 0, boost: false }
+
+export class DroneSim {
+  readonly collider: RAPIER.Collider
+  readonly controller: RAPIER.KinematicCharacterController
+  /** Centre of the drone. */
+  readonly pos = new THREE.Vector3()
+  /** Where it was before the last step (for ring crossing). */
+  readonly prev = new THREE.Vector3()
+  readonly vel = new THREE.Vector3()
+  /** Heading: 0 = north (-z), PI/2 = west, like the camera yaw. */
+  yaw = 0
+  /** Body tilt for the model (radians): nose down when going forward, roll into strafes. */
+  pitch = 0
+  roll = 0
+  bumpT = 0
+  /** Bumps so far (the game compares counts to add penalties). */
+  bumps = 0
+  /** On the ground (resting, not just touching). */
+  grounded = true
+  inLeaves = false
+  /** Leaf entries so far (for the rustle). */
+  leafHits = 0
+  /** Too far from the pad: flying itself home. */
+  homing = false
+  /** Pressing against the height limit. */
+  atCeiling = false
+  readonly home = new THREE.Vector2()
+  private readonly hm: Heightmap
+  private readonly crowns: CrownIndex
+
+  constructor(R: Rapier, world: RAPIER.World, hm: Heightmap, home: { x: number; z: number }) {
+    this.hm = hm
+    this.home.set(home.x, home.z)
+    this.collider = world.createCollider(R.ColliderDesc.ball(DRONE.radius).setCollisionGroups(groups(GROUP_DRONE, GROUP_WORLD | GROUP_VEHICLE)))
+    const c = world.createCharacterController(0.02)
+    c.setUp({ x: 0, y: 1, z: 0 })
+    c.setSlideEnabled(true)
+    c.setMaxSlopeClimbAngle(THREE.MathUtils.degToRad(89))
+    c.setMinSlopeSlideAngle(THREE.MathUtils.degToRad(89))
+    this.controller = c
+    this.crowns = crownIndex(hm)
+    this.place(home.x, home.z, 0)
+  }
+
+  /** Sit on the ground at (x, z), facing `yaw`, stopped. */
+  place(x: number, z: number, yaw: number, above = 0) {
+    this.pos.set(x, sampleHeight(this.hm, x, z) + DRONE.radius + 0.02 + above, z)
+    this.prev.copy(this.pos)
+    this.vel.set(0, 0, 0)
+    this.yaw = yaw
+    this.pitch = this.roll = 0
+    this.bumpT = 0
+    this.grounded = above === 0
+    this.inLeaves = this.homing = this.atCeiling = false
+    this.sync()
+  }
+
+  get aboveGround() {
+    return this.pos.y - DRONE.radius - sampleHeight(this.hm, this.pos.x, this.pos.z)
+  }
+  get speed() {
+    return this.vel.length()
+  }
+  get fromHome() {
+    return Math.hypot(this.pos.x - this.home.x, this.pos.z - this.home.y)
+  }
+
+  private sync() {
+    this.collider.setTranslation(this.pos)
+  }
+
+  step(dt: number, input: DroneControls, assist: Assist) {
+    this.prev.copy(this.pos)
+    let c = input
+    // Past the range: turn back towards the pad on its own until well inside again.
+    const far = this.fromHome
+    if (far > DRONE.range) this.homing = true
+    else if (far < DRONE.range - 30) this.homing = false
+    if (this.bumpT > 0) {
+      this.bumpT = Math.max(0, this.bumpT - dt)
+      c = NO_CONTROLS
+    }
+    this.yaw += c.turn
+    const fwd = tmp.fwd.set(-Math.sin(this.yaw), 0, -Math.cos(this.yaw))
+    const right = tmp.right.set(Math.cos(this.yaw), 0, -Math.sin(this.yaw))
+    const ground = sampleHeight(this.hm, this.pos.x, this.pos.z)
+    const agl = this.pos.y - DRONE.radius - ground
+    const slow = this.inLeaves ? DRONE.leafSlow : 1
+
+    if (this.homing) {
+      // Straight home at a steady speed, level.
+      const hx = this.home.x - this.pos.x, hz = this.home.y - this.pos.z, hl = Math.hypot(hx, hz) || 1
+      const k = 1 - Math.exp(-3 * dt)
+      this.vel.x += ((hx / hl) * DRONE.homeSpeed - this.vel.x) * k
+      this.vel.z += ((hz / hl) * DRONE.homeSpeed - this.vel.z) * k
+      this.vel.y += (0 - this.vel.y) * k
+      this.yaw += Math.atan2(Math.sin(Math.atan2(-hx, -hz) - this.yaw), Math.cos(Math.atan2(-hx, -hz) - this.yaw)) * k
+    } else if (assist === 'easy') {
+      const E = DRONE.easy
+      const top = (c.boost ? E.boost : E.speed) * slow
+      const k = 1 - Math.exp(-E.response * dt)
+      const tx = (fwd.x * c.moveY + right.x * c.moveX) * top, tz = (fwd.z * c.moveY + right.z * c.moveX) * top
+      this.vel.x += (tx - this.vel.x) * k
+      this.vel.z += (tz - this.vel.z) * k
+      const vy = c.vertical * E.climb * (c.boost ? 2 : 1)
+      this.vel.y += (vy - this.vel.y) * (1 - Math.exp(-6 * dt))
+      // Coming down near the ground: slower the lower it gets, so holding Down lands softly.
+      const soft = DRONE.softLanding
+      if (agl < soft.height) this.vel.y = Math.max(this.vel.y, -(soft.speed + agl * 0.8))
+    } else {
+      const P = DRONE.pro
+      // The sticks tilt the drone; tilt pushes it along, drag slows it a little.
+      const ax = (fwd.x * c.moveY + right.x * c.moveX) * 9.81 * Math.tan(P.maxTilt) * (c.boost ? 1.4 : 1)
+      const az = (fwd.z * c.moveY + right.z * c.moveX) * 9.81 * Math.tan(P.maxTilt) * (c.boost ? 1.4 : 1)
+      this.vel.x += (ax - this.vel.x * P.drag) * dt
+      this.vel.z += (az - this.vel.z * P.drag) * dt
+      this.vel.y += (c.vertical * P.climbAccel - this.vel.y * P.climbDrag) * dt
+      const hs = Math.hypot(this.vel.x, this.vel.z), cap = P.maxSpeed * slow
+      if (hs > cap) { this.vel.x *= cap / hs; this.vel.z *= cap / hs }
+    }
+    if (this.inLeaves && assist === 'pro') this.vel.multiplyScalar(Math.exp(-1.5 * dt))
+
+    // Height limit.
+    this.atCeiling = agl >= DRONE.ceiling - 0.5 && this.vel.y >= 0 && c.vertical > 0
+    if (agl >= DRONE.ceiling && this.vel.y > 0) this.vel.y = 0
+
+    // Move, sliding along whatever it touches.
+    const want = tmp.want.copy(this.vel).multiplyScalar(dt)
+    const self = this.collider
+    this.controller.computeColliderMovement(self, want, undefined, groups(GROUP_DRONE, GROUP_WORLD | GROUP_VEHICLE), (h) => h.handle !== self.handle)
+    const mv = this.controller.computedMovement()
+    this.pos.x += mv.x
+    this.pos.y += mv.y
+    this.pos.z += mv.z
+    const { sizeX, sizeZ } = this.hm.meta
+    this.pos.x = THREE.MathUtils.clamp(this.pos.x, -sizeX / 2 + 2, sizeX / 2 - 2)
+    this.pos.z = THREE.MathUtils.clamp(this.pos.z, -sizeZ / 2 + 2, sizeZ / 2 - 2)
+    const g2 = sampleHeight(this.hm, this.pos.x, this.pos.z) + DRONE.radius
+    this.pos.y = THREE.MathUtils.clamp(this.pos.y, g2, g2 + DRONE.ceiling)
+    this.sync()
+
+    // How hard did it hit? The part of the move that was blocked, as a speed.
+    const blocked = tmp.blocked.set(want.x - mv.x, want.y - mv.y, want.z - mv.z).divideScalar(Math.max(dt, 1e-4))
+    const touchingGround = this.pos.y - g2 < 0.06
+    // Settling onto the ground slowly is a landing, not a bump.
+    const hit = blocked.length()
+    if (hit > DRONE.bumpSpeed && this.bumpT === 0) {
+      this.bumps++
+      this.bumpT = DRONE.bumpTime
+      // Bounce back the way it came, a little.
+      const n = this.controller.numComputedCollisions() > 0 ? this.controller.computedCollision(0)?.normal1 : null
+      const bounce = n ? tmp.n.set(n.x, n.y, n.z) : tmp.n.copy(blocked).normalize().negate()
+      this.vel.copy(bounce.multiplyScalar(Math.min(4, hit * 0.4)))
+    } else {
+      // Slide along: drop the blocked part of the velocity.
+      if (hit > 0.01) this.vel.sub(blocked.multiplyScalar(0.9))
+    }
+    this.grounded = touchingGround && Math.abs(this.vel.y) < 0.5 && Math.hypot(this.vel.x, this.vel.z) < 1
+    if (touchingGround && this.vel.y < 0) this.vel.y = 0
+
+    // Leaves.
+    const wasIn = this.inLeaves
+    this.inLeaves = this.crowns.inside(this.pos.x, this.pos.y, this.pos.z)
+    if (this.inLeaves && !wasIn) this.leafHits++
+
+    // Body tilt for the model: lean into the motion.
+    const lf = this.vel.x * fwd.x + this.vel.z * fwd.z, ls = this.vel.x * right.x + this.vel.z * right.z
+    const kt = 1 - Math.exp(-8 * dt)
+    const wobble = this.bumpT > 0 ? Math.sin(this.bumpT * 40) * 0.4 * (this.bumpT / DRONE.bumpTime) : 0
+    this.pitch += (-THREE.MathUtils.clamp(lf / 22, -1, 1) * DRONE.pro.maxTilt - this.pitch) * kt
+    this.roll += (-THREE.MathUtils.clamp(ls / 22, -1, 1) * DRONE.pro.maxTilt + wobble - this.roll) * kt
+  }
+}
+
+const tmp = { fwd: new THREE.Vector3(), right: new THREE.Vector3(), want: new THREE.Vector3(), blocked: new THREE.Vector3(), n: new THREE.Vector3() }
+
+// ---------------------------------------------------------------------------
+// Tree crowns: where the leaves are, roughly, for "in the leaves" (no colliders).
+
+export interface CrownIndex {
+  inside(x: number, y: number, z: number): boolean
+}
+
+const CELL = 20
+const crownCache = new WeakMap<Heightmap, CrownIndex>()
+/** Leafless kit trees. */
+const BARE = new Set(TREE_MODELS.map((n, i) => (n.startsWith('Dead') ? i : -1)).filter((i) => i >= 0))
+const CONIFER = new Set(TREE_MODELS.map((n, i) => (n.startsWith('Pine') ? i : -1)).filter((i) => i >= 0))
+
+/**
+ * Each leafy tree's crown as an ellipsoid: the kit trees are ~7 m tall in model
+ * units, scaled per tree; broadleaf crowns are widened (Forest.tsx `spread`).
+ */
+export function crownIndex(hm: Heightmap): CrownIndex {
+  let idx = crownCache.get(hm)
+  if (idx) return idx
+  const grid = new Map<string, [cx: number, cy: number, cz: number, rh: number, rv: number][]>()
+  for (const t of placeTrees(treeSpots(hm))) {
+    if (BARE.has(t.model)) continue
+    const h = 7 * t.scale
+    const conifer = CONIFER.has(t.model)
+    const crown: [number, number, number, number, number] = conifer
+      ? [t.spot.x, t.spot.y + h * 0.5, t.spot.z, h * 0.16, h * 0.4]
+      : [t.spot.x, t.spot.y + h * 0.68, t.spot.z, h * 0.24 * t.spread, h * 0.28]
+    const k = `${Math.floor(t.spot.x / CELL)},${Math.floor(t.spot.z / CELL)}`
+    let cell = grid.get(k)
+    if (!cell) grid.set(k, (cell = []))
+    cell.push(crown)
+  }
+  idx = {
+    inside(x, y, z) {
+      const gx = Math.floor(x / CELL), gz = Math.floor(z / CELL)
+      for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
+        for (const [cx, cy, cz, rh, rv] of grid.get(`${gx + dx},${gz + dz}`) ?? []) {
+          const u = (x - cx) / rh, v = (y - cy) / rv, w = (z - cz) / rh
+          if (u * u + v * v + w * w < 1) return true
+        }
+      }
+      return false
+    },
+  }
+  crownCache.set(hm, idx)
+  return idx
+}

@@ -16,7 +16,7 @@ import type { Heightmap } from '../terrain/heightmap'
 import { sampleHeight, slopeDegrees } from '../terrain/heightmap'
 import { waterLevelAt } from '../world/water'
 import { layout } from '../world/layout'
-import { GROUP_VEHICLE, GROUP_WORLD, GROUP_PLAYER, groups } from '../physics/colliders'
+import { GROUP_DRONE, GROUP_VEHICLE, GROUP_WORLD, GROUP_PLAYER, groups } from '../physics/colliders'
 import type { VehicleSpec } from './specs'
 
 type Rapier = typeof RAPIER
@@ -143,7 +143,7 @@ export class VehicleSim {
         ),
     )
     this.body = body
-    const g = groups(GROUP_VEHICLE, GROUP_WORLD | GROUP_PLAYER | GROUP_VEHICLE)
+    const g = groups(GROUP_VEHICLE, GROUP_WORLD | GROUP_PLAYER | GROUP_VEHICLE | GROUP_DRONE)
     for (const [cx, cy, cz, hx, hy, hz] of s.boxes) {
       this.colliders.push(world.createCollider(
         R.ColliderDesc.cuboid(hx, hy, hz).setTranslation(cx, cy, cz).setDensity(0).setFriction(0.6).setRestitution(0.05).setCollisionGroups(g),
