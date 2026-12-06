@@ -7,8 +7,8 @@
  */
 import R from '@dimforge/rapier3d-compat'
 import * as THREE from 'three'
-import { readFileSync } from 'node:fs'
-import { decodeHeights, sampleHeight } from '../src/terrain/heightmap.ts'
+import { existsSync, readFileSync } from 'node:fs'
+import { decodeHeights, sampleHeight, type Heightmap } from '../src/terrain/heightmap.ts'
 import { prepareWater } from '../src/world/water.ts'
 import { levelBuildingPads } from '../src/world/pads.ts'
 import { buildStaticColliders } from '../src/physics/colliders.ts'
@@ -37,7 +37,11 @@ const { listTargets } = await import('../src/games/targets.ts')
 await R.init()
 const meta = JSON.parse(readFileSync('public/terrain/meta.json', 'utf8'))
 const b = readFileSync('public/terrain/heights.bin')
-const hm = { meta, heights: decodeHeights(meta, new Uint16Array(b.buffer, b.byteOffset, b.length / 2)) }
+const hm: Heightmap = { meta, heights: decodeHeights(meta, new Uint16Array(b.buffer, b.byteOffset, b.length / 2)) }
+// The real forest, as the game loads it (heightmap.ts): tree cover from the aerial and where the cedars are.
+// Without these the scatter is a made-up forest and the corridor checks test the wrong trees.
+if (existsSync('public/terrain/trees.bin')) hm.treeCover = Float32Array.from(readFileSync('public/terrain/trees.bin'), (v) => v / 255)
+if (existsSync('public/terrain/cedar.bin')) hm.cedar = new Uint8Array(readFileSync('public/terrain/cedar.bin'))
 const spots = treeSpots(hm); bluffRocks(hm); prepareWater(hm); levelBuildingPads(hm)
 const world = new R.World({ x: 0, y: -9.81, z: 0 })
 const statics = buildStaticColliders(R, world, hm)

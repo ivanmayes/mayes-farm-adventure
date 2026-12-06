@@ -201,20 +201,24 @@ export class DroneSim {
     this.pos.x = THREE.MathUtils.clamp(this.pos.x, -sizeX / 2 + 2, sizeX / 2 - 2)
     this.pos.z = THREE.MathUtils.clamp(this.pos.z, -sizeZ / 2 + 2, sizeZ / 2 - 2)
     const g2 = sampleHeight(this.hm, this.pos.x, this.pos.z) + DRONE.radius
+    const unclamped = this.pos.y
     this.pos.y = THREE.MathUtils.clamp(this.pos.y, g2, g2 + DRONE.ceiling)
+    // Where the smooth ground sits above the physics heightfield, this clamp is what stops it: count it as blocked too.
+    const pushedUp = this.pos.y - unclamped
     this.sync()
 
     // How hard did it hit? The part of the move that was blocked, as a speed.
-    const blocked = tmp.blocked.set(want.x - mv.x, want.y - mv.y, want.z - mv.z).divideScalar(Math.max(dt, 1e-4))
+    const blocked = tmp.blocked.set(want.x - mv.x, want.y - mv.y - pushedUp, want.z - mv.z).divideScalar(Math.max(dt, 1e-4))
     const touchingGround = this.pos.y - g2 < 0.06
     // Settling onto the ground slowly is a landing, not a bump.
-    const hit = blocked.length()
+    // Arriving on the ground fast counts too: the move can end just above it without being blocked.
+    const hit = Math.max(blocked.length(), touchingGround ? -this.vel.y : 0)
     if (hit > DRONE.bumpSpeed && this.bumpT === 0) {
       this.bumps++
       this.bumpT = DRONE.bumpTime
       // Bounce back the way it came, a little.
       const n = this.controller.numComputedCollisions() > 0 ? this.controller.computedCollision(0)?.normal1 : null
-      const bounce = n ? tmp.n.set(n.x, n.y, n.z) : tmp.n.copy(blocked).normalize().negate()
+      const bounce = n ? tmp.n.set(n.x, n.y, n.z) : blocked.lengthSq() > 1e-6 ? tmp.n.copy(blocked).normalize().negate() : tmp.n.set(0, 1, 0)
       this.vel.copy(bounce.multiplyScalar(Math.min(4, hit * 0.4)))
     } else {
       // Slide along: drop the blocked part of the velocity.
