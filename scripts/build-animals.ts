@@ -14,7 +14,8 @@
  * The bear is ours: the pack has no bear, so Bear.glb is the pack's Wolf made bulky
  * (thicker body, neck and legs, a stub tail, small round ears, a shorter snout) and
  * recoloured brown. Only the mesh moves, perpendicular to each bone, so the Wolf's
- * skeleton and clips still fit it.
+ * skeleton and clips still fit it. The shipped Bear.glb then gets its modelled black
+ * bear body from Blender: python scripts/blender/props/bear.py <this Bear.glb> <out> (see there).
  */
 import { existsSync, mkdirSync } from 'node:fs'
 import { join, resolve } from 'node:path'

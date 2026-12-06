@@ -3,8 +3,9 @@
  * once a frame through `animalView.update`, after the motor has moved, so the
  * model never lags the camera.
  *
- * Fox and bear are skinned models (Quaternius pack, CC0; the bear is our bulked-up
- * wolf, scripts/build-animals.ts). The horse and bull are copies of the herd models.
+ * Fox and bear are skinned models (Quaternius pack, CC0). The bear keeps the Wolf's
+ * rig and clips under a black bear body modelled in Blender (scripts/blender/props/bear.py,
+ * run on the Bear.glb that scripts/build-animals.ts makes). The horse and bull are copies of the herd models.
  * The eagle and the snake's head and skin are modelled in Blender (scripts/blender/props).
  */
 import { useEffect, useMemo } from 'react'
