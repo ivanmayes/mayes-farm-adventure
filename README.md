@@ -121,6 +121,19 @@ agree; the rider (`rider.ts`) seats the character like a vehicle seat and hands 
 the motor's `ballistic` flight when you let go. `npm run check:swing` checks it all headless,
 `tests/e2e/swing.spec.ts` in the browser.
 
+### Rocks at the big pond
+
+Rock throwing is on the west bank of the big pond (`src/games/rocks/`, scene in `src/scene/RockPond.tsx`).
+Press E at a pile to pick up five flat stones (skipping) or five big rocks (chucking). Hold right mouse /
+LT to aim (the arc shows where it first meets the water), hold left mouse / RT and let go when the throw
+is full, mouse wheel / LB-RB tilts the stone (about 20 degrees skips best), C / X crouches for a lower
+throw. The "Rock help" sign (E) switches Easy / Normal / Pro. Three games start from the rings on the
+bank: Skip it, Knock the cans and Big splash. The skip board beside them keeps each player's bests in the
+browser (`farm-adventure:board:rocks`), named after the character you play. `npm run check:rocks` checks
+the skip physics, layout, board and games headless; `tests/e2e/rocks.spec.ts` in the browser;
+`npm run dogfood:rocks` (`--assist easy|normal|pro`) plays all three as a bot, an adult and a kid through the
+real aim and throw and writes scores to `dogfood-runs/`. Easy and Normal bend a throw that just misses a can onto it.
+
 ### Mini games (src/games)
 
 Shared pieces every mini game builds on. Walk into a game's glowing start ring and press E: a card
