@@ -117,6 +117,10 @@ export const COURSES: CourseSpec[] = [
       { kind: 'cattle-gate', name: 'Cattle gate', ...xz(along(R[7], R[8], 0.15)), len: 7 },
       { kind: 'kicker', name: 'Water bar', ...xz(along(R[11], R[12], 0.45)), len: 8, h: 2, table: 4, down: 11 },
       { kind: 'bumps', name: 'Rollers', ...xz(along(R[3], R[4], 0.45)), len: 24, n: 3, h: 0.25 },
+      { kind: 'kicker', name: 'Hilltop hop', ...xz(along(R[4], R[5], 0.5)), len: 7, h: 1.5, table: 3, down: 9 },
+      { kind: 'kicker', name: 'Pasture jump', ...xz(along(R[8], R[9], 0.5)), len: 8, h: 1.8, table: 4, down: 10 },
+      { kind: 'kicker', name: 'Little kicker', ...xz(along(R[15], R[16], 0.5)), len: 5, h: 1, table: 2, down: 6 },
+      { kind: 'kicker', name: 'Home straight jump', ...xz(along(R[19], R[20], 0.45)), len: 7, h: 1.6, table: 3, down: 9 },
     ],
   },
   {
