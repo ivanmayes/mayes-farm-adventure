@@ -74,6 +74,9 @@ export type FlyInput = {
   yawRate: number
 }
 
+/** Eases `cur` toward `target` at `rate` per second, frame-rate independent. */
+export const smooth = (cur: number, target: number, rate: number, dt: number) => cur + (target - cur) * (1 - Math.exp(-dt * rate))
+
 export function createFlyPose(model: THREE.Object3D) {
   const bones = new Map<string, THREE.Bone>()
   model.traverse((o) => {
@@ -89,7 +92,6 @@ export function createFlyPose(model: THREE.Object3D) {
     q: new THREE.Quaternion(), qw: new THREE.Quaternion(), qp: new THREE.Quaternion(), qm: new THREE.Quaternion(),
     e: new THREE.Euler(0, 0, 0, 'YXZ'),
   }
-  const smooth = (cur: number, target: number, rate: number, dt: number) => cur + (target - cur) * (1 - Math.exp(-dt * rate))
 
   return {
     get state() {

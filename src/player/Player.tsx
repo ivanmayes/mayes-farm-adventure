@@ -12,22 +12,26 @@ import { buildStaticColliders } from '../physics/colliders'
 import { CAPSULE, PlayerMotor, player } from './motor'
 import { DebugColliders } from './DebugColliders'
 import { createFlyPose } from './flyPose'
+import { createBouncePose } from './bouncePose'
 import { safeSpot } from '../ui/hud/nav'
 import { registerGameState } from '../debug/testHooks'
 import { garage, isStranded, strandedNear, vehicleWithinReach } from '../vehicles/garage'
 import type { VehicleSim } from '../vehicles/sim'
 import { TRAMPOLINES, matTop, trampolineFx } from '../world/trampolines'
-import { boing } from '../audio/sfx'
+import { boing, sfx } from '../audio/sfx'
 import { nearestInteractable } from '../games/interact'
 import { emitGameEvent } from '../games/events'
 import { aimState, heldTool, updateAim } from '../games/aim'
 import { playerRequests } from '../games/playerApi'
+import { ASSIST, canStartFlip, gradeLanding, landTrick, landingBounce, newAir, startFlip, startSeatDrop, stepTrick } from '../games/trampoline/tricks'
+import { assistLevel } from '../games/trampoline/assist'
 
 const MODEL_URL = `${import.meta.env.BASE_URL}models/mannequin.glb`
 useGLTF.preload(MODEL_URL)
 
 /** Clip names in the Quaternius Universal Animation Library. */
 const CLIP = {
+  sit: 'Sitting_Idle_Loop',
   idle: 'Idle_Loop',
   walk: 'Walk_Loop',
   jog: 'Jog_Fwd_Loop',
@@ -59,7 +63,6 @@ const NOMINAL: Partial<Record<string, number>> = {
 const SPAWN: [number, number, number] = [-137, -534, (2 * Math.PI) / 3]
 /** Height of the hips: flips turn the body about this point. */
 const FLIP_PIVOT = 0.95
-const easeInOut = (t: number) => (t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2)
 
 /** Model yaw for a camera yaw: the mannequin faces +z, the camera looks down -z. */
 const faceAway = (camYaw: number) => camYaw + Math.PI
@@ -104,6 +107,7 @@ export function Player({ hm }: { hm: Heightmap }) {
 
   const mixer = useMemo(() => new THREE.AnimationMixer(model), [model])
   const flyPose = useMemo(() => createFlyPose(model), [model])
+  const bouncePose = useMemo(() => createBouncePose(model), [model])
   const actions = useMemo(() => {
     const map = new Map<string, THREE.AnimationAction>()
     for (const clip of gltf.animations) map.set(clip.name, mixer.clipAction(clip))
@@ -142,21 +146,27 @@ export function Player({ hm }: { hm: Heightmap }) {
       animation: st.current.current,
       driving: garage.driving?.spec.kind ?? null,
       flyPose: flyPose.state,
+      bouncePose: bouncePose.state,
       trampoline: {
         bouncing: motor.bouncing,
         bounces: trampolineFx.count,
         lastBounceSpeed: r2(motor.bounceSpeed),
         height: r2(st.current.bounceHeight),
         best: r2(st.current.bestBounce),
-        flipping: st.current.flipDir !== 0,
+        flipping: st.current.air.dir !== 0,
         flips: st.current.flips,
+        level: assistLevel(),
+        spin: r2(st.current.air.spin),
+        twist: r2(st.current.air.twist),
+        seat: st.current.air.seat,
+        lastTrick: st.current.lastTrick,
       },
     }))
     return () => {
       player.motor = null
       unregister()
     }
-  }, [motor, hm, flyPose])
+  }, [motor, hm, flyPose, bouncePose])
 
   const group = useRef<THREE.Group>(null)
   const st = useRef({
@@ -176,11 +186,16 @@ export function Player({ hm }: { hm: Heightmap }) {
     action: '',
     actionT: 0,
     // Trampoline
-    flipDir: 0 as -1 | 0 | 1,
-    flipT: 0,
-    flipDur: 0.6,
-    flipAngle: 0,
+    /** What the body is doing in the air this bounce (src/games/trampoline/tricks.ts). */
+    air: newAir(),
     flips: 0,
+    /** The last landed trick, for the HUD (name and grade) and tests. */
+    lastTrick: { name: '', grade: 'clean' as string, points: 0 },
+    trickText: '',
+    trickAt: -10,
+    /** Seconds left of the sit-down after a flop, and of windmilling arms after a wobble. */
+    flopT: 0,
+    wobbleT: 0,
     bounceHeight: 0,
     bestBounce: 0,
     seenBounces: 0,
@@ -366,9 +381,23 @@ export function Player({ hm }: { hm: Heightmap }) {
     // A game can hold the player still for a moment (src/games/playerApi.ts).
     if (playerRequests.freeze > 0) playerRequests.freeze = Math.max(0, playerRequests.freeze - dt)
     const frozen = playerRequests.freeze > 0
+
+    // ---- Trampoline tricks: before the motor, so it knows how the next landing will go ----
+    const level = assistLevel()
+    motor.pumpWindow = ASSIST[level].pumpWindow
+    const inAir = motor.bouncing && !motor.grounded
+    if (inAir) {
+      // Jump on the way up starts a somersault (pull back for a back flip); Q / B lands you sitting.
+      if (a.has('seatDrop')) startSeatDrop(s.air)
+      if (a.has('jump') && canStartFlip(s.air, motor.vel.y, motor.bounceSpeed)) startFlip(s.air, my < -0.3 ? -1 : 1, motor.vel.y)
+      stepTrick(s.air, dt, { tuck: active && inp.up, twist: Math.abs(mx) > 0.5 ? Math.sign(mx) : 0 }, level)
+      motor.landing = landingBounce(gradeLanding(s.air, level).grade)
+    }
+    // In the air on the mat, sideways on the stick twists instead of drifting.
+    const sideways = inAir ? 0 : mx
     motor.step(dt, {
-      wishX: frozen ? 0 : tmp.fwd.x * my + tmp.right.x * mx,
-      wishZ: frozen ? 0 : tmp.fwd.z * my + tmp.right.z * mx,
+      wishX: frozen ? 0 : tmp.fwd.x * my + tmp.right.x * sideways,
+      wishZ: frozen ? 0 : tmp.fwd.z * my + tmp.right.z * sideways,
       up: active && inp.up,
       down: active && inp.down,
       sprint: active && inp.sprint,
@@ -397,20 +426,33 @@ export function Player({ hm }: { hm: Heightmap }) {
     }
     const aimingNow = !!tool && (aimState.aiming || aimState.charging)
 
-    // ---- Trampoline: height, flips, sound ----
+    // ---- Trampoline: landings, height, sound ----
     if (trampolineFx.count !== s.seenBounces) {
-      // Just bounced: finish any flip that hadn't come round (no failing), play the boing.
+      // Just bounced: how did the trick land?
       s.seenBounces = trampolineFx.count
-      if (s.flipDir !== 0) {
-        if (s.flipT / s.flipDur > 0.6) {
-          s.flips++
-          emitGameEvent('trampoline:flip', { id: trampolineFx.id, dir: s.flipDir as 1 | -1 })
-        }
-        s.flipDir = 0
+      const id = trampolineFx.id
+      const landed = landTrick(s.air, level)
+      if (landed.flips > 0 && landed.grade !== 'flop') {
+        for (let i = 0; i < landed.flips; i++) emitGameEvent('trampoline:flip', { id, dir: landed.dir as 1 | -1 })
+        s.flips += landed.flips
       }
+      emitGameEvent('trampoline:trick', { id, ...landed, height: s.bounceHeight })
+      s.lastTrick = { name: landed.name, grade: landed.grade, points: landed.points }
+      if (landed.name || landed.grade !== 'clean') {
+        s.trickText = landed.name ? `${landed.name}${landed.grade === 'clean' ? '!' : ` · ${landed.grade}`}` : landed.grade === 'flop' ? 'Flop!' : 'Wobbly!'
+        s.trickAt = motor.time
+      }
+      if (landed.grade === 'flop') {
+        s.flopT = 0.45
+        sfx.thunk(0.5)
+      } else if (landed.grade === 'wobbly') s.wobbleT = 0.7
+      s.air = newAir()
       boing(trampolineFx.impact)
-      emitGameEvent('trampoline:bounce', { id: trampolineFx.id, speed: motor.bounceSpeed })
+      emitGameEvent('trampoline:bounce', { id, speed: motor.bounceSpeed })
     }
+    if (!motor.bouncing && (s.air.dir !== 0 || s.air.seat || s.air.twist > 0)) s.air = newAir()
+    s.flopT = Math.max(0, s.flopT - dt)
+    s.wobbleT = Math.max(0, s.wobbleT - dt)
     if (motor.bouncing) {
       const t = TRAMPOLINES.find((t) => t.id === trampolineFx.id)
       if (t) {
@@ -419,24 +461,7 @@ export function Player({ hm }: { hm: Heightmap }) {
         s.bounceHeight = Math.max(s.bounceHeight, h)
         s.bestBounce = Math.max(s.bestBounce, s.bounceHeight)
       }
-      // Jump on the way up starts a flip (pull back for a backflip), if there's time to come round.
-      if (a.has('jump') && s.flipDir === 0 && motor.vel.y > 2 && motor.bounceSpeed >= 6.5) {
-        s.flipDir = my < -0.3 ? -1 : 1
-        s.flipT = 0
-        s.flipDur = THREE.MathUtils.clamp(((2 * motor.vel.y) / 22) * 0.75, 0.42, 0.9)
-      }
-    } else if (s.flipDir !== 0) {
-      s.flipDir = 0
     }
-    if (s.flipDir !== 0) {
-      s.flipT += dt
-      if (s.flipT >= s.flipDur) {
-        s.flips++
-        emitGameEvent('trampoline:flip', { id: trampolineFx.id, dir: s.flipDir as 1 | -1 })
-        s.flipDir = 0
-      }
-    }
-    s.flipAngle = s.flipDir === 0 ? 0 : s.flipDir * Math.PI * 2 * easeInOut(Math.min(1, s.flipT / s.flipDur))
 
     // ---- Animation ----
     const hv = Math.hypot(motor.actualVel.x, motor.actualVel.z)
@@ -465,8 +490,8 @@ export function Player({ hm }: { hm: Heightmap }) {
       if (hv > 0.35) play(CLIP.swimMove, 0.3, THREE.MathUtils.clamp(hv / NOMINAL[CLIP.swimMove]!, 0.6, 1.8))
       else play(CLIP.swimIdle, 0.4)
       status = 'swimming'
-    } else if (s.flipDir !== 0) {
-      play(CLIP.crouchIdle, 0.08) // tucked
+    } else if (s.air.seat || s.flopT > 0) {
+      play(CLIP.sit, 0.08) // seat drop, or sat down hard after a flop
       status = motor.vel.y > 0 ? 'jumping' : 'falling'
     } else if (motor.bouncing && !motor.grounded) {
       play(CLIP.jumpLoop, 0.15)
@@ -517,7 +542,10 @@ export function Player({ hm }: { hm: Heightmap }) {
       const lv = tmp.fwd.copy(motor.actualVel).applyAxisAngle(THREE.Object3D.DEFAULT_UP, -g.rotation.y)
       g.updateMatrixWorld(true)
       flyPose.update(dt, { flying: motor.flying, local: lv, yawRate })
-      if (pivot.current) pivot.current.rotation.x = s.flipAngle
+      // Somersault about the hips, twist about the body's long axis.
+      pivot.current?.rotation.set(s.air.dir * s.air.spin, s.air.twistDir * s.air.twist, 0)
+      const flipping = s.air.dir !== 0 && motor.bouncing
+      bouncePose.update(dt, { tuck: flipping && s.air.tucked ? 1 : 0, open: flipping && !s.air.tucked ? 1 : 0, wobble: s.wobbleT > 0 ? 1 : 0 })
     }
 
     // ---- Third-person camera ----
@@ -573,10 +601,12 @@ export function Player({ hm }: { hm: Heightmap }) {
       const prompt = stuck && (!near || isStranded(near)) ? `${key} · tow the ${stuck.spec.name.toLowerCase()} out`
         : near ? `${key} · drive the ${near.spec.name.toLowerCase()}`
         : motor.bouncing
-          // The how-to until they've got the hang of it, then just the numbers.
-          ? (s.flips < 2 || s.bestBounce < 3
-            ? `${jumpKey} · on landing: higher · going up: flip · C: stop · ${s.bounceHeight.toFixed(1)} m`
-            : `${s.bounceHeight.toFixed(1)} m high, best ${s.bestBounce.toFixed(1)} m${s.flips ? `, ${s.flips} flip${s.flips > 1 ? 's' : ''}` : ''}`)
+          // The last trick for a moment, the how-to until they've got the hang of it, then the numbers.
+          ? (motor.time - s.trickAt < 1.5
+            ? `${s.trickText} · ${s.bounceHeight.toFixed(1)} m`
+            : s.flips < 2 || s.bestBounce < 3
+              ? `${jumpKey} · on landing: higher · going up: flip${ASSIST[level].autoFlip ? '' : ' (hold to tuck)'} · C: stop · ${s.bounceHeight.toFixed(1)} m`
+              : `${s.bounceHeight.toFixed(1)} m high, best ${s.bestBounce.toFixed(1)} m${s.flips ? `, ${s.flips} flip${s.flips > 1 ? 's' : ''}` : ''}`)
           : (() => {
             const it = active && !motor.flying ? nearestInteractable(motor.pos.x, motor.pos.z) : null
             if (it) return `${key} · ${it.label}`

@@ -126,5 +126,51 @@ check(go(0, 5) === null, 'backing through the next one does not')
 go(0, -35)
 check(go(0, -45) === 'finish' && cr.done, 'through the last gate finishes')
 
+// ---- Trampoline games ----
+{
+  const { emitGameEvent } = await import('../src/games/events.ts')
+  const { registerTrickStreak } = await import('../src/games/trampoline/trickStreak.ts')
+  const { registerSkyStars, skyStars, catchStars, STAR_HEIGHTS } = await import('../src/games/trampoline/skyStars.ts')
+  const { registerCopyMe, copyMe } = await import('../src/games/trampoline/copyMe.ts')
+  const { TRAMPOLINES, matTop } = await import('../src/world/trampolines.ts')
+  const tr = TRAMPOLINES[0]
+  const trick = (name: string, grade: 'clean' | 'wobbly' | 'flop' = 'clean', points = 100) =>
+    emitGameEvent('trampoline:trick', { id: tr.id, name, grade, dir: 1, flips: name ? 1 : 0, halfTwists: 0, seat: false, points, height: 0 })
+
+  const offs = [registerTrickStreak(), registerSkyStars(hm), registerCopyMe((p) => p[0])]
+  startActivity('trick-streak')
+  trick('Front flip')
+  run(3.1)
+  check(activityState().running?.score === 0, 'trick streak: tricks in the countdown do not count')
+  trick('Front flip'); trick('Back flip', 'clean', 120)
+  check(activityState().running?.score === 100 + Math.round(120 * 1.25), `trick streak: second new trick gets x1.25 (${activityState().running?.score})`)
+  trick('Front flip', 'flop')
+  trick('Front flip')
+  check(activityState().running?.score === 250 + 100, 'trick streak: a flop resets the multiplier')
+  run(60)
+  check(activityState().lastResult?.name === 'Trick streak' && activityState().lastResult?.value === 350, 'trick streak ends after 60 s with the score')
+
+  startActivity('sky-stars'); run(3.1)
+  const top = matTop(hm, tr)
+  check(skyStars.list.length === STAR_HEIGHTS.length, 'sky stars: ten stars over the mat')
+  check(catchStars(tr.x + 2, top + 0.1, tr.z) === 0, 'sky stars: nothing caught off to the side')
+  check(catchStars(tr.x, top + 0.1, tr.z) === 1, 'sky stars: hips at 1 m catch the lowest star')
+  // The game reads the player's motor each tick: fake one rising up through the column of stars.
+  const { player } = await import('../src/player/motor.ts')
+  const fake = { pos: new THREE.Vector3(tr.x, top, tr.z) }
+  player.motor = fake as unknown as typeof player.motor
+  run(1, (dt) => { fake.pos.y += 6 * dt })
+  player.motor = null
+  check(activityState().lastResult?.name === 'Sky stars' && skyStars.list.length === 0, 'sky stars: catching the last star finishes, stars cleared')
+
+  startActivity('copy-me'); run(3.1)
+  check(copyMe.seq.join() === 'Front flip', 'copy me: starts with one trick')
+  trick(''); trick('Front flip')
+  check(copyMe.round === 1 && copyMe.seq.length === 2 && copyMe.letters === 0, 'copy me: plain bounce ignored, landing it adds a round')
+  for (let i = 0; i < 5; i++) trick('Seat drop')
+  check(activityState().lastResult?.name === 'Copy me' && activityState().lastResult?.value === 1 && copyMe.letters === 5, 'copy me: five misses spell TRAMP and end it')
+  offs.forEach((o) => o())
+}
+
 console.log(failed ? `${failed} failed` : 'all passed')
 if (failed) process.exitCode = 1
