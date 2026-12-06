@@ -151,11 +151,22 @@ def cone(name, a, b, r):
     return o
 
 
-def extras():
+EYES = []  # (centre, outward direction, radius): coloured by colour()
+
+
+def extras(body):
     parts = []
     for s in (-1, 1):
         parts.append(sphere('ear', (s * 0.24, -1.84, 2.27), 0.095, (1, 0.5, 0.95)))
-        parts.append(sphere('eye', (s * 0.15, -2.12, 2.11), 0.032))
+        # eyes sit in the fur: find the head's surface along the eye's line of sight
+        out = Vector((s * 0.62, -0.76, 0.18)).normalized()
+        guess = Vector((s * 0.14, -2.1, 2.12))
+        hit, loc, nrm, _ = body.ray_cast(guess + out * 1.0, -out)
+        c = (loc if hit else guess) - out * 0.022
+        r = 0.042
+        EYES.append((c, out, r))
+        parts.append(sphere('eye', tuple(c), r))
+        parts.append(sphere('eyeshine', tuple(c + out * r * 0.92 + Vector((0, 0, r * 0.35))), 0.011))
         for y0, z0, side in ((-1.26, 0.08, 'f'), (0.64, 0.08, 'b')):
             for k in (-1, 0, 1):
                 x = s * 0.34 + k * 0.075
@@ -183,12 +194,50 @@ def colour(o):
                 c = mix(c, hexc('#120e0b'), smoothstep(0.8, 0.2, p.z) * 0.6)  # darker legs and belly
                 muz = smoothstep(-2.2, -2.32, p.y) * smoothstep(2.12, 1.98, p.z)
                 c = mix(c, mix(MUZZLE, hexc('#8a6a48'), vnoise(p.x * 40, p.y * 40, p.z * 40)), muz)
+                for ec, eo, er in EYES:
+                    d = p - ec
+                    if (p - (ec + eo * er * 0.92 + Vector((0, 0, er * 0.35)))).length < 0.0125:
+                        c = hexc('#f4f1ea')  # catchlight
+                    elif d.length < er * 1.12:
+                        look = d.normalized().dot(eo)
+                        c = hexc('#4a2a14') if look < 0.86 else hexc('#050403')  # brown iris, black pupil
+                        if look < 0.35:
+                            c = hexc('#0b0806')  # dark lid rim
                 if p.y < -2.46 and p.z > 1.84:
                     c = PAD
                 if p.z < 0.1 and n.z < -0.3:
                     c = PAD  # paw pads
                 cache[vi] = (*c, 1.0)
             col.data[li].color = cache[vi]
+
+
+def smooth_weights(o, repeat=4, factor=0.5, keep=4):
+    """Average each vertex's bone weights with its neighbours', then keep the 4 largest, normalised."""
+    me = o.data
+    n = len(me.vertices)
+    nb = [[] for _ in range(n)]
+    for e in me.edges:
+        a, b = e.vertices
+        nb[a].append(b); nb[b].append(a)
+    w = [{g.group: g.weight for g in v.groups} for v in me.vertices]
+    for _ in range(repeat):
+        nw = []
+        for i in range(n):
+            acc = {}
+            for j in nb[i]:
+                for g, x in w[j].items():
+                    acc[g] = acc.get(g, 0.0) + x / len(nb[i])
+            mixd = {g: (1 - factor) * w[i].get(g, 0.0) + factor * acc.get(g, 0.0) for g in set(w[i]) | set(acc)}
+            nw.append(mixd)
+        w = nw
+    for vg in o.vertex_groups:
+        vg.remove(list(range(n)))
+    for i, d in enumerate(w):
+        top = sorted(d.items(), key=lambda kv: -kv[1])[:keep]
+        tot = sum(x for _, x in top) or 1.0
+        for g, x in top:
+            if x > 1e-4:
+                o.vertex_groups[g].add([i], x / tot, 'REPLACE')
 
 
 def main():
@@ -201,7 +250,7 @@ def main():
             bpy.data.objects.remove(o)
     mat = old.data.materials[0]
     body = body_mesh()
-    parts = extras()
+    parts = extras(body)
     for o in bpy.context.scene.objects:
         o.select_set(False)
     for p in parts:
@@ -223,6 +272,8 @@ def main():
     dt.layers_vgroup_select_dst = 'NAME'
     bpy.context.view_layer.objects.active = body
     bpy.ops.object.modifier_apply(modifier='dt')
+    # soften the copied weights so the armpits and hips bend without creasing
+    smooth_weights(body, repeat=4, factor=0.5)
     am = body.modifiers.new('Armature', 'ARMATURE')
     am.object = arm
     body.parent = arm
