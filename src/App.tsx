@@ -23,6 +23,8 @@ import { Buildings } from './scene/Buildings'
 import { Trampolines } from './scene/Trampoline'
 import { Games } from './games/Games'
 import { Fields } from './scene/Fields'
+import { Grass } from './scene/Grass'
+import { Entrance } from './scene/Entrance'
 import { Atmosphere } from './scene/Atmosphere'
 import { Physics } from '@react-three/rapier'
 import { CameraRig } from './controls/CameraRig'
@@ -35,7 +37,7 @@ import { prepareWater } from './world/water'
 import { levelBuildingPads } from './world/pads'
 import { Hud, hudReadout } from './ui/Hud'
 import { NavProbe } from './ui/hud/nav'
-import { TestHooks, TEST_MODE, PERF_MODE } from './debug/testHooks'
+import { TestHooks, TEST_MODE, PERF_MODE, OFF } from './debug/testHooks'
 import { PerfOverlay } from './debug/PerfOverlay'
 import { LoadingScreen, LoadProbe } from './ui/LoadingScreen'
 
@@ -74,13 +76,15 @@ function World({ hm }: { hm: Heightmap }) {
       <Fences hm={hm} />
       <CreekDetails hm={hm} />
       <Fields hm={hm} />
+      {!OFF.has('grass') && <Grass hm={hm} />}
       <Forest hm={hm} />
       <Understory hm={hm} />
       <WoodsFloor hm={hm} />
       <FallingLeaves hm={hm} />
       <Ambience hm={hm} />
-      <Animals hm={hm} />
+      {!OFF.has('animals') && <Animals hm={hm} />}
       <Props hm={hm} />
+      <Entrance hm={hm} />
       <Mist hm={hm} />
       <Fireflies hm={hm} />
       <Buildings hm={hm} />

@@ -27,6 +27,9 @@ export const TEST_MODE = typeof location !== 'undefined' && new URLSearchParams(
 /** `?perf` (tools/perf.mjs): a steady pixel ratio and no adaptive quality, so frame times compare fairly. */
 export const PERF_MODE = typeof location !== 'undefined' && new URLSearchParams(location.search).has('perf')
 
+/** `?off=grass,animals`: leave scene parts out, to measure what each one costs. */
+export const OFF = new Set(typeof location === 'undefined' ? [] : (new URLSearchParams(location.search).get('off') ?? '').split(','))
+
 type StateFn = () => unknown
 const extraState = new Map<string, StateFn>()
 

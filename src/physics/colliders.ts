@@ -4,6 +4,7 @@
  * hay bales. Kept free of React so it can also run in Node for tests.
  */
 import * as THREE from 'three'
+import { entrancePosts } from '../scene/Entrance'
 import type RAPIER from '@dimforge/rapier3d-compat'
 import type { Heightmap } from '../terrain/heightmap'
 import { sampleHeight } from '../terrain/heightmap'
@@ -123,6 +124,9 @@ export function buildStaticColliders(R: Rapier, world: RAPIER.World, hm: Heightm
       add('prop', R.ColliderDesc.cylinder(0.625, 0.75).setTranslation(p.x, p.y, p.z).setRotation(rq))
     }
   }
+
+  // The entrance arch's two pipe posts.
+  for (const [x, z] of entrancePosts()) add('prop', R.ColliderDesc.cylinder(3, 0.2).setTranslation(x, sampleHeight(hm, x, z) + 3, z))
 
   // Trampolines: a solid drum up to the mat, so you jump on and can't walk underneath.
   // The bounce itself is in the character motor (src/player/motor.ts).

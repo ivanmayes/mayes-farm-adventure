@@ -215,7 +215,7 @@ export function Fences({ hm }: { hm: Heightmap }) {
       <Instanced geometry={geos.wood} material={mats.wood} matrices={woodPosts} />
       <Instanced geometry={geos.rail} material={mats.wood} matrices={rails} />
       <mesh geometry={wires} material={wireMat} />
-      {fl.gaps.map((g, i) => (g.kind === 'gate' ? <PipeGate key={i} hm={hm} gap={g} /> : <CattleGuard key={i} hm={hm} gap={g} />))}
+      {fl.gaps.map((g, i) => (g.kind === 'gate' ? <PipeGate key={i} hm={hm} gap={g} /> : g.kind === 'cattleGuard' ? <CattleGuard key={i} hm={hm} gap={g} /> : null))}
       <CattleGuard hm={hm} gap={DRIVEWAY_GUARD} />
     </group>
   )

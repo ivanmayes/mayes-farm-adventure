@@ -11,11 +11,13 @@ import { registerGameState } from '../debug/testHooks'
 
 /**
  * Livestock and wildlife (Quaternius Ultimate Animated Animal Pack, CC0):
- * a cattle herd and a bull in the pastures, horses and a donkey near the
+ * a black Angus herd (about 75 head with two bulls) in the pastures, horses and a donkey near the
  * farmstead, deer browsing at the woods' edge. Each animal grazes, idles and
  * ambles to a new spot inside its home range. Deer bolt when you get close.
  *
- * Animals far away stop animating, and very far ones aren't drawn.
+ * Close up each animal is a skinned, animated model. Past LOD_DIST it swaps to a
+ * frozen grazing pose drawn with one instanced mesh per kind (a herd of 75 costs
+ * a handful of draw calls), and very far ones aren't drawn at all.
  */
 
 const url = (name: string) => `${import.meta.env.BASE_URL}models/animals/${name}.glb`
@@ -29,7 +31,8 @@ const KINDS = {
 } as const
 type Kind = keyof typeof KINDS
 
-const ANIMATE_DIST = 220
+/** Within this distance an animal is its animated, skinned self; further out a static instanced copy. */
+const LOD_DIST = 75
 const DRAW_DIST = 650
 const DEER_SPOOK = 35
 const GALLOP_SPEED = 9
@@ -42,9 +45,11 @@ interface Herd {
   radius?: number
 }
 
+/** The farm runs about 75 head of black Angus, split between the two pastures. */
+const cows = (n: number): Kind[] => Array.from({ length: n }, () => 'Cow')
 const HERDS: Herd[] = [
-  { field: 'middle-pasture', kind: ['Cow', 'Cow', 'Cow', 'Cow', 'Cow', 'Cow', 'Cow', 'Bull', 'Cow', 'Cow'] },
-  { field: 'southwest-pasture', kind: ['Cow', 'Cow', 'Cow', 'Cow', 'Cow', 'Cow', 'Cow', 'Cow'] },
+  { field: 'middle-pasture', kind: [...cows(17), 'Bull', ...cows(17)] },
+  { field: 'southwest-pasture', kind: [...cows(20), 'Bull', ...cows(19)] },
   { field: 'north-hay', kind: ['Horse', 'Horse_White', 'Horse', 'Donkey'] },
   { center: [235, 360], radius: 45, kind: ['Deer', 'Deer', 'Deer'] },
   { center: [-330, 120], radius: 45, kind: ['Deer', 'Deer'] },
@@ -108,6 +113,7 @@ export function Animals({ hm }: { hm: Heightmap }) {
         const mat = m.material as THREE.MeshStandardMaterial
         mat.vertexColors = true
         mat.roughness = 0.85
+        if (k === 'Cow' || k === 'Bull') angus(m.geometry, mat)
       })
       g.scene.updateMatrixWorld(true)
       const box = new THREE.Box3().setFromObject(g.scene, true)
@@ -117,6 +123,24 @@ export function Animals({ hm }: { hm: Heightmap }) {
     })
     return out
   }, [gltfs])
+
+  // Far copies: each kind baked once in a grazing pose, drawn instanced.
+  const far = useMemo(() => {
+    const out = {} as Record<Kind, THREE.InstancedMesh>
+    ;(Object.keys(KINDS) as Kind[]).forEach((k) => {
+      const count = HERDS.reduce((n, h) => n + h.kind.filter((x) => x === k).length, 0)
+      const geo = bakePose(sources[k].scene, sources[k].clips)
+      const src = sources[k].scene.getObjectByProperty('isSkinnedMesh', true) as THREE.SkinnedMesh
+      const mesh = new THREE.InstancedMesh(geo, src.material as THREE.Material, Math.max(1, count))
+      mesh.castShadow = true
+      mesh.receiveShadow = true
+      mesh.frustumCulled = false
+      mesh.count = 0
+      out[k] = mesh
+    })
+    return out
+  }, [sources])
+  useEffect(() => () => Object.values(far).forEach((m) => { m.geometry.dispose(); m.dispose() }), [far])
 
   const animals = useMemo(() => {
     const rand = mulberry32(77)
@@ -128,6 +152,7 @@ export function Animals({ hm }: { hm: Heightmap }) {
         const model = cloneSkinned(src.scene)
         model.scale.setScalar(src.scale)
         model.position.y = src.lift
+        model.updateMatrix()
         const root = new THREE.Group()
         root.add(model)
         const mixer = new THREE.AnimationMixer(model)
@@ -157,12 +182,14 @@ export function Animals({ hm }: { hm: Heightmap }) {
 
   const rand = useMemo(() => mulberry32(1234), [])
 
+  const tmpM = useMemo(() => new THREE.Matrix4(), [])
   useFrame(({ camera }, rawDt) => {
     const dt = Math.min(rawDt, 0.1)
+    for (const m of Object.values(far)) m.count = 0
     for (const a of animals) {
       const pos = a.root.position
-      const dCam = Math.hypot(camera.position.x - pos.x, camera.position.z - pos.z)
-      a.root.visible = dCam < DRAW_DIST
+      const dCam = Math.hypot(camera.position.x - pos.x, camera.position.z - pos.z, camera.position.y - pos.y)
+      a.root.visible = dCam < LOD_DIST
 
       // Deer: bolt away from the player.
       if (a.kind === 'Deer' && a.state !== 'flee' && dCam < DEER_SPOOK) {
@@ -203,8 +230,14 @@ export function Animals({ hm }: { hm: Heightmap }) {
       }
       pos.y = sampleHeight(hm, pos.x, pos.z)
       a.root.rotation.y = a.heading
-      if (dCam < ANIMATE_DIST) a.mixer.update(dt)
+      if (dCam < LOD_DIST) a.mixer.update(dt)
+      else if (dCam < DRAW_DIST) {
+        const m = far[a.kind]
+        a.root.updateMatrix()
+        m.setMatrixAt(m.count++, tmpM.multiplyMatrices(a.root.matrix, a.root.children[0].matrix))
+      }
     }
+    for (const m of Object.values(far)) m.instanceMatrix.needsUpdate = true
   })
 
   return (
@@ -212,8 +245,65 @@ export function Animals({ hm }: { hm: Heightmap }) {
       {animals.map((a, i) => (
         <primitive key={i} object={a.root} />
       ))}
+      {Object.entries(far).map(([k, m]) => (
+        <primitive key={k} object={m} />
+      ))}
     </group>
   )
+}
+
+/** The model frozen part-way through its grazing clip, as plain (unskinned) geometry in model space. */
+function bakePose(scene: THREE.Object3D, clips: THREE.AnimationClip[]) {
+  const model = cloneSkinned(scene)
+  const mixer = new THREE.AnimationMixer(model)
+  const clip = clips.find((c) => c.name === 'Eating') ?? clips.find((c) => c.name === 'Idle') ?? clips[0]
+  if (clip) mixer.clipAction(clip).play()
+  mixer.setTime(clip ? clip.duration * 0.4 : 0)
+  model.updateMatrixWorld(true)
+  const parts: THREE.BufferGeometry[] = []
+  model.traverse((o) => {
+    const sm = o as THREE.SkinnedMesh
+    if (!sm.isSkinnedMesh) return
+    sm.skeleton.update()
+    const src = sm.geometry
+    const n = src.attributes.position.count
+    const pos = new Float32Array(n * 3)
+    const v = new THREE.Vector3()
+    for (let i = 0; i < n; i++) {
+      v.fromBufferAttribute(src.attributes.position as THREE.BufferAttribute, i)
+      sm.applyBoneTransform(i, v)
+      v.applyMatrix4(sm.matrixWorld)
+      pos.set([v.x, v.y, v.z], i * 3)
+    }
+    const g = new THREE.BufferGeometry()
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3))
+    if (src.attributes.color) g.setAttribute('color', src.attributes.color)
+    if (src.index) g.setIndex(src.index)
+    g.computeVertexNormals()
+    parts.push(g)
+  })
+  mixer.stopAllAction()
+  return parts[0]
+}
+
+/**
+ * Black Angus: the pack's brown cow (and its bull) recoloured to a solid black
+ * coat with a slight sheen, black polled-looking horns and a dark muzzle. Eyes stay.
+ */
+function angus(geo: THREE.BufferGeometry, mat: THREE.MeshStandardMaterial) {
+  if (geo.userData.angus) return
+  geo.userData.angus = true
+  const c = geo.getAttribute('color') as THREE.BufferAttribute
+  for (let i = 0; i < c.count; i++) {
+    const r = c.getX(i), g = c.getY(i), b = c.getZ(i)
+    if (r > 0.9 && g > 0.9) continue // eye highlight
+    // Muzzle (reddish) a touch lighter; coat, patches and horns all near-black.
+    const muzzle = r > 0.38 && g < 0.25
+    const v = muzzle ? 0.035 : r < 0.02 ? 0.006 : 0.016 + (r + g + b) * 0.004
+    c.setXYZ(i, v * 1.05, v, v * 0.95)
+  }
+  c.needsUpdate = true
+  mat.roughness = 0.55
 }
 
 function play(a: Animal, name: string, fade: number) {
