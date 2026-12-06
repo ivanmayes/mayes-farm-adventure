@@ -1,11 +1,11 @@
-import { useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import type { Heightmap } from '../../terrain/heightmap'
 import { sampleHeight } from '../../terrain/heightmap'
 import { mole } from './mole'
 import { CELL, COLS, ROWS, type DeepCell, type DeepDig } from './deepDig'
-import { animateMole, buildMole } from './moleModel'
+import { animateMole, buildMole, useMoleModel } from './moleModel'
 
 /** How far under the lowest ground nearby the slice is built, so nothing of the farm shows. */
 const BELOW = 30
@@ -43,8 +43,20 @@ export function DeepDigView({ hm }: { hm: Heightmap }) {
     for (const im of [cells, roots, worms, water]) im.frustumCulled = false
     group.add(backdrop, cells, roots, worms, water, treasure, light, m)
     group.visible = false
-    return { group, cells, roots, worms, water, treasure, light, mole: m }
+    return { group, cells, roots, worms, water, treasure, light, mole: m as THREE.Object3D }
   }, [])
+  // Swap in the Blender mole once it has loaded.
+  const model = useMoleModel()
+  useEffect(() => {
+    if (!model) return
+    const m = buildMole(model)
+    m.scale.setScalar(1.4)
+    m.position.copy(parts.mole.position)
+    m.rotation.copy(parts.mole.rotation)
+    parts.group.remove(parts.mole)
+    parts.group.add(m)
+    parts.mole = m
+  }, [model, parts])
   const st = useRef({ deep: null as DeepDig | null, x0: 0, y0: 0, z0: 0, t: 0, face: 1, last: { r: 0, c: 0 } })
   const tmp = useMemo(() => ({ m: new THREE.Matrix4(), c: new THREE.Color(), p: new THREE.Vector3(), q: new THREE.Quaternion(), e: new THREE.Euler(), s: new THREE.Vector3(1, 1, 1) }), [])
 

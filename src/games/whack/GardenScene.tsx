@@ -6,7 +6,7 @@ import { sampleHeight } from '../../terrain/heightmap'
 import { player } from '../../player/motor'
 import { registerGameState } from '../../debug/testHooks'
 import { playerRequests } from '../playerApi'
-import { buildMole, animateMole } from '../mole/moleModel'
+import { buildMole, animateMole, isMoleFur, useMoleModel } from '../mole/moleModel'
 import { whack, whackState } from './whack'
 import { BED, CARROTS, HOLES, START, SWING, holeAt, type HoleState } from './rules'
 
@@ -135,7 +135,7 @@ interface MoleRig {
   ground: number
 }
 
-function moleRig(hm: Heightmap, i: number): MoleRig {
+function moleRig(hm: Heightmap, i: number, model: THREE.Object3D | null): MoleRig {
   const c = holeAt(i)
   const ground = sampleHeight(hm, c.x, c.z)
   const base = new THREE.Group()
@@ -143,7 +143,7 @@ function moleRig(hm: Heightmap, i: number): MoleRig {
   const pop = new THREE.Group()
   base.add(pop)
 
-  const mole = buildMole()
+  const mole = buildMole(model)
   mole.scale.setScalar(MOLE_SCALE)
   mole.rotation.x = MOLE_TILT
   pop.add(mole)
@@ -151,8 +151,7 @@ function moleRig(hm: Heightmap, i: number): MoleRig {
   const moleMeshes: MoleRig['moleMeshes'] = []
   mole.traverse((o) => {
     if (!(o instanceof THREE.Mesh)) return
-    const hex = (o.material as THREE.MeshStandardMaterial).color?.getHexString()
-    if (hex === '4a4048' || hex === '5d5259') moleMeshes.push({ m: o, fur: o.material as THREE.Material })
+    if (isMoleFur(o)) moleMeshes.push({ m: o, fur: o.material as THREE.Material })
   })
 
   const hat = new THREE.Group()
@@ -260,7 +259,8 @@ export function GardenScene({ hm }: { hm: Heightmap }) {
     o.scale.setScalar(1.6)
     return o
   }), [hm])
-  const rigs = useMemo(() => HOLES.map((_, i) => moleRig(hm, i)), [hm])
+  const model = useMoleModel()
+  const rigs = useMemo(() => HOLES.map((_, i) => moleRig(hm, i, model)), [hm, model])
   const hammer = useMemo(() => mallet(), [])
 
   useEffect(() => registerGameState('whack', whackState), [])

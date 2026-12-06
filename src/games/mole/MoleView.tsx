@@ -11,7 +11,8 @@ import { activeRun } from '../activities'
 import { DEN, mole, moleMode, tickMole, type MoleMode } from './mole'
 import { MOLE } from './moleSim'
 import { HAWK } from './hawk'
-import { animateMole, buildMole } from './moleModel'
+import { animateMole, buildMole, useMoleModel } from './moleModel'
+import { modelPart } from '../../scene/modelPart'
 import { DeepDigView } from './DeepDigView'
 
 /**
@@ -23,9 +24,10 @@ import { DeepDigView } from './DeepDigView'
  */
 export function MoleView({ hm }: { hm: Heightmap }) {
   const camera = useThree((s) => s.camera)
-  const moleObj = useMemo(() => buildMole(), [])
+  const model = useMoleModel()
+  const moleObj = useMemo(() => buildMole(model), [model])
   const ghost = useMemo(() => ghostOf(moleObj), [moleObj])
-  const peeker = useMemo(() => buildMole(), [])
+  const peeker = useMemo(() => buildMole(model), [model])
   const hawk = useMemo(() => buildHawk(), [])
   const shadow = useMemo(() => {
     const m = new THREE.Mesh(new THREE.CircleGeometry(0.9, 24), new THREE.MeshBasicMaterial({ color: '#1e1a14', transparent: true, opacity: 0.35, depthWrite: false, depthTest: false }))
@@ -43,6 +45,13 @@ export function MoleView({ hm }: { hm: Heightmap }) {
     m.receiveShadow = true
     return m
   }, [hm])
+  // The Blender molehill (0.3 m round like hillGeo) once the mole model is in.
+  useEffect(() => {
+    const part = model?.parent && modelPart(model.parent, 'molehill')
+    if (!part) return
+    for (const m of [den, hills.mesh]) { m.geometry = part.geometry; m.material = part.material; m.castShadow = true }
+    return () => { for (const m of [den, hills.mesh]) { m.geometry = hillGeo; m.material = dirtMat } }
+  }, [model, den, hills])
   const cam = useRef({ pos: new THREE.Vector3(), target: new THREE.Vector3(), hud: 0, snap: true, mode: '' as MoleMode, t: 0 })
 
   useEffect(() => registerGameState('mole', () => ({
