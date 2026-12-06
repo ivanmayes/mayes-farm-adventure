@@ -32,6 +32,19 @@ You get these by calling `registerActivity` (`src/games/activities.ts`). Don't r
 - Aim and throw, projectiles, targets, courses, events, effects and player clips: see the
   table in README "Mini games".
 
+## Several games on one ring
+
+Games that play from the same spot (the tree swing's Free swing, Swing Jump and Shoe Kick) share one
+ring and one card with a tab per game. Give each the same `group: { id, name, tab, order }`; the ring
+and its prompt ("E · start <group name>") come from the member with the lowest `order`, the card opens
+on the last tab used, and LB / RB (← / → on a keyboard, or a click) switch tabs. Other options:
+
+- `cardOption: { label, value, cycle }`: a setting row on the card that X changes (the swing's Easy / Pro).
+- `scoreless: true`: no clock, score or best (Free swing). End it with `cancelActivity()`.
+- `decimals: 1`: a points score with a decimal (Swing Jump's metres).
+
+`src/games/swing/` is the worked example.
+
 ## What each new game must supply
 
 1. **A file** `src/games/<game>/<game>.ts` exporting `register<Game>(hm)`. Add one line for it in

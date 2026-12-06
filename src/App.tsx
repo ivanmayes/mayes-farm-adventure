@@ -24,6 +24,7 @@ import { Buildings } from './scene/Buildings'
 import { Trampolines } from './scene/Trampoline'
 import { Games } from './games/Games'
 import { Drone } from './games/drone/Drone'
+import { Swing } from './games/swing/Swing'
 import { Fields } from './scene/Fields'
 import { Grass } from './scene/Grass'
 import { Entrance } from './scene/Entrance'
@@ -100,6 +101,7 @@ function World({ hm }: { hm: Heightmap }) {
         <Vehicles hm={hm} />
         <Games hm={hm} />
         <Drone hm={hm} />
+        <Swing hm={hm} />
       </Physics>
       <CameraRig hm={hm} />
       <Readout hm={hm} />
