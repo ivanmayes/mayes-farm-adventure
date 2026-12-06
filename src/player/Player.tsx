@@ -527,9 +527,12 @@ export function Player({ hm }: { hm: Heightmap }) {
         playerRequests.view = null
       }
       // A zoomed scope (ScopeView) turns slower, so aiming stays steady.
-      s.camYaw -= inp.lookX / scopeState.zoom
+      // On a controller, an assisting scope also slows the look over a target.
+      scopeState.steadyHeld = inp.steady
+      const lookScale = 1 / scopeState.zoom * (inp.gamepad && scopeState.slow ? 0.45 : 1)
+      s.camYaw -= inp.lookX * lookScale
       // Up to ~20° below the head: further and the camera ends up in the ground looking up.
-      s.camPitch = THREE.MathUtils.clamp(s.camPitch - inp.lookY / scopeState.zoom, -1.35, 0.35)
+      s.camPitch = THREE.MathUtils.clamp(s.camPitch - inp.lookY * lookScale, -1.35, 0.35)
       // LB / RB switch tabs on a start card, and aiming a tool that tilts (rocks) borrows the wheel / bumpers: don't zoom then.
       if (!useActivityHud.getState().briefing && !(aimState.tool?.tilt && aimState.aiming)) s.camDist = THREE.MathUtils.clamp(s.camDist * Math.pow(1.15, inp.zoom), 1.6, 18)
     }
@@ -989,11 +992,13 @@ export function Player({ hm }: { hm: Heightmap }) {
       if (s.snapCamera) s.camTarget.copy(target)
       else s.camTarget.lerp(target, 1 - Math.exp(-dt * 14))
       // Spherical offset behind the character.
-      const cp = Math.cos(s.camPitch)
-      const oy = s.camYaw + playerCamera.orbit
+      // (A scope's held-aim sway rides on top of where you point: ScopeView.)
+      const pitch = s.camPitch + scopeState.swayPitch
+      const cp = Math.cos(pitch)
+      const oy = s.camYaw + playerCamera.orbit + scopeState.swayYaw
       const off = showcase
         ? new THREE.Vector3(Math.sin(s.facing + 0.6), 0.3, Math.cos(s.facing + 0.6)).normalize()
-        : new THREE.Vector3(Math.sin(oy) * cp, -Math.sin(s.camPitch), Math.cos(oy) * cp)
+        : new THREE.Vector3(Math.sin(oy) * cp, -Math.sin(pitch), Math.cos(oy) * cp)
       let dist = showcase ? 2.1 : bouncingOn ? Math.max(s.camDist, 7) : swingRider.inFlight ? Math.max(s.camDist, 6) : aimingNow ? Math.min(s.camDist, 2.8) : s.camDist
       // Pull the camera in front of objects (walls, trunks, rocks) between it and the character.
       // The terrain is handled below by lifting the camera instead: pulling in against a

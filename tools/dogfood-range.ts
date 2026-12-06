@@ -124,6 +124,7 @@ function play(skill: Skill, level: HelperLevel, tool: 'slingshot' | 'blaster', s
   // How much of the drop the player still has to guess with the scope: Little lights the right
   // distance line, Big kid reads the distance and picks the line, Grown-up judges the distance.
   const guess = SCOPE_GUESS[level]
+  const swayLeft = HELPERS[level].sway * (skill.name === 'kid' ? 0.7 : skill.name === 'adult' ? 0.2 : 0)
   setHelperLevel(level)
   startActivity(RANGE_ID)
   const history: Snap[] = []
@@ -230,7 +231,9 @@ function play(skill: Skill, level: HelperLevel, tool: 'slingshot' | 'blaster', s
           const loft = (tl.loft ?? 0) * DEG
           look = rotate(dir, 0, -loft)
           if (releasing) {
-            look = rotate(look, aimSkill.deg * DEG * r.gauss(), (aimSkill.deg + aimSkill.guessDeg * guess) * DEG * r.gauss())
+            // Scope sway: kids shoot through it, adults hold their breath first.
+            const sw = swayLeft * r.gauss()
+            look = rotate(look, aimSkill.deg * DEG * r.gauss() + sw, (aimSkill.deg + aimSkill.guessDeg * guess) * DEG * r.gauss() + 0.75 * sw)
             shotKind = kindOf(target)
             byKind[shotKind] ??= { shots: 0, hits: 0 }
             byKind[shotKind].shots++

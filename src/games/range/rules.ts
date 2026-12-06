@@ -109,13 +109,14 @@ export const HELPER_ORDER: HelperLevel[] = ['little', 'big', 'grown']
 /**
  * How much the game helps; never the points. pad: extra hit radius (a near miss
  * still hits). rangefinder: the scope reads the distance under the crosshair;
- * nearest: it also lights the distance line to use. wind: strongest sideways push
- * on slingshot pellets in round 2 (m/s²).
+ * nearest: it also lights the distance line to use. sway: how far the scope drifts
+ * (radians; Shift / L3 steadies it). assist: a controller's look slows over targets.
+ * wind: strongest sideways push on slingshot pellets in round 2 (m/s²).
  */
-export const HELPERS: Record<HelperLevel, { name: string; pad: number; rangefinder: boolean; nearest: boolean; wind: number }> = {
-  little: { name: 'Little', pad: 0.35, rangefinder: true, nearest: true, wind: 0 },
-  big: { name: 'Big kid', pad: 0.15, rangefinder: true, nearest: false, wind: 0.6 },
-  grown: { name: 'Grown-up', pad: 0, rangefinder: false, nearest: false, wind: 1.4 },
+export const HELPERS: Record<HelperLevel, { name: string; pad: number; rangefinder: boolean; nearest: boolean; sway: number; assist: boolean; wind: number }> = {
+  little: { name: 'Little', pad: 0.35, rangefinder: true, nearest: true, sway: 0, assist: true, wind: 0 },
+  big: { name: 'Big kid', pad: 0.15, rangefinder: true, nearest: false, sway: 0.005, assist: true, wind: 0.6 },
+  grown: { name: 'Grown-up', pad: 0, rangefinder: false, nearest: false, sway: 0.01, assist: false, wind: 1.4 },
 }
 
 /**

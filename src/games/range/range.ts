@@ -38,6 +38,7 @@ export const RANGE_CONTROLS: GameControl[] = [
   { key: 'Right mouse', pad: 'LT', label: 'aim' },
   { key: 'Hold + let go', pad: 'Hold RT + let go', label: 'pull back, shoot' },
   { key: 'Click', pad: 'RT', label: 'blaster: fire' },
+  { key: 'Shift', pad: 'L3', label: 'hold steady' },
   { key: 'Q', pad: 'B', label: 'slingshot / blaster' },
 ]
 
@@ -173,8 +174,8 @@ function onShot(s: RangeSession, e: ProjectileEvent, p: Projectile) {
 }
 
 function makeTool(s: RangeSession): Tool {
-  const { rangefinder, nearest } = HELPERS[s.level]
-  const scope = { ...SCOPE, rangefinder, nearest }
+  const { rangefinder, nearest, sway, assist } = HELPERS[s.level]
+  const scope = { ...SCOPE, rangefinder, nearest, sway, assist }
   const onEvent = (e: ProjectileEvent, p: Projectile) => onShot(s, e, p)
   return s.tool === 'slingshot'
     ? { ...slingshot(onEvent), minSpeed: 14, speed: 34, chargeTime: 0.8, arc: false, scope }

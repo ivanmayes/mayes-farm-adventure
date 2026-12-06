@@ -16,7 +16,20 @@ import { hitFeel } from './fx'
 import { TEST_MODE } from '../debug/testHooks'
 
 /** Read by the player's camera: look speed is divided by this, so a zoomed scope isn't twitchy. */
-export const scopeState = { zoom: 1, on: false, range: null as number | null, lit: null as number | null }
+export const scopeState = {
+  zoom: 1, on: false, range: null as number | null, lit: null as number | null,
+  /** Set by the player each frame: Shift / L3 held. */
+  steadyHeld: false,
+  /** Added to the camera's yaw and pitch while scoped (the held-aim drift). */
+  swayYaw: 0, swayPitch: 0,
+  /** 0..1 of steady breath left; holding it too long leaves you shaky for a moment. */
+  breath: 1, shaky: 0,
+  /** A controller's look slows while this is set (crosshair over a target, assist on). */
+  slow: false,
+}
+
+/** Seconds a held breath lasts, and how long you're shaky after running out. */
+const BREATH = { hold: 3, shaky: 1.5, recover: 2.5 }
 
 const NS = 'http://www.w3.org/2000/svg'
 const MAX_MARKS = 8
@@ -53,10 +66,12 @@ export function ScopeView() {
       const label = el('text', { fill: INK, 'font-size': 13, 'font-family': 'system-ui, sans-serif', 'font-weight': 600, 'dominant-baseline': 'middle', 'paint-order': 'stroke', stroke: '#000', 'stroke-width': 3, 'stroke-opacity': 0.6 }, g)
       return { g, line, label }
     })
+    const breathBack = el('rect', { height: 4, rx: 2, fill: '#000', 'fill-opacity': 0.45 }, svg)
+    const breathBar = el('rect', { height: 4, rx: 2, fill: INK }, svg)
     // Hit marker: four short strokes around the crosshair, flashed on a hit.
     const hit = el('path', { stroke: INK, 'stroke-width': 3, 'stroke-linecap': 'round', fill: 'none', opacity: 0 }, svg)
     const range = el('text', { fill: INK, 'font-size': 18, 'font-family': 'system-ui, sans-serif', 'font-weight': 700, 'text-anchor': 'start', 'paint-order': 'stroke', stroke: '#000', 'stroke-width': 4, 'stroke-opacity': 0.6 }, svg)
-    return { svg, vignette, outside, ring, cross, dot, stem, marks, range, hit }
+    return { svg, vignette, outside, ring, cross, dot, stem, marks, range, hit, breathBack, breathBar }
   }, [])
 
   // ?test: the camera for scripts that line the reticle up on a target.
@@ -72,7 +87,7 @@ export function ScopeView() {
     return () => { ui.svg.remove() }
   }, [gl, ui])
 
-  const tmp = useMemo(() => ({ hits: hitFeel.n, big: hitFeel.big, flash: 0, flashBig: false, shots: aimState.shots, kick: 0, v: new THREE.Vector3(), dir: new THREE.Vector3() }), [])
+  const tmp = useMemo(() => ({ t: 0, hits: hitFeel.n, big: hitFeel.big, flash: 0, flashBig: false, shots: aimState.shots, kick: 0, v: new THREE.Vector3(), dir: new THREE.Vector3() }), [])
 
   useFrame((_, dt) => {
     const tool = aimState.tool
@@ -99,8 +114,29 @@ export function ScopeView() {
     }
     tmp.flash = Math.max(0, tmp.flash - dt)
 
+    // Held-aim sway: a slow figure-of-eight; a held breath calms it, running out of breath shakes it.
+    tmp.t += dt
+    const sway = on ? scope!.sway ?? 0 : 0
+    const holding = on && sway > 0 && scopeState.steadyHeld && scopeState.breath > 0 && scopeState.shaky <= 0
+    if (holding) {
+      scopeState.breath = Math.max(0, scopeState.breath - dt / BREATH.hold)
+      if (scopeState.breath === 0) scopeState.shaky = BREATH.shaky
+    } else {
+      scopeState.shaky = Math.max(0, scopeState.shaky - dt)
+      // Breath comes back once you let go.
+      if (!scopeState.steadyHeld) scopeState.breath = Math.min(1, scopeState.breath + dt / BREATH.recover)
+    }
+    const amp = sway * (holding ? 0.15 : scopeState.shaky > 0 ? 1.7 : 1)
+    const t = tmp.t
+    const wantYaw = amp * (Math.sin(t * 0.9) + 0.35 * Math.sin(t * 2.3 + 0.7))
+    const wantPitch = amp * 0.75 * (Math.sin(t * 1.3 + 1.1) + 0.3 * Math.sin(t * 3.1))
+    // Ease toward it, so steadying or putting the scope down never snaps the view.
+    const ease = 1 - Math.exp(-dt * 6)
+    scopeState.swayYaw += (wantYaw - scopeState.swayYaw) * ease
+    scopeState.swayPitch += (wantPitch - scopeState.swayPitch) * ease
+
     ui.svg.style.display = on ? 'block' : 'none'
-    if (!on) { scopeState.range = scopeState.lit = null; return }
+    if (!on) { scopeState.range = scopeState.lit = null; scopeState.slow = false; return }
 
     const w = gl.domElement.clientWidth, h = gl.domElement.clientHeight
     const cx = w / 2, cy = h / 2
@@ -111,6 +147,16 @@ export function ScopeView() {
     const g = 9
     ui.cross.setAttribute('d', `M${cx - R} ${cy}H${cx - g} M${cx + g} ${cy}H${cx + R} M${cx} ${cy - R}V${cy - g}`)
     ui.dot.setAttribute('cx', `${cx}`); ui.dot.setAttribute('cy', `${cy}`)
+    // Breath: a thin bar under the crosshair while there's sway to steady.
+    const showBreath = sway > 0 && (scopeState.breath < 1 || scopeState.steadyHeld)
+    ui.breathBack.setAttribute('display', showBreath ? '' : 'none')
+    ui.breathBar.setAttribute('display', showBreath ? '' : 'none')
+    if (showBreath) {
+      const bw = 70, by = cy + 46
+      ui.breathBack.setAttribute('x', `${cx - bw / 2}`); ui.breathBack.setAttribute('y', `${by}`); ui.breathBack.setAttribute('width', `${bw}`)
+      ui.breathBar.setAttribute('x', `${cx - bw / 2}`); ui.breathBar.setAttribute('y', `${by}`); ui.breathBar.setAttribute('width', `${bw * scopeState.breath}`)
+      ui.breathBar.setAttribute('fill', scopeState.shaky > 0 ? '#e0604a' : holding ? LIT : INK)
+    }
     const hr = tmp.flashBig ? 15 : 11, hl = tmp.flashBig ? 10 : 7
     ui.hit.setAttribute('d', [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => `M${cx + a * hr} ${cy + b * hr}l${a * hl} ${b * hl}`).join(''))
     ui.hit.setAttribute('stroke', tmp.flashBig ? LIT : INK)
@@ -118,10 +164,12 @@ export function ScopeView() {
 
     // Rangefinder: flat distance from the hand to what's under the crosshair.
     let range: number | null = null
-    if (scope!.rangefinder || scope!.nearest) {
+    scopeState.slow = false
+    if (scope!.rangefinder || scope!.nearest || scope!.assist) {
       camera.getWorldDirection(tmp.dir)
       const hit = probe(camera.position, tmp.dir, 120)
       if (hit) range = Math.hypot(hit.point.x - aimState.origin.x, hit.point.z - aimState.origin.z)
+      scopeState.slow = !!scope!.assist && !!hit?.target
     }
     scopeState.range = range
     let lit: number | null = null

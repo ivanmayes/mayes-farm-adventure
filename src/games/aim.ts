@@ -41,9 +41,11 @@ export interface Tool {
    * where the shot lands at each of `marks` (metres, flat distance from the hand). `rangefinder`
    * reads the distance to whatever is under the crosshair; `nearest` lights the mark closest to it.
    * Shots leave the hand aimed to cross the crosshair `zero` metres out (default 15), so the
-   * crosshair means something even though the hand isn't at the camera.
+   * crosshair means something even though the hand isn't at the camera. `sway` (radians) makes the
+   * view drift like a held aim; holding Shift / L3 steadies it for a few breaths. `assist` slows a
+   * controller's look while the crosshair is over a target.
    */
-  scope?: { zoom: number; marks: number[]; rangefinder?: boolean; nearest?: boolean; zero?: number }
+  scope?: { zoom: number; marks: number[]; rangefinder?: boolean; nearest?: boolean; zero?: number; sway?: number; assist?: boolean }
   /** The mouse wheel / LB-RB adjust something on the tool while aiming (rocks: the stone's tilt) instead of zooming the camera. */
   tilt?: boolean
   /** Clips on the mannequin while aiming and on firing (see scripts/build-mannequin.ts). */
