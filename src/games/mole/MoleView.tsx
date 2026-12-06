@@ -17,6 +17,8 @@ import { DeepDigView } from './DeepDigView'
 import { foundTreasures, TREASURES, type Treasure } from './deepDig'
 import { rumble } from '../../controls/rumble'
 import { loop } from '../../audio/sfx'
+import { playerRequests } from '../playerApi'
+import { moleJuice } from './moleJuice'
 
 /**
  * The playable mole in the scene: the den molehill (a mole peeks out of it),
@@ -156,6 +158,7 @@ export function MoleView({ hm }: { hm: Heightmap }) {
     // Dirt chunks flicked up behind a burrowing mole, and a burst on pops and dives.
     if (sim && showMole) {
       const fwdX = Math.sin(sim.heading), fwdZ = Math.cos(sim.heading)
+      spray.gold = moleJuice.frenzy > 0
       if (sim.under && sim.speed > 0.1) spray.emit(dt * (18 + sim.speed * 10), sim.x - fwdX * 0.15, sim.ground() + 0.03, sim.z - fwdZ * 0.15, -fwdX, -fwdZ, 1)
       const sn = c.seen
       if (mole.popAt !== sn.pop) { sn.pop = mole.popAt; spray.burst(14, sim.x, sim.ground() + 0.05, sim.z) }
@@ -177,6 +180,8 @@ export function MoleView({ hm }: { hm: Heightmap }) {
       if (mole.eatAt !== sn.eat) { sn.eat = mole.eatAt; rumble(mole.eatGold ? 0.4 : 0.1, mole.eatGold ? 0.7 : 0.35, mole.eatGold ? 220 : 70) }
       if (mole.swoopAt !== sn.swoop) { sn.swoop = mole.swoopAt; rumble(1, 0.6, 350) }
       if (mole.treasureAt !== sn.treasure) { sn.treasure = mole.treasureAt; rumble(0.3, 0.8, 400) }
+      // The shared kit's shake (juice.shake) goes to the player's camera, which is idle while you're the mole: play it here.
+      if (playerRequests.shake > 0.002) { shake = Math.max(shake, playerRequests.shake); playerRequests.shake *= Math.exp(-dt * 16) } else playerRequests.shake = 0
     }
 
     // The treasure shelf by the den shows what's been found.
@@ -251,6 +256,7 @@ export function MoleView({ hm }: { hm: Heightmap }) {
 }
 
 const dirtMat = new THREE.MeshLambertMaterial({ color: '#6e4b30', flatShading: true })
+const goldDirtMat = new THREE.MeshLambertMaterial({ color: '#e8b53a', emissive: '#5a3c00', flatShading: true })
 /** A molehill: a squashed lumpy dome, ~0.6 m across. */
 const hillGeo = (() => {
   const g = new THREE.SphereGeometry(0.3, 9, 5, 0, Math.PI * 2, 0, Math.PI / 2)
@@ -547,6 +553,9 @@ class DirtSpray {
   private readonly s = new THREE.Vector3()
   private readonly p = new THREE.Vector3()
   static readonly LIFE = 0.9
+
+  /** Dig Frenzy: the clods come out gold. */
+  set gold(on: boolean) { this.mesh.material = on ? goldDirtMat : dirtMat }
 
   constructor() {
     this.mesh = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(0.03, 0), dirtMat, DirtSpray.CAP)

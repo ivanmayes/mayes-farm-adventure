@@ -25,6 +25,9 @@ const { nearestInteractable } = await import('../src/games/interact.ts')
 const { activityState, tickActivities, openBriefing, confirmBriefing, setScore, cancelActivity, bestFor } = await import('../src/games/activities.ts')
 const { setMoleLevel, medalFor, TUNING } = await import('../src/games/mole/level.ts')
 const { WormField } = await import('../src/games/mole/worms.ts')
+const { moleJuice, onEat, onSwoop, onHawkMissed, tickMoleJuice, resetMoleJuice, FRENZY, MISSION_BONUS } = await import('../src/games/mole/moleJuice.ts')
+const { juiceState } = await import('../src/games/fx.ts')
+const { useActivityHud } = await import('../src/games/activities.ts')
 
 const meta = JSON.parse(readFileSync('public/terrain/meta.json', 'utf8'))
 const b = readFileSync('public/terrain/heights.bin')
@@ -165,6 +168,36 @@ check(field.flee(40, -442, TUNING.easy.shyRadius).length === 0, 'Easy: worms nev
 check(medalFor('easy', 9) === null && medalFor('easy', 10) === 'bronze' && medalFor('easy', 30) === 'gold' && medalFor('pro', 16) === 'silver', 'medals per level')
 check(res?.level === 'easy' && bestFor('worm-hunt', 'easy') === res?.value && bestFor('worm-hunt', 'pro') === null, 'Worm Hunt bests are kept per level')
 setMoleLevel('easy')
+
+// ---- Fun layer: streaks, Dig Frenzy, missions, close calls (moleJuice.ts) ----
+resetMoleJuice()
+const praised = juiceState.count.praise
+for (let i = 0; i < 4; i++) onEat(0, 0, 0, false, i)
+check(moleJuice.streak === 4 && moleJuice.frenzy === 0 && moleJuice.charge === 4, `worms in a row fill the frenzy meter (${moleJuice.charge}/${FRENZY.fill})`)
+onEat(0, 0, 0, false, 4)
+check(moleJuice.frenzy > 0 && moleJuice.frenzies === 1, 'the fifth worm in a row starts a Dig Frenzy')
+check(juiceState.count.praise > praised, 'streaks and the frenzy pop praise')
+check(tickMoleJuice(0.1, 4.1, { x: 0, y: 0, z: 0, digging: true }) === FRENZY.boost, `digging is faster in a frenzy (x${FRENZY.boost})`)
+for (let t = 4.2; t < 10.6; t += 0.1) tickMoleJuice(0.1, t, { x: 0, y: 0, z: 0, digging: false })
+check(moleJuice.frenzy <= 0 && tickMoleJuice(0.1, 10.7, { x: 0, y: 0, z: 0, digging: false }) === 1, 'the frenzy wears off after 5 s')
+check(moleJuice.streak === 0, `the streak breaks after ${FRENZY.gap} s with no worm`)
+onEat(0, 0, 0, true, 20); onEat(0, 0, 0, false, 21)
+onSwoop(0, 0, 0)
+check(moleJuice.streak === 0 && moleJuice.charge === 0, 'a hawk swoop breaks the streak')
+const before2 = juiceState.count.praise
+onHawkMissed(0, 0, 0, 0.3)
+const far = juiceState.count.praise
+onHawkMissed(0, 0, 0, 0.8)
+check(far === before2 && juiceState.count.praise === far + 1, '"Close call!" only when the hawk was nearly on you')
+setMoleLevel('easy')
+openBriefing('worm-hunt'); confirmBriefing()
+run(0.1)
+const chip = useActivityHud.getState().mission
+check(!!chip && chip.total > 0 && !!useActivityHud.getState().meter, `the Worm Hunt shows a mission chip ("${chip?.text}") and the frenzy meter`)
+cancelActivity()
+if (mole.active) leaveMole()
+check(useActivityHud.getState().mission === null && moleJuice.mission === null, 'the mission clears when the round ends')
+check(MISSION_BONUS > 0, `a finished mission is worth ${MISSION_BONUS} bonus worms`)
 
 // ---- Deep dig ----
 const d = new DeepDig(40, -440, 7, false)

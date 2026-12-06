@@ -220,13 +220,15 @@ export const sfx = {
     if (!c) return
     burst(c, c.currentTime, 'bandpass', 700, 300, 0.16, 0.05 * k + 0.02, 1.2)
   },
-  /** Mole: a worm slurped up (golden worms ring higher). */
-  slurp(gold = false) {
+  /** Mole: a worm slurped up (golden worms ring higher); pitch climbs with a streak. */
+  slurp(gold = false, pitch = 1) {
     const c = audio('slurp')
     if (!c) return
     const t = c.currentTime
-    tone(c, t, 'sine', 300, gold ? 1400 : 900, 0.18, 0.09, 0.005)
-    if (gold) tone(c, t + 0.12, 'triangle', 1400, 1800, 0.2, 0.06, 0.005)
+    tone(c, t, 'sine', 300 * pitch, (gold ? 1400 : 900) * pitch, 0.18, 0.09, 0.005)
+    // A little chime on top that climbs with the streak.
+    tone(c, t + 0.08, 'triangle', 1046 * pitch, 1046 * pitch, 0.22, 0.05, 0.004)
+    if (gold) tone(c, t + 0.12, 'triangle', 1400 * pitch, 1800 * pitch, 0.2, 0.06, 0.005)
   },
   /** Mole: nose meets a stone. */
   clink() {

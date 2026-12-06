@@ -6,6 +6,7 @@ import { sampleHeight } from '../../terrain/heightmap'
 import { mole } from './mole'
 import { CELL, COLS, ROWS, type DeepCell, type DeepDig } from './deepDig'
 import { animateMole, buildMole, useMoleModel } from './moleModel'
+import { juice } from '../fx'
 
 /** How far under the lowest ground nearby the slice is built, so nothing of the farm shows. */
 const BELOW = 30
@@ -63,7 +64,7 @@ export function DeepDigView({ hm }: { hm: Heightmap }) {
     parts.group.add(m)
     parts.mole = m
   }, [model, parts])
-  const st = useRef({ deep: null as DeepDig | null, x0: 0, y0: 0, z0: 0, t: 0, face: 1, last: { r: 0, c: 0 } })
+  const st = useRef({ deep: null as DeepDig | null, x0: 0, y0: 0, z0: 0, t: 0, face: 1, last: { r: 0, c: 0 }, treasureAt: mole.treasureAt })
   const tmp = useMemo(() => ({ m: new THREE.Matrix4(), c: new THREE.Color(), p: new THREE.Vector3(), q: new THREE.Quaternion(), e: new THREE.Euler(), s: new THREE.Vector3(1, 1, 1) }), [])
 
   useFrame((_, rawDt) => {
@@ -140,8 +141,14 @@ export function DeepDigView({ hm }: { hm: Heightmap }) {
     parts.worms.count = Math.min(16, deep.worms.length)
     parts.worms.instanceMatrix.needsUpdate = true
 
-    // The treasure twinkles until it's found.
+    // The treasure twinkles until it's found; then a burst of gold sparkles where it was.
     const t = deep.treasure
+    if (t && mole.treasureAt !== s.treasureAt) {
+      s.treasureAt = mole.treasureAt
+      const p = at(t.r, t.c, CELL / 2 + 0.1)
+      juice.sparkles(s.x0 + p.x, s.y0 + p.y, s.z0 + p.z, 24, '#ffe27a', 2.2)
+      juice.popup(s.x0 + p.x, s.y0 + p.y + 0.5, s.z0 + p.z, 'Treasure!', '', '#ffe27a')
+    }
     parts.treasure.visible = !!t && !deep.found
     if (t) {
       parts.treasure.position.copy(at(t.r, t.c, CELL / 2 + 0.08))
