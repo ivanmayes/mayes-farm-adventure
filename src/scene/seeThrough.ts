@@ -14,6 +14,8 @@ export const seeThrough = {
   from: { value: new THREE.Vector3() },
   to: { value: new THREE.Vector3() },
   radius: { value: 0 },
+  /** Tree shader programs compiled with the hole in them (tests check the patch really took). */
+  compiled: 0,
 }
 
 const patched = new WeakSet<THREE.Material>()
@@ -63,6 +65,7 @@ export function patchSeeThrough(mat: THREE.Material) {
           if (edge > noise) discard;
         }`,
       )
+    if (shader.fragmentShader.includes('uSeeRadius > 0.0') && shader.vertexShader.includes('vSeeWorld =')) seeThrough.compiled++
   }
   mat.customProgramCacheKey = () => `${key()}-seethrough`
   mat.needsUpdate = true

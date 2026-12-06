@@ -14,6 +14,7 @@ import { levelBuildingPads } from '../src/world/pads.ts'
 import { buildStaticColliders } from '../src/physics/colliders.ts'
 import { treeSpots } from '../src/scene/Trees.tsx'
 import { placeTrees } from '../src/scene/Forest.tsx'
+import { VEHICLE_GROUPS } from '../src/vehicles/sim.ts'
 import { bluffRocks } from '../src/scene/Bluffs.tsx'
 
 const mem = new Map<string, string>()
@@ -103,7 +104,7 @@ check(closest > 0.5 && sim.bumps > b1, `flying at a trunk: stops short of it (${
 
 // A parked vehicle: the drone hits vehicles too.
 const box = world.createRigidBody(R.RigidBodyDesc.fixed().setTranslation(openSpot.x, sampleHeight(hm, openSpot.x, openSpot.z) + 1, openSpot.z - 15))
-world.createCollider(R.ColliderDesc.cuboid(2, 1, 1).setCollisionGroups(0x0004 << 16 | 0x000f), box)
+world.createCollider(R.ColliderDesc.cuboid(2, 1, 1).setCollisionGroups(VEHICLE_GROUPS), box) // the real vehicle filter
 world.step()
 sim.place(openSpot.x, openSpot.z, 0, 0.8)
 const b2 = sim.bumps
@@ -269,6 +270,7 @@ const crowns = crownIndex(hm)
 const leafy = trees.find((tr) => tr.model < 5)!
 const h = 7 * leafy.scale
 check(crowns.inside(leafy.spot.x, leafy.spot.y + h * 0.68, leafy.spot.z) && !crowns.inside(leafy.spot.x, leafy.spot.y + h + 10, leafy.spot.z), 'crowns: inside a known crown, not 10 m above it')
+check(!crowns.inside(leafy.spot.x, leafy.spot.y + h * 0.68, leafy.spot.z, true), 'crowns: in winter a bare hardwood has no leaves to slow the drone')
 sim.place(leafy.spot.x + 12, leafy.spot.z, Math.PI / 2, h * 0.68 - 0.3) // facing west, at crown height
 let slowest = Infinity, hits = sim.leafHits
 fly(3, ctl({ moveY: 1 }), 'easy', () => { if (sim.inLeaves) slowest = Math.min(slowest, Math.hypot(sim.vel.x, sim.vel.z)) })

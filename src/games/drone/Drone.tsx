@@ -10,6 +10,9 @@ import { seeThrough } from '../../scene/seeThrough'
 import { sfx } from '../../audio/sfx'
 import { activeRun, shout } from '../activities'
 import { fx } from '../fx'
+import { registerInteractable } from '../interact'
+import { useTime } from '../../world/time'
+import { world as worldStore } from '../../world/store'
 import { DroneSim, aimDir, NO_CONTROLS, type DroneControls } from './sim'
 import { pilot } from './pilot'
 import { PAD, DRONE_COURSES } from './courses'
@@ -58,6 +61,7 @@ export function Drone({ hm }: { hm: Heightmap }) {
       bumps: sim.bumps,
       inLeaves: sim.inLeaves,
       cutout: seeThrough.radius.value,
+      seeThroughPrograms: seeThrough.compiled,
       landing: droneRun.landing,
       nextRing: droneRun.course ? droneRun.course.next : null,
     }
@@ -80,8 +84,16 @@ export function Drone({ hm }: { hm: Heightmap }) {
         return true
       },
       courses: DRONE_COURSES.map((c) => c.id),
+      /** Something to press E on at (x, z); returns how often it was used. */
+      bait: (x: number, z: number) => {
+        bait.off()
+        bait.uses = 0
+        bait.off = registerInteractable({ id: 'test:bait', x, z, radius: 3, label: () => 'bait', use: () => { bait.uses++ } })
+      },
+      baitUses: () => bait.uses,
     }
-    return () => { delete w.__drone }
+    const bait = { uses: 0, off: () => {} }
+    return () => { bait.off(); delete w.__drone }
   }, [sim, hm])
 
   // ---- Fly, before the games tick (-5) so ring crossings see this frame's move ----
@@ -93,6 +105,8 @@ export function Drone({ hm }: { hm: Heightmap }) {
       droneShooting.held = false
       return
     }
+    // Tour or free camera would take the camera while the sticks still fly the drone: not while piloting.
+    if (worldStore().mode !== 'walk') worldStore().setMode('walk')
     if (!s.wasActive) { s.wasActive = true; s.snap = true; s.pitch = -CHASE_PITCH; s.bumps = sim.bumps; s.leafHits = sim.leafHits }
     const inp = frameInput
     const a = inp.actions
@@ -103,6 +117,7 @@ export function Drone({ hm }: { hm: Heightmap }) {
     const c: DroneControls = running
       ? { moveX: inp.moveX, moveY: inp.moveY, turn: -inp.lookX, vertical: (inp.up ? 1 : 0) - (inp.down ? 1 : 0), boost: inp.sprint }
       : NO_CONTROLS
+    sim.winter = useTime.getState().season === 'winter'
     sim.step(dt, c, droneAssist())
     droneShooting.held = running && inp.fireHeld
     droneShooting.pitch = pilot.camera === 'fpv' ? s.pitch : s.pitch + CHASE_PITCH

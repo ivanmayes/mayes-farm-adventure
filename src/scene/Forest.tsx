@@ -35,6 +35,9 @@ const SYCAMORE = 'Sycamore'
 export const TREE_MODELS = [...BROADLEAF, ...BARE, ...CONIFER, SYCAMORE]
 /** Models that drop their leaves in winter. */
 const DECIDUOUS = new Set([...BROADLEAF, SYCAMORE].map((n) => TREE_MODELS.indexOf(n)))
+const indices = (names: string[]) => new Set(names.map((n) => TREE_MODELS.indexOf(n)))
+/** Model indices by kind, for code that needs to know where the leaves are (the drone's crown index). */
+export const TREE_KINDS = { bare: indices(BARE), conifer: indices(CONIFER), deciduous: DECIDUOUS }
 
 /** World size multiplier per model family (the kit's trees are ~7 m tall; Ozark oaks and cedars run 10-15 m). */
 const familyScale = (name: string) => (name.startsWith('Pine') ? 1.6 : name.startsWith('Dead') ? 1.5 : 1.7)

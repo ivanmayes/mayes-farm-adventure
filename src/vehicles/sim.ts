@@ -78,6 +78,8 @@ export function surfaceAt(x: number, z: number, groundY: number): Surface {
 interface Crumb { x: number; z: number; heading: number; t: number }
 
 const UP = new THREE.Vector3(0, 1, 0)
+/** Vehicle bodies hit the ground, the player, each other and the drone. */
+export const VEHICLE_GROUPS = groups(GROUP_VEHICLE, GROUP_WORLD | GROUP_PLAYER | GROUP_VEHICLE | GROUP_DRONE)
 /** Ground steeper than this under a wheel counts as bluff rock (CLAUDE.md: bluffs are barriers). */
 const BLUFF_DEG = 36
 
@@ -143,7 +145,7 @@ export class VehicleSim {
         ),
     )
     this.body = body
-    const g = groups(GROUP_VEHICLE, GROUP_WORLD | GROUP_PLAYER | GROUP_VEHICLE | GROUP_DRONE)
+    const g = VEHICLE_GROUPS
     for (const [cx, cy, cz, hx, hy, hz] of s.boxes) {
       this.colliders.push(world.createCollider(
         R.ColliderDesc.cuboid(hx, hy, hz).setTranslation(cx, cy, cz).setDensity(0).setFriction(0.6).setRestitution(0.05).setCollisionGroups(g),

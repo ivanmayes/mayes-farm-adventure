@@ -324,7 +324,8 @@ export function Player({ hm }: { hm: Heightmap }) {
     const active = world().mode === 'walk'
 
     // ---- Camera-relative movement intent ----
-    if (active) {
+    // While piloting, look and zoom belong to the drone camera.
+    if (active && !pilot.active) {
       s.camYaw -= inp.lookX
       // Up to ~20° below the head: further and the camera ends up in the ground looking up.
       s.camPitch = THREE.MathUtils.clamp(s.camPitch - inp.lookY, -1.35, 0.35)

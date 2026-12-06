@@ -16,7 +16,7 @@ import type { Heightmap } from '../../terrain/heightmap'
 import { sampleHeight } from '../../terrain/heightmap'
 import { GROUP_DRONE, GROUP_VEHICLE, GROUP_WORLD, groups } from '../../physics/colliders'
 import { treeSpots } from '../../scene/Trees'
-import { placeTrees, TREE_MODELS } from '../../scene/Forest'
+import { placeTrees, TREE_KINDS } from '../../scene/Forest'
 
 type Rapier = typeof RAPIER
 export type Assist = 'easy' | 'pro'
@@ -77,6 +77,8 @@ export class DroneSim {
   /** On the ground (resting, not just touching). */
   grounded = true
   inLeaves = false
+  /** Set each frame by Drone.tsx from the season: bare hardwoods have no leaves to slow it. */
+  winter = false
   /** Leaf entries so far (for the rustle). */
   leafHits = 0
   /** Too far from the pad: flying itself home. */
@@ -223,7 +225,7 @@ export class DroneSim {
 
     // Leaves.
     const wasIn = this.inLeaves
-    this.inLeaves = this.crowns.inside(this.pos.x, this.pos.y, this.pos.z)
+    this.inLeaves = this.crowns.inside(this.pos.x, this.pos.y, this.pos.z, this.winter)
     if (this.inLeaves && !wasIn) this.leafHits++
 
     // Body tilt for the model: lean into the motion.
@@ -241,14 +243,12 @@ const tmp = { fwd: new THREE.Vector3(), right: new THREE.Vector3(), want: new TH
 // Tree crowns: where the leaves are, roughly, for "in the leaves" (no colliders).
 
 export interface CrownIndex {
-  inside(x: number, y: number, z: number): boolean
+  /** In winter the hardwoods are drawn bare (Forest.tsx inSeason), so only conifers count. */
+  inside(x: number, y: number, z: number, winter?: boolean): boolean
 }
 
 const CELL = 20
 const crownCache = new WeakMap<Heightmap, CrownIndex>()
-/** Leafless kit trees. */
-const BARE = new Set(TREE_MODELS.map((n, i) => (n.startsWith('Dead') ? i : -1)).filter((i) => i >= 0))
-const CONIFER = new Set(TREE_MODELS.map((n, i) => (n.startsWith('Pine') ? i : -1)).filter((i) => i >= 0))
 
 /**
  * Each leafy tree's crown as an ellipsoid: the kit trees are ~7 m tall in model
@@ -257,27 +257,29 @@ const CONIFER = new Set(TREE_MODELS.map((n, i) => (n.startsWith('Pine') ? i : -1
 export function crownIndex(hm: Heightmap): CrownIndex {
   let idx = crownCache.get(hm)
   if (idx) return idx
-  type Crown = [cx: number, cy: number, cz: number, rh: number, rv: number]
+  type Crown = [cx: number, cy: number, cz: number, rh: number, rv: number, deciduous: boolean]
   const grid = new Map<number, Crown[]>()
   const EMPTY: Crown[] = []
   const key = (gx: number, gz: number) => (gx + 2048) * 4096 + (gz + 2048)
   for (const t of placeTrees(treeSpots(hm))) {
-    if (BARE.has(t.model)) continue
+    if (TREE_KINDS.bare.has(t.model)) continue
     const h = 7 * t.scale
-    const conifer = CONIFER.has(t.model)
+    const conifer = TREE_KINDS.conifer.has(t.model)
+    const deciduous = TREE_KINDS.deciduous.has(t.model)
     const crown: Crown = conifer
-      ? [t.spot.x, t.spot.y + h * 0.5, t.spot.z, h * 0.16, h * 0.4]
-      : [t.spot.x, t.spot.y + h * 0.68, t.spot.z, h * 0.24 * t.spread, h * 0.28]
+      ? [t.spot.x, t.spot.y + h * 0.5, t.spot.z, h * 0.16, h * 0.4, deciduous]
+      : [t.spot.x, t.spot.y + h * 0.68, t.spot.z, h * 0.24 * t.spread, h * 0.28, deciduous]
     const k = key(Math.floor(t.spot.x / CELL), Math.floor(t.spot.z / CELL))
     let cell = grid.get(k)
     if (!cell) grid.set(k, (cell = []))
     cell.push(crown)
   }
   idx = {
-    inside(x, y, z) {
+    inside(x, y, z, winter = false) {
       const gx = Math.floor(x / CELL), gz = Math.floor(z / CELL)
       for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
-        for (const [cx, cy, cz, rh, rv] of grid.get(key(gx + dx, gz + dz)) ?? EMPTY) {
+        for (const [cx, cy, cz, rh, rv, deciduous] of grid.get(key(gx + dx, gz + dz)) ?? EMPTY) {
+          if (winter && deciduous) continue
           const u = (x - cx) / rh, v = (y - cy) / rv, w = (z - cz) / rh
           if (u * u + v * v + w * w < 1) return true
         }

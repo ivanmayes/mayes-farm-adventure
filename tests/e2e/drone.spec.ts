@@ -2,7 +2,7 @@ import { test, expect, type Page } from '@playwright/test'
 import { openAt, advance, state } from './game'
 
 /** Haw's drone (src/games/drone): start card, take-off, cameras, quitting, and seeing it in the woods. */
-interface DroneState { piloting: boolean; position: [number, number, number]; aboveGround: number; camera: string; cutout: number; nextRing: number | null; inLeaves: boolean }
+interface DroneState { piloting: boolean; position: [number, number, number]; aboveGround: number; camera: string; assist: string; cutout: number; seeThroughPrograms: number; nextRing: number | null; inLeaves: boolean }
 interface Run { id: string; phase: string }
 const drone = async (page: Page) => (await state(page)).drone as DroneState
 const games = async (page: Page) => (await state(page)).games as { running: Run | null; registered: string[] }
@@ -72,8 +72,13 @@ test('Hay Field Hop: take off, fly at ring 1, switch cameras, R quits back by th
   expect((await drone(page)).camera).toBe('chase')
 
   // E is the drone's climb key: it must not switch Easy/Pro or poke anything at the pad.
+  // Put something usable right under the character: E still mustn't reach it.
+  const at = (await player(page)).position
+  await page.evaluate(([x, z]) => (window as unknown as { __drone: { bait: (x: number, z: number) => void } }).__drone.bait(x, z), [at[0], at[2]])
   await page.keyboard.press('KeyE')
   await advance(page, 200)
+  expect(await page.evaluate(() => (window as unknown as { __drone: { baitUses: () => number } }).__drone.baitUses())).toBe(0)
+  expect((await drone(page)).assist).toBe('easy')
   expect((await games(page)).running?.id).toBe('drone-hay')
 
   // R: game over, drone back on the pad, you stand just outside the start ring.
@@ -99,6 +104,8 @@ test('in the creek and bluff woods the drone and the next ring stay in view', as
     const d = await drone(page)
     expect(d.piloting).toBe(true)
     expect(d.cutout).toBeGreaterThan(0)
+    // The hole is really in the tree shaders, not just a number we set.
+    expect(d.seeThroughPrograms).toBeGreaterThan(0)
     expect(d.nextRing).toBe(ring)
     await page.screenshot({ path: `test-results/drone-${id.replace('drone-', '')}-ring${ring + 1}.png` })
     await page.keyboard.press('KeyR')
