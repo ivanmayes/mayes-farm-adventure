@@ -42,7 +42,8 @@
     "check:mole": "node tools/run-in-vite.mjs tools/check-mole.ts",
     "check:race": "node tools/run-in-vite.mjs tools/check-race.ts",
     "dogfood:animals": "node tools/run-in-vite.mjs tools/dogfood-animals.ts",
-    "check:whack": "node tools/run-in-vite.mjs tools/check-whack.ts"
+    "check:whack": "node tools/run-in-vite.mjs tools/check-whack.ts",
+    "check:eggs": "node tools/run-in-vite.mjs tools/check-eggs.ts"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "0.19.2",

@@ -15,6 +15,15 @@ export const SNAKE_URL = '/models/props/snake.glb'
 /** Metres of body per repeat of the skin texture (snake.py). */
 const SKIN_TILE = 0.25
 
+/**
+ * A game can stretch the snake and give it lumps (Egg Raid: swallowed eggs).
+ * `length` in metres; `bulges` are spots along the body, 0 at the head to 1 at the tail.
+ */
+export const snakeLook = { length: SNAKE_LENGTH, bulges: [] as number[] }
+/** How much fatter the body is at a lump (an egg about twice the neck's width). */
+const BULGE = 0.95
+const BULGE_W = 0.05
+
 export interface SnakeModel {
   mesh: THREE.Mesh
   /** head: where the head is (world), facing: radians (atan2(x, z)), moving speed, coiled. */
@@ -69,18 +78,27 @@ export function createSnake(model?: THREE.Object3D): SnakeModel {
   // The head's trail: newest first, a point every few centimetres.
   const trail: THREE.Vector3[] = []
   const STEP = 0.03
+  let uvLength = SNAKE_LENGTH
   let travelled = 0
   const pts = Array.from({ length: SEGS }, () => new THREE.Vector3())
   const tmp = { t: new THREE.Vector3(), n: new THREE.Vector3(), b: new THREE.Vector3(), up: new THREE.Vector3(0, 1, 0) }
 
   const reset = (head: THREE.Vector3, facing: number) => {
     trail.length = 0
-    for (let i = 0; i < SNAKE_LENGTH / STEP + 2; i++) trail.push(new THREE.Vector3(head.x - Math.sin(facing) * i * STEP, head.y, head.z - Math.cos(facing) * i * STEP))
+    for (let i = 0; i < snakeLook.length / STEP + 2; i++) trail.push(new THREE.Vector3(head.x - Math.sin(facing) * i * STEP, head.y, head.z - Math.cos(facing) * i * STEP))
   }
 
   return {
     mesh,
     update(head, facing, speed, coiled) {
+      const L = snakeLook.length
+      if (L !== uvLength) {
+        // Longer snake: the skin pattern keeps its size, so stretch the UVs, not the texture.
+        uvLength = L
+        for (let i = 0; i < SEGS; i++) for (let j = 0; j < RING; j++) uv[(i * RING + j) * 2 + 1] = ((i / (SEGS - 1)) * L) / SKIN_TILE
+        geo.attributes.uv.needsUpdate = true
+      }
+      const girth = 0.85 + 0.15 * (L / SNAKE_LENGTH)
       if (!trail.length) reset(head, facing)
       const last = trail[0]
       const d = last.distanceTo(head)
@@ -92,7 +110,7 @@ export function createSnake(model?: THREE.Object3D): SnakeModel {
         for (let i = 1; i <= n; i++) trail.unshift((trail.pop() ?? new THREE.Vector3()).copy(from).lerp(head, i / n))
         travelled += d
       } else trail[0].copy(head)
-      while (trail.length < SNAKE_LENGTH / STEP + 2) trail.push(trail[trail.length - 1].clone())
+      while (trail.length < L / STEP + 2) trail.push(trail[trail.length - 1].clone())
 
       // Spine points: along the trail, with a travelling side-to-side wave, or a coil.
       const wave = Math.min(1, speed / 1.5) * 0.09
@@ -104,7 +122,7 @@ export function createSnake(model?: THREE.Object3D): SnakeModel {
           pts[i].set(head.x + Math.sin(a) * r - Math.sin(facing) * 0.14, head.y + f * 0.02 + (1 - f) * 0.05, head.z + Math.cos(a) * r - Math.cos(facing) * 0.14)
           continue
         }
-        const ti = Math.min(trail.length - 1, (f * SNAKE_LENGTH) / STEP)
+        const ti = Math.min(trail.length - 1, (f * L) / STEP)
         const i0 = Math.floor(ti)
         const p = pts[i].copy(trail[i0]).lerp(trail[Math.min(trail.length - 1, i0 + 1)], ti - i0)
         const ahead = trail[Math.max(0, i0 - 1)], behind = trail[Math.min(trail.length - 1, i0 + 1)]
@@ -118,7 +136,9 @@ export function createSnake(model?: THREE.Object3D): SnakeModel {
       // Rings around each spine point; the tube is thickest a third of the way back.
       for (let i = 0; i < SEGS; i++) {
         const f = i / (SEGS - 1)
-        const r = 0.06 * Math.min(1, (f + 0.12) * 3) * (1 - f * 0.85) + 0.006
+        let lump = 0
+        for (const b of snakeLook.bulges) lump += Math.exp(-(((f - b) / BULGE_W) ** 2))
+        const r = (0.06 * Math.min(1, (f + 0.12) * 3) * (1 - f * 0.85) + 0.006) * girth * (1 + BULGE * Math.min(1.3, lump))
         const a = pts[Math.max(0, i - 1)], b = pts[Math.min(SEGS - 1, i + 1)]
         tmp.t.subVectors(a, b)
         if (tmp.t.lengthSq() < 1e-8) tmp.t.set(Math.sin(facing), 0, Math.cos(facing))
