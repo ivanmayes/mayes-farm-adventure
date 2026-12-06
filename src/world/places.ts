@@ -56,6 +56,8 @@ export const PLACES: Place[] = [
     blurb: 'A small pond in the south pasture.' },
   { id: 'east-pond', name: 'East pond', kind: 'water', icon: 'droplet', at: [397, 164], arrive: [365, 164, 270], discoverRadius: 45,
     blurb: 'A tree-ringed pond in the east pasture.' },
+  { id: 'big-pond', name: 'Big pond', kind: 'water', icon: 'droplet', at: [369, 505], arrive: [335, 505, 270], discoverRadius: 50,
+    blurb: 'The biggest pond on the farm, out in the south pasture.' },
   { id: 'south-hay', name: 'South hay field', kind: 'land', icon: 'wheat', at: [300, 230], discoverRadius: 70,
     blurb: 'Hay ground at the end of the hay track.' },
 

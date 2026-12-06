@@ -1,6 +1,7 @@
 import { useEffect, useMemo } from 'react'
 import { useGLTF } from '@react-three/drei'
 import * as THREE from 'three'
+import { makeRockMaterial } from './rockMaterial'
 import type { Heightmap } from '../terrain/heightmap'
 import { sampleHeight, slopeDegrees } from '../terrain/heightmap'
 import { layout, type Vec2 } from '../world/layout'
@@ -278,7 +279,7 @@ export function WoodsFloor({ hm }: { hm: Heightmap }) {
     bark.vertexColors = true
     bark.side = THREE.FrontSide
     const cut = new THREE.MeshStandardMaterial({ color: '#b39469', roughness: 0.9, flatShading: true })
-    const rock = new THREE.MeshStandardMaterial({ color: '#9c968a', roughness: 0.95, flatShading: true })
+    const rock = makeRockMaterial({ color: '#aaa498', moss: 0.75 })
     const vine = new THREE.MeshStandardMaterial({ map: vineTexture(), alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.9 })
     return { bark, cut, rock, vine }
   }, [models])

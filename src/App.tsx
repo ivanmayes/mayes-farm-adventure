@@ -11,9 +11,9 @@ import { treeSpots } from './scene/Trees'
 import { Animals } from './scene/Animals'
 import { Mist } from './scene/Mist'
 import { Props } from './scene/Props'
+import { FarmDetails } from './scene/FarmDetails'
 import { Fireflies } from './scene/Fireflies'
 import { Water } from './scene/Water'
-import { Paths } from './scene/Paths'
 import { Fences } from './scene/Fences'
 import { CreekDetails } from './scene/CreekDetails'
 import { WoodsFloor } from './scene/WoodsFloor'
@@ -74,7 +74,6 @@ function World({ hm }: { hm: Heightmap }) {
       <Terrain hm={hm} />
       <Bluffs hm={hm} />
       <Water hm={hm} />
-      <Paths hm={hm} />
       <Fences hm={hm} />
       <CreekDetails hm={hm} />
       <Fields hm={hm} />
@@ -85,6 +84,7 @@ function World({ hm }: { hm: Heightmap }) {
       <Ambience hm={hm} />
       <Animals hm={hm} />
       <Props hm={hm} />
+      <FarmDetails hm={hm} />
       <Mist hm={hm} />
       <Fireflies hm={hm} />
       <Buildings hm={hm} />

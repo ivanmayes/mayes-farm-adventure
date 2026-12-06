@@ -136,7 +136,7 @@ console.log('\n== pond ==')
 {
   const v = sims.truck!
   const p = getWater().ponds.find((p) => p.id === 'house-pond')!
-  v.place(p.center[0] + 40, p.center[1], Math.PI / 2) // east of it, facing west
+  v.place(p.center[0] - 40, p.center[1], -Math.PI / 2) // west of it (the open bank; trees line the east), facing east
   run(v, 1, {})
   run(v, 4, { throttle: 0.6 })
   v.rememberHere()
