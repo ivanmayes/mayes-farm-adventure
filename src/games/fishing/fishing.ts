@@ -101,6 +101,8 @@ export const fishing = {
   hudClock: 0,
   /** Where the player stood when casting: a respawn or fast travel away from it ends the line. */
   castFrom: { x: 0, z: 0 },
+  /** The pond whose rack the rod came from (its rack shows empty). */
+  rackFrom: 'house-pond',
 }
 
 function message(text: string, secs: number) {
@@ -205,8 +207,9 @@ export const rodTool: Tool = {
 
 export const rodHeld = () => heldTool() === rodTool
 
-export function takeRod() {
+export function takeRod(from = 'house-pond') {
   if (rodHeld()) return
+  fishing.rackFrom = from
   equipTool(rodTool)
   sfx.pickup()
   useFishingHud.setState({ rod: true })

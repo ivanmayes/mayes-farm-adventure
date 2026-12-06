@@ -11,7 +11,8 @@ import { useRapier } from '@react-three/rapier'
 import * as THREE from 'three'
 import type { Heightmap } from '../../terrain/heightmap'
 import { sampleHeight } from '../../terrain/heightmap'
-import { DOCK, MODE_SIGN, ROD_RACK, addDockCollider, dockTop } from '../../world/fishingSpot'
+import { DOCK, POND_SPOTS, addDockCollider, dockTop } from '../../world/fishingSpot'
+import type { PondSpot } from '../../world/fishingSpot'
 import { aimState } from '../aim'
 import { playerRequests } from '../playerApi'
 import { fishing, rodHeld, useFishingHud } from './fishing'
@@ -32,7 +33,7 @@ export function FishingView({ hm }: { hm: Heightmap }) {
   return (
     <>
       <Dock hm={hm} />
-      <RackAndSign hm={hm} />
+      {POND_SPOTS.map((spot) => <RackAndSign key={spot.pond} hm={hm} spot={spot} />)}
       <RodAndLine />
     </>
   )
@@ -104,32 +105,37 @@ function buildRod(): { root: THREE.Group; joints: THREE.Group[]; tip: THREE.Obje
   return { root, joints, tip }
 }
 
-/** The rack with a rod on it (empty while you hold it) and the mode sign, coloured by mode. */
-function RackAndSign({ hm }: { hm: Heightmap }) {
+/** A rack with a rod on it (empty while you hold the rod you took from it) and the mode sign, coloured by mode. */
+function RackAndSign({ hm, spot }: { hm: Heightmap; spot: PondSpot }) {
   const rackRod = useRef<THREE.Group>(null)
   const board = useRef<THREE.MeshStandardMaterial>(null)
+  // The rail runs along the bank; the sign's board faces the water.
+  const yaw = spot.facing + Math.PI / 2
   const parts = useMemo(() => {
     const g = new THREE.Group()
-    const ry = sampleHeight(hm, ROD_RACK.x, ROD_RACK.z)
+    g.position.set(spot.rack.x, sampleHeight(hm, spot.rack.x, spot.rack.z), spot.rack.z)
+    g.rotation.y = yaw
     for (const dz of [-0.6, 0.6]) {
       const post = new THREE.Mesh(new THREE.BoxGeometry(0.09, 1.3, 0.09), darkWood)
-      post.position.set(ROD_RACK.x, ry + 0.65, ROD_RACK.z + dz)
+      post.position.set(0, 0.65, dz)
       post.castShadow = true
       g.add(post)
     }
     const rail = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.08, 1.5), wood)
-    rail.position.set(ROD_RACK.x, ry + 1.15, ROD_RACK.z)
+    rail.position.set(0, 1.15, 0)
     g.add(rail)
-    const sy = sampleHeight(hm, MODE_SIGN.x, MODE_SIGN.z)
+    const s = new THREE.Group()
+    s.position.set(spot.sign.x, sampleHeight(hm, spot.sign.x, spot.sign.z), spot.sign.z)
+    s.rotation.y = yaw
     const post = new THREE.Mesh(new THREE.BoxGeometry(0.09, 1.4, 0.09), darkWood)
-    post.position.set(MODE_SIGN.x, sy + 0.7, MODE_SIGN.z)
-    g.add(post)
-    return { g, ry, sy }
-  }, [hm])
+    post.position.set(0, 0.7, 0)
+    s.add(post)
+    return { g, s }
+  }, [hm, spot, yaw])
   const rod = useMemo(() => buildRod().root, [])
   const shownMode = useRef<ModeId | null>(null)
   useFrame(() => {
-    if (rackRod.current) rackRod.current.visible = !rodHeld()
+    if (rackRod.current) rackRod.current.visible = !(rodHeld() && fishing.rackFrom === spot.pond)
     const mode = useFishingHud.getState().mode
     if (board.current && mode !== shownMode.current) {
       shownMode.current = mode
@@ -138,14 +144,17 @@ function RackAndSign({ hm }: { hm: Heightmap }) {
   })
   return (
     <>
-      <primitive object={parts.g} />
-      <group ref={rackRod} position={[ROD_RACK.x + 0.08, parts.ry + 0.05, ROD_RACK.z - 0.4]} rotation={[-1.25, 0, 0]}>
-        <primitive object={rod} />
-      </group>
-      <mesh position={[MODE_SIGN.x, parts.sy + 1.25, MODE_SIGN.z]} castShadow>
-        <boxGeometry args={[0.06, 0.45, 0.8]} />
-        <meshStandardMaterial ref={board} color={MODE_COLOUR.normal} roughness={0.8} />
-      </mesh>
+      <primitive object={parts.g}>
+        <group ref={rackRod} position={[0.08, 0.05, -0.4]} rotation={[-1.25, 0, 0]}>
+          <primitive object={rod} />
+        </group>
+      </primitive>
+      <primitive object={parts.s}>
+        <mesh position={[0, 1.25, 0]} castShadow>
+          <boxGeometry args={[0.06, 0.45, 0.8]} />
+          <meshStandardMaterial ref={board} color={MODE_COLOUR.normal} roughness={0.8} />
+        </mesh>
+      </primitive>
     </>
   )
 }

@@ -26,7 +26,7 @@ export async function checkSession({ R, world, hm, check, rng }: Ctx) {
   const { heldTool } = await import('../src/games/aim.ts')
   const { playerRequests } = await import('../src/games/playerApi.ts')
   const { frameInput } = await import('../src/controls/frameInput.ts')
-  const { DOCK, ROD_RACK, MODE_SIGN, DERBY_START, addDockCollider, dockTop } = await import('../src/world/fishingSpot.ts')
+  const { DOCK, ROD_RACK, MODE_SIGN, DERBY_START, POND_SPOTS, addDockCollider, dockTop } = await import('../src/world/fishingSpot.ts')
   const { registerFishing, DERBY_ID, DERBY_SECONDS } = await import('../src/games/fishing/derby.ts')
   const f = await import('../src/games/fishing/fishing.ts')
   const { MODES } = await import('../src/games/fishing/species.ts')
@@ -254,4 +254,35 @@ export async function checkSession({ R, world, hm, check, rng }: Ctx) {
   run(60, { ...none, reel: true }, () => !activityState().running)
   const last = catches[0]
   check(!activityState().running && !!last && activityState().lastResult?.value === (['boot', 'turtle'].includes(last.species) ? 0 : Math.round(last.length)), `landed in overtime and scored (${last?.species} ${last?.length} in -> ${activityState().lastResult?.value})`)
+
+  // ---- Every pond: its rack, its sign, and a fish from its bank ----
+  f.setFishingMode('helper')
+  for (const spot of POND_SPOTS) {
+    const pond = getWater().ponds.find((p) => p.id === spot.pond)
+    if (!pond) { check(false, `${spot.pond}: no such pond`); continue }
+    for (const [name, p] of [['rack', spot.rack], ['sign', spot.sign]] as const) {
+      const h = sampleHeight(hm, p.x, p.z) - pond.level
+      check(f.depthAt(p.x, p.z) === 0 && h > 0.1 && h < 3, `${spot.name}: ${name} on the dry bank (${h.toFixed(2)} m above the water)`)
+    }
+    const r = nearestInteractable(spot.rack.x, spot.rack.z)
+    check(r?.label === 'take a fishing rod', `${spot.name}: rack offers a rod ("${r?.label}")`)
+    r!.item.use()
+    check(f.rodHeld() && f.fishing.rackFrom === spot.pond, `${spot.name}: rod in hand`)
+    check(nearestInteractable(spot.sign.x, spot.sign.z)?.label.startsWith('fishing: '), `${spot.name}: mode sign`)
+    const dx = pond.center[0] - spot.rack.x, dz = pond.center[1] - spot.rack.z, d = Math.hypot(dx, dz)
+    at.x = spot.rack.x + (dx / d) * 1.5; at.z = spot.rack.z + (dz / d) * 1.5
+    f.fishing.at = { ...at }
+    const tx = spot.rack.x + (dx / d) * Math.min(d, 12), tz = spot.rack.z + (dz / d) * Math.min(d, 12)
+    f.castAt(tx, tz, { x: at.x, y: sampleHeight(hm, at.x, at.z) + 1.5, z: at.z })
+    run(3, none, () => s.state !== 'flying')
+    check(s.state === 'floating', `${spot.name}: the bobber floats (${s.state}, ${s.depth.toFixed(2)} m deep)`)
+    s.forceBite()
+    catches = []
+    run(0.6, { ...none, reel: true }, () => s.state === 'fight')
+    run(60, { ...none, reel: true }, () => s.state !== 'fight')
+    check(s.state === 'landed' && catches.length === 1, `${spot.name}: landed a ${catches[0]?.species} of ${catches[0]?.length} in`)
+    run(0.1)
+    nearestInteractable(spot.rack.x, spot.rack.z)!.item.use()
+    check(!f.rodHeld(), `${spot.name}: rod back on the rack`)
+  }
 }

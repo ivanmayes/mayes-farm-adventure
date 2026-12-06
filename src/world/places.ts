@@ -88,6 +88,21 @@ export const PLACES: Place[] = [
     blurb: 'Coming soon: bale the north hay field.', game: { status: 'soon' } },
   { id: 'fishing', name: 'Fishing', kind: 'game', icon: 'fish', at: [-314, -627], arrive: [-318, -627, 270], discoverRadius: 40,
     blurb: 'Rod rack and dock on the house pond. Fish any pond, or try the 3 minute derby.', game: { status: 'ready' } },
+  // A rod rack at every other pond (src/world/fishingSpot.ts POND_SPOTS).
+  { id: 'fishing-yard-pond', name: 'Fishing: Yard pond', kind: 'game', icon: 'fish', at: [-131.2, -590.6], arrive: [-133.1, -592.9, 220], discoverRadius: 30,
+    blurb: 'Rod rack on the bank. Take a rod and fish.', game: { status: 'ready' } },
+  { id: 'fishing-middle-pond', name: 'Fishing: Middle pond', kind: 'game', icon: 'fish', at: [19.1, 445.5], arrive: [21.4, 447.5, 49], discoverRadius: 30,
+    blurb: 'Rod rack on the bank. Take a rod and fish.', game: { status: 'ready' } },
+  { id: 'fishing-east-pond', name: 'Fishing: East pond', kind: 'game', icon: 'fish', at: [398.2, 152.5], arrive: [398.5, 149.5, 174], discoverRadius: 30,
+    blurb: 'Rod rack on the bank. Take a rod and fish.', game: { status: 'ready' } },
+  { id: 'fishing-big-pond', name: 'Fishing: Big pond', kind: 'game', icon: 'fish', at: [384.9, 515.3], arrive: [387.4, 516.9, 57], discoverRadius: 30,
+    blurb: 'Rod rack on the bank. Take a rod and fish.', game: { status: 'ready' } },
+  { id: 'fishing-west-pond', name: 'Fishing: West pond', kind: 'game', icon: 'fish', at: [-165.2, 637.8], arrive: [-167.5, 635.8, 229], discoverRadius: 30,
+    blurb: 'Rod rack on the bank. Take a rod and fish.', game: { status: 'ready' } },
+  { id: 'fishing-woods-pond', name: 'Fishing: Woods pond', kind: 'game', icon: 'fish', at: [393.1, 646.6], arrive: [392.9, 643.6, 184], discoverRadius: 30,
+    blurb: 'Rod rack on the bank. Take a rod and fish.', game: { status: 'ready' } },
+  { id: 'fishing-south-pond', name: 'Fishing: Neighbour\'s pond', kind: 'game', icon: 'fish', at: [-420.7, 949.4], arrive: [-423.2, 951.0, 303], discoverRadius: 30,
+    blurb: 'Rod rack on the bank. Take a rod and fish.', game: { status: 'ready' } },
   { id: 'climbing', name: 'Bluff climbing', kind: 'game', icon: 'mountain', at: [-236, 14], arrive: [-205, 14, 90], discoverRadius: 50, // PLACEHOLDER
     blurb: 'Coming soon: climb the west bluff.', game: { status: 'soon' } },
 ]
