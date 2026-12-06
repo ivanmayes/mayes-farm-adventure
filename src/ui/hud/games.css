@@ -189,6 +189,12 @@ button.minigame-key:hover {
   font-weight: 900;
 }
 
+.minigame-result-note {
+  margin-bottom: 4px;
+  font-size: 18px;
+  font-weight: 900;
+}
+
 .minigame-result-hint {
   margin-top: 8px;
   font-size: 13px;
@@ -415,7 +421,130 @@ button.minigame-key:hover {
   padding: 1px 0;
 }
 
+.fishing-journal-title {
+  color: var(--cream-soft);
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
 .fishing-journal-best {
   color: var(--cream-soft);
   font-weight: 600;
+}
+
+/* Grouped games (one ring, several modes): a tab per game, LB / RB or the arrow keys switch. */
+.minigame-card-tabs {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: -4px 0 12px;
+}
+.minigame-card-tabs .keycap {
+  min-width: 26px;
+  height: 22px;
+  font-size: 11px;
+}
+.hud .minigame-card-tab {
+  flex: 1;
+  padding: 6px 4px;
+  border: 0;
+  border-radius: 10px;
+  background: rgb(246 241 228 / 0.1);
+  color: var(--cream-soft);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 900;
+  cursor: pointer;
+}
+.hud .minigame-card-tab.is-on {
+  background: var(--gold);
+  color: var(--umber);
+}
+
+/* A setting X changes (Easy / Pro). */
+.hud .minigame-card-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  margin-top: 12px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 12px;
+  background: rgb(246 241 228 / 0.1);
+  color: var(--cream);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 800;
+  text-align: left;
+  cursor: pointer;
+}
+.minigame-card-option strong {
+  color: var(--gold-bright);
+}
+.minigame-card-option .keycap {
+  min-width: 22px;
+  height: 22px;
+  font-size: 12px;
+}
+
+/* The level after a game's name ("Bluff Line · Pro"). */
+.minigame-level {
+  font-weight: 800;
+  color: var(--cream-soft);
+}
+
+/* Score board on the start card: one best per difficulty, the level you'll play lit. X or the D-pad changes it. */
+.minigame-board h3 {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.minigame-board-keys {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.minigame-board-keys .keycap {
+  min-width: 20px;
+  height: 20px;
+  padding: 0 4px;
+  font-size: 11px;
+}
+.hud .minigame-board-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  margin-top: 4px;
+  padding: 7px 12px;
+  border: 0;
+  border-radius: 12px;
+  background: rgb(246 241 228 / 0.08);
+  color: var(--cream-soft);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 800;
+  text-align: left;
+  cursor: pointer;
+}
+.hud .minigame-board-row.is-on {
+  background: var(--gold);
+  color: var(--umber);
+}
+.minigame-board-best {
+  font-variant-numeric: tabular-nums;
+  font-weight: 900;
+}
+.minigame-board-row:not(.is-on) .minigame-board-best {
+  color: var(--cream);
+}
+.hud .minigame-board-row:focus-visible {
+  outline: 2px solid var(--gold-bright);
+  outline-offset: 2px;
 }

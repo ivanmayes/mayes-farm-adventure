@@ -1,6 +1,6 @@
 import { createNoise2D } from 'simplex-noise'
 import type { Heightmap } from './heightmap'
-import { sampleGround, sampleTreeCover } from './heightmap'
+import { sampleCreekBed, sampleGround, sampleTreeCover } from './heightmap'
 import { CREEK_TREE_FLOW, layout } from '../world/layout'
 import { distToPolyline, distToSegment, mulberry32, pointInPolygon, smoothstep } from '../world/geometry'
 
@@ -189,6 +189,15 @@ export function computeTerrainColors(hm: Heightmap): { colors: Uint8Array; surfa
         const hw = creekHalfWidth(creeks.flow[i])
         wet = 1 - smoothstep(hw * 0.8, hw * 2.5, cd)
         col = mix(col, hasAerial ? [1.05, 1, 0.92] : mud, wet * 0.7)
+      }
+      // The real creek bed and gravel bars, seen through the bare trees in the 2019 winter photo.
+      if (cd < 24) {
+        const cb = sampleCreekBed(hm, x, z)
+        const g = Math.min(1, Math.max(cb.bed, cb.bar * 1.2))
+        if (g > wet) {
+          col = mix(col, hasAerial ? [1.08, 1.04, 0.95] : mud, (g - wet) * 0.7)
+          wet = g
+        }
       }
       // Leaf litter under the trees, and on the wooded creek banks.
       const bank = cd < 14 ? 0.7 * (1 - smoothstep(6, 14, cd)) : 0

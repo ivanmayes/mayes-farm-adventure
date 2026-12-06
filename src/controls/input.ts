@@ -23,6 +23,12 @@ export type Action =
   | 'fire' // left click (pointer locked) / RT: throw, shoot, cast (src/games/aim.ts)
   | 'map' // full map on / off
   | 'seatDrop' // trampoline: land sitting (Q, pad B)
+  | 'tabPrev' // start card: previous tab (ArrowLeft, pad LB)
+  | 'tabNext' // start card: next tab (ArrowRight, pad RB)
+  | 'levelUp' // start card: harder level on the score board (ArrowDown, pad D-pad down)
+  | 'levelDown' // start card: easier level (ArrowUp, pad D-pad up)
+  | 'swingPump' // tree swing: pump (Space, pad RT)
+  | 'swingRelease' // tree swing: let go / kick (Enter, pad A)
   | `emote${number}`
 
 export interface InputFrame {
@@ -92,7 +98,12 @@ export function attachInput(canvas: HTMLCanvasElement) {
     }
     keys.add(e.code)
     switch (e.code) {
-      case 'Space': tapJump(gameNow()); break
+      case 'Space': tapJump(gameNow()); pending.add('swingPump'); break
+      case 'Enter': case 'NumpadEnter': pending.add('swingRelease'); break
+      case 'ArrowLeft': pending.add('tabPrev'); break
+      case 'ArrowRight': pending.add('tabNext'); break
+      case 'ArrowUp': pending.add('levelDown'); break
+      case 'ArrowDown': pending.add('levelUp'); break
       case 'KeyF': pending.add('toggleFly'); break
       case 'KeyZ': pending.add('toggleWalk'); break
       case 'KeyC': pending.add('toggleCrouch'); break
@@ -194,6 +205,11 @@ function firstPad(): Gamepad | null {
   return null
 }
 
+/** True when the last input came from a gamepad (for button hints). */
+export function lastInputWasPad() {
+  return usingPad
+}
+
 /** Name of the connected controller, for the HUD. Empty when none. */
 export function gamepadName() {
   return padName
@@ -249,9 +265,9 @@ export function readInput(dt: number): InputFrame {
 
   const pad = firstPad()
   if (s.uiBlocking) {
-    // Map open: the pad only closes it (Select or B); nothing moves underneath.
+    // Map open: it reads the pad itself (src/ui/hud/mapPad.ts); nothing moves underneath.
     const b = pad ? pad.buttons.map((x) => x.pressed) : []
-    if (pad && ((b[PAD.SELECT] && !prevButtons[PAD.SELECT]) || (b[PAD.B] && !prevButtons[PAD.B]))) f.actions.add('map')
+    if (pad && b.some(Boolean)) usingPad = true
     prevButtons = b
     return { ...f, moveX: 0, moveY: 0, lookX: 0, lookY: 0, up: false, down: false, sprint: false, zoom: 0, throttle: 0, brake: 0, steer: 0, handbrake: false }
   }
@@ -278,7 +294,7 @@ export function readInput(dt: number): InputFrame {
     // Tools: LT aims, RT fires (on foot; in a vehicle they're the pedals).
     if (lt > 0.4) f.aim = true
     if (rt > 0.4) f.fireHeld = true
-    if (rt > 0.4 && !prevButtons[PAD.RT]) f.actions.add('fire')
+    if (rt > 0.4 && !prevButtons[PAD.RT]) { f.actions.add('fire'); f.actions.add('swingPump') }
     // Right stick: ~3 rad/s at full tilt, with a curve for fine aiming.
     const curve = (v: number) => Math.sign(v) * v * v
     f.lookX += curve(rx) * 3.2 * dt
@@ -288,7 +304,9 @@ export function readInput(dt: number): InputFrame {
     if (b[PAD.L3] || b[PAD.LT] || (pad.buttons[PAD.LT]?.value ?? 0) > 0.4) f.sprint = true
     if (b[PAD.LB]) f.zoom -= dt * 8
     if (b[PAD.RB]) f.zoom += dt * 8
-    if (pressed(PAD.A)) tapJumpInto(f)
+    if (pressed(PAD.A)) { tapJumpInto(f); f.actions.add('swingRelease') }
+    if (pressed(PAD.LB)) f.actions.add('tabPrev')
+    if (pressed(PAD.RB)) f.actions.add('tabNext')
     // Y gets in and out of vehicles next to you, and toggles flying anywhere else.
     if (pressed(PAD.Y)) { f.actions.add('interact'); f.actions.add('toggleFly') }
     if (pressed(PAD.X)) { f.actions.add('toggleCrouch'); f.actions.add('driveMode') }
@@ -296,7 +314,8 @@ export function readInput(dt: number): InputFrame {
     if (pressed(PAD.R3)) f.actions.add('toggleWalk')
     if (pressed(PAD.START)) f.actions.add('reset')
     if (pressed(PAD.SELECT)) f.actions.add('map')
-    if (pressed(PAD.UP)) f.actions.add('emote1')
+    if (pressed(PAD.UP)) { f.actions.add('emote1'); f.actions.add('levelDown') }
+    if (pressed(PAD.DOWN)) f.actions.add('levelUp')
     if (pressed(PAD.LEFT)) f.actions.add('emote2')
     if (pressed(PAD.RIGHT)) f.actions.add('emote3')
     prevButtons = b

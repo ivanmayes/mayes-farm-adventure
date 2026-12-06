@@ -1,10 +1,14 @@
 import type { Heightmap } from '../../terrain/heightmap'
+import { sampleCreekBed, sampleGround } from '../../terrain/heightmap'
 import { layout, CREEK_WATER_FLOW, type Vec2 } from '../../world/layout'
 
 /**
  * The farm map, painted once from the survey data like a hand-tinted topo sheet:
  * hillshaded ground, woods from the aerial tree cover, bluff rock, contour lines
  * every 5 m (bold every 25 m), creeks, ponds, roads, buildings and the property line.
+ * The open ground takes its light and dark from the sharp aerial (grazed vs rank grass,
+ * bare patches), the creek bed and gravel bars come from the 2019 winter photo, and
+ * buildings are drawn at their traced footprint and roof colour.
  * Everything outside the property is washed back so the farm reads first.
  *
  * One canvas, north up, covering the whole terrain tile. The minimap and the
@@ -40,6 +44,8 @@ const C = {
   roof: [168, 58, 40],
   roofGrey: [118, 112, 104],
   boundary: '#e8b04a',
+  bare: [196, 170, 128],
+  gravelBar: [214, 206, 184],
 }
 
 let cached: { hm: Heightmap; art: MapArt } | null = null
@@ -131,6 +137,19 @@ function paint(hm: Heightmap): MapArt {
   }
   const smooth = (a: number, b: number, x: number) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t) }
 
+  // The sharp aerial's open-ground brightness, as a ratio to its average over the property's open ground.
+  const gs = [0, 0, 0, 0]
+  let gMean = 0
+  {
+    let sum = 0, n = 0
+    for (let k = 0; k < 4000; k++) {
+      const x = ((k % 64) / 64 - 0.5) * sizeX, z = (Math.floor(k / 64) / 64 - 0.5) * sizeZ
+      if (!inPolygon(x, z, layout.boundary) || treeAt(x, z) > 0.3 || !sampleGround(hm, x, z, gs)) continue
+      sum += gs[0] * 0.3 + gs[1] * 0.59 + gs[2] * 0.11; n++
+    }
+    gMean = n ? sum / n : 0
+  }
+
   const canvas = document.createElement('canvas')
   canvas.width = canvas.height = N
   const ctx = canvas.getContext('2d')!
@@ -164,6 +183,17 @@ function paint(hm: Heightmap): MapArt {
         g2 = C.pasture[1] + (C.pastureLight[1] - C.pasture[1]) * t
         b = C.pasture[2] + (C.pastureLight[2] - C.pasture[2]) * t
       }
+      if (gMean && sampleGround(hm, x, z, gs)) {
+        // Field pattern from the photo: lighter where grazed short or dry, darker where rank.
+        const ratio = Math.min(1.18, Math.max(0.82, (gs[0] * 0.3 + gs[1] * 0.59 + gs[2] * 0.11) / gMean))
+        r *= ratio; g2 *= ratio; b *= ratio
+        const bare = smooth(0.15, 0.6, gs[3]) * 0.8
+        r += (C.bare[0] - r) * bare; g2 += (C.bare[1] - g2) * bare; b += (C.bare[2] - b) * bare
+      }
+      // Creek bed and gravel bars seen through the bare trees in the 2019 winter photo.
+      const cb = sampleCreekBed(hm, x, z)
+      const bar = smooth(0.2, 0.5, cb.bar)
+      if (bar > 0) { r += (C.gravelBar[0] - r) * bar; g2 += (C.gravelBar[1] - g2) * bar; b += (C.gravelBar[2] - b) * bar }
       if (tree > 0) {
         const deep = smooth(0.5, 0.9, treeAt(x, z))
         const wr = C.woods[0] + (C.woodsDeep[0] - C.woods[0]) * deep
@@ -178,6 +208,10 @@ function paint(hm: Heightmap): MapArt {
       // Hillshade: 0.6 in full shadow, ~0.97 on flat ground, 1.12 facing the light.
       const k = 0.6 + 0.52 * shade
       r *= k; g2 *= k; b *= k
+
+      // Open water in the creek bed (drawn here, under the contours, so it follows the real channel).
+      const bed = smooth(0.25, 0.55, cb.bed)
+      if (bed > 0) { r += (C.water[0] - r) * bed; g2 += (C.water[1] - g2) * bed; b += (C.water[2] - b) * bed }
 
       // Contours: where the 5 m band changes against the pixel to the right or below.
       const band = Math.floor(e / CI)
@@ -280,17 +314,19 @@ function paint(hm: Heightmap): MapArt {
   // Buildings: footprints by kind, with a crisp edge.
   const FOOT: Record<string, [number, number]> = { farmhouse: [16, 11], barn: [24, 16], shed: [22, 13], coop: [7, 5], silo: [5, 5], grainBin: [6, 6], poleShed: [10, 6] }
   for (const b of layout.buildings) {
-    const [w, h] = FOOT[b.kind] ?? [10, 8]
+    // Traced footprint (local x by local z) where we have it, else the model's.
     const sc = b.scale ?? 1
+    const [fw, fh] = FOOT[b.kind] ?? [10, 8]
+    const [w, h] = b.size ?? [fw * sc, fh * sc]
     const [cx, cy] = toPx(...b.position)
     ctx.save()
     ctx.translate(cx, cy)
     ctx.rotate(-b.rotation)
-    ctx.fillStyle = b.kind === 'farmhouse' || b.kind === 'coop' ? `rgb(${C.roof})` : `rgb(${C.roofGrey})`
-    ctx.fillRect((-w * sc * s) / 2, (-h * sc * s) / 2, w * sc * s, h * sc * s)
+    ctx.fillStyle = b.roof ?? (b.kind === 'farmhouse' || b.kind === 'coop' ? `rgb(${C.roof})` : `rgb(${C.roofGrey})`)
+    ctx.fillRect((-w * s) / 2, (-h * s) / 2, w * s, h * s)
     ctx.strokeStyle = 'rgba(40, 24, 14, 0.8)'
     ctx.lineWidth = 1
-    ctx.strokeRect((-w * sc * s) / 2, (-h * sc * s) / 2, w * sc * s, h * sc * s)
+    ctx.strokeRect((-w * s) / 2, (-h * s) / 2, w * s, h * s)
     ctx.restore()
   }
 

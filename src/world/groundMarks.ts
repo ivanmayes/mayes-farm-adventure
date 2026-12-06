@@ -7,13 +7,15 @@
  *                  avoid the woods and steep ground, go through gates (fences
  *                  block them) and reuse existing trails, so trails merge the way
  *                  real ones do.
+ *   bare patches   bare soil seen in the sharp aerial (pond rims, gateways, loafing
+ *                  spots under shade trees), worn dirt like the trails.
  *   mud            around stock tanks, the feed bin, gates, pond drinking spots
  *                  and where a trail fords a creek.
  *
  * Pure data, no three.js. Call after prepareWater() and levelBuildingPads().
  */
 import type { Heightmap } from '../terrain/heightmap'
-import { sampleHeight, sampleTreeCover } from '../terrain/heightmap'
+import { sampleBare, sampleHeight, sampleTreeCover } from '../terrain/heightmap'
 import { layout, type Vec2 } from './layout'
 import { getWater } from './water'
 import { fenceLayout } from './fences'
@@ -38,6 +40,8 @@ export interface GroundMarks {
   /** Mud spots (centre, radius). */
   mud: { at: Vec2; r: number }[]
 }
+
+const smooth = (e0: number, e1: number, v: number) => { const t = Math.min(1, Math.max(0, (v - e0) / (e1 - e0))); return t * t * (3 - 2 * t) }
 
 let cached: { hm: Heightmap; marks: GroundMarks } | null = null
 
@@ -328,6 +332,22 @@ function build(hm: Heightmap): GroundMarks {
       const g = Math.floor((c * MARKS_RES) / STEP) + Math.floor((r * MARKS_RES) / STEP) * GW
       const u = Math.min(1, 0.55 + 0.15 * used[Math.min(g, used.length - 1)])
       data[i * 2] = Math.round(Math.min(1, wear[i] * u) * 255)
+    }
+  }
+  // Bare soil from the sharp aerial, out in the open (roads, yards and the woods floor have their own look).
+  if (hm.bare) {
+    for (let r = 0; r < depth; r++) {
+      for (let c = 0; c < width; c++) {
+        const x = x0 + (c + 0.5) * MARKS_RES, z = z0 + (r + 0.5) * MARKS_RES
+        const v = smooth(0.18, 0.5, sampleBare(hm, x, z))
+        if (v <= 0) continue
+        if ((sampleTreeCover(hm, x, z) ?? 0) > 0.45) continue
+        const p: Vec2 = [x, z]
+        if (layout.buildings.some((bd) => Math.hypot(x - bd.position[0], z - bd.position[1]) < 25)) continue
+        if (layout.paths.some((path) => distToPolyline(p, path.points) < path.width / 2 + 2)) continue
+        const i = (r * width + c) * 2
+        data[i] = Math.max(data[i], Math.round(v * 0.85 * 255))
+      }
     }
   }
   // Where a trail fords a creek: mud on both banks.

@@ -8,6 +8,8 @@ import { useHud, toggleMap, hud } from './hudStore'
 import { drawGoalPin, drawIcon, drawPlacePin, drawPlayer, fitCanvas, fmtDist, INK } from './draw'
 import { Icon } from './Icon'
 import { startTravel } from './travel'
+import { BTN, firstPad, heldNow, readPad } from './mapPad'
+import { lastInputWasPad } from '../../controls/input'
 
 const MIN_ZOOM = 0.4 // css px per metre
 const MAX_ZOOM = 4
@@ -17,6 +19,16 @@ const GROUPS: { title: string; test: (p: Place) => boolean }[] = [
   { title: 'Mini games', test: (p) => p.kind === 'game' },
   { title: 'Places', test: (p) => p.kind !== 'game' },
 ]
+/** The side panel's order, which the pad's bumpers and d-pad step through. */
+const LIST_ORDER = GROUPS.flatMap((g) => PLACES.filter(g.test))
+
+/** Centre of the map area left uncovered by the side panel (right) or, on phones, the bottom sheet. */
+const focusOf = (W: number, H: number): [number, number] => (W > 760 ? [(W - 352) / 2, H / 2] : [W / 2, H * 0.3])
+
+/** A controller button, drawn as a small round cap. */
+export function PadGlyph({ b }: { b: string }) {
+  return <kbd className={`pad-glyph pad-${b.toLowerCase()}`}>{b}</kbd>
+}
 
 /**
  * Full-screen map (Tab). Drag to pan, scroll or +/- to zoom, click a pin for
@@ -39,17 +51,27 @@ export function MapScreen() {
   const drag = useRef<{ id: number; x: number; y: number; moved: boolean } | null>(null)
   const art = useMemo(() => (hm ? getMapArt(hm) : null), [hm])
   const [legend, setLegend] = useState(false)
+  // Controller: show the crosshair and button hints while the pad is what you're using.
+  const [padMode, setPadMode] = useState(() => lastInputWasPad() && !!firstPad())
+  const [hovered, setHovered] = useState<string | null>(null)
+  const padRef = useRef(padMode)
+  const hoverRef = useRef<string | null>(null)
+  padRef.current = padMode
+  hoverRef.current = hovered
 
   const place = selected ? placeById(selected) : undefined
 
-  // Screen <-> world for the current view.
+  // Screen <-> world for the current view. The view centre is the middle of the
+  // part of the map the side panel doesn't cover; the pad's crosshair sits there.
   const toScreen = useCallback((x: number, z: number, W: number, H: number): [number, number] => {
     const v = view.current
-    return [W / 2 + (x - v.x) * v.zoom, H / 2 + (z - v.z) * v.zoom]
+    const [cx, cy] = focusOf(W, H)
+    return [cx + (x - v.x) * v.zoom, cy + (z - v.z) * v.zoom]
   }, [])
   const toWorld = useCallback((sx: number, sy: number, W: number, H: number): [number, number] => {
     const v = view.current
-    return [v.x + (sx - W / 2) / v.zoom, v.z + (sy - H / 2) / v.zoom]
+    const [cx, cy] = focusOf(W, H)
+    return [v.x + (sx - cx) / v.zoom, v.z + (sy - cy) / v.zoom]
   }, [])
 
   // Draw loop.
@@ -95,7 +117,7 @@ export function MapScreen() {
         const [sx, sy] = toScreen(p.at[0], p.at[1], W, H)
         if (sx < -30 || sy < -30 || sx > W + 30 || sy > H + 30) continue
         const isFound = h.found.includes(p.id)
-        const hi = p.id === selected || (tr?.kind === 'place' && tr.id === p.id)
+        const hi = p.id === selected || p.id === hoverRef.current || (tr?.kind === 'place' && tr.id === p.id)
         if (goalAt && Math.hypot(goalAt[0] - p.at[0], goalAt[1] - p.at[1]) < 1 && !hi) continue
         drawPlacePin(ctx, p, sx, sy, PIN_R, isFound, hi)
         if (isFound && (v.zoom > 2.4 || hi)) labels.push([p.name, sx, sy + PIN_R + 5, hi])
@@ -117,7 +139,7 @@ export function MapScreen() {
       // Scale bar, survey-sheet style, left of the side panel.
       const nice = [25, 50, 100, 200, 250, 500, 1000].find((m) => m * v.zoom >= 90) ?? 1000
       const len = nice * v.zoom
-      const bx = W > 760 ? W - 372 - len : 16, by = H - (W > 760 ? 34 : 16)
+      const bx = W > 760 ? W - 372 - len : 16, by = H - (W > 760 ? 76 : 16)
       ctx.fillStyle = 'rgba(246, 241, 228, 0.9)'
       ctx.beginPath()
       ctx.roundRect(bx - 10, by - 22, len + 20, 32, 8)
@@ -146,6 +168,35 @@ export function MapScreen() {
         ctx.fillStyle = hi ? INK.cream : INK.umber
         ctx.fillText(name, lx, ly + 10.5)
       }
+
+      // Pad crosshair at the view centre; it closes in when it's over a pin.
+      if (padRef.current) {
+        const [cx, cy] = focusOf(W, H)
+        const r = hoverRef.current ? PIN_R + 7 : 20
+        ctx.save()
+        ctx.shadowColor = 'rgba(20, 12, 4, 0.55)'
+        ctx.shadowBlur = 4
+        ctx.shadowOffsetY = 1
+        ctx.strokeStyle = INK.cream
+        ctx.lineWidth = 2.5
+        ctx.beginPath()
+        ctx.arc(cx, cy, r, 0, Math.PI * 2)
+        ctx.stroke()
+        ctx.lineWidth = 3
+        for (const [dx, dy] of [[0, -1], [1, 0], [0, 1], [-1, 0]]) {
+          ctx.beginPath()
+          ctx.moveTo(cx + dx * (r + 3), cy + dy * (r + 3))
+          ctx.lineTo(cx + dx * (r + 10), cy + dy * (r + 10))
+          ctx.stroke()
+        }
+        if (!hoverRef.current) {
+          ctx.beginPath()
+          ctx.arc(cx, cy, 2.5, 0, Math.PI * 2)
+          ctx.fillStyle = INK.cream
+          ctx.fill()
+        }
+        ctx.restore()
+      }
     }
     draw()
     return () => cancelAnimationFrame(raf)
@@ -155,13 +206,14 @@ export function MapScreen() {
     const c = canvas.current
     if (!c) return
     const W = c.clientWidth, H = c.clientHeight
-    const ax = sx ?? W / 2, ay = sy ?? H / 2
+    const [cx, cy] = focusOf(W, H)
+    const ax = sx ?? cx, ay = sy ?? cy
     const [wx, wz] = toWorld(ax, ay, W, H)
     const v = view.current
     v.zoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, v.zoom * factor))
     // Keep the world point under the cursor still.
-    v.x = wx - (ax - W / 2) / v.zoom
-    v.z = wz - (ay - H / 2) / v.zoom
+    v.x = wx - (ax - cx) / v.zoom
+    v.z = wz - (ay - cy) / v.zoom
   }
   const recentre = () => { view.current.x = nav.x; view.current.z = nav.z }
 
@@ -186,6 +238,7 @@ export function MapScreen() {
   // Keyboard while the map is open.
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
+      setPadMode(false)
       if (e.code === 'Tab' || e.code === 'Escape') { e.preventDefault(); toggleMap(false); return }
       if (e.code === 'Equal' || e.code === 'NumpadAdd') zoomAt(1.35)
       else if (e.code === 'Minus' || e.code === 'NumpadSubtract') zoomAt(1 / 1.35)
@@ -207,6 +260,7 @@ export function MapScreen() {
   }, [])
 
   const onPointerDown = (e: React.PointerEvent) => {
+    setPadMode(false)
     if (e.button !== 0) return
     ;(e.target as Element).setPointerCapture(e.pointerId)
     drag.current = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: false }
@@ -252,6 +306,100 @@ export function MapScreen() {
     view.current.zoom = Math.max(view.current.zoom, 1.4)
   }
 
+  // ---- Controller ----
+  // Left stick pans under a fixed crosshair (pins pull it in), triggers zoom,
+  // A picks a place and then fast travels, X marks it on the compass, Y drops a pin,
+  // LB / RB and the d-pad step through the list, R3 centres on you, B backs out.
+  const latest = useRef({ selected, found, tracked, select: (_p: Place) => {}, travel: (_p: Place) => {} })
+  latest.current = {
+    selected, found, tracked,
+    select: (p: Place) => select(p),
+    travel: (p: Place) => startTravel(p),
+  }
+  useEffect(() => {
+    const prev = heldNow()
+    let raf = 0
+    let last = performance.now()
+    const loop = (now: number) => {
+      raf = requestAnimationFrame(loop)
+      const dt = Math.min(0.05, (now - last) / 1000)
+      last = now
+      const f = readPad(prev)
+      const c = canvas.current
+      if (!f || !c) return
+      if (f.active && !padRef.current) setPadMode(true)
+      const v = view.current
+      const W = c.clientWidth, H = c.clientHeight
+      const L = latest.current
+
+      // Pan: screen pixels per second at full tilt, with a curve for fine moves.
+      const curve = (x: number) => Math.sign(x) * x * x
+      const PAN = 620
+      v.x += (curve(f.lx) * PAN * dt) / v.zoom
+      v.z += (curve(f.ly) * PAN * dt) / v.zoom
+      // Zoom: RT in, LT out, or the right stick.
+      const zin = f.rt - f.lt - f.ry
+      if (Math.abs(zin) > 0.05) zoomAt(Math.exp(zin * 1.8 * dt))
+
+      // Nearest pin to the crosshair; when the stick is easy, the view settles onto it.
+      const [cx, cy] = focusOf(W, H)
+      let best: Place | null = null
+      let bd = 34
+      for (const p of PLACES) {
+        const [px, py] = toScreen(p.at[0], p.at[1], W, H)
+        const d = Math.hypot(px - cx, py - cy)
+        if (d < bd) { bd = d; best = p }
+      }
+      if (best && Math.hypot(f.lx, f.ly) < 0.35) {
+        const k = 1 - Math.exp(-dt * 10)
+        v.x += (best.at[0] - v.x) * k
+        v.z += (best.at[1] - v.z) * k
+      }
+      const hid = best?.id ?? null
+      if (hid !== hoverRef.current) { hoverRef.current = hid; setHovered(hid) }
+
+      const P = f.pressed
+      const sel = L.selected ? placeById(L.selected) : undefined
+      if (P.has(BTN.START) || P.has(BTN.SELECT)) { toggleMap(false); return }
+      if (P.has(BTN.B)) {
+        if (sel) setSelected(null)
+        else toggleMap(false)
+        return
+      }
+      if (P.has(BTN.A)) {
+        if (best && best.id !== L.selected) L.select(best)
+        else if (sel && L.found.includes(sel.id)) { L.travel(sel); return }
+      }
+      if (P.has(BTN.X)) {
+        const p = sel ?? best
+        if (p) {
+          const on = L.tracked?.kind === 'place' && L.tracked.id === p.id
+          useHud.getState().track(on ? { kind: 'goal' } : { kind: 'place', id: p.id })
+        }
+      }
+      if (P.has(BTN.Y)) {
+        useHud.getState().track({ kind: 'pin', at: toWorld(cx, cy, W, H) })
+        setSelected(null)
+      }
+      if (P.has(BTN.R3) || P.has(BTN.L3)) recentre()
+      const step = (P.has(BTN.RB) || P.has(BTN.DOWN) ? 1 : 0) - (P.has(BTN.LB) || P.has(BTN.UP) ? 1 : 0)
+      if (step) {
+        const i = LIST_ORDER.findIndex((p) => p.id === (L.selected ?? hoverRef.current))
+        const next = LIST_ORDER[(i < 0 ? (step > 0 ? 0 : LIST_ORDER.length - 1) : (i + step + LIST_ORDER.length) % LIST_ORDER.length)]
+        L.select(next)
+      }
+    }
+    raf = requestAnimationFrame(loop)
+    return () => cancelAnimationFrame(raf)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  // Keep the chosen row in view when the pad steps through the list.
+  useEffect(() => {
+    if (!padMode || !selected) return
+    document.querySelector(`.map-row[data-id="${selected}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+  }, [selected, padMode])
+
   const goal = GOALS[0]
   const isFound = place ? found.includes(place.id) : false
   const isTracked = place && tracked?.kind === 'place' && tracked.id === place.id
@@ -295,7 +443,9 @@ export function MapScreen() {
           )}
         </section>
 
-        <p className="map-hint">Click a pin or a name for details. Double-click the ground to drop your own pin.</p>
+        <p className="map-hint">{padMode
+          ? 'Steer the crosshair onto a pin and press A. LB and RB step through this list.'
+          : 'Click a pin or a name for details. Double-click the ground to drop your own pin.'}</p>
 
         {GROUPS.map((g) => (
           <section key={g.title} className="map-list">
@@ -305,7 +455,7 @@ export function MapScreen() {
                 const f = found.includes(p.id)
                 return (
                   <li key={p.id}>
-                    <button className={`map-row ${selected === p.id ? 'on' : ''} ${f ? '' : 'locked'}`} onClick={() => select(p)}>
+                    <button data-id={p.id} className={`map-row ${selected === p.id ? 'on' : ''} ${f ? '' : 'locked'}`} onClick={() => select(p)}>
                       <span className="map-row-icon"><Icon name={f ? p.icon : 'lock'} size={16} /></span>
                       <span className="map-row-name">{p.name}</span>
                       {p.game?.status === 'soon' ? <span className="map-row-tag">soon</span>
@@ -332,10 +482,10 @@ export function MapScreen() {
             <p className="map-card-blurb">{isFound ? place.blurb : 'Not found yet. Go there once, then you can fast travel back any time.'}</p>
             <div className="map-card-actions">
               <button className="primary" disabled={!canTravel} onClick={() => place && startTravel(place)}>
-                <Icon name="zap" size={16} /> {driving ? 'Hop out and travel' : 'Fast travel'}
+                {padMode ? <PadGlyph b="A" /> : <Icon name="zap" size={16} />} {driving ? 'Hop out and travel' : 'Fast travel'}
               </button>
               <button onClick={() => track(isTracked ? { kind: 'goal' } : { kind: 'place', id: place.id })}>
-                {isTracked ? 'Stop marking' : 'Mark on compass'}
+                {padMode && <PadGlyph b="X" />}{isTracked ? 'Stop marking' : 'Mark on compass'}
               </button>
             </div>
           </section>
@@ -353,12 +503,24 @@ export function MapScreen() {
         </dl>
       )}
 
-      <footer className="map-keys" aria-hidden>
-        <span><kbd>Drag</kbd> move</span>
-        <span><kbd>Scroll</kbd> zoom</span>
-        <span><kbd>C</kbd> centre</span>
-        <span><kbd>Tab</kbd> close</span>
-      </footer>
+      {padMode ? (
+        <footer className="map-keys map-keys--pad" aria-hidden>
+          <span><kbd className="pad-glyph pad-stick">L</kbd> move</span>
+          <span><PadGlyph b="LT" /><PadGlyph b="RT" /> zoom</span>
+          <span><PadGlyph b="A" /> {place && found.includes(place.id) && hovered === place.id ? 'travel' : 'pick'}</span>
+          <span><PadGlyph b="X" /> mark</span>
+          <span><PadGlyph b="Y" /> pin</span>
+          <span><PadGlyph b="LB" /><PadGlyph b="RB" /> places</span>
+          <span><PadGlyph b="B" /> {place ? 'back' : 'close'}</span>
+        </footer>
+      ) : (
+        <footer className="map-keys" aria-hidden>
+          <span><kbd>Drag</kbd> move</span>
+          <span><kbd>Scroll</kbd> zoom</span>
+          <span><kbd>C</kbd> centre</span>
+          <span><kbd>Tab</kbd> close</span>
+        </footer>
+      )}
     </div>
   )
 }

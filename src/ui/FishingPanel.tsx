@@ -30,7 +30,8 @@ export function FishingPanel() {
       )}
       {message && <div className="fishing-message" role="status">{message}</div>}
       {!derby && h.state === 'idle' && (
-        <ul className="fishing-journal" aria-label="Fishing journal">
+        <ul className="fishing-journal" aria-label={`Fishing journal, ${MODES[h.mode].name}`}>
+          <li className="fishing-journal-title">Best sizes · {MODES[h.mode].name}</li>
           {SPECIES.map((s) => {
             const e = h.journal[s.id]
             return (

@@ -32,7 +32,7 @@ export type SessionEvent =
   | { type: 'nibble' }
   | { type: 'bite' }
   | { type: 'hooked' }
-  | { type: 'landed'; species: Species; length: number }
+  | { type: 'landed'; species: Species; length: number; mode: ModeId }
   | { type: 'end'; outcome: Outcome }
 
 export interface SessionDeps {
@@ -69,6 +69,8 @@ export class LineSession {
   species: Species | null = null
   length = 0
   fight: Fight | null = null
+  /** The mode the fish was hooked on (its catch goes in that mode's journal). */
+  mode: ModeId = 'normal'
   /** Direction from the rod out to where the bobber landed (unit, horizontal). */
   private dir = { x: 1, z: 0 }
 
@@ -160,7 +162,8 @@ export class LineSession {
         if (inp.reelIn) return this.end('reeledIn')
         if (inp.hook || (m.autoHook > 0 && this.t >= m.autoHook)) {
           const dist = Math.hypot(this.bobber.x - this.rod.x, this.bobber.z - this.rod.z)
-          this.fight = newFight(this.species!, this.length, this.deps.mode(), Math.max(dist, LAND_DISTANCE + 0.5), this.deps.rng)
+          this.mode = this.deps.mode()
+          this.fight = newFight(this.species!, this.length, this.mode, Math.max(dist, LAND_DISTANCE + 0.5), this.deps.rng)
           this.go('fight')
           this.deps.emit({ type: 'hooked' })
         } else if (this.t > m.hookWindow) this.end('stolen')
@@ -184,7 +187,7 @@ export class LineSession {
         this.bobber.z = z
         if (f.landed) {
           this.go('landed')
-          this.deps.emit({ type: 'landed', species: f.species, length: f.length })
+          this.deps.emit({ type: 'landed', species: f.species, length: f.length, mode: this.mode })
         }
         return
       }

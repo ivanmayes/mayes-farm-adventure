@@ -121,7 +121,7 @@ export async function checkSession({ R, world, hm, check, rng }: Ctx) {
   check(catches.length === 1 && catches[0].newBest, 'the catch event fires, first one is a new best')
   const j = f.useFishingHud.getState().journal
   check(j[catches[0].species]?.count === 1, 'the journal logs it')
-  check(JSON.parse(localStorage.getItem('farm-adventure:fishing:journal')!)[catches[0].species].count === 1, '...and keeps it in the browser')
+  check(JSON.parse(localStorage.getItem('farm-adventure:fishing:journal@normal')!)[catches[0].species].count === 1, '...and keeps it in the browser')
   check(f.fishing.held?.species.id === catches[0].species, 'the fish is held up')
   run(3, none, () => s.state === 'idle')
   check(s.state === 'idle' && heldTool()?.id === 'rod', 'after showing it, the rod is ready to cast again')
@@ -211,9 +211,10 @@ export async function checkSession({ R, world, hm, check, rng }: Ctx) {
   check(!!ring && ring.label.startsWith('start Pond derby'), `derby ring prompt "${ring?.label}"`)
   openBriefing(DERBY_ID)
   confirmBriefing()
-  check(f.rodHeld(), 'the derby hands you the rod')
+  check(!f.rodHeld(), 'no rod during the derby countdown')
   run(3.2)
   check(activityState().running?.phase === 'running', 'derby: countdown, then go')
+  check(f.rodHeld(), 'the derby hands you the rod at Go')
   catches = []
   castTo(-293, -627)
   run(3, none, () => s.state !== 'flying')
@@ -236,6 +237,7 @@ export async function checkSession({ R, world, hm, check, rng }: Ctx) {
   run(180, none, () => !activityState().running)
   check(!activityState().running && activityState().lastResult?.completed === true, 'the derby ends after 3 minutes')
   check(bestFor(DERBY_ID) === second, `the derby best is saved (${bestFor(DERBY_ID)} in, ${catches.length} catches, state ${s.state})`)
+  check(localStorage.getItem(`farm-adventure:best:${DERBY_ID}@${f.fishingMode()}`) !== null && localStorage.getItem(`farm-adventure:best:${DERBY_ID}@pro`) === null, `the derby best is kept per mode (${f.fishingMode()})`)
   check(!f.rodHeld(), 'the derby takes its rod back at the end')
 
   // Overtime: a fish hooked as the clock runs out still counts.

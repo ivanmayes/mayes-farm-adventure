@@ -22,7 +22,7 @@ import { launch, removeProjectile, type Projectile } from '../projectiles'
 import { emitGameEvent } from '../events'
 import { fx } from '../fx'
 import { freezePlayer, playClip, playerRequests } from '../playerApi'
-import { activeRun, type GameControl } from '../activities'
+import { activeRun, type Difficulty, type GameControl } from '../activities'
 import { frameInput } from '../../controls/frameInput'
 import { sfx } from '../../audio/sfx'
 import { MODES, MODE_ORDER, weightLb, type ModeId, type Species } from './species'
@@ -58,17 +58,25 @@ export interface FishingHud {
 }
 
 export const useFishingHud = create<FishingHud>(() => ({
-  rod: false, state: 'idle', mode: loadMode(), tension: 0, message: '', messageUntil: 0, journal: loadJournal(),
+  rod: false, state: 'idle', mode: loadMode(), tension: 0, message: '', messageUntil: 0, journal: loadJournal(loadMode()),
 }))
 
 const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now())
 
 export const DERBY_ID = 'fishing-derby'
 
+/** Helper / Normal / Pro as the derby's levels: one best per mode, the card and the sign change the same setting. */
+export const FISHING_DIFFICULTY: Difficulty = {
+  label: 'Fishing mode',
+  levels: MODE_ORDER.map((id) => ({ id, name: MODES[id].name })),
+  current: () => fishingMode(),
+  set: (id) => setFishingMode(id as ModeId),
+}
+
 export const fishingMode = () => useFishingHud.getState().mode
 export function setFishingMode(mode: ModeId) {
   storage()?.setItem(MODE_KEY, mode)
-  useFishingHud.setState({ mode })
+  useFishingHud.setState({ mode, journal: loadJournal(mode) })
 }
 export function cycleFishingMode(): ModeId {
   const next = MODE_ORDER[(MODE_ORDER.indexOf(fishingMode()) + 1) % MODE_ORDER.length]
@@ -118,9 +126,10 @@ function onSessionEvent(e: SessionEvent) {
       break
     case 'landed': {
       const weight = weightLb(e.species, e.length)
-      const journal = { ...useFishingHud.getState().journal }
-      const newBest = recordCatch(journal, e.species.id, e.length)
-      useFishingHud.setState({ journal })
+      const shown = useFishingHud.getState()
+      const journal = shown.mode === e.mode ? { ...shown.journal } : loadJournal(e.mode)
+      const newBest = recordCatch(journal, e.mode, e.species.id, e.length)
+      if (shown.mode === e.mode) useFishingHud.setState({ journal })
       fishing.held = { species: e.species, length: e.length }
       fx.splash(b.x, b.y, b.z, 0.5)
       playClip('PickUp_Table')
