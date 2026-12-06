@@ -4,9 +4,10 @@ import { Suspense, useEffect, useMemo } from 'react'
 import * as THREE from 'three'
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js'
 import { CHARACTERS, MANNEQUIN_URL, type CharacterDef } from '../player/characters'
-import { stylize } from '../player/characters/stylize'
+import { stylize, toonify } from '../player/characters/stylize'
 import { clipsFor } from '../player/characters/retarget'
-import { createHairSpring } from '../player/characters/hairSpring'
+import { createHairSpring, createSkirtSway } from '../player/characters/hairSpring'
+import { createBlink } from '../player/characters/blink'
 
 /**
  * All playable characters side by side, playing one mannequin clip. Open with ?characters.
@@ -20,11 +21,14 @@ function Character({ def, x, clip, t }: { def: CharacterDef; x: number; clip: st
   const model = useMemo(() => {
     const m = cloneSkinned(scene)
     if (def.painted) stylize(m)
+    if (def.toon && !new URLSearchParams(location.search).has('notoon')) toonify(m)
     return m
-  }, [scene, def.painted])
+  }, [scene, def.painted, def.toon])
   const animations = useMemo(() => clipsFor(def.ownSkeleton, mannequin, model), [def.ownSkeleton, mannequin, model])
   const mixer = useMemo(() => new THREE.AnimationMixer(model), [model])
   const hair = useMemo(() => createHairSpring(model), [model])
+  const blink = useMemo(() => createBlink(model), [model])
+  const skirt = useMemo(() => createSkirtSway(model), [model])
   const q = new URLSearchParams(location.search)
   const shake = Number(q.get('shake') ?? 0)
   useEffect(() => {
@@ -48,6 +52,10 @@ function Character({ def, x, clip, t }: { def: CharacterDef; x: number; clip: st
     // &shake=1 slides the character side to side, to watch the hair swing
     if (shake) model.position.x = Math.sin(performance.now() / 250) * 0.25 * shake
     if (t === null) hair.update(dt)
+    if (t === null) skirt.update(dt)
+    // &blink=1 holds the eyes shut
+    blink.hold(q.has('blink'))
+    blink.update(dt)
   })
   return <primitive object={model} position={[x, 0, 0]} scale={def.scale} />
 }
