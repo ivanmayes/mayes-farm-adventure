@@ -30,6 +30,13 @@ export interface CreekWater {
 
 /** Over this many metres from where a creek first holds water, it widens and fades in from nothing. */
 const WET_FADE = 40
+/**
+ * The water stands this much above the carved bed's rim, and its surface is drawn this many times
+ * wider than the carved bed, so it fills the creek's depression bank to bank wherever the ground is
+ * below it (the terrain itself clips the surface; Water.tsx softens the shore by depth).
+ */
+export const WATER_FILL = 0.4
+export const SURFACE_SPREAD = 2.6
 
 export interface WaterData {
   ponds: PondWater[]
@@ -97,6 +104,13 @@ export function prepareWater(hm: Heightmap) {
 
   carvePonds(hm, ponds)
   carveCreeks(hm, creeks)
+  // Ivan (2026-12-06): the water should fill most of the depression, not run as a ribbon down the middle.
+  for (const c of creeks) {
+    for (let i = 0; i < c.points.length; i++) {
+      c.levels[i] += WATER_FILL * c.fade[i]
+      c.halfWidths[i] *= 1 + (SURFACE_SPREAD - 1) * c.fade[i]
+    }
+  }
   data = { ponds, creeks }
 
   grid = new Map()

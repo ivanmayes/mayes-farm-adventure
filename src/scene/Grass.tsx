@@ -115,14 +115,6 @@ function grassTextures(hm: Heightmap) {
       }
     }
   }
-  const segStamp = (a: Vec2, b: Vec2, inner: number, outer: number) => {
-    const pad = outer + 1
-    stamp(Math.min(a[0], b[0]) - pad, Math.min(a[1], b[1]) - pad, Math.max(a[0], b[0]) + pad, Math.max(a[1], b[1]) + pad, (x, z) => {
-      const vx = b[0] - a[0], vz = b[1] - a[1]
-      const t = Math.max(0, Math.min(1, ((x - a[0]) * vx + (z - a[1]) * vz) / (vx * vx + vz * vz || 1)))
-      return smoothstep(inner, outer, Math.hypot(x - a[0] - vx * t, z - a[1] - vz * t))
-    })
-  }
   // Roads: the same distance field the terrain shader paints them from (world/roads.ts).
   const rf = roadField(hm)
   const span = EDGE_IN + EDGE_OUT
@@ -142,8 +134,20 @@ function grassTextures(hm: Heightmap) {
       cd[(hr * W + hc) * 4 + 3] *= k
     }
   }
+  // No grass under creek water: wherever the ground is below the surface (the surface ribbon is
+  // drawn wide and the banks clip it, so test depth rather than the ribbon's width).
   for (const c of getWater().creeks) {
-    for (let i = 0; i < c.points.length - 1; i++) segStamp(c.points[i], c.points[i + 1], c.halfWidths[i] * 0.9, c.halfWidths[i] + 1)
+    for (let i = 0; i < c.points.length - 1; i++) {
+      const a = c.points[i], b = c.points[i + 1]
+      const pad = Math.max(c.halfWidths[i], c.halfWidths[i + 1]) + 1
+      stamp(Math.min(a[0], b[0]) - pad, Math.min(a[1], b[1]) - pad, Math.max(a[0], b[0]) + pad, Math.max(a[1], b[1]) + pad, (x, z) => {
+        const vx = b[0] - a[0], vz = b[1] - a[1]
+        const t = Math.max(0, Math.min(1, ((x - a[0]) * vx + (z - a[1]) * vz) / (vx * vx + vz * vz || 1)))
+        if (Math.hypot(x - a[0] - vx * t, z - a[1] - vz * t) > pad) return 1
+        const level = c.levels[i] + (c.levels[i + 1] - c.levels[i]) * t
+        return smoothstep(-0.05, 0.35, groundUnder(hm, x, z) - level)
+      })
+    }
   }
   for (const p of layout.ponds) {
     const r = Math.max(p.radius[0], p.radius[1]) * 1.2
@@ -403,7 +407,6 @@ export function Grass({ hm }: { hm: Heightmap }) {
   const fwd = useMemo(() => new THREE.Vector3(), [])
   useFrame(({ camera }, dt) => {
     uniforms.uTime.value += Math.min(dt, 0.1)
-    ;(window as unknown as { __grass: unknown }).__grass = { near, hay, tex, uniforms }
     uniforms.uOrigin.value.set(Math.floor(camera.position.x / NEAR_CELL), Math.floor(camera.position.z / NEAR_CELL))
     camera.getWorldDirection(fwd)
     uniforms.uForward.value.set(fwd.x, fwd.z)

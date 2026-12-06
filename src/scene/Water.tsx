@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
-import type { Heightmap } from '../terrain/heightmap'
+import { sampleHeight, type Heightmap } from '../terrain/heightmap'
 import { getWater, type CreekWater } from '../world/water'
 
 /** Shared water material with a slow ripple so it doesn't look like glass. */
@@ -39,15 +39,17 @@ function useWaterMaterial(color: string, opacity = 0.85) {
 }
 
 /**
- * A ribbon of water following one creek (levels come from world/water.ts). It runs a little past
- * the water's edge so the shore can fade out softly over the bank, and carries per-vertex
- * attributes for the shader: across (-1..1 edge to edge), along (metres downstream), fade (head of
- * the creek) and the flow direction.
+ * A sheet of water following one creek (levels come from world/water.ts). It is drawn wider than
+ * the water and the banks clip it: each vertex carries the water depth over the (carved) ground,
+ * so the shader fades the shore out where the depth runs to zero, wherever that falls. Other
+ * attributes: across (-1..1 edge to edge), along (metres downstream), fade (head of the creek)
+ * and the flow direction.
  */
 const EDGE_OVERLAP = 1.25
-function creekGeometry(creek: CreekWater) {
+const ACROSS = 9
+function creekGeometry(hm: Heightmap, creek: CreekWater) {
   const pts = creek.points
-  const positions: number[] = [], across: number[] = [], along: number[] = [], fade: number[] = [], flow: number[] = []
+  const positions: number[] = [], across: number[] = [], along: number[] = [], fade: number[] = [], flow: number[] = [], depth: number[] = []
   const index: number[] = []
   let dist = 0
   for (let i = 0; i < pts.length; i++) {
@@ -60,17 +62,19 @@ function creekGeometry(creek: CreekWater) {
     const hw = creek.halfWidths[i] * EDGE_OVERLAP
     const [x, z] = pts[i]
     const level = creek.levels[i]
-    // Three across (edge, middle, edge) so the soft shore interpolates nicely.
-    for (const s of [-1, 0, 1]) {
-      positions.push(x + dz * hw * s, level, z - dx * hw * s)
+    for (let k = 0; k < ACROSS; k++) {
+      const s = (k / (ACROSS - 1)) * 2 - 1
+      const px = x + dz * hw * s, pz = z - dx * hw * s
+      positions.push(px, level, pz)
+      depth.push(level - sampleHeight(hm, px, pz))
       across.push(s)
       along.push(dist)
       fade.push(creek.fade[i])
       flow.push(dx, dz)
     }
     if (i > 0) {
-      const a = (i - 1) * 3
-      for (const k of [0, 1]) index.push(a + k, a + k + 3, a + k + 1, a + k + 1, a + k + 3, a + k + 4)
+      const a = (i - 1) * ACROSS
+      for (let k = 0; k < ACROSS - 1; k++) index.push(a + k, a + k + ACROSS, a + k + 1, a + k + 1, a + k + ACROSS, a + k + ACROSS + 1)
     }
   }
   const geo = new THREE.BufferGeometry()
@@ -79,6 +83,7 @@ function creekGeometry(creek: CreekWater) {
   geo.setAttribute('aAlong', new THREE.Float32BufferAttribute(along, 1))
   geo.setAttribute('aFade', new THREE.Float32BufferAttribute(fade, 1))
   geo.setAttribute('aFlow', new THREE.Float32BufferAttribute(flow, 2))
+  geo.setAttribute('aDepth', new THREE.Float32BufferAttribute(depth, 1))
   geo.setIndex(index)
   // Water always faces up, whatever the winding.
   const normals = new Float32Array(positions.length)
@@ -114,13 +119,13 @@ function useCreekMaterial() {
         .replace(
           '#include <common>',
           `#include <common>
-          attribute float aAcross; attribute float aAlong; attribute float aFade; attribute vec2 aFlow;
-          varying float vAcross; varying float vAlong; varying float vFade; varying vec2 vFlow; varying vec3 vWorldPos;`,
+          attribute float aAcross; attribute float aAlong; attribute float aFade; attribute vec2 aFlow; attribute float aDepth;
+          varying float vDepth; varying float vAcross; varying float vAlong; varying float vFade; varying vec2 vFlow; varying vec3 vWorldPos;`,
         )
         .replace(
           '#include <worldpos_vertex>',
           `#include <worldpos_vertex>
-          vAcross = aAcross; vAlong = aAlong; vFade = aFade; vFlow = aFlow;
+          vDepth = aDepth; vAcross = aAcross; vAlong = aAlong; vFade = aFade; vFlow = aFlow;
           vWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;`,
         )
       shader.fragmentShader = shader.fragmentShader
@@ -128,7 +133,7 @@ function useCreekMaterial() {
           '#include <common>',
           `#include <common>
           uniform float uTime;
-          varying float vAcross; varying float vAlong; varying float vFade; varying vec2 vFlow; varying vec3 vWorldPos;
+          varying float vDepth; varying float vAcross; varying float vAlong; varying float vFade; varying vec2 vFlow; varying vec3 vWorldPos;
           float wHash(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); }
           float wNoise(vec2 p) {
             vec2 i = floor(p), f = fract(p);
@@ -138,17 +143,18 @@ function useCreekMaterial() {
         )
         .replace(
           'vec4 diffuseColor = vec4( diffuse, opacity );',
-          `// Water's edge sits at |across| = 1 / EDGE_OVERLAP; fade from a little inside it to the ribbon edge.
+          `// The shore is wherever the depth over the ground runs out; the sheet's own edge only
+          // fades in case the bank there is lower than the water.
           float a = abs(vAcross);
-          float edge = 1.0 - smoothstep(${(0.8 / EDGE_OVERLAP).toFixed(3)}, 1.0, a);
-          float centre = 1.0 - smoothstep(0.0, ${(0.85 / EDGE_OVERLAP).toFixed(3)}, a);
+          float edge = smoothstep(0.0, 0.22, vDepth) * (1.0 - smoothstep(0.85, 1.0, a));
+          float centre = smoothstep(0.08, 0.7, vDepth);
           // Current: noise in a frame that moves downstream, faster mid-stream.
           vec2 side = vec2(-vFlow.y, vFlow.x);
           float speed = 0.35 + 0.5 * centre;
           vec2 q = vec2(vAlong - uTime * speed, dot(vWorldPos.xz, side));
           float n1 = wNoise(q * vec2(0.9, 1.6));
           float n2 = wNoise(q * vec2(2.3, 3.1) + 7.0);
-          float foam = smoothstep(0.62, 0.82, wNoise(q * vec2(0.6, 2.4) + 13.0)) * smoothstep(0.25, 0.75, a) * edge;
+          float foam = smoothstep(0.62, 0.82, wNoise(q * vec2(0.6, 2.4) + 13.0)) * (1.0 - smoothstep(0.06, 0.35, vDepth)) * edge;
           vec3 shallow = vec3(0.16, 0.15, 0.08);
           vec3 deep = vec3(0.025, 0.07, 0.055);
           vec3 waterCol = mix(shallow, deep, centre);
@@ -175,7 +181,7 @@ export function Water({ hm }: { hm: Heightmap }) {
   const pondWater = useWaterMaterial('#46707a', 0.7)
 
   // hm is only a dependency: water.ts has already computed levels from it.
-  const creeks = useMemo(() => (hm ? getWater().creeks.map(creekGeometry) : []), [hm])
+  const creeks = useMemo(() => (hm ? getWater().creeks.map((c) => creekGeometry(hm, c)) : []), [hm])
   const ponds = useMemo(() => (hm ? getWater().ponds : []), [hm])
 
   useFrame((_, dt) => {
