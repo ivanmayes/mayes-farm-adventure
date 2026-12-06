@@ -619,6 +619,21 @@ export function Player({ hm }: { hm: Heightmap }) {
       }
     }
 
+    // ---- A race: no flying, and it can put you straight into the vehicle you race (src/games/race/) ----
+    if (playerRequests.noFly) {
+      a.delete('toggleFly')
+      motor.flying = false
+    }
+    if (playerRequests.enter) {
+      const v = playerRequests.enter
+      playerRequests.enter = null
+      if (garage.driving !== v) {
+        if (garage.driving) exit(garage.driving)
+        enter(v)
+      }
+      a.delete('interact')
+    }
+
     // ---- Vehicles: get in / out (E, gamepad Y) ----
     if (a.has('interact')) {
       if (garage.driving) {
@@ -710,7 +725,7 @@ export function Player({ hm }: { hm: Heightmap }) {
       wishZ: frozen ? 0 : tmp.fwd.z * my + tmp.right.z * sideways,
       up: active && inp.up,
       down: active && inp.down,
-      sprint: active && inp.sprint,
+      sprint: active && (inp.sprint || playerRequests.autoSprint),
       jump: !frozen && a.has('jump') && !swingRider.inFlight,
       toggleFly: a.has('toggleFly'),
       analog: inp.gamepad,

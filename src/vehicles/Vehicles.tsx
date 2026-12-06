@@ -12,6 +12,7 @@ import { PARKED, SPECS } from './specs'
 import { NO_CONTROLS, VehicleSim, type DriveControls } from './sim'
 import { buildVehicleModel, type VehicleModel } from './models'
 import { garage } from './garage'
+import { activeRun } from '../games/activities'
 
 /**
  * The farm's vehicles: physics (src/vehicles/sim.ts), their models, the chase
@@ -100,7 +101,8 @@ export function Vehicles({ hm }: { hm: Heightmap }) {
       if (a.has('driveMode')) v.toggle4wd()
       if (a.has('toggleWalk')) v.toggleRange()
       if (a.has('lights')) lightsOn.current = !lightsOn.current
-      if (a.has('reset')) { v.recover(); c.snap = true }
+      // In a mini game R / Start quits it (Games.tsx); a race has its own "last gate" for getting unstuck.
+      if (a.has('reset') && !activeRun()) { v.recover(); c.snap = true }
     } else {
       controls.current = { ...NO_CONTROLS }
     }

@@ -81,8 +81,15 @@ export const PLACES: Place[] = [
   // West bank of the big pond (Ivan, 2026-12-06): throw east along its 40 m length. Spots in src/games/rocks/layout.ts.
   { id: 'rocks', name: 'Rock throwing', kind: 'game', icon: 'waves', at: [342, 505], arrive: [338, 505, 270], discoverRadius: 35,
     blurb: 'Skip flat stones, knock cans off, make big splashes.', game: { status: 'ready' } },
-  { id: 'race', name: 'Race start', kind: 'game', icon: 'timer', at: [40, -545], discoverRadius: 30, // PLACEHOLDER
-    blurb: 'Coming soon: time trial down the hay track.', game: { status: 'soon' } },
+  // Race time trials (src/games/race/): one start ring per course, a tab per ride on its card.
+  { id: 'race-dash', name: 'Hay Field Dash', kind: 'game', icon: 'timer', at: [-88, -383], arrive: [-90, -381, -50], discoverRadius: 30,
+    blurb: 'Race a lap of the hay field on foot, ATV, pickup or tractor.', game: { status: 'ready' } },
+  { id: 'race-creek', name: 'Creek Splash', kind: 'game', icon: 'timer', at: [-78, -397], arrive: [-76, -401, 156], discoverRadius: 30,
+    blurb: 'Race down the valley track, through the creek ford and back.', game: { status: 'ready' } },
+  { id: 'race-rally', name: 'Dirt Rally', kind: 'game', icon: 'timer', at: [143, 341], arrive: [139, 339, -116], discoverRadius: 40,
+    blurb: 'Two laps of jumps, bumps and bales in the big south pasture.', game: { status: 'ready' } },
+  { id: 'race-tour', name: 'Farm Tour race', kind: 'game', icon: 'timer', at: [-134, -533], arrive: [-138, -534, -108], discoverRadius: 30,
+    blurb: 'Race the whole farm, from the house to the south tip.', game: { status: 'ready' } },
   { id: 'drone', name: "Haw's drone pad", kind: 'game', icon: 'drone', at: [95, -455], arrive: [95, -443, 0], discoverRadius: 40,
     blurb: 'Fly the drone through the rings, down the creek and along the bluff, or pop balloons with foam darts.', game: { status: 'ready' } },
   { id: 'haying', name: 'Haying', kind: 'game', icon: 'tractor', at: [60, -480], discoverRadius: 40, // PLACEHOLDER

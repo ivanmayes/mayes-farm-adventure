@@ -30,6 +30,7 @@ export type Action =
   | 'levelDown' // start card: easier level (ArrowUp, pad D-pad up)
   | 'swingPump' // tree swing: pump (Space, pad RT)
   | 'swingRelease' // tree swing: let go / kick (Enter, pad A)
+  | 'lastGate' // race: back to the last gate you passed (Backspace, pad D-pad down)
   | `emote${number}`
 
 export interface InputFrame {
@@ -118,6 +119,7 @@ export function attachInput(canvas: HTMLCanvasElement) {
       case 'KeyL': pending.add('lights'); break
       case 'KeyQ': pending.add('seatDrop'); break
       case 'KeyB': pending.add('animalPicker'); break
+      case 'Backspace': pending.add('lastGate'); break
     }
     const digit = e.code.match(/^Digit([1-9])$/)
     if (digit) pending.add(`emote${Number(digit[1])}`)
@@ -316,10 +318,10 @@ export function readInput(dt: number): InputFrame {
     if (pressed(PAD.R3)) f.actions.add('toggleWalk')
     if (pressed(PAD.START)) f.actions.add('reset')
     if (pressed(PAD.SELECT)) f.actions.add('map')
-    // D-pad down: the animal picker, or a harder level on a start card (the player sorts out which;
+    // D-pad down: the animal picker, a harder level on a start card, or a race's last gate (the player sorts out which;
     // still "down" when flying).
     if (pressed(PAD.UP)) { f.actions.add('emote1'); f.actions.add('levelDown') }
-    if (pressed(PAD.DOWN)) { f.actions.add('animalPicker'); f.actions.add('levelUp') }
+    if (pressed(PAD.DOWN)) { f.actions.add('animalPicker'); f.actions.add('levelUp'); f.actions.add('lastGate') }
     if (pressed(PAD.LEFT)) f.actions.add('emote2')
     if (pressed(PAD.RIGHT)) f.actions.add('emote3')
     prevButtons = b

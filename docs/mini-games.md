@@ -16,6 +16,10 @@ level changes. Fishing (`src/games/fishing/`) keeps a pure
 model (`species.ts`, `fight.ts`, `session.ts`) ticked from `<Games/>`, with the derby as a thin activity on top. Garden Guard
 (`src/games/whack/`) is the smallest timed game with three levels: a pure seeded session (`rules.ts`) the
 headless check plays with a bot and a kid-speed player, and `layout.bare` to clear grass from a game's ground.
+The races (`src/games/race/`) use a group per course with a tab per *ride* (not per level), fetch a
+vehicle to the line with `playerRequests.enter`, switch off flying and sprint for you with
+`playerRequests.noFly` / `autoSprint`, and set medal times from a headless bot on the real physics
+(`tools/check-race.ts`).
 
 ## What every game gets for free
 

@@ -263,6 +263,29 @@ headless, with keyboard-and-mouse limits, lag and shaky timing (`--assist pro`, 
 writes a summary to `dogfood-runs/`. `npm run dogfood -- --game drone-hay` plays it in the browser
 with real keys and a clip (`tests/dogfood/drone.ts`; use the Mac, the cloud renderer crawls).
 
+### Race time trials
+
+Four courses traced on the 0.4 m aerial, each with one start ring: **Hay Field Dash** (305 m lap of
+the hay field, ring at (-88, -383)), **Creek Splash** (656 m down the valley track, through the real
+ford at (-122, -299) and back, ring at (-78, -397)), **Dirt Rally** (two laps of a 659 m dirt loop in
+the big south pasture with kicker ramps, washboard, rollers, a bale wall and an old cattle gate, ring
+at (143, 341)) and **Farm Tour** (2.1 km from the house to the south tip, ring at (-134, -533)). The
+card has a tab per ride (On foot, ATV, Pickup, Tractor; LB / RB) and Easy / Normal / Hard (X, D-pad),
+and every course x ride x level keeps its own best, medal and ghost. Starting fetches the ride to the
+line and puts you in it.
+
+| Keyboard | Controller | Race |
+| --- | --- | --- |
+| W / S, A / D | RT / LT, left stick | gas / brake, steer (on foot: run, always sprinting) |
+| Backspace | D-pad down | back to the last gate (free on Easy, +3 s on Normal, not on Hard) |
+| R | Start | quit |
+
+Gates are wide on Easy and tight on Hard. No flying and no fast travel during a race. Medals come from
+`npm run check:race`, whose bot races every course on every ride with the real vehicle and character
+physics (gold = bot x 1.12, silver x 1.2, bronze x 1.45). Code: `src/games/race/` (`courses.ts` lines
+and gates, `props.ts` rally pieces and colliders, `race.ts` the activities, `medals.ts`, `ghost.ts`,
+`RaceView.tsx`); `tests/e2e/race.spec.ts` in the browser.
+
 **Hay Bale Range** (`src/games/range/`, north of the big barn): two 60 s rounds with the slingshot
 (hold to pull, let go to shoot) or the foam blaster (click). Q (pad B) switches
 tool at the line. E at the Helper sign by the line cycles Little kid / Big kid / Grown-up (wider hit
