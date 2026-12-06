@@ -244,9 +244,8 @@ function makeBouncer(s: Session, game: string, trickPump: boolean): Bouncer {
         const stars = (seen.skyStars ?? []) as { x: number; y: number; z: number; got: boolean }[]
         const next = stars.find((st) => !st.got)
         if (!next) return null
-        const dx = next.x - MAT.x, dz = next.z - MAT.z, r = Math.hypot(dx, dz)
-        const k = r > 0.6 ? 0.6 / r : 1 // stand just inside the star's spot: the hips reach 0.9 m
-        return [MAT.x + dx * k, MAT.z + dz * k]
+        // Right under it: the reach is only 0.7 m across now, and only the lit star counts.
+        return [next.x, next.z]
       }
       let goal: [number, number] | null = null, gotSeen = -1, changedAt = 0
       return new Bouncer(s, () => null, {

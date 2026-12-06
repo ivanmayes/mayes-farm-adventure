@@ -107,6 +107,8 @@ export class PlayerMotor {
   /** Standing still on a mat after stopping, until you jump or crouch-walk off. */
   private matRest = false
   private jumpPressedAt = -10
+  /** Whether the last bounce already got its pump (early or late). */
+  lastPumped = false
 
   private readonly hm: Heightmap
 
@@ -152,7 +154,14 @@ export class PlayerMotor {
   step(dt: number, inp: MotorInput) {
     this.time += dt
     const M = MOVE
-    if (inp.jump) this.jumpPressedAt = this.time
+    if (inp.jump) {
+      this.jumpPressedAt = this.time
+      // A pump pressed a moment too late still pumps, once.
+      if (this.bouncing && !this.lastPumped && this.vel.y > 0 && this.time - this.lastBounceAt < BOUNCE.late) {
+        this.vel.y = this.bounceSpeed = Math.min(BOUNCE.max, this.vel.y + BOUNCE.kick)
+        this.lastPumped = true
+      }
+    }
 
     if (inp.toggleFly) {
       this.flying = !this.flying
@@ -300,6 +309,7 @@ export class PlayerMotor {
       } else if (!this.matRest) {
         const fall = Math.max(0, -this.vel.y)
         const pumped = this.time - this.jumpPressedAt < this.pumpWindow
+        this.lastPumped = pumped
         const { scale, speed } = this.landing
         this.vel.y = this.bounceSpeed = speed ?? Math.max(BOUNCE.min, bounceOff(fall, pumped) * scale)
         this.landing = PLAIN_LANDING

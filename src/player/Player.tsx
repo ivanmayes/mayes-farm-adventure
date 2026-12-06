@@ -239,6 +239,8 @@ export function Player({ hm }: { hm: Heightmap }) {
     /** Seconds left of the sit-down after a flop, and of windmilling arms after a wobble. */
     flopT: 0,
     wobbleT: 0,
+    /** Jump went down while falling (a pump): it doesn't tuck until it's let go. */
+    pumpHold: false,
     bounceHeight: 0,
     bestBounce: 0,
     seenBounces: 0,
@@ -457,11 +459,15 @@ export function Player({ hm }: { hm: Heightmap }) {
     const inAir = motor.bouncing && !motor.grounded
     // Sky stars needs steering in the air, so the stick moves you there instead of twisting.
     const steerInAir = skyStars.list.length > 0
+    if (!inp.up) s.pumpHold = false
     if (inAir) {
       // Jump on the way up starts a somersault (pull back for a back flip); Q / B lands you sitting.
       if (a.has('seatDrop')) startSeatDrop(s.air)
-      if (a.has('jump') && canStartFlip(s.air, motor.vel.y, motor.bounceSpeed)) startFlip(s.air, my < -0.3 ? -1 : 1, motor.vel.y)
-      stepTrick(s.air, dt, { tuck: active && inp.up, twist: !steerInAir && Math.abs(mx) > 0.5 ? Math.sign(mx) : 0 }, level)
+      if (a.has('jump') && canStartFlip(s.air, motor.vel.y, motor.bounceSpeed, motor.time - motor.lastBounceAt, motor.lastPumped)) startFlip(s.air, my < -0.3 ? -1 : 1, motor.vel.y)
+      // A press on the way down is a pump for the next bounce, not a tuck: holding it
+      // used to keep spinning you past upright (playtest: landings ~43 deg over).
+      if (a.has('jump') && motor.vel.y < 0) s.pumpHold = true
+      stepTrick(s.air, dt, { tuck: active && inp.up && !s.pumpHold, twist: !steerInAir && Math.abs(mx) > 0.5 ? Math.sign(mx) : 0 }, level)
       motor.landing = landingBounce(gradeLanding(s.air, level).grade)
     }
     // In the air on the mat, sideways on the stick twists instead of drifting.
