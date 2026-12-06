@@ -6,6 +6,7 @@ import { computeTerrainColors } from '../terrain/terrainColors'
 import { layout, type Vec2 } from '../world/layout'
 import { fieldDistance, fieldLocalToWorld, mulberry32, smoothstep } from '../world/geometry'
 import { getWater } from '../world/water'
+import { roadField, EDGE_IN, EDGE_OUT, TRACK_MAX, ROAD_RES } from '../world/roads'
 import { useTime } from '../world/time'
 import { registerGameState } from '../debug/testHooks'
 
@@ -122,8 +123,24 @@ function grassTextures(hm: Heightmap) {
       return smoothstep(inner, outer, Math.hypot(x - a[0] - vx * t, z - a[1] - vz * t))
     })
   }
-  for (const p of layout.paths) {
-    for (let i = 0; i < p.points.length - 1; i++) segStamp(p.points[i], p.points[i + 1], p.width / 2, p.width / 2 + 1.2)
+  // Roads: the same distance field the terrain shader paints them from (world/roads.ts).
+  const rf = roadField(hm)
+  const span = EDGE_IN + EDGE_OUT
+  for (let r = 0; r < rf.depth; r++) {
+    for (let c = 0; c < rf.width; c++) {
+      const o = (r * rf.width + c) * 4
+      const road = Math.min(rf.data[o], rf.data[o + 1])
+      const track = rf.data[o + 2]
+      if (road === 255 && track === 255) continue
+      // Signed distance past the road edge, and distance from the track's wheel ruts (±0.8 m).
+      const edge = (road / 255) * span - EDGE_IN
+      const rut = Math.abs((track / 255) * TRACK_MAX - 0.8)
+      const k = Math.min(smoothstep(0.2, 1.6, edge), track === 255 ? 1 : 0.3 + 0.7 * smoothstep(0.15, 0.6, rut))
+      const x = rf.x0 + c * ROAD_RES, z = rf.z0 + r * ROAD_RES
+      const hc = col(x), hr = row(z)
+      if (hc < 0 || hr < 0 || hc >= W || hr >= D) continue
+      cd[(hr * W + hc) * 4 + 3] *= k
+    }
   }
   for (const c of getWater().creeks) {
     for (let i = 0; i < c.points.length - 1; i++) segStamp(c.points[i], c.points[i + 1], c.halfWidths[i] * 0.9, c.halfWidths[i] + 1)

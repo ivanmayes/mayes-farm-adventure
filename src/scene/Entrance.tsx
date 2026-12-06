@@ -12,7 +12,7 @@ import type { Vec2 } from '../world/layout'
  */
 
 /** Centre of the arch (over the driveway cattle guard) and the drive's direction, atan2(dz, dx). */
-export const ENTRANCE = { at: [-333, -587] as Vec2, roadAngle: 0.12, halfSpan: 3.8, height: 5.6 }
+export const ENTRANCE = { at: [-333, -587] as Vec2, roadAngle: 0.12, halfSpan: 4.2, height: 6.4 }
 
 /** The two post positions (also used for colliders). */
 export function entrancePosts(): Vec2[] {
@@ -55,9 +55,19 @@ export function Entrance({ hm }: { hm: Heightmap }) {
       pipe(V(-S - 0.5, H), V(S + 0.5, H), 0.09),
       pipe(V(-S, H - 0.85), V(S, H - 0.85), 0.07),
     ]
-    // Spindles between the rails, and a pair of knee braces.
-    for (let x = -S + 0.45; x < S - 0.3; x += 0.45) parts.push(pipe(V(x, H - 0.85), V(x, H), 0.025))
-    parts.push(pipe(V(-S, H - 2.0), V(-S + 1.2, H - 0.85), 0.05), pipe(V(S, H - 2.0), V(S - 1.2, H - 0.85), 0.05))
+    // A cut-steel plate hung under the top rail on two short chains, spindles either side of it,
+    // and a pair of knee braces.
+    const plateW = S * 1.05
+    parts.push(new THREE.BoxGeometry(plateW, 0.55, 0.04).translate(0, H - 0.5, 0))
+    for (const x of [-plateW / 2 + 0.25, plateW / 2 - 0.25]) parts.push(pipe(V(x, H - 0.22), V(x, H), 0.012))
+    for (let x = -S + 0.45; x < S - 0.3; x += 0.45) if (Math.abs(x) > plateW / 2 + 0.1) parts.push(pipe(V(x, H - 0.85), V(x, H), 0.025))
+    parts.push(pipe(V(-S, H - 2.2), V(-S + 1.4, H - 0.85), 0.05), pipe(V(S, H - 2.2), V(S - 1.4, H - 0.85), 0.05))
+    // Pipe-rail wings angling out from each post toward the road, where the roadside fence takes over.
+    for (const [sx, gy] of [[-1, y0 - base], [1, y1 - base]] as const) {
+      const a = V(sx * S, gy), b = new THREE.Vector3(sx * (S + 3.2), gy, 2.2)
+      parts.push(pipe(new THREE.Vector3(b.x, gy - 0.3, b.z), new THREE.Vector3(b.x, gy + 1.5, b.z), 0.07))
+      for (const h of [0.55, 1.05, 1.45]) parts.push(pipe(a.clone().setY(gy + h), b.clone().setY(gy + h), 0.035))
+    }
     const geometry = mergeGeometries(parts.map((g) => g.toNonIndexed()))
     parts.forEach((g) => g.dispose())
     const mid: Vec2 = [(p0[0] + p1[0]) / 2, (p0[1] + p1[1]) / 2]

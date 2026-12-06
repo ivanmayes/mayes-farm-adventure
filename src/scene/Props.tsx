@@ -20,7 +20,7 @@ export const PROPS: { kind: 'tank' | 'feedBin' | 'baleRow' | 'mailbox'; at: Vec2
   { kind: 'tank', at: [70, -465] },
   { kind: 'feedBin', at: [118, -548] },
   { kind: 'baleRow', at: [172, -604], rotation: 0.1, count: 7 },
-  { kind: 'mailbox', at: [-337, -582], rotation: -1.4 },
+  { kind: 'mailbox', at: [-343.3, -581.5], rotation: -1.4 },
 ]
 
 const mat = {
