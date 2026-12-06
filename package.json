@@ -26,7 +26,9 @@
     "check:trampoline": "node tools/run-in-vite.mjs tools/check-trampoline.ts",
     "models:mannequin": "tsx scripts/build-mannequin.ts",
     "check:games": "node tools/run-in-vite.mjs tools/check-games.ts",
-    "dogfood": "tsx tools/dogfood.ts"
+    "dogfood": "tsx tools/dogfood.ts",
+    "check:wildlife": "node tools/run-in-vite.mjs tools/check-wildlife.ts",
+    "models:wildlife": "tsx scripts/build-wildlife.ts"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "0.19.2",

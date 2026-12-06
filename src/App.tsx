@@ -9,6 +9,7 @@ import { Forest } from './scene/Forest'
 import { Understory } from './scene/Understory'
 import { treeSpots } from './scene/Trees'
 import { Animals } from './scene/Animals'
+import { Wildlife } from './wildlife/Wildlife'
 import { Mist } from './scene/Mist'
 import { Props } from './scene/Props'
 import { FarmDetails } from './scene/FarmDetails'
@@ -86,6 +87,7 @@ function World({ hm }: { hm: Heightmap }) {
       <FallingLeaves hm={hm} />
       <Ambience hm={hm} />
       {!OFF.has('animals') && <Animals hm={hm} />}
+      {!OFF.has('wildlife') && <Wildlife hm={hm} />}
       <Props hm={hm} />
       <Entrance hm={hm} />
       <FarmDetails hm={hm} />
