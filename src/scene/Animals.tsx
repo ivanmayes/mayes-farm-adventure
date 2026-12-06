@@ -10,10 +10,10 @@ import { fieldDistance, mulberry32 } from '../world/geometry'
 import { registerGameState } from '../debug/testHooks'
 
 /**
- * Livestock and wildlife (Quaternius Ultimate Animated Animal Pack, CC0):
+ * Livestock (Quaternius Ultimate Animated Animal Pack, CC0):
  * a black Angus herd (about 75 head with two bulls) in the pastures, horses and a donkey near the
- * farmstead, deer browsing at the woods' edge. Each animal grazes, idles and
- * ambles to a new spot inside its home range. Deer bolt when you get close.
+ * farmstead. Each animal grazes, idles and ambles to a new spot inside its home range.
+ * Deer and other wild animals live in src/wildlife/.
  *
  * Close up each animal is a skinned, animated model. Past LOD_DIST it swaps to a
  * frozen grazing pose drawn with one instanced mesh per kind (a herd of 75 costs
@@ -27,15 +27,12 @@ const KINDS = {
   Horse: { length: 2.4, walk: 1.5 },
   Horse_White: { length: 2.4, walk: 1.5 },
   Donkey: { length: 1.9, walk: 1.2 },
-  Deer: { length: 1.6, walk: 1.3 },
 } as const
 type Kind = keyof typeof KINDS
 
 /** Within this distance an animal is its animated, skinned self; further out a static instanced copy. */
 const LOD_DIST = 75
 const DRAW_DIST = 650
-const DEER_SPOOK = 35
-const GALLOP_SPEED = 9
 
 interface Herd {
   kind: Kind[]
@@ -51,11 +48,9 @@ const HERDS: Herd[] = [
   { field: 'middle-pasture', kind: [...cows(17), 'Bull', ...cows(17)] },
   { field: 'southwest-pasture', kind: [...cows(20), 'Bull', ...cows(19)] },
   { field: 'north-hay', kind: ['Horse', 'Horse_White', 'Horse', 'Donkey'] },
-  { center: [235, 360], radius: 45, kind: ['Deer', 'Deer', 'Deer'] },
-  { center: [-330, 120], radius: 45, kind: ['Deer', 'Deer'] },
 ]
 
-type State = 'graze' | 'idle' | 'walk' | 'flee'
+type State = 'graze' | 'idle' | 'walk'
 
 interface Animal {
   kind: Kind
@@ -87,7 +82,7 @@ function inRange(hm: Heightmap, herd: Herd, p: Vec2) {
 
 function randomSpot(hm: Heightmap, herd: Herd, near: Vec2 | null, rand: () => number, reach: number): Vec2 {
   const f = herd.field ? layout.fields.find((x) => x.id === herd.field)! : null
-  // Strayed outside (a deer after bolting): head back into the home range.
+  // Strayed outside: head back into the home range.
   if (near && !inRange(hm, herd, near)) near = null
   const c: Vec2 = near ?? (f ? f.center : herd.center!)
   const r = near ? reach : f ? Math.max(f.size[0], f.size[1]) / 2 : herd.radius!
@@ -158,8 +153,8 @@ export function Animals({ hm }: { hm: Heightmap }) {
         const mixer = new THREE.AnimationMixer(model)
         const actions: Record<string, THREE.AnimationAction> = {}
         for (const clip of src.clips) actions[clip.name] = mixer.clipAction(clip)
-        // Herd animals keep close together; deer spread a little more.
-        const p = randomSpot(hm, herd, start, rand, kind === 'Deer' ? 20 : 25)
+        // Herd animals keep close together.
+        const p = randomSpot(hm, herd, start, rand, 25)
         const a: Animal = { kind, herd, root, mixer, actions, state: 'graze', timer: rand() * 10, target: p, speed: 0, heading: rand() * Math.PI * 2 }
         root.position.set(p[0], sampleHeight(hm, p[0], p[1]), p[1])
         root.rotation.y = a.heading
@@ -191,28 +186,18 @@ export function Animals({ hm }: { hm: Heightmap }) {
       const dCam = Math.hypot(camera.position.x - pos.x, camera.position.z - pos.z, camera.position.y - pos.y)
       a.root.visible = dCam < LOD_DIST
 
-      // Deer: bolt away from the player.
-      if (a.kind === 'Deer' && a.state !== 'flee' && dCam < DEER_SPOOK) {
-        const away = Math.atan2(pos.x - camera.position.x, pos.z - camera.position.z)
-        const t: Vec2 = [pos.x + Math.sin(away) * 60, pos.z + Math.cos(away) * 60]
-        a.target = t
-        a.state = 'flee'
-        a.timer = 8
-        play(a, 'Gallop', 0.2)
-      }
-
       a.timer -= dt
-      if (a.state === 'walk' || a.state === 'flee') {
+      if (a.state === 'walk') {
         const dx = a.target[0] - pos.x, dz = a.target[1] - pos.z
         const dist = Math.hypot(dx, dz)
-        const speed = a.state === 'flee' ? GALLOP_SPEED : KINDS[a.kind].walk
+        const speed = KINDS[a.kind].walk
         const want = Math.atan2(dx, dz)
         let turn = want - a.heading
         turn = Math.atan2(Math.sin(turn), Math.cos(turn))
         a.heading += turn * Math.min(1, dt * 2.5)
         const step = Math.min(dist, speed * dt * Math.max(0, Math.cos(turn)))
         const nx = pos.x + Math.sin(a.heading) * step, nz = pos.z + Math.cos(a.heading) * step
-        if (a.state === 'flee' || inRange(hm, a.herd, [nx, nz])) {
+        if (inRange(hm, a.herd, [nx, nz])) {
           pos.x = nx
           pos.z = nz
         } else a.timer = 0
