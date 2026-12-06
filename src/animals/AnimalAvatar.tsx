@@ -12,7 +12,7 @@ import { useGLTF } from '@react-three/drei'
 import * as THREE from 'three'
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js'
 import type { AnimalId } from './animals'
-import { createEagle } from './eagleModel'
+import { createEagle, EAGLE_URL } from './eagleModel'
 import { createSnake } from './snakeModel'
 import { angus, animalModelUrl as url } from '../scene/Animals'
 
@@ -27,6 +27,7 @@ const SKINNED = {
 type SkinnedName = keyof typeof SKINNED
 const NAMES = Object.keys(SKINNED) as SkinnedName[]
 for (const n of NAMES) useGLTF.preload(url(n))
+useGLTF.preload(EAGLE_URL)
 
 export interface AvatarFrame {
   id: AnimalId
@@ -69,6 +70,7 @@ function skinnedFor(f: AvatarFrame): SkinnedName {
 
 export function AnimalAvatar() {
   const gltfs = useGLTF(NAMES.map(url))
+  const eagleGltf = useGLTF(EAGLE_URL)
   const skinned = useMemo(() => {
     const out = {} as Record<SkinnedName, Skinned>
     NAMES.forEach((n, i) => {
@@ -110,12 +112,12 @@ export function AnimalAvatar() {
     return out
   }, [gltfs])
   const eagle = useMemo(() => {
-    const e = createEagle()
+    const e = createEagle(eagleGltf.scene)
     e.root.visible = false
     // A bald eagle's wings span about two metres.
     e.root.scale.setScalar(1.7)
     return e
-  }, [])
+  }, [eagleGltf])
   const snake = useMemo(() => {
     const s = createSnake()
     s.mesh.visible = false
