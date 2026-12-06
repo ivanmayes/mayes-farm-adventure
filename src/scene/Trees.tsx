@@ -4,6 +4,7 @@ import { CREEK_TREE_FLOW, layout, type Vec2 } from '../world/layout'
 import { distToPolyline, distToSegment, mulberry32, pointInPolygon, smoothstep } from '../world/geometry'
 import { BLUFF_START } from './Terrain'
 import { PARKED } from '../vehicles/specs'
+import { inFlightCorridor } from '../games/drone/courses'
 
 export interface TreeSpot {
   x: number
@@ -95,6 +96,8 @@ function scatterTrees(hm: Heightmap): TreeSpot[] {
       const along = dx * fx + dz * fz, side = Math.abs(dx * fz - dz * fx)
       if (along > -4 && along < PARK_RUN && side < 3.5) return true
     }
+    // A trunk-free lane along the low legs of the drone courses (the crowns still close over it).
+    if (inFlightCorridor(hm, p[0], p[1])) return true
     return false
   }
   // Keep trunks at least MIN_GAP apart (centre to centre), so there is always room to walk between them.
