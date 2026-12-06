@@ -147,6 +147,7 @@ function step(p: Projectile, dt: number) {
   if (th) {
     const point = a.clone().lerp(b, th.t)
     hitTarget(th.target, { point, velocity: p.vel.clone(), by: 'projectile' })
+    if (MARKS[p.kind]) fx.hit()
     emit(p, { type: 'target', target: th.target, point, speed })
     p.vel.multiplyScalar(-0.2)
     p.pos.copy(point)

@@ -16,6 +16,7 @@ import { useWorld } from '../world/store'
 import { initProjectiles, liveProjectiles, tickProjectiles } from './projectiles'
 import { Shots } from './ShotView'
 import { ScopeView, scopeState } from './ScopeView'
+import { WorldText } from './WorldText'
 import { listTargets, targetsVersion, tickTargets, type Target } from './targets'
 import { liveFx, tickFx } from './fx'
 import { aimState } from './aim'
@@ -139,6 +140,7 @@ export function Games({ hm }: { hm: Heightmap }) {
       </Suspense>
       <Shots />
       <ScopeView />
+      <WorldText />
       <Effects />
       <JuiceView />
       <AimArc />
@@ -377,7 +379,7 @@ function Effects() {
     pool.forEach((p, i) => {
       const it = items[i]
       p.ring.visible = p.ball.visible = p.cone.visible = p.mark.visible = p.puff.visible = false
-      if (!it) return
+      if (!it || it.kind === 'text') return // text is drawn by <WorldText/>
       const k = it.age / it.life
       if (it.kind === 'mark') {
         // Pops in, stays, fades over the last third.

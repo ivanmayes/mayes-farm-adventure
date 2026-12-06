@@ -12,6 +12,7 @@ import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { aimState } from './aim'
 import { probe } from './projectiles'
+import { hitFeel } from './fx'
 import { TEST_MODE } from '../debug/testHooks'
 
 /** Read by the player's camera: look speed is divided by this, so a zoomed scope isn't twitchy. */
@@ -52,8 +53,10 @@ export function ScopeView() {
       const label = el('text', { fill: INK, 'font-size': 13, 'font-family': 'system-ui, sans-serif', 'font-weight': 600, 'dominant-baseline': 'middle', 'paint-order': 'stroke', stroke: '#000', 'stroke-width': 3, 'stroke-opacity': 0.6 }, g)
       return { g, line, label }
     })
+    // Hit marker: four short strokes around the crosshair, flashed on a hit.
+    const hit = el('path', { stroke: INK, 'stroke-width': 3, 'stroke-linecap': 'round', fill: 'none', opacity: 0 }, svg)
     const range = el('text', { fill: INK, 'font-size': 18, 'font-family': 'system-ui, sans-serif', 'font-weight': 700, 'text-anchor': 'start', 'paint-order': 'stroke', stroke: '#000', 'stroke-width': 4, 'stroke-opacity': 0.6 }, svg)
-    return { svg, vignette, outside, ring, cross, dot, stem, marks, range }
+    return { svg, vignette, outside, ring, cross, dot, stem, marks, range, hit }
   }, [])
 
   // ?test: the camera for scripts that line the reticle up on a target.
@@ -69,7 +72,7 @@ export function ScopeView() {
     return () => { ui.svg.remove() }
   }, [gl, ui])
 
-  const tmp = useMemo(() => ({ v: new THREE.Vector3(), dir: new THREE.Vector3() }), [])
+  const tmp = useMemo(() => ({ hits: hitFeel.n, big: hitFeel.big, flash: 0, flashBig: false, shots: aimState.shots, kick: 0, v: new THREE.Vector3(), dir: new THREE.Vector3() }), [])
 
   useFrame((_, dt) => {
     const tool = aimState.tool
@@ -77,13 +80,24 @@ export function ScopeView() {
     const on = !!scope && (aimState.aiming || aimState.charging)
     scopeState.on = on
     // Zoom with camera.zoom, not fov (the drone owns fov for its speed feel). Eases in and out.
-    const want = on ? scope!.zoom : 1
+    // Each shot punches the zoom out a touch and it settles back: the shot has some weight.
+    if (aimState.shots !== tmp.shots) { tmp.shots = aimState.shots; if (on) tmp.kick = 1 }
+    tmp.kick = Math.max(0, tmp.kick - dt * 6)
+    const want = on ? scope!.zoom * (1 - 0.045 * Math.sin(tmp.kick * Math.PI * 0.5)) : 1
     if (Math.abs(camera.zoom - want) > 0.001) {
-      camera.zoom = THREE.MathUtils.lerp(camera.zoom, want, 1 - Math.exp(-dt * 14))
+      camera.zoom = tmp.kick > 0 ? want : THREE.MathUtils.lerp(camera.zoom, want, 1 - Math.exp(-dt * 14))
       if (Math.abs(camera.zoom - want) < 0.01) camera.zoom = want
       camera.updateProjectionMatrix()
     }
     scopeState.zoom = camera.zoom
+
+    // Hit marker: flash on each new hit, gold and wider for a bullseye.
+    if (hitFeel.n !== tmp.hits || hitFeel.big !== tmp.big) {
+      tmp.flashBig = hitFeel.big !== tmp.big
+      tmp.hits = hitFeel.n; tmp.big = hitFeel.big
+      tmp.flash = tmp.flashBig ? 0.4 : 0.25
+    }
+    tmp.flash = Math.max(0, tmp.flash - dt)
 
     ui.svg.style.display = on ? 'block' : 'none'
     if (!on) { scopeState.range = scopeState.lit = null; return }
@@ -97,6 +111,10 @@ export function ScopeView() {
     const g = 9
     ui.cross.setAttribute('d', `M${cx - R} ${cy}H${cx - g} M${cx + g} ${cy}H${cx + R} M${cx} ${cy - R}V${cy - g}`)
     ui.dot.setAttribute('cx', `${cx}`); ui.dot.setAttribute('cy', `${cy}`)
+    const hr = tmp.flashBig ? 15 : 11, hl = tmp.flashBig ? 10 : 7
+    ui.hit.setAttribute('d', [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => `M${cx + a * hr} ${cy + b * hr}l${a * hl} ${b * hl}`).join(''))
+    ui.hit.setAttribute('stroke', tmp.flashBig ? LIT : INK)
+    ui.hit.setAttribute('opacity', `${Math.min(1, tmp.flash * 6)}`)
 
     // Rangefinder: flat distance from the hand to what's under the crosshair.
     let range: number | null = null

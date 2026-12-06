@@ -85,9 +85,11 @@ const boardId = (id: string) => `range:board:${id}`
 export const TIN_ID = 'range:tin'
 
 /** Points with the streak multiplier, shown in the middle of the screen. */
-function score(s: RangeSession, base: number, label = '') {
+/** Scores, and floats the points up from `at` (where the hit was) when given. */
+function score(s: RangeSession, base: number, label = '', at?: { x: number; y: number; z: number }) {
   const n = base * s.streak.multiplier
   addPoints(n, `${label ? `${label} ` : ''}+${n}`)
+  if (at) fx.text(at.x, at.y + 0.3, at.z, `+${n}`, n >= 50 ? '#ffd23a' : '#fff7e0', n >= 50 ? 1.4 : 1)
 }
 
 function standPyramid(s: RangeSession) {
@@ -103,7 +105,7 @@ function standPyramid(s: RangeSession) {
 function knockCan(s: RangeSession, i: number, trick: boolean) {
   if (!s.cansUp[i]) return
   s.cansUp[i] = false
-  score(s, i === s.gold ? POINTS.goldCan : POINTS.can, trick ? 'Trick!' : i === s.gold ? 'Gold can!' : '')
+  score(s, i === s.gold ? POINTS.goldCan : POINTS.can, trick ? 'Trick!' : i === s.gold ? 'Gold can!' : '', getTarget(canId(i)) ?? undefined)
   sfx.clank(trick ? 0.5 : 0.8)
   const falls = fallsWith(i, s.cansUp)
   for (const j of falls) s.cansUp[j] = false
@@ -132,7 +134,8 @@ function onTargetHit(s: RangeSession, t: Target, point: THREE.Vector3, p: Projec
     if ((s.boardRest[t.id] ?? 0) > 0) shout('That board is resting')
     else {
       const pts = ringPoints(d)
-      score(s, pts, pts === 50 ? 'Bullseye!' : '')
+      score(s, pts, pts === 50 ? 'Bullseye!' : '', t)
+      if (pts === 50) fx.hit(true)
       s.boardRest[t.id] = BOARD_REST
     }
     const k = d > BOARD.radius ? BOARD.radius / d : 1
@@ -143,12 +146,13 @@ function onTargetHit(s: RangeSession, t: Target, point: THREE.Vector3, p: Projec
     removeProjectile(p) // the shot sticks in the board
     sfx.thunk(0.5)
   } else if (t.kind === 'balloon') {
-    score(s, POINTS.balloon)
+    score(s, POINTS.balloon, '', t)
     fx.pop(t.x, t.y, t.z, t.colour)
     sfx.pop()
     s.balloonTimers[Number(t.id.slice('range:balloon:'.length))] = 2.5
   } else if (t.id === TIN_ID) {
-    score(s, POINTS.tin, 'Tin!')
+    score(s, POINTS.tin, 'Tin!', t)
+    fx.hit(true)
     fx.pop(t.x, t.y, t.z, '#dfe5e8')
     sfx.clank(1)
     s.tinHidden = 1.2
