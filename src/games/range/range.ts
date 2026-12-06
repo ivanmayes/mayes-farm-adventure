@@ -30,7 +30,7 @@ export type RangeTool = 'slingshot' | 'blaster'
 const CAN_COLOURS = ['#c8402f', '#2e6fd0']
 const GOLD = '#e8b53e'
 const BALLOON_COLOURS = ['#e74c3c', '#f1c40f', '#3498db', '#2ecc71', '#e67e22']
-const MARKS_KEPT = 8
+export const MARKS_KEPT = 8
 
 export const RANGE_CONTROLS: GameControl[] = [
   { key: 'Right mouse', pad: 'LT', label: 'aim' },
@@ -73,9 +73,9 @@ let session: RangeSession | null = null
 export const rangeSession = () => session
 
 const canId = (i: number) => `range:can:${i}`
-const balloonId = (i: number) => `range:balloon:${i}`
+export const balloonId = (i: number) => `range:balloon:${i}`
 const boardId = (id: string) => `range:board:${id}`
-const TIN_ID = 'range:tin'
+export const TIN_ID = 'range:tin'
 
 /** Points with the streak multiplier, shown in the middle of the screen. */
 function score(s: RangeSession, base: number, label = '') {
@@ -221,8 +221,9 @@ function onTick(run: Run, dt: number) {
       }
     } else if (s.round === 2) {
       // Balloons drift up, and a fresh one starts low when one gets away.
+      const floatY = s.spots.balloonPosts[i].y + LAYOUT.balloons.floatY
       t.y += 0.25 * dt
-      if (t.y > balloonSpot(s, i).y + 1.6) t.y = balloonSpot(s, i).y - 0.3
+      if (t.y > floatY + 1.6) t.y = floatY - 0.3
     }
   })
   const tin = getTarget(TIN_ID)

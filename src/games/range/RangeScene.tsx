@@ -5,7 +5,7 @@ import type { Heightmap } from '../../terrain/heightmap'
 import { frameInput } from '../../controls/frameInput'
 import { registerGameState } from '../../debug/testHooks'
 import { getTarget } from '../targets'
-import { rangeSession, rangeState, switchRangeTool } from './range'
+import { balloonId, MARKS_KEPT, rangeSession, rangeState, switchRangeTool, TIN_ID } from './range'
 import { rangeSpots, BOARD_BALE_BACK } from './spots'
 import { useHelper } from './helper'
 import { HELPERS, LAYOUT, TIN } from './rules'
@@ -137,6 +137,12 @@ export function RangeScene({ hm }: { hm: Heightmap }) {
     g.add(face)
     return g
   }, [spots, helper])
+  useEffect(() => () => helperSign.traverse((o) => {
+    if (!(o instanceof THREE.Mesh)) return
+    o.geometry.dispose()
+    const m = o.material as THREE.MeshStandardMaterial
+    if (m !== mat.wood) { m.map?.dispose(); m.dispose() }
+  }), [helperSign])
 
   // Things that move: the tin, balloon strings, the wind sock, hit marks.
   const tin = useMemo(() => {
@@ -163,11 +169,12 @@ export function RangeScene({ hm }: { hm: Heightmap }) {
     g.position.set(spots.windSock.x, spots.windSock.y + 2.9, spots.windSock.z)
     return g
   }, [spots])
-  const marks = useMemo(() => Array.from({ length: 16 }, () => {
+  const marks = useMemo(() => Array.from({ length: spots.boards.length * MARKS_KEPT }, () => {
     const m = new THREE.Mesh(new THREE.CircleGeometry(0.03, 10), mat.mark)
     m.visible = false
     return m
-  }), [])
+  }), [spots])
+  const balloonIds = useMemo(() => spots.balloonPosts.map((_, i) => balloonId(i)), [spots])
 
   useEffect(() => registerGameState('range', rangeState), [])
 
@@ -177,12 +184,12 @@ export function RangeScene({ hm }: { hm: Heightmap }) {
     const s = rangeSession()
     if (s && frameInput.actions.has('seatDrop')) switchRangeTool()
 
-    const t = getTarget('range:tin')
+    const t = getTarget(TIN_ID)
     tin.visible = !!t?.up
     if (t) tin.position.set(t.x, t.y, t.z)
 
     spots.balloonPosts.forEach((post, i) => {
-      const b = getTarget(`range:balloon:${i}`)
+      const b = getTarget(balloonIds[i])
       const l = strings[i]
       l.visible = !!b?.up
       if (!b?.up) return
