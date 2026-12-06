@@ -1,0 +1,114 @@
+/**
+ * Hay Bale Range rules: where everything stands, what it scores, streaks,
+ * ribbons and the helper levels. Pure data and maths (no three.js or React),
+ * so the game, the scene and the Node check share it.
+ *
+ * Layout offsets are metres from the firing line; the lane runs north (-z).
+ */
+
+/** The firing line: the start ring's centre. The range faces north. */
+export const RANGE = { x: -138, z: -610 } as const
+
+/** Round 1 is still targets, round 2 things move; each this long (seconds). */
+export const ROUND_SECONDS = 60
+
+export const CAN = { radius: 0.09, height: 0.24 }
+export const BOARD = { radius: 0.55, centreY: 0.95 }
+export const BALLOON = { radius: 0.22 }
+export const TIN = { radius: 0.25 }
+
+export const LAYOUT = {
+  /** Plank on two sawhorses; the cans stand on it. */
+  plank: { dx: 0, dz: -10, top: 0.95, halfWidth: 1.1 },
+  boards: [
+    { id: 'L', dx: -2.3, dz: -13 },
+    { id: 'R', dx: 2.6, dz: -20 },
+  ],
+  /** Balloons tied to T-posts. */
+  balloons: { dxs: [-1.2, -0.4, 0.4, 1.2], dz: -17, postTop: 1.25, floatY: 1.85 },
+  /** Clothesline between two posts; the tin rides it in round 2. */
+  line: { dz: -12, halfSpan: 4.2, y: 2.2, tinY: 1.85, travel: 3.2, speed: 0.9 },
+  /** Round bales lying side by side, axis along x. */
+  backstop: { dz: -27, count: 7, radius: 0.75, length: 1.25 },
+  windSock: { dx: 4.6, dz: -6 },
+  sign: { dx: -2.6, dz: 0.8 },
+} as const
+
+export const POINTS = { can: 10, goldCan: 30, balloon: 20, tin: 40, pyramid: 50 } as const
+
+/**
+ * The can pyramid, 3-2-1 on the plank: each can's offset along the plank, its
+ * row (0 = bottom) and the cans it stands on.
+ */
+export const PYRAMID: { x: number; row: number; restsOn: number[] }[] = [
+  { x: -0.2, row: 0, restsOn: [] },
+  { x: 0, row: 0, restsOn: [] },
+  { x: 0.2, row: 0, restsOn: [] },
+  { x: -0.1, row: 1, restsOn: [0, 1] },
+  { x: 0.1, row: 1, restsOn: [1, 2] },
+  { x: 0, row: 2, restsOn: [3, 4] },
+]
+
+/** The cans that lose their footing when can `down` goes (each falls if any can under it goes). */
+export function fallsWith(down: number, up: boolean[]): number[] {
+  const standing = [...up]
+  standing[down] = false
+  const out: number[] = []
+  let changed = true
+  while (changed) {
+    changed = false
+    PYRAMID.forEach((c, i) => {
+      if (standing[i] && c.restsOn.some((j) => !standing[j])) {
+        standing[i] = false
+        out.push(i)
+        changed = true
+      }
+    })
+  }
+  return out
+}
+
+/** Bullseye points by how far from the middle the shot hit (metres). */
+export function ringPoints(dist: number): number {
+  if (dist <= 0.14) return 50
+  if (dist <= 0.32) return 30
+  return 10
+}
+
+/** Hits in a row. From the 5th, every point counts double until a shot misses. */
+export class Streak {
+  count = 0
+  hit() { this.count++ }
+  miss() { this.count = 0 }
+  get multiplier() { return this.count >= 5 ? 2 : 1 }
+}
+
+export interface Ribbon { name: string; at: number; colour: string }
+export const RIBBONS: Ribbon[] = [
+  { name: 'White ribbon', at: 150, colour: '#efeae0' },
+  { name: 'Red ribbon', at: 300, colour: '#c0392b' },
+  { name: 'Blue ribbon', at: 450, colour: '#2e6fd0' },
+  { name: 'Grand Champion', at: 650, colour: '#7d3c98' },
+]
+export function ribbonFor(score: number): Ribbon | null {
+  let best: Ribbon | null = null
+  for (const r of RIBBONS) if (score >= r.at) best = r
+  return best
+}
+export function nextRibbon(score: number): (Ribbon & { need: number }) | null {
+  const r = RIBBONS.find((x) => score < x.at)
+  return r ? { ...r, need: r.at - score } : null
+}
+
+export type HelperLevel = 'little' | 'big' | 'grown'
+export const HELPER_ORDER: HelperLevel[] = ['little', 'big', 'grown']
+/**
+ * How much the game helps; never the points. pad: extra hit radius (a near miss
+ * still hits). arcLength: how much of the aim arc shows. wind: strongest
+ * sideways push on slingshot pellets in round 2 (m/s²).
+ */
+export const HELPERS: Record<HelperLevel, { name: string; pad: number; arcLength: number; wind: number }> = {
+  little: { name: 'Little', pad: 0.35, arcLength: 1, wind: 0 },
+  big: { name: 'Big kid', pad: 0.15, arcLength: 0.5, wind: 0.6 },
+  grown: { name: 'Grown-up', pad: 0, arcLength: 0.12, wind: 1.4 },
+}
