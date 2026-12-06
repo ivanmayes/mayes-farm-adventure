@@ -29,7 +29,7 @@ const { pilot } = await import('../src/games/drone/pilot.ts')
 const { registerDroneGames, droneRun, droneShooting, startSpot, START_RING_RADIUS, fireDart } = await import('../src/games/drone/droneGames.ts')
 const { ASSIST_SIGN, setDroneAssist } = await import('../src/games/drone/assist.ts')
 const { startActivity, tickActivities, activityState, bestFor, quitActivity, listActivities } = await import('../src/games/activities.ts')
-const { gateCentre, travelDir, crosses } = await import('../src/games/course.ts')
+const { gateCentre, travelDir, crosses, CourseRun } = await import('../src/games/course.ts')
 const { allInteractables } = await import('../src/games/interact.ts')
 const { initProjectiles, tickProjectiles } = await import('../src/games/projectiles.ts')
 const { listTargets } = await import('../src/games/targets.ts')
@@ -329,11 +329,26 @@ check(activityState().running === null && last?.completed === true && listTarget
   `the round ends at 60 s with the score (${last?.value} points) and the balloons are cleared`)
 offGames()
 
-// A crossing check that the course rings face the way you fly.
+// Ring crossings: through the hole from either side counts, the body's edge counts, around the outside doesn't.
 const hay = droneCourse(DRONE_COURSES[0], RING_RADIUS.easy)
 const g0 = hay.gates[0], c0 = gateCentre(hm, g0), d0 = travelDir(g0.heading)
-check(crosses(g0, c0, c0.clone().addScaledVector(d0, -2), c0.clone().addScaledVector(d0, 2)) && !crosses(g0, c0, c0.clone().addScaledVector(d0, 2), c0.clone().addScaledVector(d0, -2)),
-  'rings count only when flown through the right way')
+const side0 = new THREE.Vector3(-d0.z, 0, d0.x)
+const pass = (off: number, dir = 1, up = 0) => {
+  const a = c0.clone().addScaledVector(side0, off).addScaledVector(d0, -2 * dir); a.y += up
+  const b = c0.clone().addScaledVector(side0, off).addScaledVector(d0, 2 * dir); b.y += up
+  return crosses(g0, c0, a, b)
+}
+check(pass(0) && pass(0, -1), 'rings count flown through either way (turned round and came back through)')
+check(pass(RING_RADIUS.easy + 0.3) && pass(0, 1, RING_RADIUS.easy + 0.3), "rings count when the drone's body clips the inside of the tube")
+check(!pass(RING_RADIUS.easy + 1) && !pass(0, 1, -(RING_RADIUS.easy + 1)), 'rings don\'t count around the outside')
+{
+  const run = new CourseRun(hay, hm)
+  const a = c0.clone().addScaledVector(side0, RING_RADIUS.easy + 1.5).addScaledVector(d0, -2)
+  const b = c0.clone().addScaledVector(side0, RING_RADIUS.easy + 1.5).addScaledVector(d0, 2)
+  const e1 = run.update(a, b)
+  const e2 = run.update(c0.clone().addScaledVector(d0, 2), c0.clone().addScaledVector(d0, -2))
+  check(e1 === 'miss' && e2 === 'gate' && run.next === 1, `just around the outside is a 'miss' (said out loud); back through the hole counts (${e1}, ${e2})`)
+}
 
 console.log(failed ? `\n${failed} check(s) failed` : '\nall drone checks passed')
 process.exit(failed ? 1 : 0)

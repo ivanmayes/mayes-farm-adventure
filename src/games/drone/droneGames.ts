@@ -133,7 +133,14 @@ function timeTrial(hm: Heightmap, spec: DroneCourseSpec, assist: Assist): Activi
       bumpPenalty(run, sim, assist)
       if (!droneRun.landing) {
         const e = cr.update(sim.prev, sim.pos)
-        if (e === 'gate') {
+        if (e === 'miss') {
+          // Once per couple of seconds, so wobbling about by the ring doesn't spam it.
+          if (run.elapsed - ((run.data.missAt as number | undefined) ?? -9) >= 2) {
+            run.data.missAt = run.elapsed
+            shout(`Missed ring ${cr.passed + 1}! Fly back through it`)
+            sfx.thunk(0.3)
+          }
+        } else if (e === 'gate') {
           shout(`Ring ${cr.passed}/${total}`)
           setStatus(`Ring ${cr.passed + 1} of ${total}`)
           sfx.ding(0.5)
