@@ -105,11 +105,11 @@ its start ring. **Making a new game: follow [docs/mini-games.md](docs/mini-games
 
 | Module | What it gives a game |
 | --- | --- |
-| `activities.ts` | `registerActivity({ id, name, blurb, goal, rules, controls, place, start, scoring: 'time' \| 'points', duration, onStart, onTick, onEnd })`, `addPoints`, `shout`, `setStatus`, `finishActivity`, `failActivity`, `quitActivity`, best scores |
+| `activities.ts` | `registerActivity({ id, name, blurb, goal, rules, controls, place, start, scoring: 'time' \| 'points', duration, onStart, onTick, onEnd, resultNote })`, `addPoints`, `shout`, `setStatus`, `finishActivity`, `failActivity`, `quitActivity`, best scores |
 | `interact.ts` | `registerInteractable({ id, x, z, radius, label, use })`: anything E can use when no vehicle is near |
-| `aim.ts`, `tools.ts` | hold right mouse / LT to aim (over-the-shoulder camera, arc preview), click / RT to fire, hold to charge. Tools: `stones()`, `slingshot()`, `blaster()` |
+| `aim.ts`, `tools.ts` | hold right mouse / LT to aim (over-the-shoulder camera, arc preview), click / RT to fire, hold to charge. Tools: `stones()`, `slingshot()`, `blaster()`; `arcLength` trims the arc preview |
 | `projectiles.ts` | `launch()` stones, pellets, darts, balls, lures; gravity, bounces, stone skipping on ponds and creeks, splashes; `hitscan()` |
-| `targets.ts` | `registerTarget()` cans, bullseyes, balloons, moles, bottles; hit tests, knock-down and reset |
+| `targets.ts` | `registerTarget()` cans, bullseyes, balloons, moles, bottles; hit tests (`hitPad` widens them for helpers), knock-down and reset |
 | `course.ts` | gates and rings in order, laps, for races and drone runs (`showCourse()` draws them) |
 | `events.ts` | typed events: `trampoline:flip`, `trampoline:trick`, `target:hit`, `projectile:water`, `course:gate`, `activity:start/end` |
 | `playerApi.ts` | `playClip('OverhandThrow')`, `freezePlayer()` |
@@ -120,6 +120,11 @@ a course), plus one line in `catalog.ts`, and its spot in `src/world/places.ts`.
 throw, climb, carry, farm-work and aim clips for it (`npm run models:mannequin` rebuilds it from the
 two Quaternius animation libraries). `npm run check:games` checks the layer headless;
 `tests/e2e/games.spec.ts` checks it in the browser.
+
+**Hay Bale Range** (`src/games/range/`, north of the big barn): two 60 s rounds with the slingshot
+(hold to pull, let go to shoot) or the foam blaster (click). Q (pad B) switches
+tool at the line. E at the Helper sign by the line cycles Little kid / Big kid / Grown-up (wider hit
+zones, a longer arc preview, less wind). `npm run check:range`, `tests/e2e/range.spec.ts`.
 
 ### Vehicles
 

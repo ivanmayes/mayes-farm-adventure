@@ -2,7 +2,9 @@
 
 The checklist for every new mini game. The shared layer in `src/games` does most of the work;
 this page says what it gives you and what your game must bring. The trampoline games
-(`src/games/trampoline/`) are the worked example: `flipChallenge.ts` is the smallest.
+(`src/games/trampoline/`) are the worked example: `flipChallenge.ts` is the smallest. The Hay Bale Range (`src/games/range/`)
+is the example for targets and tools: pure rules in `rules.ts`, world spots in `spots.ts`, static
+colliders in `src/physics/colliders.ts`, one session object per run, and a `resultNote`.
 
 ## What every game gets for free
 
