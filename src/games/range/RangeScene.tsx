@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef } from 'react'
+import { Suspense, useEffect, useMemo, useRef } from 'react'
+import { useGLTF } from '@react-three/drei'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import type { Heightmap } from '../../terrain/heightmap'
@@ -12,7 +13,7 @@ import { useHelper } from './helper'
 import { BOARD, HELPERS, LAYOUT, TIN } from './rules'
 
 /**
- * The Hay Bale Range's props, in the farm's chunky flat-shaded style: a bale
+ * The Hay Bale Range's props (bales, plank and posts modelled in Blender): a bale
  * backstop, bales behind the bullseyes, the can plank on sawhorses, T-posts for
  * the balloons, the clothesline with its pie tin, a wind sock, the helper sign
  * and the firing line. The targets themselves are drawn by <Games/>; this draws
@@ -43,25 +44,6 @@ const box = (w: number, h: number, d: number, m: THREE.Material, x: number, y: n
   return o
 }
 
-/** A round bale lying down: `axis` 'x' across the lane, 'z' with its round face to the firing line. */
-function bale(x: number, y: number, z: number, axis: 'x' | 'z') {
-  const { radius: r, length: l } = LAYOUT.backstop
-  const g = new THREE.Group()
-  const body = new THREE.Mesh(new THREE.CylinderGeometry(r, r, l, 16), mat.hay)
-  body.castShadow = body.receiveShadow = true
-  g.add(body)
-  for (const s of [-1, 1]) {
-    const end = new THREE.Mesh(new THREE.CircleGeometry(r * 0.97, 16), mat.hayEnd)
-    end.position.y = s * (l / 2 + 0.003)
-    end.rotation.x = (-s * Math.PI) / 2
-    g.add(end)
-  }
-  if (axis === 'x') g.rotation.z = Math.PI / 2
-  else g.rotation.x = Math.PI / 2
-  g.position.set(x, y + r, z)
-  return g
-}
-
 /** A painted sign: a canvas texture on a board. */
 function signTexture(lines: string[]) {
   const c = document.createElement('canvas')
@@ -79,18 +61,69 @@ function signTexture(lines: string[]) {
   return tex
 }
 
+const FARM_PROPS_URL = '/models/props/farmprops.glb'
+const GEAR_URL = '/models/props/gear.glb'
+
+/** A copy of a named model piece at the origin, casting and taking shadows. */
+function piece(scene: THREE.Object3D, name: string) {
+  const src = scene.getObjectByName(name)
+  const o = src ? src.clone(true) : new THREE.Group()
+  o.position.set(0, 0, 0)
+  o.rotation.set(0, 0, 0)
+  o.traverse((m) => { if ((m as THREE.Mesh).isMesh) m.castShadow = m.receiveShadow = true })
+  return o
+}
+
+/**
+ * The range's wood and hay from the Blender models: the round bales (farmprops.glb, 0.75 m
+ * radius, 1.2 m long along x) and the can plank and posts (gear.glb, weathered planks and
+ * round posts). Until they load the range just lacks them.
+ */
+function RangeWood({ spots }: { spots: ReturnType<typeof rangeSpots> }) {
+  const farm = useGLTF(FARM_PROPS_URL).scene
+  const gear = useGLTF(GEAR_URL).scene
+  const g = useMemo(() => {
+    const g = new THREE.Group()
+    const { radius: r, length: l } = LAYOUT.backstop
+    const baleAt = (x: number, y: number, z: number, axis: 'x' | 'z') => {
+      const b = piece(farm, 'bale')
+      b.scale.set(l / 1.2, r / 0.75, r / 0.75)
+      b.position.set(x, y, z)
+      if (axis === 'z') b.rotation.y = Math.PI / 2
+      g.add(b)
+    }
+    for (const b of spots.backstop) baleAt(b.x, b.y, b.z, 'x')
+    for (const b of spots.boards) baleAt(b.x, b.ground, b.z - BOARD_BALE_BACK, 'z')
+    // The can plank: a gear plank turned across the lane.
+    const p = spots.plank, top = spots.plankTop
+    const plank = piece(gear, 'plank_1')
+    plank.rotation.y = Math.PI / 2
+    plank.scale.set(0.26 / 0.28, 0.05 / 0.06, LAYOUT.plank.halfWidth * 2)
+    plank.position.set(p.x, top, p.z)
+    g.add(plank)
+    const post = (x: number, y: number, z: number, h: number, w: number) => {
+      const o = piece(gear, 'post')
+      o.scale.set(w / 0.16, h, w / 0.16)
+      o.position.set(x, y, z)
+      g.add(o)
+    }
+    for (const s of [spots.line.west, spots.line.east]) post(s.x, s.y, s.z, LAYOUT.line.y + 0.15, 0.16)
+    const sg = { x: spots.start.x - 5.5, y: spots.start.y, z: spots.start.z + 3 }
+    for (const s of [-1, 1]) post(sg.x + s * 1.1, sg.y, sg.z + 0.05, 2.3, 0.12)
+    return g
+  }, [farm, gear, spots])
+  return <primitive object={g} />
+}
+
 export function RangeScene({ hm }: { hm: Heightmap }) {
   const spots = useMemo(() => rangeSpots(hm), [hm])
 
   // Everything that doesn't move, built once.
   const statics = useMemo(() => {
     const g = new THREE.Group()
-    for (const b of spots.backstop) g.add(bale(b.x, b.y, b.z, 'x'))
-    for (const b of spots.boards) g.add(bale(b.x, b.ground, b.z - BOARD_BALE_BACK, 'z'))
-    // Plank on two sawhorses.
-    const { halfWidth } = LAYOUT.plank
+    // Bales, the can plank and the wooden posts come from Blender models (<RangeWood/>).
+    // Two sawhorses under the plank.
     const p = spots.plank, top = spots.plankTop
-    g.add(box(halfWidth * 2, 0.05, 0.26, mat.plank, p.x, top - 0.025, p.z))
     for (const sx of [-0.85, 0.85]) {
       const h = top - 0.05 - p.y
       g.add(box(0.08, 0.08, 0.5, mat.wood, p.x + sx, top - 0.09, p.z))
@@ -108,7 +141,6 @@ export function RangeScene({ hm }: { hm: Heightmap }) {
     // Clothesline posts and line.
     const { west, east } = spots.line
     const lineY = (s: { y: number }) => s.y + LAYOUT.line.y
-    for (const s of [west, east]) g.add(box(0.14, LAYOUT.line.y + 0.15, 0.14, mat.wood, s.x, s.y + (LAYOUT.line.y + 0.15) / 2, s.z))
     const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints([
       new THREE.Vector3(west.x, lineY(west), west.z), new THREE.Vector3(east.x, lineY(east), east.z),
     ]), lineMat)
@@ -120,7 +152,6 @@ export function RangeScene({ hm }: { hm: Heightmap }) {
     g.add(box(3.2, 0.03, 0.12, mat.chalk, spots.start.x, spots.start.y + 0.015, spots.start.z - 2.6))
     // Range sign on two posts off the west side of the approach, clear of the lane view.
     const sg = { x: spots.start.x - 5.5, y: spots.start.y, z: spots.start.z + 3 }
-    for (const s of [-1, 1]) g.add(box(0.1, 2.3, 0.1, mat.wood, sg.x + s * 1.1, sg.y + 1.15, sg.z + 0.05))
     const board = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 1.2), new THREE.MeshStandardMaterial({ map: signTexture(['Hay Bale Range']), roughness: 0.8, side: THREE.DoubleSide }))
     board.position.set(sg.x, sg.y + 1.75, sg.z)
     g.add(board)
@@ -238,6 +269,9 @@ export function RangeScene({ hm }: { hm: Heightmap }) {
   return (
     <>
       <primitive object={statics} />
+      <Suspense fallback={null}>
+        <RangeWood spots={spots} />
+      </Suspense>
       <primitive object={helperSign} />
       <primitive object={tin} />
       <primitive object={sock} />

@@ -116,7 +116,9 @@ export function Games({ hm }: { hm: Heightmap }) {
   return (
     <>
       <StartRings hm={hm} />
-      <Targets />
+      <Suspense fallback={null}>
+        <Targets />
+      </Suspense>
       <Shots />
       <Effects />
       <AimArc />
@@ -200,7 +202,38 @@ const geometry = cached((key) => {
   return new THREE.CircleGeometry(a, 32)
 })
 
-function targetMesh(t: Target): THREE.Object3D {
+// Can, bottle, balloon and bullseye modelled in Blender (scripts/blender/props/targets.py):
+// unit-sized, light vertex colours that the target's colour tints. Code shapes stay as the fallback.
+const TARGETS_URL = '/models/props/targets.glb'
+useGLTF.preload(TARGETS_URL)
+type TargetModels = Map<string, THREE.BufferGeometry>
+const vcMat = cached((key) => {
+  const [kind, colour] = key.split('|')
+  const base = kind === 'bottle' ? targetMats.bottle : kind === 'balloon' ? (colour ? balloonMat(colour) : targetMats.balloon)
+    : kind === 'bullseye' ? targetMats.face : colour ? canMat(colour) : targetMats.can
+  const m = base.clone()
+  m.vertexColors = true
+  if (kind === 'bullseye') { m.color.set('#ffffff'); m.roughness = 0.75 }
+  return m
+})
+
+function modelTarget(t: Target, models: TargetModels): THREE.Object3D | null {
+  const geo = models.get(t.kind)
+  if (!geo) return null
+  const g = new THREE.Group()
+  const m = new THREE.Mesh(geo, vcMat(`${t.kind}|${t.colour ?? ''}`))
+  m.castShadow = true
+  const h = t.height ?? t.radius * 2
+  if (t.kind === 'can' || t.kind === 'bottle') m.scale.set(t.radius, h, t.radius)
+  else if (t.kind === 'balloon') m.scale.setScalar(t.radius)
+  else if (t.kind === 'bullseye') { m.scale.setScalar(t.radius); g.rotation.y = t.facing ?? 0 }
+  g.add(m)
+  return g
+}
+
+function targetMesh(t: Target, models?: TargetModels): THREE.Object3D {
+  const fromModel = models && modelTarget(t, models)
+  if (fromModel) return fromModel
   const g = new THREE.Group()
   const h = t.height ?? t.radius * 2
   if (t.kind === 'can' || t.kind === 'bottle') {
@@ -234,6 +267,17 @@ function Targets() {
   const group = useRef<THREE.Group>(null)
   const meshes = useMemo(() => new Map<string, THREE.Object3D>(), [])
   const version = useRef(-1)
+  const gltf = useGLTF(TARGETS_URL)
+  const models = useMemo(() => {
+    const out: TargetModels = new Map()
+    for (const k of ['can', 'bottle', 'balloon', 'bullseye']) {
+      let geo: THREE.BufferGeometry | undefined
+      gltf.scene.getObjectByName(k)?.traverse((o) => { if (!geo && (o as THREE.Mesh).isMesh) geo = (o as THREE.Mesh).geometry })
+      if (geo) out.set(k, geo)
+    }
+    version.current = -1
+    return out
+  }, [gltf])
   useFrame(() => {
     const g = group.current
     if (!g) return
@@ -243,7 +287,7 @@ function Targets() {
       meshes.clear()
       for (const t of listTargets()) {
         if (t.kind === 'custom') continue
-        const m = targetMesh(t)
+        const m = targetMesh(t, models)
         meshes.set(t.id, m)
         g.add(m)
       }
