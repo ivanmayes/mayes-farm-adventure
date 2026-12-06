@@ -12,6 +12,7 @@ import type { Heightmap } from '../terrain/heightmap'
 import { sampleHeight } from '../terrain/heightmap'
 import { CREEK_WATER_FLOW, layout, type Pond } from './layout'
 import { creekHalfWidth } from '../scene/Terrain'
+import { distToPolyline } from './geometry'
 
 export interface PondWater extends Pond {
   level: number
@@ -75,12 +76,15 @@ export function prepareWater(hm: Heightmap) {
       level = Math.min(level, bed + 0.35)
       out.points.push([x, z])
       out.levels.push(level)
-      out.halfWidths.push(hw)
+      // The survey smooths the channel into a narrow V, so the water came out a trickle.
+      // The main creek is about 6 m across (Ivan, 2026-12-06); carveCreeks digs the bed to match.
+      out.halfWidths.push(hw >= 2.2 ? Math.max(hw, 3.1) : hw * 1.15)
     }
     if (out.points.length >= 2) creeks.push(out)
   }
 
   carvePonds(hm, ponds)
+  carveCreeks(hm, creeks)
   data = { ponds, creeks }
 
   grid = new Map()
@@ -127,6 +131,52 @@ function carvePonds(hm: Heightmap, ponds: PondWater[]) {
         const bottom = p.level - 0.2 - p.depth * t * t
         const i = r * width + c
         hm.heights[i] = Math.min(hm.heights[i], bottom)
+      }
+    }
+  }
+}
+
+/** Main creek about waist deep in the middle; side creeks shallower; shallow where a road or track fords. */
+const CREEK_DEPTH = { main: 0.85, side: 0.45, ford: 0.22 }
+/** Bank: from the water's edge the bed rises this far out, so the edges stay wadeable. */
+const CREEK_BANK = 1.6
+
+function carveCreeks(hm: Heightmap, creeks: CreekWater[]) {
+  const { width: W, depth: D, sizeX, sizeZ } = hm.meta
+  const cell = sizeX / (W - 1)
+  const fords = layout.paths.filter((p) => p.id !== 'county-road')
+  for (const c of creeks) {
+    // Per point: depth in the middle, shallow near fords.
+    const depth = c.points.map((pt, i) => {
+      const main = c.halfWidths[i] >= 3 ? CREEK_DEPTH.main : CREEK_DEPTH.side
+      const dRoad = Math.min(Infinity, ...fords.map((p) => distToPolyline(pt, p.points) - p.width / 2))
+      const t = Math.max(0, Math.min(1, (dRoad - 3) / 6))
+      return CREEK_DEPTH.ford + (main - CREEK_DEPTH.ford) * t * t * (3 - 2 * t)
+    })
+    for (let i = 0; i < c.points.length - 1; i++) {
+      const [ax, az] = c.points[i], [bx, bz] = c.points[i + 1]
+      const reach = Math.max(c.halfWidths[i], c.halfWidths[i + 1]) + CREEK_BANK
+      const vx = bx - ax, vz = bz - az
+      const len2 = vx * vx + vz * vz || 1
+      const c0 = Math.max(0, Math.floor((Math.min(ax, bx) - reach + sizeX / 2) / cell))
+      const c1 = Math.min(W - 1, Math.ceil((Math.max(ax, bx) + reach + sizeX / 2) / cell))
+      const r0 = Math.max(0, Math.floor((Math.min(az, bz) - reach + sizeZ / 2) / cell))
+      const r1 = Math.min(D - 1, Math.ceil((Math.max(az, bz) + reach + sizeZ / 2) / cell))
+      for (let r = r0; r <= r1; r++) {
+        for (let col = c0; col <= c1; col++) {
+          const x = -sizeX / 2 + col * cell, z = -sizeZ / 2 + r * cell
+          const t = Math.max(0, Math.min(1, ((x - ax) * vx + (z - az) * vz) / len2))
+          const d = Math.hypot(x - ax - vx * t, z - az - vz * t)
+          const hw = c.halfWidths[i] + (c.halfWidths[i + 1] - c.halfWidths[i]) * t
+          if (d > hw + CREEK_BANK) continue
+          const level = c.levels[i] + (c.levels[i + 1] - c.levels[i]) * t
+          const dep = depth[i] + (depth[i + 1] - depth[i]) * t
+          const u = d / hw
+          // Rounded bed in the water, then a short bank rising out of it.
+          const bottom = u < 1 ? level - 0.1 - dep * (1 - u * u) : level - 0.1 + ((d - hw) / CREEK_BANK) * 0.45
+          const k = r * W + col
+          hm.heights[k] = Math.min(hm.heights[k], bottom)
+        }
       }
     }
   }

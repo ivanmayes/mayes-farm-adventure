@@ -235,9 +235,14 @@ Re-run them whenever the source data changes.
   water and grazing spots. They follow the contour, avoid woods, pass fences only
   at gates and merge where they meet. Mud rings the tanks, feed bin, gates, pond
   drinking spots and creek fords. Both are a 1 m texture over the property.
-- **Buildings, roads and ponds** are placed by hand in `src/world/layout.ts`
-  from the aerial photo, accurate to a few metres. Each building gets a
-  levelled pad at load (`src/world/pads.ts`). The building models are
+- **Buildings, roads and ponds** are placed by hand in `src/world/layout.ts`,
+  traced from a 0.4 m mosaic of satellite tiles (project files,
+  `farm-adventure/aerial-hi/`), accurate to a few metres. Each building gets a
+  levelled pad at load (`src/world/pads.ts`).
+- **Roads** are part of the ground (`src/world/roads.ts`): at load the terrain
+  is levelled across each road, then a 1 m distance texture tells the terrain
+  shader where to paint gravel, worn lanes and wheel ruts, with ragged edges.
+  Junctions blend because each texel keeps the nearest road of each kind. The building models are
   placeholders until we model the real ones from photos.
 - **Fences**: T-posts and barbed wire on the property line and the cross fences,
   with H-braced corners, pipe gates where tracks cross and cattle guards where
