@@ -29,6 +29,8 @@ export interface HeightmapMeta {
   treeGrid?: number
   /** Resolution of ground.bin (cells per side), written by scripts/aerial-to-texture.ts. */
   groundGrid?: number
+  /** bare.bin: bare soil 0-255 from the sharp aerial on its own grid (scripts/sharp-trees.ts). */
+  bare?: { x0: number; z0: number; cell: number; width: number; depth: number }
   origin?: { lat?: number; lon?: number; crs?: string; utmZone?: number; easting?: number; northing?: number }
 }
 
@@ -42,6 +44,8 @@ export interface Heightmap {
   aerialUrl?: string
   /** ground.bin: RGBA bytes, groundGrid². RGB = open-ground colour from the photo, A = bare ground. */
   ground?: Uint8Array
+  /** bare.bin bytes (meta.bare grid): bare soil seen in the sharp aerial, 0-255. */
+  bare?: Uint8Array
 }
 
 export function decodeHeights(meta: HeightmapMeta, raw: Uint16Array): Float32Array {
@@ -122,7 +126,25 @@ export async function loadHeightmap(baseUrl = `${import.meta.env.BASE_URL}terrai
       if (bytes.length === meta.groundGrid * meta.groundGrid * 4) hm.ground = bytes
     }
   }
+  if (meta.bare) {
+    const res = await fetch(`${baseUrl}bare.bin`)
+    if (res.ok) {
+      const bytes = new Uint8Array(await res.arrayBuffer())
+      if (bytes.length === meta.bare.width * meta.bare.depth) hm.bare = bytes
+    }
+  }
   return hm
+}
+
+/** Bare soil 0-1 from the sharp aerial at a game position (bilinear), 0 without bare.bin. */
+export function sampleBare(hm: Heightmap, x: number, z: number): number {
+  const b = hm.meta.bare, d = hm.bare
+  if (!d || !b) return 0
+  const fx = (x - b.x0) / b.cell - 0.5, fz = (z - b.z0) / b.cell - 0.5
+  if (fx < 0 || fz < 0 || fx >= b.width - 1 || fz >= b.depth - 1) return 0
+  const c = Math.floor(fx), r = Math.floor(fz), tx = fx - c, tz = fz - r
+  const at = (cc: number, rr: number) => d[rr * b.width + cc]
+  return ((at(c, r) * (1 - tx) + at(c + 1, r) * tx) * (1 - tz) + (at(c, r + 1) * (1 - tx) + at(c + 1, r + 1) * tx) * tz) / 255
 }
 
 /** Tree cover 0-1 at a game position (nearest cell), or undefined without aerial data. */

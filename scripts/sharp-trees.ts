@@ -4,6 +4,8 @@
  *
  *   npm run trees:sharp
  *
+ * Also writes public/terrain/bare.bin (bare soil, 2 m, meta.bare).
+ *
  * Rewrites public/terrain/trees.bin at a 2 m grid (meta.treeGrid = 1200). Inside
  * the mosaic each cell is the share of canopy pixels in its 5x5 block; outside it
  * (and in a 30 m band along its edge) the old, blurrier cover is upsampled and blended in.
@@ -24,12 +26,15 @@ const mos = JSON.parse(readFileSync(resolve(root, 'data/sharp-aerial-0.4m.json')
 const img = jpeg.decode(readFileSync(resolve(root, 'data/sharp-aerial-0.4m.jpg')), { useTArray: true, maxMemoryUsageInMB: 2048 })
 if (img.width !== mos.width || img.height !== mos.height) throw new Error('mosaic size does not match its json')
 
-// Canopy mask, one byte per mosaic pixel.
+// Canopy mask and bare-soil score (brown and bright: pond rims, gateways, feed spots), per mosaic pixel.
 const mask = new Uint8Array(img.width * img.height)
+const bareScore = new Float32Array(img.width * img.height)
+const clamp01 = (v: number) => Math.min(1, Math.max(0, v))
 for (let i = 0; i < mask.length; i++) {
   const R = img.data[i * 4], G = img.data[i * 4 + 1], B = img.data[i * 4 + 2]
   const lum = 0.299 * R + 0.587 * G + 0.114 * B
   mask[i] = lum < 72 && (G - (R + B) / 2 > 6 || lum > 28) ? 1 : 0
+  bareScore[i] = clamp01((R - G + 2) / 14) * clamp01((lum - 95) / 30)
 }
 
 // The blurrier USGS-photo cover from scripts/aerial-to-texture.ts (600², saved so this script can be re-run), bilinear.
@@ -81,6 +86,18 @@ for (let r = 0; r < G; r++) {
   }
 }
 writeFileSync(treesPath, Buffer.from(cover.buffer))
+
+// Bare soil on a 2 m grid over the mosaic (bare.bin, meta.bare); ground marks paint it as worn dirt.
+const BC = 2, bn = Math.round(BC / mos.res)
+const bw = Math.floor(img.width / bn), bd = Math.floor(img.height / bn)
+const bare = new Uint8Array(bw * bd)
+for (let r = 0; r < bd; r++) for (let c = 0; c < bw; c++) {
+  let s = 0
+  for (let j = r * bn; j < (r + 1) * bn; j++) for (let i = c * bn; i < (c + 1) * bn; i++) s += bareScore[j * img.width + i]
+  bare[r * bw + c] = Math.round(clamp01(s / (bn * bn)) * 255)
+}
+writeFileSync(resolve(root, 'public/terrain/bare.bin'), Buffer.from(bare.buffer))
+meta.bare = { x0: mos.x0, z0: mos.z0, cell: BC, width: bw, depth: bd }
 
 // Lone trees: small canopy blobs (12-160 m²) inside the mosaic. The 6 m scatter grid often misses a
 // single crown, so each one gets a tree at its centre, sized by its area (src/world/loneTrees.ts).

@@ -69,6 +69,11 @@ export function gladeAt(hm: Heightmap, x: number, z: number): number {
 /** Metres kept clear of trees ahead of each parked vehicle. */
 const PARK_RUN = 50
 
+/** Spots no trunk may stand within r metres of (other threads' props that tree crowns would grow through). */
+const KEEP_CLEAR: { at: Vec2; r: number }[] = [
+  { at: [-333, -587], r: 7 }, // the entrance arch over the driveway (cows/entrance thread)
+]
+
 /** Trees that must stay put whatever the cover map says: [x, z, scale] broadleaf. */
 const PINNED_TREES: [number, number, number][] = [
   [-101.0, -517.3, 0.98], // the tree swing hangs from it (places.ts 'swing')
@@ -94,6 +99,7 @@ function scatterTrees(hm: Heightmap): TreeSpot[] {
     if (layout.ponds.some((pd) => Math.hypot((p[0] - pd.center[0]) / pd.radius[0], (p[1] - pd.center[1]) / pd.radius[1]) < 1.3)) return true
     if (layout.buildings.some((b) => Math.hypot(p[0] - b.position[0], p[1] - b.position[1]) < buildingGap)) return true
     if (nearCreek(p, 5)) return true // keep the channel itself open
+    if (KEEP_CLEAR.some((k) => Math.hypot(p[0] - k.at[0], p[1] - k.at[1]) < k.r)) return true
     // A clear run out of each vehicle's parking spot (heading 0 = north, -z).
     for (const v of PARKED) {
       const fx = -Math.sin(v.heading), fz = -Math.cos(v.heading)
