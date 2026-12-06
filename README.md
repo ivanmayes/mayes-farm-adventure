@@ -148,6 +148,15 @@ hawk circles in; dig in or it swoops (no harm, it just sends you under). **Worm 
 beside the den): 90 s to eat as many worms as you can, golden ones count 3, the hawk takes 2.
 `npm run check:mole` checks it all headless; `tests/e2e/mole.spec.ts` plays it.
 
+**Garden Guard** (whack-a-mole, `src/games/whack/`): a garden bed on the north hay field, 60 m
+from the mole's den. Moles pop out of nine mounds; E, a click or pad RT swings the mallet, and
+Space then E slams the ground. Hard hats take two bonks, gold moles are 50, don't bonk the barn
+cat, five in a row grows a big mallet, and a mole you miss takes a carrot. Levels: Little farmer
+(no thieves, long reach), Garden guard, Mole storm. The rules are pure (`rules.ts`), the scene
+is `GardenScene.tsx` and uses the mole from `mole/moleModel.ts`. `layout.bare` keeps grass and
+hay out of the bed. `npm run check:whack` plays whole rounds headless (bot and kid speed);
+`tests/e2e/whack.spec.ts` plays it in the browser.
+
 ### Mini games (src/games)
 
 Shared pieces every mini game builds on. Walk into a game's glowing start ring and press E: a card
@@ -253,6 +262,29 @@ flies every course with an autopilot headless; `tests/e2e/drone.spec.ts` checks 
 headless, with keyboard-and-mouse limits, lag and shaky timing (`--assist pro`, `--seeds 5`), and
 writes a summary to `dogfood-runs/`. `npm run dogfood -- --game drone-hay` plays it in the browser
 with real keys and a clip (`tests/dogfood/drone.ts`; use the Mac, the cloud renderer crawls).
+
+### Race time trials
+
+Four courses traced on the 0.4 m aerial, each with one start ring: **Hay Field Dash** (305 m lap of
+the hay field, ring at (-88, -383)), **Creek Splash** (656 m down the valley track, through the real
+ford at (-122, -299) and back, ring at (-78, -397)), **Dirt Rally** (two laps of a 659 m dirt loop in
+the big south pasture with kicker ramps, washboard, rollers, a bale wall and an old cattle gate, ring
+at (143, 341)) and **Farm Tour** (2.1 km from the house to the south tip, ring at (-134, -533)). The
+card has a tab per ride (On foot, ATV, Pickup, Tractor; LB / RB) and Easy / Normal / Hard (X, D-pad),
+and every course x ride x level keeps its own best, medal and ghost. Starting fetches the ride to the
+line and puts you in it.
+
+| Keyboard | Controller | Race |
+| --- | --- | --- |
+| W / S, A / D | RT / LT, left stick | gas / brake, steer (on foot: run, always sprinting) |
+| Backspace | D-pad down | back to the last gate (free on Easy, +3 s on Normal, not on Hard) |
+| R | Start | quit |
+
+Gates are wide on Easy and tight on Hard. No flying and no fast travel during a race. Medals come from
+`npm run check:race`, whose bot races every course on every ride with the real vehicle and character
+physics (gold = bot x 1.12, silver x 1.2, bronze x 1.45). Code: `src/games/race/` (`courses.ts` lines
+and gates, `props.ts` rally pieces and colliders, `race.ts` the activities, `medals.ts`, `ghost.ts`,
+`RaceView.tsx`); `tests/e2e/race.spec.ts` in the browser.
 
 **Hay Bale Range** (`src/games/range/`, north of the big barn): two 60 s rounds with the slingshot
 (hold to pull, let go to shoot) or the foam blaster (click). Q (pad B) switches
@@ -384,6 +416,16 @@ Stylized, with real ground. Most assets are CC0; some wildlife models are CC BY 
   `npm run models:animals` joins each animal into one mesh (one draw call) and keeps
   the grazing, walking and idle clips. Herds and their pastures are in `src/scene/Animals.tsx`.
 - **Farm props** (stock tanks, feed bin, wrapped bales, mailbox) are modelled in code in `src/scene/Props.tsx`.
+- **Game props modelled in Blender** (`scripts/blender/props/`, our own models, no downloads): the
+  fishing catches (`fish.py` -> `public/models/props/fish.glb`: bluegill, redear, bass, catfish,
+  Old Whiskers, snapping turtle, old boot; one root per species id, 1 unit long, nose +z) and Haw's
+  drone (`drone.py` -> `drone.glb`: `body`, `prop_0..3`, `nav_0..3`, `stripe`, `strobe`, nose -z).
+  `npm run models:props [fish|drone]` rebuilds them headless (Python 3.13 + `pip install bpy==5.3.0`)
+  and writes a Cycles preview sheet. The same scripts run inside a desktop Blender (the Blender MCP):
+  `runpy.run_path(<script>)` with `PROPS_OUT` set builds into a scene of its own and leaves the open
+  file alone. `lib.py` builds in glTF axes through `P()`; colours are vertex colours, fish skins are
+  textures painted texel by texel from the same colour functions. The game falls back to the old
+  code-built fish if `fish.glb` is missing.
 - **Time of day**: `[` and `]` move the clock half an hour; `#time=18.5` in the URL sets it.
   Dawn brings mist to the creek bottoms, dusk brings fireflies. December sun: up about 7:10, down about 5:00.
 - **Seasons**: `Y` cycles summer, fall and winter; `#season=fall` sets it. Fall tints the crowns

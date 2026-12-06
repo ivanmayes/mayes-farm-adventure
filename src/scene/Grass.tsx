@@ -179,6 +179,22 @@ function grassTextures(hm: Heightmap) {
     }
   }
 
+  // Bare patches (a mini game's bed): no grass and no standing hay, fading over the last metre or two.
+  for (const b of layout.bare) {
+    const [bx, bz] = b.center, [hx, hz] = b.half
+    for (let rr = Math.max(0, row(bz - hz - 3)); rr <= Math.min(D - 1, row(bz + hz + 3)); rr++) {
+      for (let c = Math.max(0, col(bx - hx - 3)); c <= Math.min(W - 1, col(bx + hx + 3)); c++) {
+        const x = -sizeX / 2 + c * cx, z = -sizeZ / 2 + rr * cz
+        const out = Math.max(Math.abs(x - bx) - hx, Math.abs(z - bz) - hz)
+        const k = smoothstep(-0.5, 2.5, out)
+        if (k >= 1) continue
+        const i = rr * W + c
+        hd[i * 2 + 1] *= k
+        cd[i * 4 + 3] = Math.round(cd[i * 4 + 3] * k)
+      }
+    }
+  }
+
   const height = new THREE.DataTexture(hd, W, D, THREE.RGFormat, THREE.FloatType)
   height.needsUpdate = true
   const color = new THREE.DataTexture(cd, W, D, THREE.RGBAFormat, THREE.UnsignedByteType)

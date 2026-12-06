@@ -515,6 +515,12 @@ export function Player({ hm }: { hm: Heightmap }) {
     // ---- Camera-relative movement intent ----
     // While piloting, look and zoom belong to the drone camera.
     if (active && !pilot.active) {
+      // A game asked for a view once (Garden Guard looks across its bed at Go).
+      if (playerRequests.view) {
+        s.camYaw = playerRequests.view.yaw
+        s.camPitch = playerRequests.view.pitch
+        playerRequests.view = null
+      }
       s.camYaw -= inp.lookX
       // Up to ~20° below the head: further and the camera ends up in the ground looking up.
       s.camPitch = THREE.MathUtils.clamp(s.camPitch - inp.lookY, -1.35, 0.35)
@@ -613,6 +619,21 @@ export function Player({ hm }: { hm: Heightmap }) {
       }
     }
 
+    // ---- A race: no flying, and it can put you straight into the vehicle you race (src/games/race/) ----
+    if (playerRequests.noFly) {
+      a.delete('toggleFly')
+      motor.flying = false
+    }
+    if (playerRequests.enter) {
+      const v = playerRequests.enter
+      playerRequests.enter = null
+      if (garage.driving !== v) {
+        if (garage.driving) exit(garage.driving)
+        enter(v)
+      }
+      a.delete('interact')
+    }
+
     // ---- Vehicles: get in / out (E, gamepad Y) ----
     if (a.has('interact')) {
       if (garage.driving) {
@@ -704,7 +725,7 @@ export function Player({ hm }: { hm: Heightmap }) {
       wishZ: frozen ? 0 : tmp.fwd.z * my + tmp.right.z * sideways,
       up: active && inp.up,
       down: active && inp.down,
-      sprint: active && inp.sprint,
+      sprint: active && (inp.sprint || playerRequests.autoSprint),
       jump: !frozen && a.has('jump') && !swingRider.inFlight,
       toggleFly: a.has('toggleFly'),
       analog: inp.gamepad,
@@ -934,8 +955,9 @@ export function Player({ hm }: { hm: Heightmap }) {
         const r = restPoint()
         target.set(r.x + SWING_LAUNCH.x * SWING_CAM_AIM, seatAt(hm, 0).y - SWING.seatHeight + 1.7, r.z + SWING_LAUNCH.z * SWING_CAM_AIM)
       }
-      // Aiming: look over the right shoulder.
-      if (aimingNow) target.addScaledVector(tmp.right, 0.6)
+      // Aiming: look over the right shoulder, far enough out and up that the body doesn't hide
+      // the shot or what it's aimed at.
+      if (aimingNow) target.addScaledVector(tmp.right, 0.95).y += 0.22
       // A game showing something off (a caught fish): close in from the front, a little to the side.
       const showcase = playerRequests.showcase
       playerRequests.showcase = null

@@ -29,6 +29,7 @@ const { registerTarget, getTarget } = await import('../src/games/targets.ts')
 const { equipTool, updateAim, aimState } = await import('../src/games/aim.ts')
 const { CourseRun } = await import('../src/games/course.ts')
 const { onGameEvent } = await import('../src/games/events.ts')
+const { fxCount, liveFx } = await import('../src/games/fx.ts')
 
 await R.init()
 const meta = JSON.parse(readFileSync('public/terrain/meta.json', 'utf8'))
@@ -128,6 +129,20 @@ let plunk = -1
 launch({ kind: 'stone', pos: start, vel: new THREE.Vector3(4, 6, 0), skip: true, onEvent: (e) => { if (e.type === 'water') plunk = e.skips } })
 run(3)
 check(plunk === 0, 'a lobbed stone just plunks in')
+
+// ---- A shot that misses leaves one ring where it first lands; a thrown stone doesn't ----
+{
+  const gx = -140, gz = -470, gy = sampleHeight(hm, gx, gz)
+  const before = fxCount.mark
+  launch({ kind: 'pellet', pos: new THREE.Vector3(gx, gy + 1.5, gz), vel: new THREE.Vector3(12, -2, 0), bounce: 0.2, life: 4 })
+  run(3)
+  const ring = liveFx().find((f) => f.kind === 'mark')
+  check(fxCount.mark === before + 1, `a pellet's miss leaves exactly one landing ring (${fxCount.mark - before})`)
+  check(!!ring && Math.abs(ring.y - sampleHeight(hm, ring.x, ring.z)) < 0.2 && ring.ny > 0.8, 'the ring lies on the ground, facing up')
+  launch({ kind: 'stone', pos: new THREE.Vector3(gx, gy + 1.5, gz), vel: new THREE.Vector3(8, 2, 0) })
+  run(3)
+  check(fxCount.mark === before + 1, 'a thrown stone leaves no ring')
+}
 
 // ---- A stone knocks a can off ----
 const cx = -140, cz = -470
