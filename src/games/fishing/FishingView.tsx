@@ -17,7 +17,9 @@ import { aimState } from '../aim'
 import { playerRequests } from '../playerApi'
 import { fishing, holdPoint, rodHeld, useFishingHud } from './fishing'
 import { LEAP_TIME, NIBBLE_TIME } from './session'
-import { disposeFish, makeFish } from './fishMesh'
+import { disposeFish, loadFishModels, makeFish } from './fishMesh'
+
+loadFishModels()
 import type { ModeId } from './species'
 
 const wood = new THREE.MeshStandardMaterial({ color: '#8a6a48', roughness: 0.9 })

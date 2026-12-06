@@ -19,6 +19,7 @@
  */
 import { useMemo, useRef, type RefObject } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
+import { useGLTF } from '@react-three/drei'
 import * as THREE from 'three'
 import type { Heightmap } from '../../terrain/heightmap'
 import { sampleHeight } from '../../terrain/heightmap'
@@ -215,7 +216,12 @@ export function DepthAids({ hm, sim }: { hm: Heightmap; sim: DroneSim }) {
 
 const ARMS = [[1, -1], [-1, -1], [1, 1], [-1, 1]] as const // front right, front left, back right, back left (-z is the nose)
 
-function buildDrone(ghost: boolean) {
+/** The Blender model (scripts/blender/props/drone.py): body, prop_0..3, nav_0..3, stripe, strobe, lens. */
+export const DRONE_URL = '/models/props/drone.glb'
+useGLTF.preload(DRONE_URL)
+
+function buildDrone(ghost: boolean, model?: THREE.Object3D) {
+  if (model) return buildFromModel(ghost, model)
   const g = new THREE.Group()
   const ghostMat = new THREE.MeshBasicMaterial({ color: '#bfe6ff', transparent: true, opacity: 0.28, depthWrite: false })
   const m = (colour: string, rough = 0.5, metal = 0.1) => (ghost ? ghostMat : new THREE.MeshStandardMaterial({ color: colour, roughness: rough, metalness: metal }))
@@ -292,9 +298,71 @@ function buildDrone(ghost: boolean) {
   return { group: g, props, blurs, lights, jets, shell, strobe, stripe, blurMat }
 }
 
+function buildFromModel(ghost: boolean, model: THREE.Object3D) {
+  const g = new THREE.Group()
+  const root = model.getObjectByName('drone') ?? model
+  const m = root.clone(true)
+  m.position.set(0, 0, 0)
+  g.add(m)
+  const ghostMat = new THREE.MeshBasicMaterial({ color: '#bfe6ff', transparent: true, opacity: 0.28, depthWrite: false })
+  const basic = (color: string) => (ghost ? ghostMat : new THREE.MeshBasicMaterial({ color }))
+  const meshesOf = (name: string) => {
+    const out: THREE.Mesh[] = []
+    m.getObjectByName(name)?.traverse((o) => { if ((o as THREE.Mesh).isMesh) out.push(o as THREE.Mesh) })
+    return out
+  }
+  let shell: THREE.Material = ghostMat
+  m.traverse((o) => {
+    const mesh = o as THREE.Mesh
+    if (!mesh.isMesh) return
+    mesh.castShadow = !ghost
+    if (ghost) mesh.material = ghostMat
+    else {
+      // own copies: the shell flashes red on a bump, per drone
+      mesh.material = (mesh.material as THREE.Material).clone()
+      if ((mesh.material as THREE.Material).name === 'shell') shell = mesh.material as THREE.Material
+    }
+  })
+  const stripeMeshes = meshesOf('stripe')
+  for (const s of stripeMeshes) s.material = basic('#34e05a')
+  const strobeMeshes = meshesOf('strobe')
+  for (const s of strobeMeshes) s.material = basic('#ffffff')
+  const lights: THREE.Mesh[] = []
+  const props: THREE.Object3D[] = []
+  const blurs: THREE.Mesh[] = []
+  const jets: THREE.Mesh[] = []
+  const blurMat = ghost ? ghostMat : new THREE.MeshBasicMaterial({ color: '#dfe4e8', transparent: true, opacity: 0, depthWrite: false })
+  const jetMat = new THREE.MeshBasicMaterial({ color: '#6fd0ff', map: dot(), transparent: true, opacity: 0.9, depthWrite: false, blending: THREE.AdditiveBlending })
+  ARMS.forEach(([, sz], i) => {
+    for (const l of meshesOf(`nav_${i}`)) {
+      l.material = basic(sz < 0 ? '#ff3b30' : '#34e05a')
+      l.castShadow = false
+      lights.push(l)
+    }
+    const prop = m.getObjectByName(`prop_${i}`)
+    if (!prop) return
+    props.push(prop)
+    const blur = new THREE.Mesh(new THREE.CircleGeometry(0.088, 28), blurMat)
+    blur.rotation.x = -Math.PI / 2
+    blur.position.copy(prop.position).y += 0.001
+    m.add(blur)
+    blurs.push(blur)
+    if (!ghost) {
+      const jet = new THREE.Mesh(new THREE.PlaneGeometry(0.12, 0.12), jetMat)
+      jet.rotation.x = Math.PI / 2
+      jet.position.set(prop.position.x, -0.03, prop.position.z)
+      jet.visible = false
+      m.add(jet)
+      jets.push(jet)
+    }
+  })
+  return { group: g, props, blurs, lights, jets, shell, strobe: strobeMeshes[0] ?? new THREE.Object3D(), stripe: stripeMeshes[0], blurMat }
+}
+
 /** The drone: Haw's orange quad. Leans with the sticks and the speed, banks into turns, props spin up with the throttle. */
 export function DroneModel({ sim, flash }: { sim: DroneSim; flash: RefObject<{ flash: number }> }) {
-  const parts = useMemo(() => buildDrone(false), [])
+  const { scene } = useGLTF(DRONE_URL)
+  const parts = useMemo(() => buildDrone(false, scene), [scene])
   const spin = useRef(0)
   useFrame(({ clock }, dt) => {
     const g = parts.group
@@ -320,7 +388,7 @@ export function DroneModel({ sim, flash }: { sim: DroneSim; flash: RefObject<{ f
       j.scale.setScalar(0.8 + Math.random() * 0.5)
     }
     const shell = parts.shell as THREE.MeshStandardMaterial
-    shell.emissive.setRGB((flash.current?.flash ?? 0) * 2, 0, 0)
+    shell.emissive?.setRGB((flash.current?.flash ?? 0) * 2, 0, 0)
     g.visible = !(pilot.active && pilot.camera === 'fpv')
   })
   return <primitive object={parts.group} />
@@ -328,7 +396,8 @@ export function DroneModel({ sim, flash }: { sim: DroneSim; flash: RefObject<{ f
 
 /** Your best run, flown again by a see-through drone (time trials only). */
 export function GhostDrone() {
-  const parts = useMemo(() => buildDrone(true), [])
+  const { scene } = useGLTF(DRONE_URL)
+  const parts = useMemo(() => buildDrone(true, scene), [scene])
   const at = useMemo(() => [0, 0, 0, 0], [])
   useFrame((_, dt) => {
     const run = activeRun()
