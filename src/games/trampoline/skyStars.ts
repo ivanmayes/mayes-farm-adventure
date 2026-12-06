@@ -14,6 +14,8 @@ export const STAR_HEIGHTS = [1, 1.6, 2.2, 2.8, 3.3, 3.8, 4.3, 4.7, 5.1, 5.4]
 /** The hips are this far above the feet; a star counts when they pass within reach of it. */
 const HIPS = 0.9
 const REACH = { across: 0.9, up: 0.5 }
+/** How far from the middle of the mat the higher stars hang, metres (the mat is 2.15 m across). */
+export const STAR_RING = 1.2
 
 export interface Star { x: number; y: number; z: number; got: boolean }
 export const skyStars: { list: Star[] } = { list: [] }
@@ -34,7 +36,7 @@ export function registerSkyStars(hm: Heightmap): () => void {
   return registerActivity({
     id: 'sky-stars',
     name: 'Sky stars',
-    blurb: 'Bounce up through all ten stars in 60 seconds. Jump just before you land to go higher.',
+    blurb: 'Bounce up through all ten stars in 60 seconds. Steer under each one; jump just before you land to go higher.',
     place: 'trampoline',
     start: { x: t.x - 0.5, z: t.z + 5.5, radius: 1.6 },
     scoring: 'points',
@@ -43,7 +45,11 @@ export function registerSkyStars(hm: Heightmap): () => void {
     leaveRadius: 25,
     onStart: () => {
       const top = matTop(hm, t)
-      skyStars.list = STAR_HEIGHTS.map((h) => ({ x: t.x, y: top + h, z: t.z, got: false }))
+      skyStars.list = STAR_HEIGHTS.map((h, i) => {
+        // A spiral round the mat, just out of reach from the middle: steer under each one.
+        const a = i * 2.4, r = i < 2 ? 0.5 : STAR_RING
+        return { x: t.x + Math.cos(a) * r, y: top + h, z: t.z + Math.sin(a) * r, got: false }
+      })
     },
     onTick: () => {
       const m = player.motor

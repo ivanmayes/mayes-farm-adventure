@@ -32,13 +32,16 @@ export function cycleAssistLevel() {
   sfx.pickup()
 }
 
+/** Where the sign stands, from the trampoline's centre (west of the mat). */
+export const ASSIST_SIGN = { dx: -3.6, dz: 1.2 }
+
 /** The sign on the house side of the mat. */
 export function registerAssistSign(): () => void {
   const t = TRAMPOLINES[0]
   return registerInteractable({
     id: 'trampoline:assist',
-    x: t.x - 3.6,
-    z: t.z + 1.2,
+    x: t.x + ASSIST_SIGN.dx,
+    z: t.z + ASSIST_SIGN.dz,
     radius: 1.4,
     label: () => `who's bouncing: ${ASSIST[assistLevel()].name} (change)`,
     use: cycleAssistLevel,

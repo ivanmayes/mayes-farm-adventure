@@ -21,6 +21,7 @@ export function ActivityPanel() {
             </span>
             {h.scoring === 'points' && <span className="minigame-score">{formatValue(spec, h.score)}</span>}
           </div>
+          {h.status && <div className="minigame-status">{h.status}</div>}
           {h.best !== null && <div className="minigame-best">Best {formatValue(spec, h.best)}</div>}
         </section>
       )}
@@ -50,7 +51,10 @@ function Callout({ text, at }: { text: string; at: number }) {
 
 function ResultCard() {
   const r = useActivityHud((s) => s.result)!
-  const spec = useActivityHud((s) => ({ scoring: s.scoring, units: s.units }))
+  // Two plain selectors: an object selector makes a new object every read, and React loops forever.
+  const scoring = useActivityHud((s) => s.scoring)
+  const units = useActivityHud((s) => s.units)
+  const spec = { scoring, units }
   useEffect(() => {
     const t = setTimeout(dismissResult, 7000)
     return () => clearTimeout(t)

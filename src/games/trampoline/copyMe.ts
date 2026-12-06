@@ -3,7 +3,7 @@
  * them in order, and each round adds one more. Miss and you get a letter of
  * T-R-A-M-P; spell it and the game's over. Score: rounds completed.
  */
-import { registerActivity, addPoints, finishActivity, shout, activityState } from '../activities'
+import { registerActivity, addPoints, finishActivity, shout, setStatus, activityState } from '../activities'
 import { onGameEvent } from '../events'
 import { TRAMPOLINES } from '../../world/trampolines'
 import { assistLevel } from './assist'
@@ -24,7 +24,16 @@ export const copyMe = { seq: [] as string[], next: 0, letters: 0, round: 0 }
 export function registerCopyMe(pick: (pool: string[]) => string = (p) => p[Math.floor(Math.random() * p.length)]): () => void {
   const t = TRAMPOLINES[0]
   let off: (() => void) | null = null
-  const callOut = (lead: string) => shout(`${lead}${copyMe.seq.join(', then ')}`)
+  const callOut = (lead: string) => {
+    shout(`${lead}${copyMe.seq.join(', then ')}`)
+    showStatus()
+  }
+  // Stays under the score: the trick to land now, how far through the list, and the letters so far.
+  const showStatus = () => {
+    const letters = copyMe.letters ? ` · ${WORD.slice(0, copyMe.letters)}` : ''
+    const step = copyMe.seq.length > 1 ? ` (${copyMe.next + 1} of ${copyMe.seq.length})` : ''
+    setStatus(`Next: ${copyMe.seq[copyMe.next]}${step}${letters}`)
+  }
   return registerActivity({
     id: 'copy-me',
     name: 'Copy me',
@@ -36,17 +45,22 @@ export function registerCopyMe(pick: (pool: string[]) => string = (p) => p[Math.
     leaveRadius: 25,
     onStart: () => {
       const pool = COPY_POOL[assistLevel()]
-      Object.assign(copyMe, { seq: [pick(pool)], next: 0, letters: 0, round: 0 })
+      // Start with one of the easy ones (front flip, back flip, seat drop); harder tricks join later rounds.
+      Object.assign(copyMe, { seq: [pick(pool.slice(0, 3))], next: 0, letters: 0, round: 0 })
       off = onGameEvent('trampoline:trick', (e) => {
         if (e.id !== t.id || activityState().running?.phase !== 'running') return // nothing counts in the countdown
         if (!e.name && e.grade === 'clean') return // plain bounces don't count
         if (e.name === copyMe.seq[copyMe.next] && e.grade !== 'flop') {
           copyMe.next++
-          if (copyMe.next < copyMe.seq.length) return shout(`${e.name}! Now: ${copyMe.seq[copyMe.next]}`)
+          if (copyMe.next < copyMe.seq.length) {
+            showStatus()
+            return shout(`${e.name}! Now: ${copyMe.seq[copyMe.next]}`)
+          }
           copyMe.round++
           copyMe.seq.push(pick(pool))
           copyMe.next = 0
           addPoints(1, `Round ${copyMe.round}! Next: ${copyMe.seq.join(', then ')}`)
+          showStatus()
           return
         }
         copyMe.letters++
