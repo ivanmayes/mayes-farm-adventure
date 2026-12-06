@@ -66,14 +66,45 @@ const BUILDING_BOXES: Record<Exclude<BuildingKind, 'silo' | 'grainBin'>, [number
 export interface StaticWorld {
   body: RAPIER.RigidBody
   counts: Record<string, number>
+  /**
+   * With `stream`: keeps tree and rock colliders only within ~STREAM.radius of these points
+   * (the player, the vehicle being driven). Cheap to call every frame. Without `stream`
+   * every collider is built up front and this does nothing.
+   */
+  streamAround(points: { x: number; z: number }[]): void
+  /** Tree and rock colliders in the physics world right now. */
+  streamed(): number
 }
 
-export function buildStaticColliders(R: Rapier, world: RAPIER.World, hm: Heightmap): StaticWorld {
+/**
+ * Collider streaming for the ~85k tree trunks and rocks. Rapier's broad phase costs about
+ * 0.1 ms a step per thousand static colliders here, whether anything is near them or not:
+ * all of them made each physics step ~9 ms, most of a frame (tools/perf.mjs, 2026-12-06).
+ * Only the ones near something that moves matter.
+ */
+export const STREAM = { cell: 64, radius: 160, cellsPerFrame: 2 }
+
+export function buildStaticColliders(R: Rapier, world: RAPIER.World, hm: Heightmap, opts: { stream?: boolean } = {}): StaticWorld {
   const body = world.createRigidBody(R.RigidBodyDesc.fixed())
   const counts: Record<string, number> = {}
-  const g = groups(GROUP_WORLD, 0xffff)
+  // Static pieces never collide with each other. Leaving world-vs-world out of the filter keeps
+  // Rapier from tracking ~87k static pairs (every tree trunk sits inside the terrain's bounds):
+  // that cost ~9 ms a physics step, most of the frame (tools/perf.mjs, 2026-12-06).
+  const g = groups(GROUP_WORLD, 0xffff & ~GROUP_WORLD)
   const add = (kind: string, desc: RAPIER.ColliderDesc) => {
     world.createCollider(desc.setCollisionGroups(g).setFriction(0.8), body)
+    counts[kind] = (counts[kind] ?? 0) + 1
+  }
+  // Trees and rocks: straight in, or into grid cells that streamAround fills and empties.
+  const cells = new Map<string, { descs: RAPIER.ColliderDesc[]; live: RAPIER.Collider[] | null; cx: number; cz: number }>()
+  const addStreamed = (kind: string, desc: RAPIER.ColliderDesc) => {
+    if (!opts.stream) return add(kind, desc)
+    const { x, z } = desc.translation
+    const cx = Math.floor(x / STREAM.cell), cz = Math.floor(z / STREAM.cell)
+    const key = `${cx},${cz}`
+    let c = cells.get(key)
+    if (!c) cells.set(key, (c = { descs: [], live: null, cx, cz }))
+    c.descs.push(desc.setCollisionGroups(g).setFriction(0.8))
     counts[kind] = (counts[kind] ?? 0) + 1
   }
 
@@ -113,14 +144,14 @@ export function buildStaticColliders(R: Rapier, world: RAPIER.World, hm: Heightm
     const bare = !t.spot.conifer && t.spread === 1
     const [r, height] = t.spot.conifer ? [0.2, 11] : bare ? [0.9, 10] : [0.8, 12]
     const hh = height * s * 0.3 // trunk column up to ~60% of the tree's height
-    add('tree', R.ColliderDesc.cylinder(hh, r * s).setTranslation(t.spot.x, t.spot.y + hh, t.spot.z))
+    addStreamed('tree', R.ColliderDesc.cylinder(hh, r * s).setTranslation(t.spot.x, t.spot.y + hh, t.spot.z))
   }
 
   // Bluff outcrops and talus boulders: boxes that roughly fill each rock.
   const pos = new THREE.Vector3(), scl = new THREE.Vector3(), rq = new THREE.Quaternion()
   for (const m of bluffRocks(hm).matrices) {
     m.decompose(pos, rq, scl)
-    add('rock', R.ColliderDesc.cuboid(scl.x * 0.7, scl.y * 0.7, scl.z * 0.7)
+    addStreamed('rock', R.ColliderDesc.cuboid(scl.x * 0.7, scl.y * 0.7, scl.z * 0.7)
       .setTranslation(pos.x, pos.y, pos.z).setRotation(rq))
   }
 
@@ -180,5 +211,39 @@ export function buildStaticColliders(R: Rapier, world: RAPIER.World, hm: Heightm
     add('trampoline', R.ColliderDesc.cylinder(hh, t.radius + 0.25).setTranslation(t.x, bottom + hh, t.z))
   }
 
-  return { body, counts }
+  type Cell = typeof cells extends Map<string, infer C> ? C : never
+  let lastKey = '', streamed = 0, pending = false
+  const streamAround = (points: { x: number; z: number }[]) => {
+    if (!opts.stream) return
+    const key = points.map((p) => `${Math.floor(p.x / STREAM.cell)},${Math.floor(p.z / STREAM.cell)}`).join(';')
+    if (key === lastKey && !pending) return
+    lastKey = key
+    pending = false
+    const dist = (c: Cell) => Math.min(...points.map((p) => Math.hypot((c.cx + 0.5) * STREAM.cell - p.x, (c.cz + 0.5) * STREAM.cell - p.z)))
+    // A cell's colliders go in when its centre is within the radius of any point, and come out
+    // only past the radius plus a cell, so walking along a cell edge doesn't churn them.
+    const fill: { c: Cell; d: number }[] = []
+    const drop: Cell[] = []
+    for (const c of cells.values()) {
+      const d = dist(c)
+      if (!c.live && d < STREAM.radius) fill.push({ c, d })
+      else if (c.live && d > STREAM.radius + STREAM.cell) drop.push(c)
+    }
+    // A few cells a frame, nearest first, so walking into a new cell never hitches. A cell
+    // right by a point (the first frame, a teleport) is filled at once, with all the rest.
+    fill.sort((a, b) => a.d - b.d)
+    let budget = fill.length && fill[0].d < STREAM.cell * 1.5 ? Infinity : STREAM.cellsPerFrame
+    for (const c of drop) {
+      if (budget-- <= 0) { pending = true; break }
+      for (const col of c.live!) world.removeCollider(col, false)
+      streamed -= c.live!.length
+      c.live = null
+    }
+    for (const { c } of fill) {
+      if (budget-- <= 0) { pending = true; break }
+      c.live = c.descs.map((d) => world.createCollider(d, body))
+      streamed += c.live.length
+    }
+  }
+  return { body, counts, streamAround, streamed: () => (opts.stream ? streamed : (counts.tree ?? 0) + (counts.rock ?? 0)) }
 }
