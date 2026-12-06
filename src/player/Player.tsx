@@ -344,6 +344,8 @@ export function Player({ hm }: { hm: Heightmap }) {
     if (s.camFor !== id) {
       s.camFor = id
       s.camDist = spec.camDist
+      // Changing on the spot: the animal faces the way you did (a mounted horse keeps its own way).
+      if (!animalState.ride) animalState.facing = eagleFlight.heading = s.facing
     }
     const hv = Math.hypot(motor.actualVel.x, motor.actualVel.z)
     if (id === 'eagle' && motor.flying) s.facing = eagleFlight.heading

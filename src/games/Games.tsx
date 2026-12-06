@@ -58,7 +58,12 @@ export function Games({ hm }: { hm: Heightmap }) {
     if (useActivityHud.getState().briefing) {
       freezePlayer(0.2)
       if (cardFrames.current++ > 0) {
-        if (a.has('interact') || a.has('jump')) confirmBriefing()
+        if (a.has('interact') || a.has('jump')) {
+          confirmBriefing()
+          // The press that started the game is used up: it mustn't also get you off the horse it just put you on.
+          a.delete('interact')
+          a.delete('jump')
+        }
         else if (a.has('reset') || a.has('seatDrop')) closeBriefing()
       }
     } else cardFrames.current = 0

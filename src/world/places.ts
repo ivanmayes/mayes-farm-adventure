@@ -93,7 +93,7 @@ export const PLACES: Place[] = [
     blurb: 'The snake suns itself on this rock pile.', game: { status: 'ready' } },
   { id: 'horse-herd', name: 'Horses', kind: 'game', icon: 'paw-print', at: [60, -470], arrive: [52, -478, 300], discoverRadius: 50,
     blurb: 'Ride a horse: Barrel race.', game: { status: 'ready' } },
-  { id: 'bull-ring', name: 'Bull ring', kind: 'game', icon: 'paw-print', at: [130, -120], arrive: [122, -130, 330], discoverRadius: 50,
+  { id: 'bull-ring', name: 'Bull ring', kind: 'game', icon: 'paw-print', at: [129, -140], arrive: [129, -125, 0], discoverRadius: 50,
     blurb: 'Ride the bull: Eight-second rodeo.', game: { status: 'ready' } },
   { id: 'eagle-nest', name: 'Eagle nest', kind: 'game', icon: 'paw-print', at: [-262, 40], arrive: [-255, 34, 270], discoverRadius: 40,
     blurb: 'Be the eagle: Ridge rings along the bluff.', game: { status: 'ready' } },

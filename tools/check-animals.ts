@@ -183,13 +183,13 @@ check(fell?.name === 'Eight-second rodeo' && (fell?.value ?? 999) < RODEO.ride *
 // Barrel race: loop each barrel, then back over the start line.
 const hh = placeById('horse-herd')!.at
 const sx = hh[0] - 8, sz = hh[1] - 8
-go('barrel-race', sx, sz + 4)
+go('barrel-race', sx, sz)
 check(animalState.id === 'horse', 'Barrel race puts you on a horse')
 for (const [dx, dz] of BARREL_RACE.barrels) {
   for (let a = 0; a <= Math.PI * 2 + 0.3; a += 0.15) { m.pos.set(sx + dx + Math.sin(a) * 4, m.pos.y, sz + dz + Math.cos(a) * 4); tick(1 / 30) }
 }
-m.pos.set(sx, m.pos.y, sz - 5); tick(0.1)
-m.pos.set(sx, m.pos.y, sz + 3); tick(0.1)
+m.pos.set(sx + 8, m.pos.y, sz); tick(0.1)
+m.pos.set(sx, m.pos.y, sz); tick(0.1)
 check(activityState().lastResult?.name === 'Barrel race' && activityState().lastResult?.completed === true, `three barrel loops and home finishes (${activityState().lastResult?.value?.toFixed(1)} s)`)
 
 // Ridge rings: every ring is in the open air, and flying the line through them finishes.

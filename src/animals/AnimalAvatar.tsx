@@ -103,14 +103,20 @@ export function AnimalAvatar() {
     })
     return out
   }, [gltfs])
-  const eagle = useMemo(() => createEagle(), [])
-  const snake = useMemo(() => createSnake(), [])
+  const eagle = useMemo(() => {
+    const e = createEagle()
+    e.root.visible = false
+    // A bald eagle's wings span about two metres.
+    e.root.scale.setScalar(1.7)
+    return e
+  }, [])
+  const snake = useMemo(() => {
+    const s = createSnake()
+    s.mesh.visible = false
+    return s
+  }, [])
 
   useEffect(() => {
-    eagle.root.visible = false
-    // A bald eagle's wings span about two metres.
-    eagle.root.scale.setScalar(1.7)
-    snake.mesh.visible = false
     let shown: THREE.Object3D | null = null
     const show = (o: THREE.Object3D | null) => {
       if (shown === o) return

@@ -16,8 +16,8 @@ import { animalControls } from '../../animals/controls'
 import { player } from '../../player/motor'
 
 export const BARREL_RACE = {
-  /** Barrels relative to the start line, metres east (x) and south (z). */
-  barrels: [[-14, -22], [14, -22], [0, -46]] as [number, number][],
+  /** Barrels relative to the start line, metres east (x) and south (z): out east into the open hay field. */
+  barrels: [[22, -12], [22, 12], [46, 0]] as [number, number][],
   /** Loop round a barrel within this distance. */
   loopRadius: 9,
   /** How much of a full turn round a barrel counts as rounding it. */
@@ -31,8 +31,8 @@ export function registerBarrelRace(hm: Heightmap): () => void {
   const at = placeById('horse-herd')!.at
   const sx = at[0] - 8, sz = at[1] - 8
   const barrels: Prop[] = BARREL_RACE.barrels.map(([dx, dz]) => ({ kind: 'barrel', x: sx + dx, y: sampleHeight(hm, sx + dx, sz + dz), z: sz + dz }))
-  // The start / finish line: ride north through it to start the clock's last leg, south through it to finish.
-  const home: Course = { id: 'barrel-home', name: 'Barrel race', gates: [{ x: sx, z: sz, heading: Math.PI, width: 10, kind: 'gate' }] }
+  // The start / finish line: ride back west over it to finish.
+  const home: Course = { id: 'barrel-home', name: 'Barrel race', gates: [{ x: sx + 4, z: sz, heading: Math.PI / 2, width: 12, kind: 'gate' }] }
   let next = 0
   let swept = 0
   let lastAngle: number | null = null
@@ -51,7 +51,7 @@ export function registerBarrelRace(hm: Heightmap): () => void {
     ],
     place: 'horse-herd',
     controls: animalControls('horse'),
-    start: { x: sx, z: sz + 4, radius: 2.2 },
+    start: { x: sx, z: sz, radius: 2.2 },
     scoring: 'time',
     duration: BARREL_RACE.cutoff,
     leaveRadius: 90,
