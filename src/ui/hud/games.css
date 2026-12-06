@@ -695,6 +695,168 @@ button.minigame-key:hover {
   .fishing-stage.is-run .fishing-stage-say { animation: none; }
 }
 
+/* ---- Race HUD: gate pips, you vs your best, the split at each gate ---- */
+.race-hud {
+  position: absolute;
+  top: 70px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px 10px;
+  border-radius: 14px;
+  background: var(--umber-deep);
+  color: var(--cream);
+  box-shadow: 0 6px 16px rgb(20 12 4 / 0.3);
+  pointer-events: none;
+  animation: toast-in 420ms var(--ease-out) both;
+}
+
+.race-pips {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.race-lap {
+  margin-right: 6px;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+}
+
+.race-pip {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border: 2px solid rgb(246 241 228 / 0.5);
+  transition: background 200ms, border-color 200ms, transform 200ms;
+}
+
+.race-pip.is-done {
+  background: var(--cream);
+  border-color: var(--cream);
+}
+
+.race-pip.is-next {
+  border-color: #f0c86a;
+  background: #d9a441;
+  transform: scale(1.35);
+  animation: race-pip-pulse 1s ease-in-out infinite;
+}
+
+.race-track {
+  position: relative;
+  width: 240px;
+  height: 6px;
+  border-radius: 3px;
+  background: rgb(246 241 228 / 0.18);
+}
+
+.race-fill {
+  height: 100%;
+  border-radius: 3px;
+  background: rgb(246 241 228 / 0.55);
+  transition: width 120ms linear;
+}
+
+.race-dot {
+  position: absolute;
+  top: 50%;
+  width: 14px;
+  height: 14px;
+  margin-left: -7px;
+  border-radius: 50%;
+  transform: translateY(-50%);
+  transition: left 120ms linear;
+}
+
+.race-dot.is-you {
+  background: var(--cream);
+  box-shadow: 0 0 0 2px var(--umber-deep);
+}
+
+.race-dot.is-ghost {
+  background: #bfe3ff;
+  opacity: 0.75;
+  box-shadow: 0 0 0 2px rgb(74 122 160 / 0.8);
+}
+
+.race-flash {
+  position: absolute;
+  top: 132px;
+  left: 50%;
+  transform: translateX(-50%);
+  text-align: center;
+  color: var(--cream);
+  text-shadow: 0 3px 14px rgb(20 12 4 / 0.65);
+  pointer-events: none;
+  animation: race-flash 1800ms var(--ease-out) both;
+}
+
+.race-flash-label {
+  font-size: 20px;
+  font-weight: 800;
+}
+
+.race-flash-value {
+  font-size: 56px;
+  font-weight: 900;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.race-flash.is-ahead .race-flash-value { color: #8fdc84; }
+.race-flash.is-behind .race-flash-value { color: #ff8a73; }
+
+/* Result card medal: a disc over the card's top edge. */
+.minigame-result.has-medal {
+  padding-top: 40px;
+}
+
+.minigame-result-medal {
+  position: absolute;
+  top: -34px;
+  left: 50%;
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  margin-left: -32px;
+  border-radius: 50%;
+  border: 4px solid rgb(255 255 255 / 0.55);
+  box-shadow: 0 6px 16px rgb(20 12 4 / 0.45), inset 0 -6px 0 rgb(0 0 0 / 0.15);
+  color: rgb(43 36 24 / 0.85);
+  font-size: 28px;
+  font-weight: 900;
+  animation: medal-in 700ms var(--ease-out) both;
+}
+
+.minigame-result-medal.is-gold { background: radial-gradient(circle at 35% 30%, #ffe9a3, #e0a930 60%, #a8741a); }
+.minigame-result-medal.is-silver { background: radial-gradient(circle at 35% 30%, #ffffff, #c5ccd3 60%, #87909a); }
+.minigame-result-medal.is-bronze { background: radial-gradient(circle at 35% 30%, #f6c69a, #c27a3e 60%, #8a4f22); }
+
+@keyframes race-pip-pulse {
+  50% { transform: scale(1.6); }
+}
+
+@keyframes race-flash {
+  0% { opacity: 0; transform: translateX(-50%) scale(1.4); }
+  12% { opacity: 1; transform: translateX(-50%) scale(1); }
+  75% { opacity: 1; }
+  100% { opacity: 0; transform: translateX(-50%) translateY(-12px); }
+}
+
+@keyframes medal-in {
+  0% { opacity: 0; transform: scale(0.2) rotate(-200deg); }
+  70% { transform: scale(1.15) rotate(10deg); }
+  100% { opacity: 1; transform: scale(1) rotate(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .race-hud, .race-flash, .race-pip.is-next, .minigame-result-medal { animation: none; }
 /* ---- Family boards: places with names (start card, results card, Records room) ---- */
 .minigame-board-holder {
   margin-left: 6px;

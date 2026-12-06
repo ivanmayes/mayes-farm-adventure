@@ -3,6 +3,9 @@
  * the best run's ghost while you race, and the ride held on the line through the countdown.
  * Mounted by <Games/> inside <Physics>.
  */
+import { raceFeel, tickRaceFeel } from './feel'
+import { useRaceHud } from './raceHud'
+import { camFx } from '../../vehicles/garage'
 import { useEffect, useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import { useRapier } from '@react-three/rapier'
@@ -99,7 +102,8 @@ export function RaceView({ hm }: { hm: Heightmap }) {
     return {
       course: raceState.course?.id ?? null, ride: raceState.ride?.id ?? null, level: raceState.course ? raceState.level : null,
       passed: cr?.passed ?? 0, total: cr?.total ?? 0, nextGate: next ? [Math.round(next.x), Math.round(next.z)] : null,
-      ghost: !!raceState.ghost, rallyPieces: rallyCount,
+      ghost: !!raceState.ghost, rallyPieces: rallyCount, landings: raceFeel.landings, fovAdd: camFx.fov,
+      hud: (({ on, you, lap, next }) => ({ on, you, lap, next }))(useRaceHud.getState()),
     }
   }), [rallyCount])
 
@@ -154,8 +158,9 @@ export function RaceView({ hm }: { hm: Heightmap }) {
   }, [])
   const held = useRef(false)
 
-  useFrame(() => {
+  useFrame((_, dt) => {
     tickRaceReturn(hm)
+    tickRaceFeel(Math.min(dt, 0.05), hm)
     const run = activeRun()
     const racing = !!run && !!raceState.course && run.spec.id.startsWith('race-')
     // Hold the ride on the line through the countdown.

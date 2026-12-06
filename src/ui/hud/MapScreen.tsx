@@ -5,7 +5,7 @@ import { garage } from '../../vehicles/garage'
 import { getMapArt } from './mapArt'
 import { nav, trackedTarget, distTo } from './nav'
 import { useHud, toggleMap, hud } from './hudStore'
-import { drawGoalPin, drawIcon, drawPlacePin, drawPlayer, fitCanvas, fmtDist, INK } from './draw'
+import { drawCourse, drawGoalPin, drawIcon, drawNextGate, drawPlacePin, drawPlayer, fitCanvas, fmtDist, INK } from './draw'
 import { Icon } from './Icon'
 import { startTravel } from './travel'
 import { BTN, firstPad, heldNow, readPad } from './mapPad'
@@ -123,6 +123,9 @@ export function MapScreen() {
         drawPlacePin(ctx, p, sx, sy, PIN_R, isFound, hi)
         if (isFound && (v.zoom > 2.4 || hi)) labels.push([p.name, sx, sy + PIN_R + 5, hi])
       }
+      // A race or flight: its line, gates and the next one.
+      const nextGate = drawCourse(ctx, (x, z) => toScreen(x, z, W, H), 1)
+      if (nextGate) drawNextGate(ctx, nextGate[0], nextGate[1], 11)
       // You.
       const [px, py] = toScreen(nav.x, nav.z, W, H)
       ctx.beginPath()

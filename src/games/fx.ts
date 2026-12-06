@@ -37,7 +37,7 @@ function add(kind: FxKind, x: number, y: number, z: number, size: number, life: 
 export const fx = {
   splash: (x: number, y: number, z: number, size = 0.5) => { add('splash', x, y, z, size, 0.9, '#e8f2f4'); add('ripple', x, y, z, size * 1.5, 1.6, '#e8f2f4') },
   ripple: (x: number, y: number, z: number, size = 0.4) => add('ripple', x, y, z, size, 1.2, '#e8f2f4'),
-  puff: (x: number, y: number, z: number, size = 0.5) => add('puff', x, y, z, size, 0.7, '#b59a76'),
+  puff: (x: number, y: number, z: number, size = 0.5, colour = '#b59a76', life = 0.7) => add('puff', x, y, z, size, life, colour),
   pop: (x: number, y: number, z: number, colour = '#f0c86a', size = 0.6) => add('pop', x, y, z, size, 0.8, colour),
   mark: (x: number, y: number, z: number, nx: number, ny: number, nz: number, colour = '#ffd23a', size = 0.25) =>
     add('mark', x, y, z, size, 2.5, colour, nx, ny, nz),
