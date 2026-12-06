@@ -419,8 +419,10 @@ Stylized, with real ground. Most assets are CC0; some wildlife models are CC BY 
 - **Game props modelled in Blender** (`scripts/blender/props/`, our own models, no downloads): the
   fishing catches (`fish.py` -> `public/models/props/fish.glb`: bluegill, redear, bass, catfish,
   Old Whiskers, snapping turtle, old boot; one root per species id, 1 unit long, nose +z) and Haw's
-  drone (`drone.py` -> `drone.glb`: `body`, `prop_0..3`, `nav_0..3`, `stripe`, `strobe`, nose -z).
-  `npm run models:props [fish|drone]` rebuilds them headless (Python 3.13 + `pip install bpy==5.3.0`)
+  drone (`drone.py` -> `drone.glb`: `body`, `prop_0..3`, `nav_0..3`, `stripe`, `strobe`, nose -z), and the
+  fishing gear (`gear.py` -> `gear.glb`: `rod_seg_0..4` chained on bending joints, `bobber`, `plank_0..2`,
+  `beam`, `post`, `rack`, `sign` + `sign_board` tinted by mode; wood is a tiling grain texture).
+  `npm run models:props [fish|drone|gear]` rebuilds them headless (Python 3.13 + `pip install bpy==5.3.0`)
   and writes a Cycles preview sheet. The same scripts run inside a desktop Blender (the Blender MCP):
   `runpy.run_path(<script>)` with `PROPS_OUT` set builds into a scene of its own and leaves the open
   file alone. `lib.py` builds in glTF axes through `P()`; colours are vertex colours, fish skins are
