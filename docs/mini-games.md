@@ -18,6 +18,11 @@ model (`species.ts`, `fight.ts`, `session.ts`) ticked from `<Games/>`, with the 
 headless check plays with a bot and a kid-speed player, and `layout.bare` to clear grass from a game's ground. Its `feel.ts` is the
 pattern for game feel kept out of the rules: the activity pushes events (bonk, steal, slam), the scene turns them into
 hit-stop, dirt clods, rings and floating "+10" sprites, and `playerRequests.shake` kicks the camera.
+Egg Raid (`src/games/eggs/`) is the animal game with AI that hunts you: chickens are a small state
+machine in the pure session (roam, alert, chase, rest, return, flee) drawn by procedural rigs, with
+a warning beat before every chase, a calm-down after a peck and a short grace for everyone, so a
+kid gets away. Its bot keeps a route until its goal changes (re-planning every frame made it
+dither at the ramp foot) and takes the same knockback the game gives you.
 The races (`src/games/race/`) use a group per course with a tab per *ride* (not per level), fetch a
 vehicle to the line with `playerRequests.enter`, switch off flying and sprint for you with
 `playerRequests.noFly` / `autoSprint`, and set medal times from a headless bot on the real physics

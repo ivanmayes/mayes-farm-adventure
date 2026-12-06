@@ -118,7 +118,7 @@ export const PLACES: Place[] = [
   { id: 'fox-den', name: 'Fox den', kind: 'game', icon: 'paw-print', at: [-235, -635], arrive: [-228, -628, 135], discoverRadius: 30,
     blurb: 'Be the fox: Mouse hunt in the long grass.', game: { status: 'ready' } },
   { id: 'snake-den', name: 'Snake rocks', kind: 'game', icon: 'paw-print', at: [-205, -578], arrive: [-198, -572, 135], discoverRadius: 25,
-    blurb: 'The snake suns itself on this rock pile.', game: { status: 'ready' } },
+    blurb: 'Be the snake: Egg Raid on the hen house nest boxes.', game: { status: 'ready' } },
   { id: 'horse-herd', name: 'Horses', kind: 'game', icon: 'paw-print', at: [60, -470], arrive: [52, -478, 300], discoverRadius: 50,
     blurb: 'Ride a horse: Barrel race.', game: { status: 'ready' } },
   { id: 'bull-ring', name: 'Bull ring', kind: 'game', icon: 'paw-print', at: [129, -140], arrive: [129, -125, 0], discoverRadius: 50,
