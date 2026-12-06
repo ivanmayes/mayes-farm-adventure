@@ -146,6 +146,9 @@ export function Player({ hm }: { hm: Heightmap }) {
     const r2 = (n: number) => Math.round(n * 100) / 100
     const unregister = registerGameState('player', () => ({
       position: [r2(motor.pos.x), r2(motor.pos.y), r2(motor.pos.z)],
+      velocity: [r2(motor.vel.x), r2(motor.vel.y), r2(motor.vel.z)],
+      /** Which way the camera looks, degrees (0 = north, 90 = west, as #at=). W walks this way. */
+      camYawDeg: r2(THREE.MathUtils.radToDeg(st.current.camYaw)),
       aboveGround: r2(motor.pos.y - sampleHeight(hm, motor.pos.x, motor.pos.z)),
       speed: r2(Math.hypot(motor.actualVel.x, motor.actualVel.z)),
       grounded: motor.grounded,
@@ -162,6 +165,8 @@ export function Player({ hm }: { hm: Heightmap }) {
       bouncePose: bouncePose.state,
       trampoline: {
         bouncing: motor.bouncing,
+        /** Feet above the mat of the trampoline you're on (null when not bouncing): what a player judges a landing by. */
+        aboveMat: motor.bouncing ? r2(motor.pos.y - matTop(hm, TRAMPOLINES.find((t) => t.id === trampolineFx.id) ?? TRAMPOLINES[0])) : null,
         bounces: trampolineFx.count,
         lastBounceSpeed: r2(motor.bounceSpeed),
         height: r2(st.current.bounceHeight),

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useActivityHud, formatValue, dismissResult, quitActivity, briefingSpec, bestFor, confirmBriefing, closeBriefing, QUIT_CONTROL, type GameControl } from '../games/activities'
 import { BOUNCE_CONTROLS } from '../games/trampoline/controls'
+import { gameTimeout } from '../debug/clock'
 import { useWorld } from '../world/store'
 import './hud/games.css'
 
@@ -132,8 +133,7 @@ function Callout({ text, at }: { text: string; at: number }) {
   useEffect(() => {
     if (!text) return setShown('')
     setShown(text)
-    const t = setTimeout(() => setShown(''), 1100)
-    return () => clearTimeout(t)
+    return gameTimeout(() => setShown(''), 1100)
   }, [text, at])
   return shown ? <div className="minigame-callout" key={at}>{shown}</div> : null
 }
@@ -145,8 +145,7 @@ function ResultCard() {
   const units = useActivityHud((s) => s.units)
   const spec = { scoring, units }
   useEffect(() => {
-    const t = setTimeout(dismissResult, 7000)
-    return () => clearTimeout(t)
+    return gameTimeout(dismissResult, 7000)
   }, [r])
   return (
     <section className={`minigame-result ${r.newBest ? 'is-best' : ''}`} role="status" onClick={dismissResult}>
