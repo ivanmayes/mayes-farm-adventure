@@ -7,6 +7,7 @@ import { lastInputWasPad } from '../../controls/input'
 import { PadGlyph } from './MapScreen'
 import { Icon } from './Icon'
 import { openRecords } from '../RecordsRoom'
+import { juiceSettings, setJuiceStrength, setReducedMotion } from '../../games/fx'
 import { WALK_KEYS, PAD_KEYS, DRIVE_KEYS, DRIVE_PAD_KEYS } from '../Hud'
 
 /**
@@ -241,6 +242,10 @@ function Level({ label, value, onChange }: { label: string; value: number; onCha
 
 function SettingsPage() {
   const s = useSettings()
+  // Game effects live in the juice kit (src/games/fx.ts), which saves them itself.
+  const [juice, setJuice] = useState({ ...juiceSettings })
+  const setStrength = (v: number) => { setJuiceStrength(v); setJuice({ ...juiceSettings }) }
+  const setCalm = (v: boolean) => { setReducedMotion(v); setJuice({ ...juiceSettings }) }
   const set = (p: Partial<Settings>) => s.set(p)
   const onOff: Choice<boolean>[] = [{ label: 'On', value: true }, { label: 'Off', value: false }]
   return (
@@ -257,11 +262,15 @@ function SettingsPage() {
         choices={[{ label: 'Slow', value: 0.6 }, { label: 'Normal', value: 1 }, { label: 'Fast', value: 1.4 }, { label: 'Faster', value: 1.8 }]} />
       <Row label="Up and down" value={s.invertY} onChange={(v) => set({ invertY: v })}
         choices={[{ label: 'Normal', value: false }, { label: 'Flipped', value: true }]} />
+      <h3>Game effects</h3>
+      <Row label="Shakes and flashes" value={juice.strength} onChange={setStrength}
+        choices={[{ label: 'Off', value: 0 }, { label: 'Gentle', value: 0.5 }, { label: 'Normal', value: 1 }, { label: 'Big', value: 1.5 }]} />
+      <Row label="Calm motion" value={juice.reducedMotion} onChange={setCalm} choices={[{ label: 'Off', value: false }, { label: 'On', value: true }]} />
       <h3>Sound</h3>
       <Level label="Volume" value={s.volume} onChange={(v) => set({ volume: v })} />
       <Level label="Outdoors" value={s.ambience} onChange={(v) => set({ ambience: v })} />
       <Level label="Game sounds" value={s.effects} onChange={(v) => set({ effects: v })} />
-      <button data-nav className="link pause-reset" onClick={() => s.set(DEFAULTS)}>Put everything back</button>
+      <button data-nav className="link pause-reset" onClick={() => { s.set(DEFAULTS); setStrength(1); setCalm(false) }}>Put everything back</button>
     </section>
   )
 }
