@@ -1,9 +1,22 @@
 /* Mini-game HUD: same umber glass, cream text and Nunito as the rest; gold only for a new best. */
 
-.minigame {
+/* The game panel and the fishing panel stack top left. */
+.minigame-col {
   position: absolute;
   top: 20px;
   left: 20px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.hud--dev .minigame-col {
+  top: 96px;
+}
+
+.minigame,
+.fishing {
   min-width: 180px;
   padding: 10px 16px 12px;
   border-radius: 16px;
@@ -14,11 +27,10 @@
   animation: toast-in 420ms var(--ease-out) both;
 }
 
-.hud--dev .minigame {
-  top: 96px;
+/* Toasts move under the panel while a game runs (and beside the fishing panel). */
+.hud:has(.fishing) .toasts {
+  left: 290px;
 }
-
-/* Toasts move under the panel while a game runs. */
 .hud:has(.minigame) .toasts {
   top: 132px;
 }
@@ -322,4 +334,88 @@ button.minigame-key:hover {
 .hud .minigame-card-buttons button:focus-visible {
   outline: 2px solid var(--gold-bright);
   outline-offset: 2px;
+}
+
+/* ---- Fishing (FishingPanel.tsx) ---- */
+.fishing {
+  width: 250px;
+}
+
+.fishing-mode.is-helper { color: #9fd39f; }
+.fishing-mode.is-normal { color: #f0c86a; }
+.fishing-mode.is-pro { color: #f08a7a; }
+
+.fishing-prompt {
+  margin-top: 4px;
+  font-size: 16px;
+  font-weight: 800;
+}
+
+.fishing-tension {
+  position: relative;
+  height: 14px;
+  margin-top: 8px;
+  border-radius: 7px;
+  background: rgb(255 255 255 / 0.14);
+  overflow: hidden;
+}
+
+.fishing-tension-fill {
+  height: 100%;
+  border-radius: 7px;
+  background: #8fc77a;
+  transition: width 90ms linear;
+}
+
+.fishing-tension.is-danger .fishing-tension-fill {
+  background: #e0563f;
+}
+
+/* The danger notch: the last 15% of the bar, striped so it reads without colour. */
+.fishing-tension-notch {
+  position: absolute;
+  inset: 0 0 0 85%;
+  background: repeating-linear-gradient(135deg, rgb(255 255 255 / 0.28) 0 4px, transparent 4px 8px);
+  border-left: 2px solid var(--cream);
+}
+
+.fishing-tension.is-danger {
+  animation: fishing-shake 120ms linear infinite;
+}
+
+@keyframes fishing-shake {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-2px); }
+  75% { transform: translateX(2px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fishing-tension.is-danger { animation: none; }
+}
+
+.fishing-message {
+  margin-top: 6px;
+  font-size: 15px;
+  font-weight: 900;
+  color: #f0c86a;
+}
+
+.fishing-journal {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.fishing-journal li {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 1px 0;
+}
+
+.fishing-journal-best {
+  color: var(--cream-soft);
+  font-weight: 600;
 }

@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import { useActivityHud, formatValue, dismissResult, quitActivity, briefingSpec, bestFor, confirmBriefing, closeBriefing, QUIT_CONTROL, type GameControl } from '../games/activities'
 import { BOUNCE_CONTROLS } from '../games/trampoline/controls'
+import { FISHING_CONTROLS, useFishingHud } from '../games/fishing/fishing'
+import { FishingPanel } from './FishingPanel'
 import { useWorld } from '../world/store'
 import './hud/games.css'
 
@@ -8,13 +10,16 @@ import './hud/games.css'
  * Mini-game HUD (src/games/activities.ts): the panel top left while a game runs
  * (name, clock, score, best), the big countdown, short callouts ("+10",
  * "Gate 3/8"), the start card before a game and the results card at the end.
+ * The fishing panel stacks under the game panel while you hold the rod.
  */
 export function ActivityPanel() {
   const h = useActivityHud()
   const bouncing = useWorld((s) => s.bouncing && s.mode === 'walk')
+  const fishing = useFishingHud((s) => s.rod)
   const spec = { scoring: h.scoring, units: h.units }
   return (
     <>
+      <div className="minigame-col">
       {h.phase && (
         <section className="minigame" aria-label={h.name}>
           <div className="minigame-name">{h.name}</div>
@@ -28,9 +33,11 @@ export function ActivityPanel() {
           {h.best !== null && <div className="minigame-best">Best {formatValue(spec, h.best)}</div>}
         </section>
       )}
+      <FishingPanel />
+      </div>
       {h.phase === 'countdown' && h.countdown > 0 && <div className="minigame-countdown" key={h.countdown}>{h.countdown}</div>}
       <Callout text={h.callout} at={h.calloutAt} />
-      <GameKeys controls={h.controls.length ? h.controls : bouncing ? BOUNCE_CONTROLS : []} />
+      <GameKeys controls={h.controls.length ? h.controls : bouncing ? BOUNCE_CONTROLS : fishing ? FISHING_CONTROLS : []} />
       {h.result && <ResultCard />}
       {h.briefing && <StartCard key={h.briefing} />}
     </>
