@@ -536,20 +536,42 @@ export function groundUnder(hm: Heightmap, b: Building, radius: number) {
 
 export const footprint: Record<Building['kind'], number> = { barn: 12, farmhouse: 7, silo: 3, shed: 14, grainBin: 5, coop: 2, poleShed: 6 }
 
+/** Wall size of each model, [width (local x), length (local z)]. */
+const MODEL_SIZE: Partial<Record<Building['kind'], [number, number]>> = { barn: [14, 26], farmhouse: [9, 13], shed: [16, 30], coop: [3, 4] }
+
+/** Per-axis scale of a building: uniform `scale`, or stretched to its real `size` (height from the mean). */
+export function buildingScale(b: Building): [number, number, number] {
+  const model = MODEL_SIZE[b.kind]
+  if (!b.size || !model) { const s = b.scale ?? 1; return [s, s, s] }
+  const sx = b.size[0] / model[0], sz = b.size[1] / model[1]
+  return [sx, b.scale ?? Math.sqrt(sx * sz), sz]
+}
+
 export function Buildings({ hm }: { hm: Heightmap }) {
   const m = useMemo(mats, [])
+  // Roof colours from the aerial: one material per colour, shared by every roof part of that building.
+  const roofs = useMemo(() => {
+    const out = new Map<string, Mats>()
+    for (const b of layout.buildings) {
+      if (!b.roof || out.has(b.roof)) continue
+      const roof = m.barnRoof.clone()
+      roof.color.set(b.roof)
+      out.set(b.roof, { ...m, barnRoof: roof, shingles: roof })
+    }
+    return out
+  }, [m])
   return (
     <group>
       {layout.buildings.map((b) => {
         const y = groundUnder(hm, b, footprint[b.kind])
         const Comp = { barn: Barn, farmhouse: Farmhouse, silo: Silo, shed: MachineShed, grainBin: GrainBin, coop: Coop, poleShed: PoleShed }[b.kind]
         return (
-          <group key={b.id} position={[b.position[0], y, b.position[1]]} rotation={[0, b.rotation, 0]} scale={b.scale ?? 1}>
+          <group key={b.id} position={[b.position[0], y, b.position[1]]} rotation={[0, b.rotation, 0]} scale={buildingScale(b)}>
             {/* Foundation skirt hides gaps on sloped ground */}
             <mesh position={[0, -1, 0]} material={m.concrete}>
               <boxGeometry args={[footprint[b.kind] * 1.3, 2.2, footprint[b.kind] * 1.3]} />
             </mesh>
-            <Comp m={m} />
+            <Comp m={(b.roof && roofs.get(b.roof)) || m} />
           </group>
         )
       })}

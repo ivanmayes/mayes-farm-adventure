@@ -42,6 +42,10 @@ export interface Building {
   position: Vec2
   rotation: number
   scale?: number
+  /** Real wall footprint in metres, [width (local x), length (local z)]; stretches the model to fit. */
+  size?: [number, number]
+  /** Roof colour seen from above (sharp aerial), when it differs from the model's default. */
+  roof?: string
 }
 
 export interface Pond {
@@ -100,16 +104,20 @@ export const layout: FarmLayout = {
     { id: 'southwest-pasture', center: [-160, 560], size: [260, 140], rotation: 0.1, crop: 'pasture', surface: false, bales: 5 },
   ],
 
-  // Positions traced from the USGS aerial (data/usgs-aerial-*.jpg), ~2 m accuracy.
-  // Which building is which is our best reading of the photo (A-F on
-  // farmstead-buildings.png); shapes are still placeholders.
+  // Footprints, headings and roof colours traced from the sharp aerial (0.4 m mosaic, 2026-12-06).
+  // Shapes are still the placeholder models, stretched to the real footprint.
   buildings: [
-    { id: 'barn', kind: 'barn', position: [-164, -599], rotation: Math.PI / 2 - 0.15, scale: 0.75 }, // A: grey roof, gravel pad
-    { id: 'house', kind: 'farmhouse', position: [-129, -521], rotation: 0.15 }, // B: in the yard trees
-    { id: 'shop', kind: 'shed', position: [-74, -537], rotation: 0.3, scale: 0.55 }, // C
-    { id: 'shed', kind: 'coop', position: [-189, -546], rotation: 0.15, scale: 2.4 }, // D
-    { id: 'machine-shed', kind: 'shed', position: [145, -581], rotation: 1.92, scale: 1.05 }, // E: white metal roof
-    { id: 'hay-shed', kind: 'coop', position: [207, -626], rotation: 0.35, scale: 2.4 }, // F
+    // Big barn: near-square mauve metal roof on a gravel pad, set diagonally.
+    { id: 'barn', kind: 'barn', position: [-166, -601], rotation: -0.714, size: [13.5, 16], roof: '#7a6260' },
+    // Lodge house: cross-gabled, about 21 m E-W by 26 m N-S with its wings; one box for now (porch faces east).
+    { id: 'house', kind: 'farmhouse', position: [-126.4, -519], rotation: 0, scale: 1.3, roof: '#80625c' },
+    // Shop: grey-mauve metal roof, about 16 x 8 m, at the east end of the gravel yard.
+    { id: 'shop', kind: 'shed', position: [-72.8, -540], rotation: 1.75, size: [8.3, 15.8], roof: '#76655f' },
+    // Little shed west of the house: rusty roof, partly under a tree.
+    { id: 'shed', kind: 'coop', position: [-191.7, -548.7], rotation: 2.29, size: [6.1, 7.7], roof: '#8a5c50' },
+    // Machine shed: long galvanised roof, about 30 x 10.5 m.
+    { id: 'machine-shed', kind: 'shed', position: [145.3, -581.1], rotation: 1.97, size: [10.5, 29.9], roof: '#c9c5ba' },
+    // (The "hay shed" read from the old USGS photo at (207,-626) is just trees in the sharp tiles.)
     // Dark board pole shed between the drive and the yard lane, open to the south (Ivan's photos, farm-refs/driveway-gravel).
     { id: 'pole-shed', kind: 'poleShed', position: [-120.6, -543.5], rotation: 0 },
   ],

@@ -60,7 +60,12 @@ export function creekFeatures(hm: Heightmap): CreekFeatures {
           if (t === null) continue
           const at: Vec2 = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]
           const angle = Math.atan2(b[1] - a[1], b[0] - a[0])
-          const level = waterLevelAt(at[0], at[1])
+          // Highest water anywhere on the slab (the creek drops a little across it), so none of it is awash.
+          let level = -Infinity
+          for (let a2 = -6; a2 <= 6; a2 += 1) for (let s2 = -4; s2 <= 4; s2 += 1) {
+            const ca = Math.cos(angle), sa = Math.sin(angle)
+            level = Math.max(level, waterLevelAt(at[0] + ca * a2 - sa * s2, at[1] + sa * a2 + ca * s2))
+          }
           const top = (Number.isFinite(level) ? level : sampleHeight(hm, at[0], at[1])) + 0.05
           // Walk out both ways until the bank rises above the slab.
           let half = 2, bottom = top

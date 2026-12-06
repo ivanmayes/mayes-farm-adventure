@@ -9,7 +9,7 @@ import type RAPIER from '@dimforge/rapier3d-compat'
 import type { Heightmap } from '../terrain/heightmap'
 import { sampleHeight } from '../terrain/heightmap'
 import { layout, type BuildingKind } from '../world/layout'
-import { footprint, groundUnder } from '../scene/Buildings'
+import { buildingScale, footprint, groundUnder } from '../scene/Buildings'
 import { treeSpots } from '../scene/Trees'
 import { placeTrees } from '../scene/Forest'
 import { bluffRocks } from '../scene/Bluffs'
@@ -120,11 +120,11 @@ export function buildStaticColliders(R: Rapier, world: RAPIER.World, hm: Heightm
   const q = new THREE.Quaternion()
   const v = new THREE.Vector3()
   for (const b of layout.buildings) {
-    const s = b.scale ?? 1
+    const [sx, s, sz] = buildingScale(b)
     const y = groundUnder(hm, b, footprint[b.kind])
     q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), b.rotation)
     // Foundation skirt: top sits 0.1 m above the building's floor level.
-    add('building', R.ColliderDesc.cuboid((footprint[b.kind] * 1.3 * s) / 2, 1.1 * s, (footprint[b.kind] * 1.3 * s) / 2)
+    add('building', R.ColliderDesc.cuboid((footprint[b.kind] * 1.3 * sx) / 2, 1.1 * s, (footprint[b.kind] * 1.3 * sz) / 2)
       .setTranslation(b.position[0], y - 1 * s, b.position[1]).setRotation(q))
     if (b.kind === 'silo' || b.kind === 'grainBin') {
       const [r, hh] = b.kind === 'silo' ? [3, 9] : [5.6, 4]
@@ -132,8 +132,8 @@ export function buildStaticColliders(R: Rapier, world: RAPIER.World, hm: Heightm
       continue
     }
     for (const [cx, cy, cz, hx, hy, hz] of BUILDING_BOXES[b.kind]) {
-      v.set(cx * s, cy * s, cz * s).applyQuaternion(q)
-      add('building', R.ColliderDesc.cuboid(hx * s, hy * s, hz * s)
+      v.set(cx * sx, cy * s, cz * sz).applyQuaternion(q)
+      add('building', R.ColliderDesc.cuboid(hx * sx, hy * s, hz * sz)
         .setTranslation(b.position[0] + v.x, y + v.y, b.position[1] + v.z).setRotation(q))
     }
   }
