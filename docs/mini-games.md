@@ -2,7 +2,9 @@
 
 The checklist for every new mini game. The shared layer in `src/games` does most of the work;
 this page says what it gives you and what your game must bring. The trampoline games
-(`src/games/trampoline/`) are the worked example: `flipChallenge.ts` is the smallest.
+(`src/games/trampoline/`) are the worked example: `flipChallenge.ts` is the smallest. Fishing
+(`src/games/fishing/`) shows a held tool that keeps working outside a game: a pure model
+(`species.ts`, `fight.ts`, `session.ts`) ticked from `<Games/>`, with the derby as a thin activity on top.
 
 ## What every game gets for free
 

@@ -86,6 +86,8 @@ export const fishing = {
   /** Where the player stands. */
   at: { x: 0, z: 0 },
   rng: Math.random as () => number,
+  /** ?test only: hold the reel without a mouse (headless browsers have no pointer lock). */
+  testReel: false,
   reelClick: 0,
   hudClock: 0,
 }
@@ -208,7 +210,7 @@ export function putRodBack() {
 /** This frame's fishing buttons from the shared input. */
 export function readFishingInput(): SessionInput {
   const a = frameInput.actions
-  return { hook: a.has('jump') || a.has('fire'), reel: frameInput.fireHeld, reelIn: a.has('seatDrop') }
+  return { hook: a.has('jump') || a.has('fire'), reel: frameInput.fireHeld || fishing.testReel, reelIn: a.has('seatDrop') }
 }
 
 /**
@@ -264,7 +266,7 @@ export function fishingPrompt(state: LineState, pad: boolean, mode: ModeId): str
     case 'flying': return 'Casting...'
     case 'floating': return mode === 'helper' ? 'Wait for a bite' : `Wait for the dunk, then ${pad ? 'A' : 'Space'}`
     case 'bite': return mode === 'helper' ? 'A bite!' : `Hook it! ${pad ? 'A' : 'Space'}`
-    case 'fight': return `Hold ${fire} to reel, let go in the red`
+    case 'fight': return `Hold ${fire} to reel, ease off in the stripes`
     case 'landed': return 'Got it!'
   }
 }

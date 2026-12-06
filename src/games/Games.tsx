@@ -48,6 +48,7 @@ export function Games({ hm }: { hm: Heightmap }) {
       window.__fishing = {
         castAt: (x: number, z: number) => castAt(x, z, playerRequests.hand.lengthSq() ? playerRequests.hand : { x: fishing.at.x, y: sampleHeight(hm, fishing.at.x, fishing.at.z) + 1.5, z: fishing.at.z }),
         forceBite: () => fishing.session.forceBite(),
+        holdReel: (on: boolean) => { fishing.testReel = on },
       }
     }
     return () => { off(); delete window.__fishing }
@@ -100,8 +101,8 @@ export function Games({ hm }: { hm: Heightmap }) {
 
 declare global {
   interface Window {
-    /** ?test only: cast the bobber at a point, make a fish bite now. */
-    __fishing?: { castAt: (x: number, z: number) => void; forceBite: () => void }
+    /** ?test only: cast the bobber at a point, make a fish bite now, hold the reel. */
+    __fishing?: { castAt: (x: number, z: number) => void; forceBite: () => void; holdReel: (on: boolean) => void }
   }
 }
 
