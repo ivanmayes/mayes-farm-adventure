@@ -37,6 +37,12 @@
 .hud--dev:has(.minigame) .toasts {
   top: 208px;
 }
+.hud:has(.minigame :is(.minigame-meter, .minigame-mission)) .toasts {
+  top: 196px;
+}
+.hud--dev:has(.minigame :is(.minigame-meter, .minigame-mission)) .toasts {
+  top: 272px;
+}
 
 .minigame-name {
   font-size: 13px;
