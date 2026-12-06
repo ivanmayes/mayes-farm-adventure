@@ -247,8 +247,41 @@
   gap: 8px;
   background: rgb(34 29 20 / 0.55);
   border-radius: 14px;
-  padding: 8px 14px 10px;
+  padding: 14px 14px 10px;
   text-shadow: none;
+}
+
+.dash-tach {
+  position: absolute;
+  left: 14px;
+  right: 14px;
+  top: 5px;
+  height: 4px;
+  border-radius: 2px;
+  background: rgb(246 241 228 / 0.15);
+  overflow: hidden;
+}
+
+.dash-tach i {
+  display: block;
+  height: 100%;
+  background: #e8b04a;
+  transition: width 0.15s linear;
+}
+
+.dash-tach i.red {
+  background: #e0633f;
+}
+
+.dash-gear {
+  font-size: 18px;
+  font-weight: 800;
+  min-width: 1.4ch;
+  text-align: center;
+  padding: 2px 6px;
+  border-radius: 6px;
+  border: 2px solid rgb(246 241 228 / 0.35);
+  line-height: 1;
 }
 
 .dash-speed {

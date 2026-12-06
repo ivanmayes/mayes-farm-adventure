@@ -13,10 +13,17 @@ import { NO_CONTROLS, VehicleSim, type DriveControls } from './sim'
 import { buildVehicleModel, useVehicleModels, type VehicleModel } from './models'
 import { driveHelp, garage } from './garage'
 import { activeRun } from '../games/activities'
+import { sfx } from '../audio/sfx'
+import { gameNow } from '../debug/clock'
+import { Drivetrain, VOICES } from './drivetrain'
+import { vehicleAudio } from './vehicleAudio'
+import { rumble } from '../controls/input'
 
 /**
  * The farm's vehicles: physics (src/vehicles/sim.ts), their models, the chase
- * camera and dashboard while you drive. Getting in and out is in Player.tsx.
+ * camera and dashboard while you drive, and how driving feels: the engine's
+ * gears and sound (drivetrain.ts, vehicleAudio.ts), camera kick and shake,
+ * pad rumble. Dust, mud and tracks are VehicleEffects.tsx. Getting in and out is in Player.tsx.
  */
 export function Vehicles({ hm }: { hm: Heightmap }) {
   const { world: physics, rapier } = useRapier()
@@ -33,6 +40,7 @@ export function Vehicles({ hm }: { hm: Heightmap }) {
     }),
     [rapier, physics, hm],
   )
+  const drivetrains = useMemo(() => new Map(sims.map((v) => [v, new Drivetrain(VOICES[v.spec.kind])])), [sims])
   const vehicleScene = useVehicleModels()
   const models = useMemo(() => sims.map((s) => buildVehicleModel(s.spec.kind, s.spec, vehicleScene)), [sims, vehicleScene])
 
@@ -41,6 +49,8 @@ export function Vehicles({ hm }: { hm: Heightmap }) {
     const r2 = (n: number) => Math.round(n * 100) / 100
     const unregister = registerGameState('vehicles', () => ({
       driving: garage.driving?.spec.kind ?? null,
+      gear: garage.drivetrain?.gearLabel ?? null,
+      rpm: garage.drivetrain ? Math.round(garage.drivetrain.rpm) : 0,
       list: sims.map((v) => ({
         kind: v.spec.kind,
         position: [r2(v.pos.x), r2(v.pos.y), r2(v.pos.z)],
@@ -61,6 +71,8 @@ export function Vehicles({ hm }: { hm: Heightmap }) {
       unregister()
       garage.sims = []
       garage.driving = null
+      garage.drivetrain = null
+      vehicleAudio.frame(null)
       for (const v of sims) v.dispose()
     }
   }, [sims])
@@ -80,7 +92,11 @@ export function Vehicles({ hm }: { hm: Heightmap }) {
     }
   })
 
-  const cam = useRef({ yawOffset: 0, pitch: -0.18, dist: 1, idle: 0, pos: new THREE.Vector3(), target: new THREE.Vector3(), snap: true, hud: 0, recoverHeld: 0 })
+  const cam = useRef({
+    yawOffset: 0, pitch: -0.18, dist: 1, idle: 0, pos: new THREE.Vector3(), target: new THREE.Vector3(), snap: true, hud: 0, recoverHeld: 0,
+    // Feel: speed widens the view, bumps and landings shake it, the view leans into turns.
+    baseFov: 0, fovOwned: false, shake: 0, lastVy: 0, lastWater: 0, lean: 0, look: new THREE.Vector3(), rumbleT: 0,
+  })
   const spot = useMemo(() => {
     const l = new THREE.SpotLight('#fff3d6', 0, 70, 0.55, 0.5, 1.2)
     l.castShadow = false
@@ -112,6 +128,59 @@ export function Vehicles({ hm }: { hm: Heightmap }) {
       lastDriven.current = v
       c.snap = true
       c.yawOffset = 0
+      if (v) {
+        // Turn the key: the starter cranks, then the engine catches.
+        const d = drivetrains.get(v)!
+        d.rpm = 0
+        vehicleAudio.start(d.voice)
+        c.lastVy = v.body.linvel().y
+        c.lastWater = v.waterDepth
+      }
+    }
+    const dtn = v ? drivetrains.get(v)! : null
+    garage.drivetrain = dtn
+    if (v && dtn) {
+      const ctl = controls.current
+      const top = v.lowRange && v.spec.lowRange ? v.spec.lowRange.topSpeed : v.spec.engine.topSpeed
+      const pedal = v.speed < -0.4 ? ctl.brake : ctl.throttle
+      dtn.update(dt, v.speed, pedal, v.wheelSlip, top, !v.flooded)
+      const lv = v.body.linvel()
+      const sideSlip = lv.x * v.forward.z - lv.z * v.forward.x
+      vehicleAudio.frame({
+        voice: dtn.voice, rpm: dtn.rpm, load: dtn.load, running: !v.flooded, speed: v.speed, sideSlip,
+        wheelSlip: v.wheelSlip, wheelsOnGround: v.wheelsInContact, surface: v.surface, waterDepth: v.waterDepth,
+        horn: world().mode === 'walk' && inp.horn, splutter: v.deepFor > 0 && !v.flooded,
+      })
+      // Landings and big bumps: a thump, a camera kick, a rumble.
+      const dvy = lv.y - c.lastVy
+      c.lastVy = lv.y
+      if (dvy > 2.2 && v.wheelsInContact > 0) {
+        const k = Math.min(1, (dvy - 2.2) / 5)
+        vehicleAudio.thump(k)
+        c.shake = Math.min(1.2, c.shake + 0.35 + k * 0.8)
+        rumble(0.4 + 0.6 * k, 0.3 + 0.5 * k, 140 + 160 * k)
+      }
+      // Driving into water: a splash.
+      if (c.lastWater < 0.05 && v.waterDepth >= 0.05 && Math.abs(v.speed) > 2) {
+        sfx.splash(Math.min(1, Math.abs(v.speed) / 10))
+        c.shake = Math.min(1.2, c.shake + 0.3)
+        rumble(0.5, 0.4, 220)
+      }
+      c.lastWater = v.waterDepth
+      // A gear change nudges you.
+      if (dtn.shifted > 0 && pedal > 0.5) { c.shake += 0.12; rumble(0.25, 0, 70) }
+      // Rough ground and wheelspin buzz the pad a little, all the time.
+      c.rumbleT -= dt
+      if (c.rumbleT <= 0) {
+        c.rumbleT = 0.1
+        const sp = Math.abs(v.speed)
+        const rough = v.surface === 'gravel' ? 0.35 : v.surface === 'dirt' ? 0.25 : v.surface === 'mud' ? 0.4 : 0.15
+        const weak = Math.min(0.5, rough * Math.min(1, sp / 12) + Math.min(0.4, Math.max(0, v.wheelSlip - 1) / 10) + (dtn.rpm / dtn.voice.redline) * 0.06)
+        const strong = v.deepFor > 0 && !v.flooded ? 0.35 : 0
+        if (weak > 0.04 || strong) rumble(strong, weak, 120)
+      }
+    } else {
+      vehicleAudio.frame(null)
     }
 
     // ---- Place the models ----
@@ -150,6 +219,12 @@ export function Vehicles({ hm }: { hm: Heightmap }) {
       // Reversing: look back the way you're going.
       const behind = v.heading + c.yawOffset + (v.speed < -1.5 && c.idle > 1.5 ? Math.PI : 0)
       const target = v.toWorld([0, spec.camera.height * 0.55, 0], new THREE.Vector3())
+      // Look a little ahead of where you're going, more at speed.
+      const lv = v.body.linvel()
+      const ahead = THREE.MathUtils.clamp(Math.abs(v.speed) / 20, 0, 1) * 1.6
+      const hv = Math.hypot(lv.x, lv.z) || 1
+      c.look.set(lv.x / hv * ahead, 0, lv.z / hv * ahead)
+      target.add(c.look)
       if (c.snap) c.target.copy(target)
       else c.target.lerp(target, 1 - Math.exp(-dt * 18))
       const cp = Math.cos(c.pitch)
@@ -162,9 +237,34 @@ export function Vehicles({ hm }: { hm: Heightmap }) {
       want.y = Math.max(want.y, sampleHeight(hm, want.x, want.z) + 0.6)
       if (c.snap) c.pos.copy(want)
       else c.pos.lerp(want, 1 - Math.exp(-dt * 9))
+      // Shake: kicked by landings, kept alive by rough ground and wheelspin at speed; fades fast.
+      const sp = Math.abs(v.speed)
+      const roughness = (v.surface === 'gravel' ? 0.05 : v.surface === 'dirt' || v.surface === 'mud' ? 0.04 : 0.02) * Math.min(1, sp / 15)
+      c.shake = Math.max(roughness + Math.min(0.08, Math.max(0, v.wheelSlip - 2) * 0.01), c.shake * Math.exp(-dt * 5))
+      const tt = gameNow() / 1000
+      const amp = 0.09 * c.shake * c.shake + 0.04 * c.shake
+      const sx = (Math.sin(tt * 37.1) + Math.sin(tt * 23.7 + 1.3)) * 0.5 * amp
+      const sy = (Math.sin(tt * 41.3 + 0.7) + Math.sin(tt * 29.9)) * 0.5 * amp
       camera.position.copy(c.pos)
-      camera.lookAt(c.target)
+      camera.position.y += sy
+      camera.lookAt(c.target.x + sx, c.target.y + sy * 0.5, c.target.z)
+      // Lean into turns, a touch.
+      const yawRate = v.body.angvel().y
+      c.lean += (THREE.MathUtils.clamp(-yawRate * sp * 0.004, -0.05, 0.05) - c.lean) * (1 - Math.exp(-dt * 4))
+      camera.rotateZ(c.lean)
       c.snap = false
+    }
+
+    // ---- Speed feel: the view widens as you go faster (restored when you get out) ----
+    const pc = camera as THREE.PerspectiveCamera
+    if (v && world().mode === 'walk') {
+      if (!c.fovOwned) { c.baseFov = pc.fov; c.fovOwned = true }
+      const want = c.baseFov + Math.min(10, Math.max(0, Math.abs(v.speed) - 4) * 0.4)
+      if (Math.abs(pc.fov - want) > 0.02) { pc.fov += (want - pc.fov) * (1 - Math.exp(-dt * 3)); pc.updateProjectionMatrix() }
+    } else if (c.fovOwned) {
+      pc.fov += (c.baseFov - pc.fov) * (1 - Math.exp(-dt * 6))
+      if (Math.abs(pc.fov - c.baseFov) < 0.05) { pc.fov = c.baseFov; c.fovOwned = false }
+      pc.updateProjectionMatrix()
     }
 
     // ---- Dashboard, a few times a second ----
@@ -181,6 +281,8 @@ export function Vehicles({ hm }: { hm: Heightmap }) {
         lights: lightsOn.current,
         stuck: v.stuck,
         surface: v.surface,
+        gear: dtn?.gearLabel ?? 'N',
+        tach: Math.round((dtn?.tach ?? 0) * 20) / 20,
       }
       if ((Object.keys(next) as (keyof typeof next)[]).some((k) => next[k] !== d[k])) useWorld.setState({ dash: next })
     }
