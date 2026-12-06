@@ -30,6 +30,11 @@ export const DRONE = {
    * fraction, so you line up first and then boost (Ivan, 2026-12-06).
    */
   boostTurn: 0.3,
+  /**
+   * The boost battery (0..1): Shift drains it in `drain` seconds of boosting and it refills
+   * in `refill` seconds after `delay` without boosting. Orbs fill it up (boosts.ts).
+   */
+  battery: { drain: 4, refill: 10, delay: 0.6 },
   /** A boost pickup: this many seconds of full boost, pushing forward even without the stick. */
   turbo: { time: 2.5, easySpeed: 28, proMaxSpeed: 36 },
   /** Below `height` Easy comes down no faster than `speed` plus a little per metre up, so holding Down lands softly. */
@@ -94,6 +99,11 @@ export class DroneSim {
   atCeiling = false
   /** Seconds of pickup boost left. */
   turboT = 0
+  /** Boost battery, 0..1. */
+  battery = 1
+  /** Ran the battery flat: no Shift boost until it's a quarter full again. */
+  spent = false
+  private sinceBoost = 0
   /** Boosting this step (Shift held or a pickup's boost): the model and effects read it. */
   boosting = false
   /** How fast it's turning (rad/s, smoothed), for banking the model. */
@@ -131,6 +141,9 @@ export class DroneSim {
     this.bumpT = 0
     this.turboT = this.turnRate = 0
     this.boosting = false
+    this.battery = 1
+    this.spent = false
+    this.sinceBoost = 0
     this.grounded = above === 0
     this.inLeaves = this.homing = this.atCeiling = false
     this.sync()
@@ -164,8 +177,16 @@ export class DroneSim {
     this.turboT = Math.max(0, this.turboT - dt)
     const turbo = this.turboT > 0 && !this.homing && this.bumpT === 0
     // A pickup boost flies forward on its own; the stick still steers (stiffly).
+    // Shift boosts only while the battery lasts; a pickup's boost is free.
+    // Run it flat and it's spent until a quarter has come back.
+    if (this.battery <= 0) this.spent = true
+    else if (this.battery >= 0.25) this.spent = false
+    if (c.boost && !turbo && this.spent) c = { ...c, boost: false }
     if (turbo) c = { ...c, moveY: Math.max(c.moveY, 1), boost: true }
-    this.boosting = c.boost && (c.moveX !== 0 || c.moveY !== 0)
+    this.boosting = c.boost && (c.moveX !== 0 || c.moveY !== 0 || c.vertical !== 0)
+    const B = DRONE.battery
+    if (this.boosting && !turbo) { this.battery = Math.max(0, this.battery - dt / B.drain); this.sinceBoost = 0 }
+    else if ((this.sinceBoost += dt) > B.delay) this.battery = Math.min(1, this.battery + dt / B.refill)
     const turn = c.turn * (this.boosting ? DRONE.boostTurn : 1)
     this.yaw += turn
     this.turnRate += (turn / Math.max(dt, 1e-3) - this.turnRate) * (1 - Math.exp(-10 * dt))

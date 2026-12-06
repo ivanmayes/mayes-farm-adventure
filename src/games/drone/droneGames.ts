@@ -23,6 +23,8 @@ import { pilot, startPiloting, stopPiloting } from './pilot'
 import { DRONE_DIFFICULTY, droneAssist, registerDroneAssistSign, useDroneAssist } from './assist'
 import { aimDir, type Assist, type DroneSim } from './sim'
 import { boostSpots, clearBoosts, resetBoosts, tickBoosts } from './boosts'
+import { ringChime } from './droneSound'
+import { planeHit } from '../course'
 import { GHOST_HZ, MEDALS, loadBestRun, medalFor, saveIfBest, splitText, type BestRun } from './records'
 
 /** Start rings around the pad, metres from its centre. */
@@ -59,7 +61,12 @@ export const droneRun = {
   landing: false,
   /** Your best run on this course and level (ghost path, ring splits), if any. */
   best: null as BestRun | null,
+  /** Clean rings in a row (through the middle, no bumps): the chime climbs and the HUD shows it. */
+  streak: 0,
 }
+
+/** A "Perfect!" ring: through the middle this fraction of the ring's radius, with no bump since the last ring. */
+export const PERFECT = 0.6
 
 /** Things that just happened, for Drone.tsx's sparkles and sounds (it empties this each frame). */
 export const droneEvents: { kind: 'ring' | 'boost' | 'miss'; x: number; y: number; z: number }[] = []
@@ -132,11 +139,16 @@ function timeTrial(hm: Heightmap, spec: DroneCourseSpec, assist: Assist): Activi
       droneRun.course = new CourseRun(course, hm)
       droneRun.landing = false
       droneRun.best = loadBestRun(id, assist)
+      run.data.oldSplits = droneRun.best?.splits
       resetBoosts(boostSpots(hm, spec))
       showCourse(droneRun.course)
       run.data.bumps = sim.bumps
       run.data.warned = false
       run.data.splits = [] as number[]
+      run.data.streak = 0
+      run.data.perfect = 0
+      run.data.ringBumps = sim.bumps
+      droneRun.streak = 0
       run.data.path = [] as number[]
       setStatus(`Ring 1 of ${total}`)
     },
@@ -154,6 +166,9 @@ function timeTrial(hm: Heightmap, spec: DroneCourseSpec, assist: Assist): Activi
         droneEvents.push({ kind: 'boost', x: sim.pos.x, y: sim.pos.y, z: sim.pos.z })
       }
       if (!droneRun.landing) {
+        // Where this step meets the ring we're after (for "Perfect!": close to the middle, no bump since the last ring).
+        const gNow = cr.course.gates[cr.next], hit = planeHit(gNow, cr.centre(cr.next), sim.prev, sim.pos)
+        const off = hit?.off ?? Infinity
         const e = cr.update(sim.prev, sim.pos)
         if (e === 'miss') {
           // Once per couple of seconds, so wobbling about by the ring doesn't spam it.
@@ -166,14 +181,22 @@ function timeTrial(hm: Heightmap, spec: DroneCourseSpec, assist: Assist): Activi
         } else if (e) {
           const splits = run.data.splits as number[]
           splits.push(run.elapsed)
+          const clean = off <= gNow.width / 2 * PERFECT && sim.bumps === (run.data.ringBumps ?? sim.bumps)
+          run.data.ringBumps = sim.bumps
+          const streak = clean ? ((run.data.streak as number | undefined) ?? 0) + 1 : 0
+          run.data.streak = streak
+          if (clean) run.data.perfect = ((run.data.perfect as number | undefined) ?? 0) + 1
+          droneRun.streak = streak
+          ringChime(streak)
           const c = cr.centre(cr.done ? total - 1 : (cr.next + total - 1) % total)
           droneEvents.push({ kind: 'ring', x: c.x, y: c.y, z: c.z })
         }
         if (e === 'gate') {
           const split = splitText(run.elapsed, droneRun.best?.splits[cr.passed - 1])
-          shout(`Ring ${cr.passed}/${total}${split ? `  ${split}` : ''}`)
+          const streak = run.data.streak as number
+          const cheer = streak >= 3 ? `Perfect x${streak}!` : streak > 0 ? 'Perfect!' : `Ring ${cr.passed}/${total}`
+          shout(`${cheer}${split ? `  ${split}` : ''}`)
           setStatus(`Ring ${cr.passed + 1} of ${total}`)
-          sfx.ding(0.5)
         } else if (e === 'finish') {
           if (spec.land) {
             droneRun.landing = true
@@ -193,12 +216,24 @@ function timeTrial(hm: Heightmap, spec: DroneCourseSpec, assist: Assist): Activi
         shout('Lift off and land on the orange pad')
       }
     },
-    resultNote: (_run, result) => {
+    resultNote: (run, result) => {
       if (!result.completed) return ''
       const medal = medalFor(id, assist, result.value)
       const m = MEDALS[id][assist]
       const next = medal === 'gold' ? '' : medal === 'silver' ? ` Gold is ${m.gold} s.` : medal === 'bronze' ? ` Silver is ${m.silver} s.` : ` Bronze is ${m.bronze} s.`
-      return (medal ? `${medal[0].toUpperCase()}${medal.slice(1)} medal!` : 'Finished!') + next
+      const perfect = (run.data.perfect as number | undefined) ?? 0
+      // Where you gained most against your old best (onEnd has run by now, so the old splits were kept at the start).
+      const splits = run.data.splits as number[], old = run.data.oldSplits as number[] | undefined
+      let gain = ''
+      if (old && old.length === splits.length) {
+        let bi = -1, bd = 0
+        for (let i = 0; i < splits.length; i++) {
+          const d = (splits[i] - (splits[i - 1] ?? 0)) - (old[i] - (old[i - 1] ?? 0))
+          if (bi < 0 || d < bd) { bi = i; bd = d }
+        }
+        if (bd < -0.05) gain = ` Fastest gain: ring ${bi + 1} (${splitText(bd, 0)} s).`
+      }
+      return (medal ? `${medal[0].toUpperCase()}${medal.slice(1)} medal!` : 'Finished!') + next + ` ${perfect}/${total} perfect rings.` + gain
     },
     onEnd: (run, result) => {
       if (result?.completed) {

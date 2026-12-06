@@ -75,6 +75,7 @@ export function tickBoosts(sim: DroneSim, dt: number): BoostPickup | null {
     if (Math.hypot(p.x - b.x, p.y - b.y, p.z - b.z) > BOOST.radius + DRONE.radius) continue
     b.away = BOOST.respawn
     sim.turboT = DRONE.turbo.time
+    sim.battery = 1
     droneBoosts.taken++
     got = b
   }
