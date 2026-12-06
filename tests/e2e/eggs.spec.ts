@@ -7,6 +7,8 @@ interface Eggs {
   eggs: { x: number; z: number; kind: string; alive: boolean; box: boolean }[]
   chickens: { kind: string; x: number; z: number; mode: string }[]
   den: { x: number; z: number; r: number }
+  mission: { have: number; done: boolean }
+  juice: Record<string, number>
 }
 interface Games { running: { id: string; phase: string; score: number; level: string | null } | null }
 interface P { position: [number, number, number]; speed: number; animal: { id: string } | null }
@@ -65,6 +67,44 @@ test('Egg Raid: card with three snakes, start as the snake, hens and eggs out, s
   expect(d0 - d1).toBeGreaterThan(4)
   await page.waitForTimeout(300)
   await page.screenshot({ path: 'test-results/eggs-play.png' })
+
+  await expect(page.locator('.minigame-mission')).toContainText(/3 eggs/i)
+  expect(s.eggs!.juice.clod).toBeGreaterThan(0) // grass flicks up as you slither
+
+  // Steer to the nearest egg on the ground with the keys (camera-relative), and swallow it.
+  const keysFor = (fx: number, fz: number, wx: number, wz: number) => {
+    const rx = -fz, rz = fx
+    const f = fx * wx + fz * wz, r = rx * wx + rz * wz, n = Math.hypot(f, r) || 1
+    const k: string[] = []
+    if (f / n > 0.38) k.push('KeyW'); else if (f / n < -0.38) k.push('KeyS')
+    if (r / n > 0.38) k.push('KeyD'); else if (r / n < -0.38) k.push('KeyA')
+    return k
+  }
+  let held: string[] = []
+  const gulpsBefore = s.eggs!.juice.clod
+  let belly = 0
+  for (let i = 0; i < 160 && belly === 0; i++) {
+    const st = await state(page)
+    const e = st.eggs as Eggs, p = (st.player as P).position, cam = st.camera.position
+    belly = e.belly
+    const egg = e.eggs.filter((x) => x.alive && !x.box && x.kind !== 'rotten').sort((a, b) => Math.hypot(a.x - p[0], a.z - p[2]) - Math.hypot(b.x - p[0], b.z - p[2]))[0]
+    if (!egg) break
+    const fx = p[0] - cam[0], fz = p[2] - cam[2], fl = Math.hypot(fx, fz) || 1
+    const want = keysFor(fx / fl, fz / fl, egg.x - p[0], egg.z - p[2])
+    for (const k of held) if (!want.includes(k)) await page.keyboard.up(k)
+    for (const k of want) if (!held.includes(k)) await page.keyboard.down(k)
+    held = want
+    await advance(page, 120)
+  }
+  for (const k of held) await page.keyboard.up(k)
+  await advance(page, 200)
+  s = await read(page)
+  expect(s.eggs!.belly).toBeGreaterThan(0)
+  expect(s.eggs!.juice.clod).toBeGreaterThan(gulpsBefore) // shell bits
+  expect(s.eggs!.juice.ring).toBeGreaterThan(0)
+  expect(s.eggs!.juice.popup).toBeGreaterThan(0)
+  await page.waitForTimeout(300)
+  await page.screenshot({ path: 'test-results/eggs-gulp.png' })
 
   // R quits: you're you again, the round's state is gone.
   await page.keyboard.press('KeyR')

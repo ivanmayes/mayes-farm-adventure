@@ -157,6 +157,7 @@ function henNextTo(level: LevelId, seed: number, extra: Partial<SnakeIn> = {}) {
   const s = new EggSession(level, seed, spots)
   const h = s.chickens[0]
   const p = snake(h.x + 3, h.z, extra)
+  h.heading = Math.PI / 2 // looking at the snake (+x)
   for (let i = 0; i < 4; i++) { s.belly.push('brown'); s.bellyAge.push(1) }
   return { s, h, p }
 }
@@ -201,6 +202,39 @@ function henNextTo(level: LevelId, seed: number, extra: Partial<SnakeIn> = {}) {
   for (let t = 0; t < LEVELS.rat.layEvery + 0.1; t += dt) s.tick(dt, t, snake(START.x, START.z))
   const after = s.eggs.filter((e) => e.alive && e.nest < spots.boxes.length).length
   check(after === before + 1 && s.events.some((x) => x.kind === 'lay'), `the hens lay a new egg in the boxes every ${LEVELS.rat.layEvery} s`)
+}
+{
+  // Behind a hen: she doesn't see you, and slipping right past her is Sneaky!
+  const { s, h } = henNextTo('rat', 12)
+  h.heading = -Math.PI / 2 // looking away (-x)
+  const p = snake(h.x + 4, h.z)
+  for (let t = 0; t < 1; t += dt) { h.heading = -Math.PI / 2; s.tick(dt, 10 + t, p) }
+  check(h.mode === 'roam', 'a hen looking the other way does not see you')
+  const near = snake(h.x + 1.8, h.z)
+  for (let t = 0; t < 0.2; t += dt) { h.heading = -Math.PI / 2; s.tick(dt, 11 + t, near) }
+  check(s.sneaky === 1 && s.events.some((x) => x.kind === 'sneaky'), 'sliding right behind her is Sneaky!')
+  const face = new EggSession('rat', 12, spots)
+  const f = face.chickens[0]
+  for (let t = 0; t < 0.3; t += dt) { f.heading = -Math.PI / 2; face.tick(dt, 10 + t, snake(f.x + 0.6, f.z)) }
+  check(f.mode !== 'roam', '...but this close she feels you anyway')
+}
+{
+  // The mission: bank 3 without a peck (Rat snake) gives a bonus once.
+  const s = new EggSession('rat', 13, spots)
+  for (const k of ['white', 'brown'] as const) { s.belly.push(k); s.bellyAge.push(1) }
+  s.tick(dt, 5, snake(DEN.x, DEN.z))
+  check(!s.mission.done && s.mission.have === 2 && s.score === 2, 'mission: 2 of 3 banked')
+  s.events.length = 0
+  s.belly.push('white'); s.bellyAge.push(1)
+  s.tick(dt, 6, snake(DEN.x, DEN.z))
+  check(s.mission.done && s.score === 3 + E.MISSION.rat.bonus && s.events.some((x) => x.kind === 'mission'), `mission done: +${E.MISSION.rat.bonus} bonus`)
+  const t2 = new EggSession('rat', 14, spots)
+  t2.belly.push('white'); t2.bellyAge.push(1)
+  t2.tick(dt, 5, snake(DEN.x, DEN.z))
+  const h = t2.chickens[0]
+  const pk = snake(h.x + 0.3, h.z)
+  for (let t = 0; t < 2 && t2.pecks === 0; t += dt) t2.tick(dt, 10 + t, pk)
+  check(t2.pecks === 1 && t2.mission.have === 0, 'a peck starts the mission count again')
 }
 for (const lv of LEVEL_ORDER) {
   const s = new EggSession(lv, 10, spots)
@@ -284,8 +318,9 @@ for (const lv of LEVEL_ORDER) {
 }
 console.log('\n' + table.join('\n') + '\n')
 {
-  const sharp = playRound('rat', BOTS[0], 3).score, kid = playRound('rat', BOTS[1], 3).score
-  check(sharp > kid, `skill shows: the sharp bot beats the kid on Rat snake (${sharp} vs ${kid})`)
+  let sharp = 0, kid = 0
+  for (let seed = 1; seed <= 5; seed++) { sharp += playRound('rat', BOTS[0], seed).score; kid += playRound('rat', BOTS[1], seed).score }
+  check(sharp > kid + 5, `skill shows: the sharp bot beats the kid on Rat snake (${sharp} vs ${kid} over 5 rounds)`)
 }
 
 // ---- The activity: start card, levels, bests ----
@@ -309,11 +344,11 @@ function playActivity(level: LevelId, eggs: number) {
 }
 {
   const a = playActivity('rat', 6)
-  check(a.result?.value === 6 && a.result.level === 'rat' && a.result.completed, `a round banks its eggs as the score (${a.result?.value}) on Rat snake`)
+  check(a.result?.value === 6 + E.MISSION.rat.bonus && a.result.level === 'rat' && a.result.completed, `a round banks its eggs as the score, with the mission bonus (${a.result?.value}) on Rat snake`)
   check(a.grew > SNAKE_LENGTH, `banking makes the snake longer (${a.grew.toFixed(2)} m)`)
   check(snakeLook.length === SNAKE_LENGTH && snakeLook.bulges.length === 0, 'and it goes back to normal after the round')
   const b2 = playActivity('hatchling', 2)
-  check(b2.result?.level === 'hatchling' && A.bestFor(EGG_ID, 'hatchling') === 2 && A.bestFor(EGG_ID, 'rat') === 6, 'bests are kept per level (Hatchling 2, Rat snake 6)')
+  check(b2.result?.level === 'hatchling' && A.bestFor(EGG_ID, 'hatchling') === 2 && A.bestFor(EGG_ID, 'rat') === 8, 'bests are kept per level (Hatchling 2, Rat snake 8)')
 }
 offCatalog()
 

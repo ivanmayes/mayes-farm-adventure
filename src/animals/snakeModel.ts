@@ -19,7 +19,14 @@ const SKIN_TILE = 0.25
  * A game can stretch the snake and give it lumps (Egg Raid: swallowed eggs).
  * `length` in metres; `bulges` are spots along the body, 0 at the head to 1 at the tail.
  */
-export const snakeLook = { length: SNAKE_LENGTH, bulges: [] as number[] }
+export const snakeLook = {
+  length: SNAKE_LENGTH,
+  bulges: [] as number[],
+  /** Size of each bulge (1 = normal; a game makes a new one pop in). */
+  bulgeSize: [] as number[],
+  /** Gulp squash and stretch on the head, 1 just after swallowing, back to 0. */
+  gulp: 0,
+}
 /** How much fatter the body is at a lump (an egg about twice the neck's width). */
 const BULGE = 0.95
 const BULGE_W = 0.05
@@ -73,6 +80,7 @@ export function createSnake(model?: THREE.Object3D): SnakeModel {
     mesh.add(headObj)
   }
   const headAim = new THREE.Vector3()
+  const headScale = headObj ? headObj.scale.clone() : new THREE.Vector3(1, 1, 1)
   let clock = 0
 
   // The head's trail: newest first, a point every few centimetres.
@@ -137,7 +145,7 @@ export function createSnake(model?: THREE.Object3D): SnakeModel {
       for (let i = 0; i < SEGS; i++) {
         const f = i / (SEGS - 1)
         let lump = 0
-        for (const b of snakeLook.bulges) lump += Math.exp(-(((f - b) / BULGE_W) ** 2))
+        snakeLook.bulges.forEach((b, bi) => { lump += (snakeLook.bulgeSize[bi] ?? 1) * Math.exp(-(((f - b) / BULGE_W) ** 2)) })
         const r = (0.06 * Math.min(1, (f + 0.12) * 3) * (1 - f * 0.85) + 0.006) * girth * (1 + BULGE * Math.min(1.3, lump))
         const a = pts[Math.max(0, i - 1)], b = pts[Math.min(SEGS - 1, i + 1)]
         tmp.t.subVectors(a, b)
@@ -168,6 +176,12 @@ export function createSnake(model?: THREE.Object3D): SnakeModel {
         if (coiled) headAim.y = Math.max(headAim.y, 0.3 * headAim.length())  // coiled: head up, watching
         headObj.lookAt(headAim.normalize().add(headObj.position))
         if (coiled) headObj.position.y += 0.05
+        // A gulp: the jaw stretches wide and long, then snaps back with a wobble.
+        const g = snakeLook.gulp
+        if (g > 0) {
+          const w = Math.sin((1 - g) * Math.PI * 2.5) * g
+          headObj.scale.set(headScale.x * (1 + 0.45 * w), headScale.y * (1 + 0.3 * w), headScale.z * (1 - 0.2 * w))
+        } else headObj.scale.copy(headScale)
         clock += 1 / 60
         const ph = clock % 1.7
         if (tongue) tongue.scale.z = ph < 0.35 ? 0.3 + 0.7 * Math.sin((ph / 0.35) * Math.PI) : 0.05

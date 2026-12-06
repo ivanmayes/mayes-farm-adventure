@@ -91,6 +91,17 @@ export const GRASS: { x: number; z: number; r: number }[] = [
   { x: -199.5, z: -582.5, r: 3.6 },
 ]
 
+// ---- The mission chip: one small goal per round, with a bonus ----
+export const MISSION = {
+  hatchling: { text: 'Bring 3 eggs home in one trip', need: 3, bonus: 2 },
+  rat: { text: 'Bank 3 eggs without a peck', need: 3, bonus: 2 },
+  king: { text: 'Bank 3 eggs without a peck', need: 3, bonus: 2 },
+} as const
+/** "Sneaky!": this close to a hen that can chase, unseen. */
+export const SNEAKY = { r: 2.2, every: 8 }
+/** What a chicken can see: a wide cone ahead (half-angle, radians), nothing behind; head down pecking she sees only this close. */
+export const EYES = { half: 1.9, feel: 0.9, headDown: 0.3 }
+
 // ---- Levels ----
 
 export type LevelId = 'hatchling' | 'rat' | 'king'
@@ -115,8 +126,8 @@ export interface Level {
 }
 export const LEVELS: Record<LevelId, Level> = {
   hatchling: { name: 'Hatchling', hens: 1, rooster: false, chase: false, sight: 0, henRun: 0, loss: 'none', guide: true, layEvery: 8, stars: [5, 10, 16] },
-  rat: { name: 'Rat snake', hens: 2, rooster: false, chase: true, sight: 7, henRun: 2.7, loss: 'one', guide: false, layEvery: 11, stars: [5, 9, 13] },
-  king: { name: 'King of the coop', hens: 3, rooster: true, chase: true, sight: 9, henRun: 3.2, loss: 'one', guide: false, layEvery: 13, stars: [5, 9, 13] },
+  rat: { name: 'Rat snake', hens: 2, rooster: false, chase: true, sight: 7, henRun: 2.7, loss: 'one', guide: false, layEvery: 11, stars: [5, 10, 15] },
+  king: { name: 'King of the coop', hens: 3, rooster: true, chase: true, sight: 9, henRun: 3.2, loss: 'one', guide: false, layEvery: 13, stars: [5, 10, 15] },
 }
 
 export const ROOSTER = { sight: 11, run: 4.1, walk: 1.0 }
@@ -178,6 +189,9 @@ export type EggEvent =
   | { kind: 'chasedHome'; lost: number }
   | { kind: 'gold'; nest: number; name: string; x: number; y: number; z: number }
   | { kind: 'flee' | 'fleeOver' }
+  /** You slid past a hen close up and she never saw you. */
+  | { kind: 'sneaky'; chicken: number; x: number; z: number }
+  | { kind: 'mission'; text: string; bonus: number }
 
 const near = (a: { x: number; z: number }, b: { x: number; z: number }, r: number) => Math.hypot(a.x - b.x, a.z - b.z) < r
 export const inGrass = (x: number, z: number) => GRASS.some((g) => Math.hypot(x - g.x, z - g.z) < g.r)
@@ -212,6 +226,10 @@ export class EggSession {
   banked = 0
   gulps = 0
   pecks = 0
+  /** Mission progress (MISSION[level]): eggs toward it, and whether it's done. */
+  mission = { have: 0, done: false }
+  sneaky = 0
+  private sneakyAt: number[] = []
   /** After any peck nobody pecks again for a moment (time to get away). */
   grace = 0
   lost = 0
@@ -274,6 +292,14 @@ export class EggSession {
     if (s.coiled) return dist > (cover ? 1.2 : 2.5)
     return cover && dist > 4
   }
+  /** Is this chicken looking away (you're behind her) or head down pecking? Close up she feels you anyway. */
+  blind(c: Chicken, s: SnakeIn, d: number) {
+    if (d < EYES.feel || c.mode !== 'roam') return false
+    if (c.peck > EYES.headDown) return true
+    let a = Math.atan2(s.x - c.x, s.z - c.z) - c.heading
+    a = Math.atan2(Math.sin(a), Math.cos(a))
+    return Math.abs(a) > EYES.half
+  }
   get bellyPoints() {
     return this.belly.reduce((n, k) => n + EGG_POINTS[k], 0)
   }
@@ -318,6 +344,15 @@ export class EggSession {
       this.events.push({ kind: 'bank', eggs: this.belly.length, points })
       this.score += points
       this.banked += this.belly.length
+      const m = MISSION[this.levelId]
+      if (!this.mission.done) {
+        this.mission.have = this.levelId === 'hatchling' ? Math.max(this.mission.have, this.belly.length) : this.mission.have + this.belly.length
+        if (this.mission.have >= m.need) {
+          this.mission.done = true
+          this.score += m.bonus
+          this.events.push({ kind: 'mission', text: m.text, bonus: m.bonus })
+        }
+      }
       this.belly.length = 0
       this.bellyAge.length = 0
     }
@@ -354,6 +389,18 @@ export class EggSession {
     }
 
     this.chickens.forEach((c, i) => this.moveChicken(c, i, dt, s))
+
+    // Sneaky: right past a hen (one that would chase) and she's none the wiser.
+    if (this.level.chase && this.flee === 0) {
+      this.chickens.forEach((c, i) => {
+        if (c.mode !== 'roam' || c.calm > 0 || !near(c, s, SNEAKY.r) || (this.sneakyAt[i] ?? -99) > elapsed - SNEAKY.every) return
+        const d = Math.hypot(c.x - s.x, c.z - s.z)
+        if (!this.hidden(s, d) && !this.blind(c, s, d)) return
+        this.sneakyAt[i] = elapsed
+        this.sneaky++
+        this.events.push({ kind: 'sneaky', chicken: i, x: c.x, z: c.z })
+      })
+    }
   }
 
   private setMode(c: Chicken, mode: ChickenMode) {
@@ -368,7 +415,7 @@ export class EggSession {
     const rooster = c.kind === 'rooster'
     const d = Math.hypot(s.x - c.x, s.z - c.z)
     const sight = rooster ? ROOSTER.sight : this.level.sight
-    const sees = this.level.chase && this.flee === 0 && c.calm === 0 && d < sight && !this.hidden(s, d)
+    const sees = this.level.chase && this.flee === 0 && c.calm === 0 && d < sight && !this.hidden(s, d) && !this.blind(c, s, d)
     let want = 0
     switch (c.mode) {
       case 'roam': {
@@ -477,6 +524,7 @@ export class EggSession {
     void s
     c.peck = 1
     c.calm = HEN.rest + HEN.calm
+    if (this.levelId !== 'hatchling' && !this.mission.done) this.mission.have = 0
     this.grace = HEN.grace
     this.setMode(c, 'rest')
   }

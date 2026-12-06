@@ -169,6 +169,11 @@ runs you home and takes the lot). Rules are pure and seeded (`rules.ts`), the sh
 and procedural chickens are `EggScene.tsx`, the shelf colliders `shelf.ts`. `npm run check:eggs`
 checks spots and the shelf on the real physics and plays whole rounds headless (bot and kid);
 `tests/e2e/eggs.spec.ts` plays it in the browser.
+Feel (shared kit in `fx.ts`): each gulp climbs a pitch ladder with shell bits, a ring, a jaw stretch
+and a lump that pops in; hens see in a cone ahead (blind behind and while pecking), so slipping past
+is "Sneaky!"; being spotted stings, chasing hens shed feathers, a peck flashes red; banking chimes
+once per egg up the scale; a golden egg flashes gold and tints the screen while chickens run. One
+mission per round on the chip (3 eggs in one trip, or 3 banked without a peck) is worth +2.
 
 ### Mini games (src/games)
 
