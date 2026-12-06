@@ -12,6 +12,17 @@ const black = mat('#111', 0.3)
 const belly = mat('#e8dcae', 0.6)
 const IN = 0.0254
 
+/** Frees a fish's geometries and its own materials (the shared ones stay). */
+export function disposeFish(fish: THREE.Object3D) {
+  fish.traverse((o) => {
+    const m = o as THREE.Mesh
+    if (!m.isMesh) return
+    m.geometry.dispose()
+    const mat = m.material as THREE.Material
+    if (mat !== black && mat !== belly) mat.dispose()
+  })
+}
+
 /** Body depth over length for each fish shape. */
 const DEPTH: Record<string, number> = { bluegill: 0.55, redear: 0.5, bass: 0.3, catfish: 0.2, whiskers: 0.22 }
 

@@ -130,6 +130,7 @@ export async function checkSession({ R, world, hm, check, rng }: Ctx) {
   // Reel in early.
   castTo(-293, -627)
   run(3, none, () => s.state !== 'flying')
+  check(s.state === 'floating', 'cast out again')
   frame({ ...none, reelIn: true })
   check(s.state === 'idle', 'Q / B reels in early')
 
@@ -201,6 +202,6 @@ export async function checkSession({ R, world, hm, check, rng }: Ctx) {
   const second = activityState().running?.score ?? -1
   run(180, none, () => !activityState().running)
   check(!activityState().running && activityState().lastResult?.completed === true, 'the derby ends after 3 minutes')
-  check(bestFor(DERBY_ID) === second && second >= 0, `the derby best is saved (${bestFor(DERBY_ID)} in, ${catches.length} catches, state ${s.state})`)
+  check(bestFor(DERBY_ID) === second, `the derby best is saved (${bestFor(DERBY_ID)} in, ${catches.length} catches, state ${s.state})`)
   check(!f.rodHeld(), 'the derby takes its rod back at the end')
 }

@@ -26,7 +26,7 @@ import { activeRun, type GameControl } from '../activities'
 import { frameInput } from '../../controls/frameInput'
 import { sfx } from '../../audio/sfx'
 import { MODE_ORDER, weightLb, type ModeId, type Species } from './species'
-import { LineSession, OUTCOME_TEXT, SHOW_TIME, type SessionEvent, type SessionInput } from './session'
+import { LineSession, OUTCOME_TEXT, SHOW_TIME, type LineState, type SessionEvent, type SessionInput } from './session'
 import { loadJournal, recordCatch, type Journal } from './journal'
 
 /** The rod's keys: the derby's controls strip, and the strip while you fish freely. */
@@ -56,13 +56,14 @@ export interface FishingHud {
   messageUntil: number
   journal: Journal
 }
-type LineState = LineSession['state']
 
 export const useFishingHud = create<FishingHud>(() => ({
   rod: false, state: 'idle', mode: loadMode(), tension: 0, message: '', messageUntil: 0, journal: loadJournal(),
 }))
 
 const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now())
+
+export const DERBY_ID = 'fishing-derby'
 
 export const fishingMode = () => useFishingHud.getState().mode
 export function setFishingMode(mode: ModeId) {
@@ -221,7 +222,6 @@ export function tickFishing(dt: number, at?: { x: number; z: number }, input?: S
   const s = fishing.session
   const held = rodHeld()
   if (useFishingHud.getState().rod !== held) useFishingHud.setState({ rod: held })
-  // Someone took the rod (another game's tool, a vehicle): the line comes in.
   if (!held && s.lineOut) putRodBack()
   if (at) { fishing.at.x = at.x; fishing.at.z = at.z }
   if (!s.lineOut) {
@@ -243,7 +243,7 @@ export function tickFishing(dt: number, at?: { x: number; z: number }, input?: S
     fishing.reelClick -= dt
     if (fishing.reelClick <= 0) { fishing.reelClick = 0.09; sfx.reel(s.fight?.tension ?? 0.5) }
   }
-  if (s.state === 'fight' && Math.random() < dt * 2) fx.ripple(s.bobber.x, s.bobber.y, s.bobber.z, 0.3)
+  if (s.state === 'fight' && fishing.rng() < dt * 2) fx.ripple(s.bobber.x, s.bobber.y, s.bobber.z, 0.3)
   syncHud(dt, false)
 }
 
@@ -284,6 +284,6 @@ export function fishingState() {
     held: fishing.held ? { species: fishing.held.species.id, length: fishing.held.length } : null,
     message: h.messageUntil > now() ? h.message : '',
     journal: Object.fromEntries(Object.entries(h.journal).map(([k, v]) => [k, v.count])),
-    derby: activeRun()?.spec.id === 'fishing-derby',
+    derby: activeRun()?.spec.id === DERBY_ID,
   }
 }

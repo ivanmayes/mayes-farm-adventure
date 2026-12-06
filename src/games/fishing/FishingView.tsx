@@ -16,7 +16,7 @@ import { aimState } from '../aim'
 import { playerRequests } from '../playerApi'
 import { fishing, rodHeld, useFishingHud } from './fishing'
 import { NIBBLE_TIME } from './session'
-import { makeFish } from './fishMesh'
+import { disposeFish, makeFish } from './fishMesh'
 import type { ModeId } from './species'
 
 const wood = new THREE.MeshStandardMaterial({ color: '#8a6a48', roughness: 0.9 })
@@ -127,9 +127,14 @@ function RackAndSign({ hm }: { hm: Heightmap }) {
     return { g, ry, sy }
   }, [hm])
   const rod = useMemo(() => buildRod().root, [])
+  const shownMode = useRef<ModeId | null>(null)
   useFrame(() => {
     if (rackRod.current) rackRod.current.visible = !rodHeld()
-    board.current?.color.set(MODE_COLOUR[useFishingHud.getState().mode])
+    const mode = useFishingHud.getState().mode
+    if (board.current && mode !== shownMode.current) {
+      shownMode.current = mode
+      board.current.color.set(MODE_COLOUR[mode])
+    }
   })
   return (
     <>
@@ -199,10 +204,9 @@ function RodAndLine() {
       const pitch = out ? 0.6 - tension * 0.25 : 0.9
       rod.root.rotation.set(-pitch, Math.atan2(v.d.x, v.d.z), 0, 'YXZ')
       const shake = s.state === 'fight' && tension > 0.85 ? Math.sin(t * 60) * 0.02 : 0
-      rod.joints.forEach((j, i) => { if (i > 0) j.rotation.x = tension * 0.09 * i + shake })
+      for (let i = 1; i < rod.joints.length; i++) rod.joints[i].rotation.x = tension * 0.09 * i + shake
     }
 
-    // Bobber.
     bobber.visible = held && s.lineOut && s.state !== 'landed'
     marker.visible = false
     if (bobber.visible) {
@@ -245,7 +249,7 @@ function RodAndLine() {
     const landed = fishing.held
     const key = landed ? `held:${landed.species.id}:${landed.length}` : fight ? `fight:${s.species!.id}:${s.length}` : ''
     if (key !== shown.current.key) {
-      if (shown.current.obj) g.remove(shown.current.obj)
+      if (shown.current.obj) { g.remove(shown.current.obj); disposeFish(shown.current.obj) }
       const sp = landed?.species ?? s.species
       shown.current = { key, obj: key && sp ? makeFish(sp, landed?.length ?? s.length) : null }
       if (shown.current.obj) g.add(shown.current.obj)

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { fishingPrompt, useFishingHud } from '../games/fishing/fishing'
+import { DERBY_ID, fishingPrompt, useFishingHud } from '../games/fishing/fishing'
 import { MODES, SPECIES } from '../games/fishing/species'
 import { useActivityHud } from '../games/activities'
 import { useWorld } from '../world/store'
@@ -13,7 +13,7 @@ import { useWorld } from '../world/store'
 export function FishingPanel() {
   const h = useFishingHud()
   const pad = useWorld((s) => !!s.gamepad)
-  const derby = useActivityHud((s) => s.id === 'fishing-derby')
+  const derby = useActivityHud((s) => s.id === DERBY_ID)
   const message = useMessage(h.message, h.messageUntil)
   if (!h.rod) return null
   const fight = h.state === 'fight'
@@ -49,11 +49,11 @@ export function FishingPanel() {
 /** The message while it's fresh; re-renders once when it expires. */
 function useMessage(text: string, until: number) {
   const [, tick] = useState(0)
-  const left = until - performance.now()
   useEffect(() => {
+    const left = until - performance.now()
     if (left <= 0) return
     const t = setTimeout(() => tick((n) => n + 1), left + 20)
     return () => clearTimeout(t)
-  }, [text, until, left])
-  return left > 0 ? text : ''
+  }, [text, until])
+  return until > performance.now() ? text : ''
 }

@@ -263,7 +263,6 @@ export function Player({ hm }: { hm: Heightmap }) {
 
   const tmp = useMemo(() => ({ fwd: new THREE.Vector3(), right: new THREE.Vector3(), dir: new THREE.Vector3(), q: new THREE.Quaternion(), e: new THREE.Euler() }), [])
   const pelvis = useMemo(() => model.getObjectByName('pelvis') ?? model.getObjectByName('Hips') ?? null, [model])
-  // The right hand, for things held in it (the fishing rod reads playerRequests.hand).
   const handBone = useMemo(() => model.getObjectByName('hand_r') ?? model.getObjectByName('RightHand') ?? null, [model])
 
   /** Climb in: the character's collider goes away and the vehicle takes the controls. */
@@ -548,9 +547,10 @@ export function Player({ hm }: { hm: Heightmap }) {
     if (g) {
       // Face the direction of travel (or the camera direction while hovering/swimming in place).
       // Flying always faces where the camera looks, so strafing banks and backing up leans back.
-      if (motor.flying || aimingNow || (s.action && tool)) s.facing = faceAway(s.camYaw)
-      if (playerRequests.face !== null) { s.facing = playerRequests.face; playerRequests.face = null }
+      if (playerRequests.face !== null) s.facing = playerRequests.face
+      else if (motor.flying || aimingNow || (s.action && tool)) s.facing = faceAway(s.camYaw)
       else if (hv > 0.3) s.facing = Math.atan2(motor.actualVel.x, motor.actualVel.z)
+      playerRequests.face = null
       const cur = g.rotation.y
       let d = s.facing - cur
       d = Math.atan2(Math.sin(d), Math.cos(d))

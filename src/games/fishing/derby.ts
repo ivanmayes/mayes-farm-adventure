@@ -10,9 +10,9 @@ import { onGameEvent } from '../events'
 import { sfx } from '../../audio/sfx'
 import { DERBY_START, MODE_SIGN, ROD_RACK } from '../../world/fishingSpot'
 import { MODES, derbyInches, speciesById } from './species'
-import { FISHING_CONTROLS, cycleFishingMode, fishing, fishingMode, putRodBack, rodHeld, takeRod } from './fishing'
+import { DERBY_ID, FISHING_CONTROLS, cycleFishingMode, fishing, fishingMode, putRodBack, rodHeld, takeRod } from './fishing'
 
-export const DERBY_ID = 'fishing-derby'
+export { DERBY_ID }
 
 export function registerFishing(hm: Heightmap): () => void {
   fishing.hm = hm

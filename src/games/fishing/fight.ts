@@ -61,14 +61,11 @@ export function stepFight(f: Fight, dt: number, reeling: boolean, rng: Rng): Fig
     }
   }
   const pull = f.burstLeft > 0 ? f.pull : f.strength * 0.25 * f.stamina
-  // Tension eases towards what the reel and the fish ask for.
   const target = reeling ? 0.35 + pull : pull * 0.4
   f.tension += (target - f.tension) * Math.min(1, dt * 6)
   f.tension = Math.min(f.tension, f.mode.tensionCap)
-  // Line in while reeling, out while the fish runs.
   if (reeling) f.distance -= Math.max(0.15, 1.9 - pull * 1.9) * dt
   else f.distance += pull * 1.6 * dt
-  // Fighting tires it, faster while you reel.
   f.stamina = Math.max(0, f.stamina - (dt / f.species.stamina) * (reeling ? 1 : 0.5))
   if (f.tension >= 1) {
     f.over += dt
