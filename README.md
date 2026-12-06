@@ -95,6 +95,17 @@ misses spell T-R-A-M-P) and the 30-second **flip challenge**. Every landing emit
 `trampoline:trick`. `npm run check:trampoline` checks the bounce and tricks headless,
 `npm run check:games` the games.
 
+### Rocks at the big pond
+
+Rock throwing is on the west bank of the big pond (`src/games/rocks/`, scene in `src/scene/RockPond.tsx`).
+Press E at a pile to pick up five flat stones (skipping) or five big rocks (chucking). Hold right mouse /
+LT to aim (the arc shows where it first meets the water), hold left mouse / RT and let go when the throw
+is full, mouse wheel / LB-RB tilts the stone (about 20 degrees skips best), C / X crouches for a lower
+throw. The "Rock help" sign (E) switches Easy / Normal / Pro. Three games start from the rings on the
+bank: Skip it, Knock the cans and Big splash. The skip board beside them keeps each player's bests in the
+browser (`farm-adventure:board:rocks`), named after the character you play. `npm run check:rocks` checks
+the skip physics, layout, board and games headless; `tests/e2e/rocks.spec.ts` in the browser.
+
 ### Mini games (src/games)
 
 Shared pieces every mini game builds on. Walk into a game's glowing start ring and press E: a card

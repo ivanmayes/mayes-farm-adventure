@@ -2,7 +2,10 @@
 
 The checklist for every new mini game. The shared layer in `src/games` does most of the work;
 this page says what it gives you and what your game must bring. The trampoline games
-(`src/games/trampoline/`) are the worked example: `flipChallenge.ts` is the smallest.
+(`src/games/trampoline/`) are the worked example: `flipChallenge.ts` is the smallest. The rock games
+(`src/games/rocks/`) show a held tool with its own controls strip outside a game, a per-player board saved
+in the browser, and a stand-in controller in the e2e spec (`tests/e2e/rocks.spec.ts`) for aiming and
+throwing, since headless Chrome won't lock the pointer.
 
 ## What every game gets for free
 
