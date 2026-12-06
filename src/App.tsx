@@ -9,6 +9,7 @@ import { Forest } from './scene/Forest'
 import { Understory } from './scene/Understory'
 import { treeSpots } from './scene/Trees'
 import { Animals } from './scene/Animals'
+import { Wildlife } from './wildlife/Wildlife'
 import { Mist } from './scene/Mist'
 import { Props } from './scene/Props'
 import { Fireflies } from './scene/Fireflies'
@@ -80,6 +81,7 @@ function World({ hm }: { hm: Heightmap }) {
       <FallingLeaves hm={hm} />
       <Ambience hm={hm} />
       <Animals hm={hm} />
+      <Wildlife hm={hm} />
       <Props hm={hm} />
       <Mist hm={hm} />
       <Fireflies hm={hm} />

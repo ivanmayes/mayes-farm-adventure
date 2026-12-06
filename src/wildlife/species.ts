@@ -55,7 +55,7 @@ export interface Species {
   models: string[]
   /** Group leader's model (a buck among does). */
   leaderModel?: string
-  /** Body length in metres (wingspan for procedural birds). */
+  /** Body length in metres (procedural birds' wings span 1.6 body lengths). */
   length: number
   /** Colours multiplied over the model, picked per animal. */
   tints?: string[]
@@ -110,25 +110,25 @@ export const SPECIES: Species[] = [
   {
     id: 'crow', name: 'American crow', pattern: 'day', seasons: ALL, resident: false, groups: 0.05, groupSize: [3, 5], spread: 25,
     score: (h, i) => b(dry(h, i)) * (b(open(h, i)) + b(edge(h, i))),
-    body: 'bird', special: 'perch', notice: 35, flee: 60, walk: 1, run: 10, models: ['bird', 'proc-bird'], length: 0.45,
+    body: 'bird', special: 'perch', notice: 35, flee: 60, walk: 1, run: 10, models: ['crow', 'bird', 'proc-bird'], length: 0.45,
     tints: ['#1d1d22'], perch: [8, 14], calls: { flee: 'caw', idle: { name: 'caw', every: 25, range: 250 } },
   },
   {
     id: 'vulture', name: 'Turkey vulture', pattern: 'day', seasons: ALL, resident: true, groups: 1, groupSize: [4, 6], spread: 60,
     score: (h, i) => b(h.slope[i] > 25) + 0.3 * b(open(h, i)),
-    body: 'soar', special: 'soar', notice: 0, flee: 0, walk: 0, run: 9, models: ['vulture', 'proc-bird'], length: 1.7,
+    body: 'soar', special: 'soar', notice: 0, flee: 0, walk: 0, run: 9, models: ['vulture', 'proc-bird'], length: 0.9,
     tints: ['#3b2a24'], perch: [45, 80],
   },
   {
     id: 'hawk', name: 'Red-tailed hawk', pattern: 'day', seasons: ALL, resident: true, groups: 2, groupSize: [1, 1], spread: 0,
     score: (h, i) => b(edge(h, i) && h.dOpen[i] < 10 && dry(h, i)),
-    body: 'bird', special: 'perch', notice: 50, flee: 80, walk: 0, run: 10, models: ['bird', 'proc-bird'], length: 1.1,
+    body: 'bird', special: 'perch', notice: 50, flee: 80, walk: 0, run: 10, models: ['bird', 'proc-bird'], length: 0.55,
     tints: ['#8a5a32'], perch: [9, 14], calls: { idle: { name: 'scream', every: 45, range: 300 } },
   },
   {
     id: 'eagle', name: 'Bald eagle', pattern: 'day', seasons: ['winter'], rare: { summer: 0, fall: 0, winter: 0.5 }, resident: true, groups: 1, groupSize: [1, 2], spread: 20,
     score: (h, i) => b(h.dPond[i] < 30 && h.dPond[i] > 0 && h.dWoods[i] < 60) + 0.4 * b(h.dCreek[i] < 20),
-    body: 'bird', special: 'perch', notice: 60, flee: 80, walk: 0, run: 10, models: ['eagle', 'bird', 'proc-bird'], length: 1.9,
+    body: 'bird', special: 'perch', notice: 60, flee: 80, walk: 0, run: 10, models: ['eagle', 'bird', 'proc-bird'], length: 0.9,
     tints: ['#4a3423'], perch: [10, 16],
   },
   {
@@ -168,7 +168,7 @@ export const SPECIES: Species[] = [
   {
     id: 'owl', name: 'Barred owl', pattern: 'night', seasons: ALL, resident: false, groups: 0.04, groupSize: [1, 1], spread: 0,
     score: (h, i) => b(woods(h, i) && h.dCreek[i] < 70 && dry(h, i)),
-    body: 'bird', special: 'perch', notice: 25, flee: 40, walk: 0, run: 7, models: ['owl', 'proc-bird'], length: 1.0,
+    body: 'bird', special: 'perch', notice: 25, flee: 40, walk: 0, run: 7, models: ['owl', 'proc-bird'], length: 0.5,
     tints: ['#9a8466'], perch: [6, 10], calls: { idle: { name: 'hoot', every: 30, range: 300 } },
   },
   {
