@@ -8,6 +8,7 @@ import { registerActivity, addPoints, finishActivity } from '../activities'
 import { TRAMPOLINES, matTop } from '../../world/trampolines'
 import { player } from '../../player/motor'
 import { sfx } from '../../audio/sfx'
+import { STEER_CONTROLS } from './controls'
 
 /** Heights above the mat, metres. */
 export const STAR_HEIGHTS = [1, 1.6, 2.2, 2.8, 3.3, 3.8, 4.3, 4.7, 5.1, 5.4]
@@ -37,7 +38,14 @@ export function registerSkyStars(hm: Heightmap): () => void {
     id: 'sky-stars',
     name: 'Sky stars',
     blurb: 'Bounce up through all ten stars in 60 seconds. Steer under each one; jump just before you land to go higher.',
+    goal: 'Touch all ten stars before the 60 seconds run out.',
+    rules: [
+      'The stars float in a spiral above the mat, low ones in the middle, high ones round the edge.',
+      'Steer in the air to get under the next one.',
+      'Jump just before you land to bounce higher and reach the top stars.',
+    ],
     place: 'trampoline',
+    controls: STEER_CONTROLS,
     start: { x: t.x - 0.5, z: t.z + 5.5, radius: 1.6 },
     scoring: 'points',
     units: 'stars',

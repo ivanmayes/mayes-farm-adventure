@@ -7,6 +7,7 @@ import { registerActivity, addPoints, shout, setStatus, activityState } from '..
 import { onGameEvent } from '../events'
 import { TRAMPOLINES } from '../../world/trampolines'
 import { Streak } from './tricks'
+import { BOUNCE_CONTROLS } from './controls'
 
 export function registerTrickStreak(): () => void {
   const t = TRAMPOLINES[0]
@@ -16,7 +17,15 @@ export function registerTrickStreak(): () => void {
     id: 'trick-streak',
     name: 'Trick streak',
     blurb: '60 seconds of tricks. Land clean and mix them up to grow the multiplier.',
+    goal: 'Score the most points in 60 seconds.',
+    rules: [
+      'Each clean landing scores, and the higher you bounce the more it scores.',
+      'Clean tricks in a row grow your multiplier, up to x3.',
+      'The same trick twice in a row scores half; three times scores nothing.',
+      'A wobbly landing or a flop ends your streak.',
+    ],
     place: 'trampoline',
+    controls: BOUNCE_CONTROLS,
     // Beside the trampoline, on the swing side.
     start: { x: t.x + 5, z: t.z - 3.5, radius: 1.6 },
     scoring: 'points',

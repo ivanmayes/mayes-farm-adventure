@@ -8,7 +8,9 @@ import { frameInput } from '../controls/frameInput'
 import { player } from '../player/motor'
 import { garage } from '../vehicles/garage'
 import { registerGameState } from '../debug/testHooks'
-import { activeRun, activityState, cancelActivity, listActivities, startOf, tickActivities } from './activities'
+import { activeRun, activityState, closeBriefing, confirmBriefing, listActivities, onQuit, quitActivity, quitSpot, startOf, tickActivities, useActivityHud } from './activities'
+import { freezePlayer } from './playerApi'
+import { useWorld } from '../world/store'
 import { initProjectiles, liveProjectiles, tickProjectiles } from './projectiles'
 import { listTargets, targetsVersion, tickTargets, type Target } from './targets'
 import { liveFx, tickFx } from './fx'
@@ -37,10 +39,30 @@ export function Games({ hm }: { hm: Heightmap }) {
     course: shownCourse.run ? { id: shownCourse.run.course.id, passed: shownCourse.run.passed, total: shownCourse.run.total } : null,
   })), [])
 
+  // Quitting puts you just outside the game's start ring, not back at the respawn point.
+  useEffect(() => {
+    onQuit((spec) => {
+      const p = garage.driving?.pos ?? player.motor?.pos
+      const spot = p && quitSpot(spec, p)
+      if (spot) useWorld.getState().travelTo(spot.x, spot.z, spot.yawDeg)
+    })
+    return () => onQuit(null)
+  }, [])
+
+  // Frames the start card has been up: the E that opened it must not also start the game.
+  const cardFrames = useRef(0)
   useFrame((_, rawDt) => {
     const dt = Math.min(rawDt, 1 / 20)
-    // R (respawn) during a game quits the game.
-    if (frameInput.actions.has('reset') && activeRun()) cancelActivity()
+    const a = frameInput.actions
+    if (useActivityHud.getState().briefing) {
+      freezePlayer(0.2)
+      if (cardFrames.current++ > 0) {
+        if (a.has('interact') || a.has('jump')) confirmBriefing()
+        else if (a.has('reset') || a.has('seatDrop')) closeBriefing()
+      }
+    } else cardFrames.current = 0
+    // R / Start during a game quits it (frameInput.ts skips the respawn then).
+    if (a.has('reset') && activeRun()) quitActivity()
     const p = garage.driving?.pos ?? player.motor?.pos
     tickActivities(dt, p ? { x: p.x, z: p.z } : undefined)
     tickProjectiles(dt)

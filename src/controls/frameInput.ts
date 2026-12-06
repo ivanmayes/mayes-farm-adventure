@@ -3,6 +3,7 @@ import { useFrame, useThree } from '@react-three/fiber'
 import { attachInput, gamepadName, readInput, type InputFrame } from './input'
 import { useWorld, world } from '../world/store'
 import { toggleMap } from '../ui/hud/hudStore'
+import { activeRun, useActivityHud } from '../games/activities'
 
 /** This frame's input, read once by InputPump and shared by the player and cameras. */
 export let frameInput: InputFrame = {
@@ -23,8 +24,9 @@ export function InputPump() {
     frameInput = readInput(Math.min(dt, 0.1))
     const a = frameInput.actions
     const s = world()
-    // While driving, R / Start recovers the vehicle instead (src/vehicles/Vehicles.tsx).
-    if (a.has('reset') && !s.driving) s.reset()
+    // While driving, R / Start recovers the vehicle instead (src/vehicles/Vehicles.tsx);
+    // in a mini game or on its start card it only quits / closes (src/games/Games.tsx), it doesn't respawn you.
+    if (a.has('reset') && !s.driving && !activeRun() && !useActivityHud.getState().briefing) s.reset()
     if (a.has('tour')) s.setMode(s.mode === 'tour' ? 'walk' : 'tour')
     if (a.has('freeCam')) s.setMode(s.mode === 'free' ? 'walk' : 'free')
     if (a.has('debug')) s.toggleDebug()
