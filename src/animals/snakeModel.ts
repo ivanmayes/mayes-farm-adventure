@@ -1,12 +1,19 @@
 /**
- * The snake, built in code: a tapered tube that follows the path its head took,
+ * The snake: a tapered tube built in code that follows the path its head took,
  * wiggling side to side as it slithers. Coiled, it curls up in a spiral.
+ * Its head (eyes, flicking tongue) and its scale texture are modelled in Blender
+ * (scripts/blender/props/snake.py, public/models/props/snake.glb): a black rat snake.
  */
 import * as THREE from 'three'
 
 const SEGS = 48
-const RADIAL = 8
+const RADIAL = 12
+/** One column more than RADIAL: the seam carries its own UVs. */
+const RING = RADIAL + 1
 export const SNAKE_LENGTH = 1.5
+export const SNAKE_URL = '/models/props/snake.glb'
+/** Metres of body per repeat of the skin texture (snake.py). */
+const SKIN_TILE = 0.25
 
 export interface SnakeModel {
   mesh: THREE.Mesh
@@ -14,28 +21,50 @@ export interface SnakeModel {
   update(head: THREE.Vector3, facing: number, speed: number, coiled: boolean): void
 }
 
-export function createSnake(): SnakeModel {
+/** model: the snake.glb scene (snake_head with its tongue, the snake_skin swatch). */
+export function createSnake(model?: THREE.Object3D): SnakeModel {
   const geo = new THREE.BufferGeometry()
-  const pos = new Float32Array(SEGS * RADIAL * 3)
-  const col = new Float32Array(SEGS * RADIAL * 3)
+  const pos = new Float32Array(SEGS * RING * 3)
+  const col = new Float32Array(SEGS * RING * 3)
+  const uv = new Float32Array(SEGS * RING * 2)
   const idx: number[] = []
   const green = new THREE.Color('#5d6b2a'), belly = new THREE.Color('#c8b36a'), band = new THREE.Color('#2f3615')
   for (let i = 0; i < SEGS; i++) {
-    for (let j = 0; j < RADIAL; j++) {
-      const c = j === RADIAL / 2 || j === RADIAL / 2 - 1 || j === RADIAL / 2 + 1 ? belly : i % 6 < 2 ? band : green
-      c.toArray(col, (i * RADIAL + j) * 3)
-      if (i < SEGS - 1) {
-        const a = i * RADIAL + j, b = i * RADIAL + ((j + 1) % RADIAL), c2 = a + RADIAL, d = b + RADIAL
+    for (let j = 0; j < RING; j++) {
+      // Fallback colours: the belly is the ring's bottom (angle 3/4 of the way round).
+      const jb = Math.abs(j - (RADIAL * 3) / 4)
+      const c = jb <= 1 ? belly : i % 6 < 2 ? band : green
+      c.toArray(col, (i * RING + j) * 3)
+      uv[(i * RING + j) * 2] = j / RADIAL
+      uv[(i * RING + j) * 2 + 1] = ((i / (SEGS - 1)) * SNAKE_LENGTH) / SKIN_TILE
+      if (i < SEGS - 1 && j < RADIAL) {
+        const a = i * RING + j, b = a + 1, c2 = a + RING, d = b + RING
         idx.push(a, c2, b, b, c2, d)
       }
     }
   }
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3))
   geo.setAttribute('color', new THREE.BufferAttribute(col, 3))
+  geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2))
   geo.setIndex(idx)
-  const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, flatShading: true }))
+
+  const swatch = model?.getObjectByName('snake_skin') as THREE.Mesh | undefined
+  const skin = swatch?.isMesh ? (swatch.material as THREE.MeshStandardMaterial).clone() : null
+  if (skin?.map) { skin.map.wrapS = skin.map.wrapT = THREE.RepeatWrapping; skin.map.needsUpdate = true }
+  const mesh = new THREE.Mesh(geo, skin ?? new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, flatShading: true }))
   mesh.castShadow = true
   mesh.frustumCulled = false
+
+  // The head rides on the front of the tube (the mesh itself sits at the origin, in world space).
+  const headSrc = model?.getObjectByName('snake_head')
+  const headObj = headSrc ? headSrc.clone(true) : null
+  const tongue = headObj?.getObjectByName('tongue') ?? null
+  if (headObj) {
+    headObj.traverse((o) => { if ((o as THREE.Mesh).isMesh) o.castShadow = true })
+    mesh.add(headObj)
+  }
+  const headAim = new THREE.Vector3()
+  let clock = 0
 
   // The head's trail: newest first, a point every few centimetres.
   const trail: THREE.Vector3[] = []
@@ -98,9 +127,9 @@ export function createSnake(): SnakeModel {
         if (tmp.n.lengthSq() < 1e-6) tmp.n.set(1, 0, 0)
         tmp.n.normalize()
         tmp.b.crossVectors(tmp.n, tmp.t).normalize()
-        for (let j = 0; j < RADIAL; j++) {
+        for (let j = 0; j < RING; j++) {
           const ang = (j / RADIAL) * Math.PI * 2
-          const k = (i * RADIAL + j) * 3
+          const k = (i * RING + j) * 3
           // Flat belly: squash the ring vertically a little.
           const cx = Math.cos(ang) * r, cy = Math.sin(ang) * r * 0.75
           pos[k] = pts[i].x + tmp.n.x * cx + tmp.b.x * cy
@@ -110,6 +139,19 @@ export function createSnake(): SnakeModel {
       }
       geo.attributes.position.needsUpdate = true
       geo.computeVertexNormals()
+      if (headObj) {
+        // On the centre line of the front ring, looking along the neck; the tongue flicks now and then.
+        const r0 = 0.06 * Math.min(1, 0.12 * 3) + 0.006
+        headObj.position.copy(pts[0]).y += r0 * 0.75
+        headAim.subVectors(pts[0], pts[3])
+        if (headAim.lengthSq() < 1e-6) headAim.set(Math.sin(facing), 0, Math.cos(facing))
+        if (coiled) headAim.y = Math.max(headAim.y, 0.3 * headAim.length())  // coiled: head up, watching
+        headObj.lookAt(headAim.normalize().add(headObj.position))
+        if (coiled) headObj.position.y += 0.05
+        clock += 1 / 60
+        const ph = clock % 1.7
+        if (tongue) tongue.scale.z = ph < 0.35 ? 0.3 + 0.7 * Math.sin((ph / 0.35) * Math.PI) : 0.05
+      }
     },
   }
 }

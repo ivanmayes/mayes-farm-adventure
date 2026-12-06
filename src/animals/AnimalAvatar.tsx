@@ -5,7 +5,7 @@
  *
  * Fox and bear are skinned models (Quaternius pack, CC0; the bear is our bulked-up
  * wolf, scripts/build-animals.ts). The horse and bull are copies of the herd models.
- * The eagle and the snake are built in code.
+ * The eagle and the snake's head and skin are modelled in Blender (scripts/blender/props).
  */
 import { useEffect, useMemo } from 'react'
 import { useGLTF } from '@react-three/drei'
@@ -13,7 +13,7 @@ import * as THREE from 'three'
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js'
 import type { AnimalId } from './animals'
 import { createEagle, EAGLE_URL } from './eagleModel'
-import { createSnake } from './snakeModel'
+import { createSnake, SNAKE_URL } from './snakeModel'
 import { angus, animalModelUrl as url } from '../scene/Animals'
 
 /** Skinned models: length nose to tail (m), and the speeds their walk and gallop clips were made for. */
@@ -28,6 +28,7 @@ type SkinnedName = keyof typeof SKINNED
 const NAMES = Object.keys(SKINNED) as SkinnedName[]
 for (const n of NAMES) useGLTF.preload(url(n))
 useGLTF.preload(EAGLE_URL)
+useGLTF.preload(SNAKE_URL)
 
 export interface AvatarFrame {
   id: AnimalId
@@ -71,6 +72,7 @@ function skinnedFor(f: AvatarFrame): SkinnedName {
 export function AnimalAvatar() {
   const gltfs = useGLTF(NAMES.map(url))
   const eagleGltf = useGLTF(EAGLE_URL)
+  const snakeGltf = useGLTF(SNAKE_URL)
   const skinned = useMemo(() => {
     const out = {} as Record<SkinnedName, Skinned>
     NAMES.forEach((n, i) => {
@@ -119,10 +121,10 @@ export function AnimalAvatar() {
     return e
   }, [eagleGltf])
   const snake = useMemo(() => {
-    const s = createSnake()
+    const s = createSnake(snakeGltf.scene)
     s.mesh.visible = false
     return s
-  }, [])
+  }, [snakeGltf])
 
   useEffect(() => {
     let shown: THREE.Object3D | null = null
