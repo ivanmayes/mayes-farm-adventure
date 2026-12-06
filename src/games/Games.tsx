@@ -329,8 +329,12 @@ function AimArc() {
 
 const gateMat = new THREE.MeshStandardMaterial({ color: '#f6f1e4', roughness: 0.6 })
 const nextMat = new THREE.MeshStandardMaterial({ color: '#f0c86a', emissive: '#7a5410', roughness: 0.4 })
-/** The next ring in the air shows through leaves and hills, so you can always find it. */
-const nextRingMat = new THREE.MeshBasicMaterial({ color: '#f0c86a', transparent: true, opacity: 0.9, depthTest: false, depthWrite: false })
+/**
+ * The next ring in the air shows through leaves and hills as a faint ghost, so you can always find it.
+ * The ring itself is drawn normally (nextMat) on top of that, so you can still see whether the
+ * drone is in front of it, inside it or behind it.
+ */
+const nextRingGhostMat = new THREE.MeshBasicMaterial({ color: '#f0c86a', transparent: true, opacity: 0.4, depthTest: false, depthWrite: false })
 
 /** The shown course's gates and rings, the next one in gold. */
 function CourseView({ hm }: { hm: Heightmap }) {
@@ -354,8 +358,11 @@ function CourseView({ hm }: { hm: Heightmap }) {
           holder.rotation.y = Math.atan2(dir.x, dir.z)
           const meshes: THREE.Mesh[] = []
           if (gate.kind === 'ring') {
-            const ring = new THREE.Mesh(new THREE.TorusGeometry(gate.width / 2, 0.16, 8, 40), gateMat)
-            meshes.push(ring)
+            const geo = new THREE.TorusGeometry(gate.width / 2, 0.16, 8, 40)
+            const ghost = new THREE.Mesh(geo, nextRingGhostMat)
+            ghost.userData.ghost = true
+            ghost.renderOrder = 20
+            meshes.push(new THREE.Mesh(geo, gateMat), ghost)
           } else {
             const h = gate.height ?? 4
             for (const s of [-1, 1]) {
@@ -376,10 +383,9 @@ function CourseView({ hm }: { hm: Heightmap }) {
     if (!run) return
     parts.current.forEach((meshes, i) => {
       const isNext = i === run.next && !run.done
-      const ring = run.course.gates[i].kind === 'ring'
       for (const m of meshes) {
-        m.material = isNext ? (ring ? nextRingMat : nextMat) : gateMat
-        m.renderOrder = isNext && ring ? 20 : 0
+        if (m.userData.ghost) { m.visible = isNext; continue }
+        m.material = isNext ? nextMat : gateMat
         m.visible = !run.done && (isNext || i > run.next || (run.course.laps ?? 1) > 1)
       }
     })
