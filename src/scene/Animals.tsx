@@ -52,7 +52,31 @@ const HERDS: Herd[] = [
 
 type State = 'graze' | 'idle' | 'walk' | 'flee'
 
-interface Animal {
+/**
+ * A herd animal you can ride (src/animals/ride.ts). While it's claimed the herd copy
+ * is hidden and stands still; releasing it puts it where you got off.
+ */
+export interface Rideable {
+  kind: string
+  root: THREE.Group
+  heading: number
+  claimed: boolean
+}
+/** The live herd animals, for riding. Filled when <Animals/> mounts. */
+export const herdAnimals: Rideable[] = []
+
+/** The closest unclaimed herd animal of these kinds within reach, or null. */
+export function nearestRideable(kinds: readonly string[], x: number, z: number, within = Infinity): Rideable | null {
+  let best: Rideable | null = null, bd = within
+  for (const a of herdAnimals) {
+    if (a.claimed || !kinds.includes(a.kind)) continue
+    const d = Math.hypot(a.root.position.x - x, a.root.position.z - z)
+    if (d < bd) { bd = d; best = a }
+  }
+  return best
+}
+
+interface Animal extends Rideable {
   kind: Kind
   herd: Herd
   root: THREE.Group
@@ -135,7 +159,7 @@ export function Animals({ hm }: { hm: Heightmap }) {
         for (const clip of src.clips) actions[clip.name] = mixer.clipAction(clip)
         // Herd animals keep close together; deer spread a little more.
         const p = randomSpot(hm, herd, start, rand, kind === 'Deer' ? 20 : 25)
-        const a: Animal = { kind, herd, root, mixer, actions, state: 'graze', timer: rand() * 10, target: p, speed: 0, heading: rand() * Math.PI * 2 }
+        const a: Animal = { kind, herd, root, mixer, actions, claimed: false, state: 'graze', timer: rand() * 10, target: p, speed: 0, heading: rand() * Math.PI * 2 }
         root.position.set(p[0], sampleHeight(hm, p[0], p[1]), p[1])
         root.rotation.y = a.heading
         play(a, 'Eating', 0)
@@ -146,7 +170,13 @@ export function Animals({ hm }: { hm: Heightmap }) {
     return list
   }, [hm, sources])
 
-  useEffect(() => () => animals.forEach((a) => a.mixer.stopAllAction()), [animals])
+  useEffect(() => {
+    herdAnimals.push(...animals)
+    return () => {
+      animals.forEach((a) => a.mixer.stopAllAction())
+      herdAnimals.splice(0, herdAnimals.length)
+    }
+  }, [animals])
   useEffect(
     () =>
       registerGameState('animals', () =>
@@ -161,6 +191,10 @@ export function Animals({ hm }: { hm: Heightmap }) {
     const dt = Math.min(rawDt, 0.1)
     for (const a of animals) {
       const pos = a.root.position
+      if (a.claimed) {
+        a.root.visible = false
+        continue
+      }
       const dCam = Math.hypot(camera.position.x - pos.x, camera.position.z - pos.z)
       a.root.visible = dCam < DRAW_DIST
 

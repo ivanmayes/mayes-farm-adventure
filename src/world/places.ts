@@ -85,6 +85,20 @@ export const PLACES: Place[] = [
     blurb: 'Coming soon: cast off the big pond bank.', game: { status: 'soon' } },
   { id: 'climbing', name: 'Bluff climbing', kind: 'game', icon: 'mountain', at: [-236, 14], arrive: [-205, 14, 90], discoverRadius: 50, // PLACEHOLDER
     blurb: 'Coming soon: climb the west bluff.', game: { status: 'soon' } },
+
+  // ---- Animal dens (src/animals): each animal's home and its game ----
+  { id: 'fox-den', name: 'Fox den', kind: 'game', icon: 'paw-print', at: [-235, -635], arrive: [-228, -628, 135], discoverRadius: 30,
+    blurb: 'Be the fox: Mouse hunt in the long grass.', game: { status: 'ready' } },
+  { id: 'snake-den', name: 'Snake rocks', kind: 'game', icon: 'paw-print', at: [-205, -578], arrive: [-198, -572, 135], discoverRadius: 25,
+    blurb: 'The snake suns itself on this rock pile.', game: { status: 'ready' } },
+  { id: 'horse-herd', name: 'Horses', kind: 'game', icon: 'paw-print', at: [60, -470], arrive: [52, -478, 300], discoverRadius: 50,
+    blurb: 'Ride a horse: Barrel race.', game: { status: 'ready' } },
+  { id: 'bull-ring', name: 'Bull ring', kind: 'game', icon: 'paw-print', at: [130, -120], arrive: [122, -130, 330], discoverRadius: 50,
+    blurb: 'Ride the bull: Eight-second rodeo.', game: { status: 'ready' } },
+  { id: 'eagle-nest', name: 'Eagle nest', kind: 'game', icon: 'paw-print', at: [-262, 40], arrive: [-255, 34, 270], discoverRadius: 40,
+    blurb: 'Be the eagle: Ridge rings along the bluff.', game: { status: 'ready' } },
+  { id: 'bear-den', name: 'Bear den', kind: 'game', icon: 'paw-print', at: [-120, 450], arrive: [-112, 440, 210], discoverRadius: 40,
+    blurb: 'Be the bear: Honey hunt in the south woods.', game: { status: 'ready' } },
 ]
 
 export const placeById = (id: string) => PLACES.find((p) => p.id === id)

@@ -58,6 +58,10 @@ interface WorldState {
   character: string
   setCharacter: (id: string) => void
   nextCharacter: () => void
+  /** The animal you are (src/animals), or null for the human. Set on change, never per frame. */
+  animal: string | null
+  /** The animal picker: which entry is highlighted, or null when it's closed. */
+  animalPicker: number | null
 }
 
 const CHARACTER_KEY = 'farm-adventure.character'
@@ -109,6 +113,8 @@ export const useWorld = create<WorldState>((set) => ({
       saveCharacter(character)
       return { character }
     }),
+  animal: null,
+  animalPicker: null,
   driving: null,
   dash: { speed: 0, fourWD: false, lowRange: false, hasRange: false, switchable: false, lights: false, stuck: '', surface: '' },
   prompt: '',

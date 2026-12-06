@@ -15,7 +15,6 @@ import { BOUNCE, GRAVITY, TRAMPOLINES, bounceSpeed as bounceOff, trampolineFx, t
 type Rapier = typeof RAPIER
 
 export const CAPSULE = { radius: 0.3, halfHeight: 0.6 } // 1.8 m tall, like the mannequin
-const CENTER_Y = CAPSULE.radius + CAPSULE.halfHeight
 
 /** Speeds in m/s, accelerations in m/s². Tuned by feel; real people walk ~1.4 m/s. */
 export const MOVE = {
@@ -39,7 +38,32 @@ export const MOVE = {
   swimFloat: 1.45,
   /** Steepest ground you can walk up. Bluffs (28°+ in the elevation data) are mostly steeper. */
   maxSlopeDeg: 33,
+  /** Extra push along the facing when you jump (a fox pounce, a horse clearing a log). */
+  jumpForward: 0,
 }
+
+export type MoveSpec = typeof MOVE
+
+/**
+ * A body the player can be: the human, or one of the animals (src/animals/bodies.ts).
+ * The motor swaps bodies in place with setBody(); position and speed carry over.
+ */
+export interface BodySpec {
+  id: string
+  /** Upright capsule. A long animal still uses an upright capsule: it only has to keep the body out of walls. */
+  radius: number
+  halfHeight: number
+  move: MoveSpec
+  /** Creative flight (F, double jump). Only the human has it; the eagle flies with its own velocity hook. */
+  canFly: boolean
+  /**
+   * Owns the frame's velocity (the eagle's flight). Called before the motor's own
+   * velocity step; return true to skip it. Collisions and ground checks still run.
+   */
+  velocity?(m: PlayerMotor, dt: number, inp: MotorInput): boolean
+}
+
+export const HUMAN_BODY: BodySpec = { id: 'human', ...CAPSULE, move: MOVE, canFly: true }
 
 export interface MotorInput {
   /** World-space wish direction on the ground plane; length 0..1 (analog). */
@@ -98,23 +122,53 @@ export class PlayerMotor {
   private matRest = false
   private jumpPressedAt = -10
 
-  private readonly hm: Heightmap
+  readonly hm: Heightmap
+  /** What you are: the human or an animal. Change it with setBody(). */
+  body: BodySpec = HUMAN_BODY
+  private readonly R: Rapier
 
   constructor(R: Rapier, world: RAPIER.World, hm: Heightmap, spawn: THREE.Vector3) {
     this.hm = hm
+    this.R = R
     this.collider = world.createCollider(
       R.ColliderDesc.capsule(CAPSULE.halfHeight, CAPSULE.radius).setCollisionGroups(groups(GROUP_PLAYER, GROUP_WORLD | GROUP_VEHICLE)),
     )
     const c = world.createCharacterController(0.03)
     c.setUp({ x: 0, y: 1, z: 0 })
     c.setSlideEnabled(true)
-    c.setMaxSlopeClimbAngle(THREE.MathUtils.degToRad(MOVE.maxSlopeDeg))
-    c.setMinSlopeSlideAngle(THREE.MathUtils.degToRad(MOVE.maxSlopeDeg + 2))
     c.enableAutostep(0.45, 0.2, false)
     c.enableSnapToGround(0.5)
     c.setApplyImpulsesToDynamicBodies(true)
     this.controller = c
+    this.applySlope()
     this.teleport(spawn)
+  }
+
+  /** Height of the capsule's centre above the feet. */
+  get centerY() {
+    return this.body.radius + this.body.halfHeight
+  }
+
+  /**
+   * Become another body. The collider changes shape in place, the feet stay where
+   * they are (lifted out of the ground if the new body is wider), and speed carries over.
+   */
+  setBody(body: BodySpec) {
+    if (body === this.body) return
+    this.body = body
+    this.collider.setShape(new this.R.Capsule(body.halfHeight, body.radius))
+    this.applySlope()
+    if (!body.canFly) this.flying = false
+    this.crouching = false
+    this.endBounce()
+    this.pos.y = Math.max(this.pos.y, sampleHeight(this.hm, this.pos.x, this.pos.z) + 0.05)
+    this.syncCollider()
+  }
+
+  private applySlope() {
+    const max = this.body.move.maxSlopeDeg
+    this.controller.setMaxSlopeClimbAngle(THREE.MathUtils.degToRad(max))
+    this.controller.setMinSlopeSlideAngle(THREE.MathUtils.degToRad(max + 2))
   }
 
   teleport(p: THREE.Vector3) {
@@ -134,15 +188,15 @@ export class PlayerMotor {
   }
 
   private syncCollider() {
-    this.collider.setTranslation({ x: this.pos.x, y: this.pos.y + CENTER_Y, z: this.pos.z })
+    this.collider.setTranslation({ x: this.pos.x, y: this.pos.y + this.centerY, z: this.pos.z })
   }
 
   step(dt: number, inp: MotorInput) {
     this.time += dt
-    const M = MOVE
+    const M = this.body.move
     if (inp.jump) this.jumpPressedAt = this.time
 
-    if (inp.toggleFly) {
+    if (inp.toggleFly && this.body.canFly) {
       this.flying = !this.flying
       if (this.flying) {
         this.swimming = false
@@ -154,6 +208,7 @@ export class PlayerMotor {
     // Water: depth at the feet, with hysteresis so you don't flicker at the threshold.
     this.waterLevel = waterLevelAt(this.pos.x, this.pos.z)
     this.waterDepth = Math.max(0, this.waterLevel - this.pos.y)
+    const owned = this.body.velocity?.(this, dt, inp) ?? false
     if (!this.flying) {
       if (!this.swimming && this.waterDepth > M.swimEnter) {
         this.swimming = true
@@ -164,61 +219,7 @@ export class PlayerMotor {
       }
     }
 
-    // Horizontal target speed.
-    const mag = Math.min(1, Math.hypot(inp.wishX, inp.wishZ))
-    let speed: number
-    if (this.flying) speed = inp.sprint ? M.flyBoost : M.fly
-    else if (this.swimming) speed = inp.sprint ? M.swimSprint : M.swim
-    else if (this.crouching) speed = M.crouch
-    else if (this.walkMode) speed = M.walk
-    else speed = inp.sprint ? M.sprint : M.jog
-    let target = speed * mag
-    // A small stick tilt walks; past that it runs.
-    if (inp.analog && !this.flying && !this.swimming && !this.crouching && !this.walkMode && mag < 0.6) {
-      target = M.walk * (mag / 0.6)
-    }
-    if (!this.flying && !this.swimming && this.waterDepth > M.wadeDepth) target *= 0.6
-
-    const dirX = mag > 1e-3 ? inp.wishX / mag : 0
-    const dirZ = mag > 1e-3 ? inp.wishZ / mag : 0
-    const control = this.grounded || this.flying || this.swimming ? 12 : 3
-    const k = 1 - Math.exp(-control * dt)
-    this.vel.x += (dirX * target - this.vel.x) * k
-    this.vel.z += (dirZ * target - this.vel.z) * k
-
-    // Vertical.
-    if (this.flying) {
-      const vy = ((inp.up ? 1 : 0) - (inp.down ? 1 : 0)) * M.flyVertical * (inp.sprint ? 2 : 1)
-      this.vel.y += (vy - this.vel.y) * (1 - Math.exp(-8 * dt))
-    } else if (this.swimming) {
-      // Float with head above water, bob gently; jump gives a kick to climb out at the edge.
-      const bob = Math.sin(this.time * 2.2) * 0.04
-      let targetY = this.waterLevel - M.swimFloat + bob
-      // Near the shore the bottom comes up to meet you: let the feet ride up the bank so you can walk out.
-      if (mag > 0.05) {
-        const ahead = sampleHeight(this.hm, this.pos.x + dirX * 0.7, this.pos.z + dirZ * 0.7)
-        targetY = Math.max(targetY, ahead + 0.05)
-      }
-      this.vel.y = THREE.MathUtils.clamp((targetY - this.pos.y) * 3, -3, 3)
-      if (inp.jump) this.vel.y = 4.5
-    } else {
-      if (inp.jump && !this.onSteep && (this.grounded || this.airTime < 0.12) && this.time - this.jumpedAt > 0.25) {
-        this.vel.y = M.jump * (this.crouching ? 0.7 : 1)
-        this.jumpedAt = this.time
-        this.grounded = false
-      }
-      this.vel.y -= M.gravity * dt
-      if (this.onSteep && this.pos.y - sampleHeight(this.hm, this.pos.x, this.pos.z) < 0.3) {
-        // Slide down the face instead of hopping up it.
-        const gx = sampleHeight(this.hm, this.pos.x + 1, this.pos.z) - sampleHeight(this.hm, this.pos.x - 1, this.pos.z)
-        const gz = sampleHeight(this.hm, this.pos.x, this.pos.z + 1) - sampleHeight(this.hm, this.pos.x, this.pos.z - 1)
-        const gl = Math.hypot(gx, gz) || 1
-        this.vel.x -= (gx / gl) * M.gravity * 0.6 * dt
-        this.vel.z -= (gz / gl) * M.gravity * 0.6 * dt
-      }
-      if (this.waterDepth > M.wadeDepth) this.vel.y = Math.max(this.vel.y, -6) // water drag
-      this.vel.y = Math.max(this.vel.y, -55)
-    }
+    if (!owned) this.velocityStep(dt, inp, M)
 
     const desired = { x: this.vel.x * dt, y: this.vel.y * dt, z: this.vel.z * dt }
     const self = this.collider
@@ -308,6 +309,70 @@ export class PlayerMotor {
     if (this.flying && inp.down && this.controller.computedGrounded()) this.flying = false
 
     this.actualVel.set(mv.x / dt, mv.y / dt, mv.z / dt)
+  }
+
+  /** The motor's own walking, swimming, falling and creative-flight velocity. */
+  private velocityStep(dt: number, inp: MotorInput, M: MoveSpec) {
+    // Horizontal target speed.
+    const mag = Math.min(1, Math.hypot(inp.wishX, inp.wishZ))
+    let speed: number
+    if (this.flying) speed = inp.sprint ? M.flyBoost : M.fly
+    else if (this.swimming) speed = inp.sprint ? M.swimSprint : M.swim
+    else if (this.crouching) speed = M.crouch
+    else if (this.walkMode) speed = M.walk
+    else speed = inp.sprint ? M.sprint : M.jog
+    let target = speed * mag
+    // A small stick tilt walks; past that it runs.
+    if (inp.analog && !this.flying && !this.swimming && !this.crouching && !this.walkMode && mag < 0.6) {
+      target = M.walk * (mag / 0.6)
+    }
+    if (!this.flying && !this.swimming && this.waterDepth > M.wadeDepth) target *= 0.6
+
+    const dirX = mag > 1e-3 ? inp.wishX / mag : 0
+    const dirZ = mag > 1e-3 ? inp.wishZ / mag : 0
+    const control = this.grounded || this.flying || this.swimming ? 12 : 3
+    const k = 1 - Math.exp(-control * dt)
+    this.vel.x += (dirX * target - this.vel.x) * k
+    this.vel.z += (dirZ * target - this.vel.z) * k
+
+    // Vertical.
+    if (this.flying) {
+      const vy = ((inp.up ? 1 : 0) - (inp.down ? 1 : 0)) * M.flyVertical * (inp.sprint ? 2 : 1)
+      this.vel.y += (vy - this.vel.y) * (1 - Math.exp(-8 * dt))
+    } else if (this.swimming) {
+      // Float with head above water, bob gently; jump gives a kick to climb out at the edge.
+      const bob = Math.sin(this.time * 2.2) * 0.04
+      let targetY = this.waterLevel - M.swimFloat + bob
+      // Near the shore the bottom comes up to meet you: let the feet ride up the bank so you can walk out.
+      if (mag > 0.05) {
+        const ahead = sampleHeight(this.hm, this.pos.x + dirX * 0.7, this.pos.z + dirZ * 0.7)
+        targetY = Math.max(targetY, ahead + 0.05)
+      }
+      this.vel.y = THREE.MathUtils.clamp((targetY - this.pos.y) * 3, -3, 3)
+      if (inp.jump) this.vel.y = 4.5
+    } else {
+      if (inp.jump && !this.onSteep && (this.grounded || this.airTime < 0.12) && this.time - this.jumpedAt > 0.25) {
+        this.vel.y = M.jump * (this.crouching ? 0.7 : 1)
+        if (M.jumpForward) {
+          // Pounce / leap: push along the way you're going (or facing, standing still).
+          const h = Math.hypot(this.vel.x, this.vel.z)
+          if (h > 0.5) { this.vel.x += (this.vel.x / h) * M.jumpForward; this.vel.z += (this.vel.z / h) * M.jumpForward }
+        }
+        this.jumpedAt = this.time
+        this.grounded = false
+      }
+      this.vel.y -= M.gravity * dt
+      if (this.onSteep && this.pos.y - sampleHeight(this.hm, this.pos.x, this.pos.z) < 0.3) {
+        // Slide down the face instead of hopping up it.
+        const gx = sampleHeight(this.hm, this.pos.x + 1, this.pos.z) - sampleHeight(this.hm, this.pos.x - 1, this.pos.z)
+        const gz = sampleHeight(this.hm, this.pos.x, this.pos.z + 1) - sampleHeight(this.hm, this.pos.x, this.pos.z - 1)
+        const gl = Math.hypot(gx, gz) || 1
+        this.vel.x -= (gx / gl) * M.gravity * 0.6 * dt
+        this.vel.z -= (gz / gl) * M.gravity * 0.6 * dt
+      }
+      if (this.waterDepth > M.wadeDepth) this.vel.y = Math.max(this.vel.y, -6) // water drag
+      this.vel.y = Math.max(this.vel.y, -55)
+    }
   }
 
   /** Bouncing: an invisible wall just inside the mat's edge, so you can't bounce off. Stop (C) to walk off. */

@@ -14,6 +14,12 @@ export interface GameEvents {
   'target:hit': { id: string; kind: string; points: number }
   'projectile:water': { kind: string; skips: number }
   'course:gate': { course: string; index: number; total: number }
+  /** You turned into an animal (or back: id null). */
+  'animal:change': { id: string | null }
+  /** An animal's jump verb (pounce, strike, flap, leap) left the ground here. */
+  'animal:jump': { id: string; x: number; z: number }
+  /** An animal came down from its jump verb here. */
+  'animal:land': { id: string; x: number; z: number }
 }
 
 type Handler<K extends keyof GameEvents> = (e: GameEvents[K]) => void
