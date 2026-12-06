@@ -24,7 +24,7 @@ export const SWING_TUNING = {
   /** Dragging your feet, 1/s on omega. */
   drag: 1.4,
   /** Energy a pump adds (units of k * (1 - cos theta)). */
-  pump: { perfect: 0.62, good: 0.44, weak: 0.1 },
+  pump: { perfect: 0.95, good: 0.66, weak: 0.15 },
   /** A press from (almost) standing still: a push off with your feet. */
   pushOff: 0.5,
   /** Below this amplitude any press is a push-off. */
@@ -99,7 +99,9 @@ export function pumpSwing(s: SwingState, level: SwingLevel): PumpGrade {
   const w = T.window[level]
   const grade: PumpGrade = k >= w.perfect ? 'perfect' : k >= w.good ? 'good' : level === 'easy' ? 'weak' : 'early'
   if (grade === 'early') return grade
-  const add = grade === 'perfect' ? T.pump.perfect : grade === 'good' ? T.pump.good : T.pump.weak
+  // Pro: near the top each pump adds less, so a careful Pro rider can creep up to the slack line.
+  const taper = level === 'pro' ? Math.min(1, Math.max(0.25, (T.cap.pro - amp) / deg(25))) : 1
+  const add = (grade === 'perfect' ? T.pump.perfect : grade === 'good' ? T.pump.good : T.pump.weak) * taper
   const e = Math.min(energy(s) + add, potential(T.cap[level]))
   setEnergy(s, Math.max(e, energy(s)), toward)
   if (grade !== 'weak') s.pumpedSide = side

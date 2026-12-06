@@ -51,8 +51,13 @@ export const swingRider = {
   /** The body in the air after letting go (trampoline trick model). */
   air: newAir(),
   releaseSpeed: 0,
+  /** When you let go (rider time) and the seat angle then: the body eases from the seat's tilt to upright. */
+  releasedAt: -10,
+  releaseTheta: 0,
   slack: false,
   lastPump: { grade: '' as PumpGrade | '', at: -10 },
+  /** Pumps that counted (not 'spent'), for tests and the dogfood kit. */
+  pumps: 0,
   lastDistance: null as number | null,
   time: 0,
   /** Shoe Kick: what happens on "let go" instead (the game launches the boot). */
@@ -71,11 +76,16 @@ export function initSwing(h: Heightmap) {
 const motor = () => player.motor
 
 /** Sit on the swing, at rest. */
+/** You back up on tiptoes before lifting your feet: every swing starts this far back (radians). */
+export const BACK_UP = (30 * Math.PI) / 180
+
 export function seatRider(mode: SwingMode, level: SwingLevel) {
   const m = motor()
   if (!m || !hm) return
   const r = swingRider
-  Object.assign(r, { state: newSwing(), seated: true, inFlight: false, mode, level, seatedT: 0, air: newAir(), slack: false, kickCooldown: 0 })
+  const state = newSwing()
+  state.theta = -BACK_UP
+  Object.assign(r, { state, seated: true, inFlight: false, mode, level, seatedT: 0, air: newAir(), slack: false, kickCooldown: 0 })
   m.collider.setEnabled(false)
   m.vel.set(0, 0, 0)
   m.flying = m.crouching = false
@@ -126,6 +136,8 @@ export function releaseRider(slack = false) {
   m.ballistic = true
   m.grounded = false
   r.releaseSpeed = Math.hypot(v.x, v.y, v.z) * k
+  r.releasedAt = r.time
+  r.releaseTheta = r.state.theta
   if (slack) shout('Slack rope! Hold on lower')
   sfx.whoosh(Math.min(1, r.releaseSpeed / 10))
 }
@@ -156,7 +168,7 @@ export function tickSwing(dt: number, inp: SwingInput) {
     r.seatedT += dt
     if ((inp.pump || flick) && !(inp.release && r.mode !== 'kick')) {
       const g = pumpSwing(r.state, r.level)
-      if (g !== 'spent') r.lastPump = { grade: g, at: r.time }
+      if (g !== 'spent') { r.lastPump = { grade: g, at: r.time }; r.pumps++ }
     }
     const was = Math.sign(r.state.omega)
     stepSwing(r.state, dt, { drag: inp.drag })
@@ -195,6 +207,7 @@ export function tickSwing(dt: number, inp: SwingInput) {
     r.inFlight = false
     m.ballistic = false
     r.lastDistance = distance
+    r.air = newAir()
     sfx.thunk(grade === 'flop' ? 0.9 : 0.5)
     emitGameEvent('swing:landed', { distance, grade, slack: r.slack })
   }
@@ -224,6 +237,7 @@ export function riderSnapshot() {
     amplitudeDeg: r1((amplitude(r.state) * 180) / Math.PI),
     releaseWindow: inReleaseWindow(r.state),
     lastPump: r.lastPump.grade,
+    pumps: r.pumps,
     lastDistance: r.lastDistance === null ? null : r1(r.lastDistance),
     flipping: r.air.dir !== 0,
   }

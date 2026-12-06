@@ -47,7 +47,7 @@ export function registerSwingJump(): () => void {
       swingScene.lines = true
       swingScene.bestFlag = null
       setStatus(`Jump 1 of ${JUMPS}`)
-      off = onGameEvent('swing:landed', (e) => landed(run, e.distance))
+      off = onGameEvent('swing:landed', (e) => landed(run, e.slack ? 0 : e.distance, e.slack))
     },
     onTick: (run) => {
       const d = run.data.jump as JumpData
@@ -64,13 +64,13 @@ export function registerSwingJump(): () => void {
   })
 }
 
-function landed(run: Run, distance: number) {
+function landed(run: Run, distance: number, fell = false) {
   const d = run.data.jump as JumpData
   if (run.phase !== 'running') return
   const dist = Math.max(0, Math.round(distance * 10) / 10)
   d.jumps++
-  const medal = medalFor(dist)
-  shout(`${medal ? `${medal.name}! ` : ''}${dist.toFixed(1)} m`)
+  const medal = fell ? null : medalFor(dist)
+  shout(fell ? 'Fell off! That jump scores 0' : `${medal ? `${medal.name}! ` : ''}${dist.toFixed(1)} m`)
   if (medal) sfx.ding(0.4 + 0.15 * MEDALS.indexOf(medal))
   if (dist > d.best) {
     d.best = dist

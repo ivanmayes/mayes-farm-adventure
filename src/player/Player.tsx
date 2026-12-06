@@ -13,6 +13,7 @@ import { CAPSULE, PlayerMotor, player } from './motor'
 import { DebugColliders } from './DebugColliders'
 import { createFlyPose } from './flyPose'
 import { createBouncePose } from './bouncePose'
+import { createSwingPose } from './swingPose'
 import { safeSpot } from '../ui/hud/nav'
 import { registerGameState } from '../debug/testHooks'
 import { garage, isStranded, strandedNear, vehicleWithinReach } from '../vehicles/garage'
@@ -76,10 +77,15 @@ const SPAWN: [number, number, number] = [-137, -534, (2 * Math.PI) / 3]
 /** Height of the hips: flips turn the body about this point. */
 const FLIP_PIVOT = 0.95
 
-/** The swing's side-on camera: out along the limb (north-east of the seat), looking back at the swing. */
+/**
+ * The swing's camera: side-on from the open north-east (the trunk is behind the seat),
+ * turned a little toward the landing side so the limb reads at an angle instead of
+ * end-on, and aimed out along the launch line so the arc and the landing lawn both fit.
+ */
 const SWING_LIMB = bearingDir(SWING.limbBearing)
 const SWING_LAUNCH = bearingDir(SWING.launchBearing)
-const SWING_CAM_YAW = Math.atan2(SWING_LIMB.x, SWING_LIMB.z)
+const SWING_CAM_YAW = Math.atan2(SWING_LIMB.x + 0.3 * SWING_LAUNCH.x, SWING_LIMB.z + 0.3 * SWING_LAUNCH.z)
+const SWING_CAM_AIM = 1.2
 const PUMP_WORDS: Record<string, string> = { perfect: 'Perfect pump!', good: 'Good pump', weak: 'Pump at the end of the swing', early: 'Too early' }
 
 /** Model yaw for a camera yaw: the mannequin faces +z, the camera looks down -z. */
@@ -133,6 +139,7 @@ export function Player({ hm }: { hm: Heightmap }) {
   const mixer = useMemo(() => new THREE.AnimationMixer(model), [model])
   const flyPose = useMemo(() => createFlyPose(model), [model])
   const bouncePose = useMemo(() => createBouncePose(model), [model])
+  const swingPose = useMemo(() => createSwingPose(model), [model])
   const hair = useMemo(() => createHairSpring(model), [model])
   const actions = useMemo(() => {
     const map = new Map<string, THREE.AnimationAction>()
@@ -571,7 +578,7 @@ export function Player({ hm }: { hm: Heightmap }) {
     } else if (motor.bouncing && !motor.grounded) {
       play(CLIP.jumpLoop, 0.15)
       status = motor.vel.y > 0 ? 'jumping' : 'falling'
-    } else if (!motor.grounded && motor.airTime > 0.12) {
+    } else if (swingRider.inFlight || (!motor.grounded && motor.airTime > 0.12)) {
       const sinceJump = motor.time - motor.jumpedAt
       if (sinceJump < 0.3) play(CLIP.jumpStart, 0.08, 1.6)
       else play(CLIP.jumpLoop, 0.25)
@@ -616,6 +623,7 @@ export function Player({ hm }: { hm: Heightmap }) {
       s.visualY = motor.pos.y
       flyPose.update(dt, { flying: false, local: tmp.dir.set(0, 0, 0), yawRate: 0 })
       bouncePose.update(dt, { tuck: 0, open: 0, wobble: 0 })
+      swingPose.update(dt, { seated: 1, kick: THREE.MathUtils.clamp(omega * 1.2, -1, 1) })
       hair.update(dt)
     } else if (g) {
       // Face the direction of travel (or the camera direction while hovering/swimming in place).
@@ -641,7 +649,12 @@ export function Player({ hm }: { hm: Heightmap }) {
       flyPose.update(dt, { flying: motor.flying, local: lv, yawRate })
       // Somersault about the hips, twist about the body's long axis.
       const air = swingRider.inFlight ? swingRider.air : s.air
-      pivot.current?.rotation.set(air.dir * air.spin, air.twistDir * air.twist, 0)
+      // Just let go of the swing: start from the seat's tilt and height and ease upright, so the
+      // body doesn't pop from sitting to standing in one frame.
+      const sinceRelease = swingRider.time - swingRider.releasedAt
+      const ease = sinceRelease < 0.6 ? Math.exp(-sinceRelease / 0.12) : 0
+      pivot.current?.rotation.set(air.dir * air.spin - swingRider.releaseTheta * ease, air.twistDir * air.twist, 0)
+      g.position.y -= 0.45 * ease
       const flipping = air.dir !== 0 && (motor.bouncing || swingRider.inFlight)
       bouncePose.update(dt, { tuck: flipping && air.tucked ? 1 : 0, open: flipping && !air.tucked ? 1 : 0, wobble: s.wobbleT > 0 ? 1 : 0 })
       hair.update(dt)
@@ -652,7 +665,7 @@ export function Player({ hm }: { hm: Heightmap }) {
     if (swingRider.seated && !s.wasOnSwing) {
       s.camDistBeforeSwing = s.camDist
       s.camYaw = SWING_CAM_YAW
-      s.camPitch = -0.12
+      s.camPitch = -0.16
       s.camDist = 7
     } else if (!onSwing && s.wasOnSwing) s.camDist = s.camDistBeforeSwing
     s.wasOnSwing = onSwing
@@ -667,7 +680,7 @@ export function Player({ hm }: { hm: Heightmap }) {
       const target = tmp.dir.set(motor.pos.x, headY, motor.pos.z)
       if (swingRider.seated) {
         const r = restPoint()
-        target.set(r.x, seatAt(hm, 0).y - SWING.seatHeight + 1.4, r.z)
+        target.set(r.x + SWING_LAUNCH.x * SWING_CAM_AIM, seatAt(hm, 0).y - SWING.seatHeight + 1.7, r.z + SWING_LAUNCH.z * SWING_CAM_AIM)
       }
       // Aiming: look over the right shoulder.
       if (aimingNow) target.addScaledVector(tmp.right, 0.6)

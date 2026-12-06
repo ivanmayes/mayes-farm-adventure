@@ -48,7 +48,7 @@ declare global {
   interface Window {
     __GAME__?: { ready: boolean; frames: number }
     render_game_to_text?: () => string
-    advanceTime?: (ms: number) => number
+    advanceTime?: (ms: number, draw?: boolean) => number
   }
 }
 
@@ -63,7 +63,7 @@ export function TestHooks({ hm }: { hm: Heightmap }) {
     const step = 1 / 60
     // Double taps, callouts and self-closing cards follow game time, not real time (debug/clock.ts).
     driveClockFromSteps(() => (game.frames * 1000) / 60)
-    window.advanceTime = (ms: number) => {
+    window.advanceTime = (ms: number, draw = true) => {
       const s = get()
       const steps = Math.max(1, Math.round(ms / 1000 / step))
       // Game logic runs every step, but only the last step is drawn: software
@@ -72,7 +72,7 @@ export function TestHooks({ hm }: { hm: Heightmap }) {
       s.gl.render = () => {}
       try {
         for (let i = 0; i < steps; i++) {
-          if (i === steps - 1) s.gl.render = render
+          if (i === steps - 1 && draw) s.gl.render = render
           s.advance(s.clock.elapsedTime + step)
           game.frames++
           runDueTimers()
