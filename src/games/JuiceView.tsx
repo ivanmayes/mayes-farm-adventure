@@ -1,0 +1,140 @@
+import { useMemo } from 'react'
+import { useFrame, useThree } from '@react-three/fiber'
+import * as THREE from 'three'
+import { juiceState, tickJuice, type Popup } from './fx'
+
+/**
+ * Draws the shared juice kit (fx.ts `juice`): flying clods and sparkles as two
+ * instanced meshes, flat shockwave rings, "+10" pop-up sprites, and the FOV
+ * punch (added on top of whatever FOV the camera has, so the drone's own FOV
+ * easing still works). Mounted once by <Games/>.
+ */
+const CAP = 240
+const RINGS = 12
+const POPUPS = 8
+
+export function JuiceView() {
+  const camera = useThree((s) => s.camera) as THREE.PerspectiveCamera
+  const parts = useMemo(() => {
+    const mk = (geo: THREE.BufferGeometry, mat: THREE.Material) => {
+      const im = new THREE.InstancedMesh(geo, mat, CAP)
+      im.frustumCulled = false
+      im.count = 0
+      im.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(CAP * 3), 3)
+      return im
+    }
+    const clods = mk(new THREE.DodecahedronGeometry(1, 0), new THREE.MeshStandardMaterial({ roughness: 1, flatShading: true }))
+    clods.castShadow = true
+    const sparks = mk(new THREE.OctahedronGeometry(1, 0), new THREE.MeshBasicMaterial({ toneMapped: false }))
+    const ringGeo = new THREE.RingGeometry(0.82, 1, 40).rotateX(-Math.PI / 2)
+    const rings = Array.from({ length: RINGS }, () => {
+      const m = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide }))
+      m.visible = false
+      m.renderOrder = 2
+      return m
+    })
+    const popups = Array.from({ length: POPUPS }, () => {
+      const canvas = document.createElement('canvas')
+      canvas.width = 256
+      canvas.height = 128
+      const tex = new THREE.CanvasTexture(canvas)
+      tex.colorSpace = THREE.SRGBColorSpace
+      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, depthTest: false }))
+      sp.visible = false
+      sp.renderOrder = 10
+      return { sp, canvas, tex, id: 0 }
+    })
+    return { clods, sparks, rings, popups, o: new THREE.Object3D(), c: new THREE.Color(), fovAdded: 0 }
+  }, [])
+
+  useFrame((_, rawDt) => {
+    const dt = Math.min(rawDt, 1 / 20)
+    tickJuice(dt)
+    const { clods, sparks, o, c } = parts
+    let nc = 0, ns = 0
+    for (const p of juiceState.particles) {
+      const im = p.kind === 'clod' ? clods : sparks
+      const i = p.kind === 'clod' ? nc++ : ns++
+      const k = p.age / p.life
+      const s = p.kind === 'clod' ? p.size * Math.min(1, (p.life - p.age) * 3) : p.size * (1 - k) * (0.8 + 0.4 * Math.sin(p.age * 40))
+      o.position.set(p.x, p.y, p.z)
+      o.rotation.set(p.spin, p.spin * 0.7, 0)
+      o.scale.setScalar(Math.max(0.001, s))
+      o.updateMatrix()
+      im.setMatrixAt(i, o.matrix)
+      im.setColorAt(i, c.set(p.colour))
+    }
+    for (const [im, n] of [[clods, nc], [sparks, ns]] as const) {
+      im.count = n
+      im.instanceMatrix.needsUpdate = true
+      if (im.instanceColor) im.instanceColor.needsUpdate = true
+    }
+
+    parts.rings.forEach((m, i) => {
+      const r = juiceState.rings[i]
+      m.visible = !!r
+      if (!r) return
+      const k = r.age / r.life
+      m.position.set(r.x, r.y + 0.08, r.z)
+      m.scale.setScalar(r.radius * (0.25 + 0.75 * (1 - Math.pow(1 - k, 3))))
+      const mat = m.material as THREE.MeshBasicMaterial
+      mat.color.set(r.colour)
+      mat.opacity = 0.85 * (1 - k)
+    })
+
+    parts.popups.forEach((slot, i) => {
+      const p = juiceState.popups[i]
+      slot.sp.visible = !!p
+      if (!p) return
+      if (slot.id !== p.id) { slot.id = p.id; draw(slot, p) }
+      const t = p.age
+      const pop = t < 0.12 ? 0.6 + (t / 0.12) * 0.6 : 1.2 - Math.min(0.2, (t - 0.12) * 0.8)
+      slot.sp.scale.set(1.3 * pop, 0.65 * pop, 1)
+      slot.sp.position.set(p.x, p.y + t * 0.9, p.z)
+      slot.sp.material.opacity = t > 0.6 ? 1 - (t - 0.6) / 0.35 : 1
+    })
+
+    // FOV punch: snap out, ease back. Only our own share is taken off again.
+    const want = juiceState.fov
+    juiceState.fov = want * Math.exp(-dt * 7)
+    if (juiceState.fov < 0.02) juiceState.fov = 0
+    const add = juiceState.fov
+    if (camera.isPerspectiveCamera && (add !== parts.fovAdded)) {
+      camera.fov += add - parts.fovAdded
+      parts.fovAdded = add
+      camera.updateProjectionMatrix()
+    }
+  })
+
+  return (
+    <>
+      <primitive object={parts.clods} />
+      <primitive object={parts.sparks} />
+      {parts.rings.map((m, i) => <primitive key={`r${i}`} object={m} />)}
+      {parts.popups.map((p, i) => <primitive key={`p${i}`} object={p.sp} />)}
+    </>
+  )
+}
+
+function draw(slot: { canvas: HTMLCanvasElement; tex: THREE.CanvasTexture }, p: Popup) {
+  const g = slot.canvas.getContext('2d')
+  if (!g) return
+  g.clearRect(0, 0, 256, 128)
+  g.textAlign = 'center'
+  g.lineJoin = 'round'
+  g.font = '900 64px Nunito, system-ui, sans-serif'
+  g.lineWidth = 12
+  g.strokeStyle = '#3a2412'
+  const y = p.sub ? 66 : 84
+  g.strokeText(p.text, 128, y)
+  g.fillStyle = p.colour
+  g.fillText(p.text, 128, y)
+  if (p.sub) {
+    g.font = '800 30px Nunito, system-ui, sans-serif'
+    g.lineWidth = 8
+    g.strokeText(p.sub, 128, 110)
+    g.fillStyle = '#fff3c4'
+    g.fillText(p.sub, 128, 110)
+  }
+  slot.tex.needsUpdate = true
+}

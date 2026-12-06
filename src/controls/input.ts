@@ -30,6 +30,7 @@ export type Action =
   | 'levelDown' // start card: easier level (ArrowUp, pad D-pad up)
   | 'swingPump' // tree swing: pump (Space, pad RT)
   | 'swingRelease' // tree swing: let go / kick (Enter, pad A)
+  | 'again' // a results card: play again (Enter, pad A)
   | 'lastGate' // race: back to the last gate you passed (Backspace, pad D-pad down)
   | `emote${number}`
 
@@ -101,7 +102,7 @@ export function attachInput(canvas: HTMLCanvasElement) {
     keys.add(e.code)
     switch (e.code) {
       case 'Space': tapJump(gameNow()); pending.add('swingPump'); break
-      case 'Enter': case 'NumpadEnter': pending.add('swingRelease'); break
+      case 'Enter': case 'NumpadEnter': pending.add('swingRelease'); pending.add('again'); break
       case 'ArrowLeft': pending.add('tabPrev'); break
       case 'ArrowRight': pending.add('tabNext'); break
       case 'ArrowUp': pending.add('levelDown'); break
@@ -308,7 +309,7 @@ export function readInput(dt: number): InputFrame {
     if (b[PAD.L3] || b[PAD.LT] || (pad.buttons[PAD.LT]?.value ?? 0) > 0.4) f.sprint = true
     if (b[PAD.LB]) f.zoom -= dt * 8
     if (b[PAD.RB]) f.zoom += dt * 8
-    if (pressed(PAD.A)) { tapJumpInto(f); f.actions.add('swingRelease') }
+    if (pressed(PAD.A)) { tapJumpInto(f); f.actions.add('swingRelease'); f.actions.add('again') }
     if (pressed(PAD.LB)) f.actions.add('tabPrev')
     if (pressed(PAD.RB)) f.actions.add('tabNext')
     // Y gets in and out of vehicles next to you, and toggles flying anywhere else.

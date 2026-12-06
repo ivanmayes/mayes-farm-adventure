@@ -52,6 +52,8 @@ export class MoleSim {
   speed = 0
   /** Seconds above ground since the last pop. */
   upFor = 0
+  /** Speed multiplier (the Dig Frenzy). */
+  boost = 1
   bonkT = 0
   /** Things that happened this step (cleared by whoever reads them). */
   readonly events: MoleEvent[] = []
@@ -126,7 +128,7 @@ export class MoleSim {
       const here = this.dig.at(this.x, this.z)
       let speed = this.under ? (inp.fast ? MOLE.burrowFast : MOLE.burrow) : inp.fast ? MOLE.scurryFast : MOLE.scurry
       if (this.under && here.level === 1) speed *= MOLE.slow
-      speed *= mag
+      speed *= mag * this.boost
       const nx = this.x + dx * speed * dt, nz = this.z + dz * speed * dt
       // Look a snout's length ahead.
       const ahead = this.dig.at(nx + dx * 0.25, nz + dz * 0.25)

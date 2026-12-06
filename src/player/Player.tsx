@@ -15,7 +15,7 @@ import { createFlyPose } from './flyPose'
 import { createBouncePose } from './bouncePose'
 import { createSwingPose } from './swingPose'
 import { safeSpot } from '../ui/hud/nav'
-import { registerGameState } from '../debug/testHooks'
+import { registerGameState, TEST_MODE } from '../debug/testHooks'
 import { garage, isStranded, strandedNear, vehicleWithinReach } from '../vehicles/garage'
 import type { VehicleSim } from '../vehicles/sim'
 import { TRAMPOLINES, matTop, trampolineFx } from '../world/trampolines'
@@ -193,6 +193,8 @@ export function Player({ hm }: { hm: Heightmap }) {
       animation: st.current.current,
       character: world().character,
       driving: garage.driving?.spec.kind ?? null,
+      /** Driving: the top of the driver's head in the vehicle's chassis frame (x right, y up, z forward). */
+      driverHead: garage.driving ? st.current.driverHead.map(r2) : null,
       animal: animalState.id ? {
         id: animalState.id, ride: animalState.ride?.kind ?? null, sensing: animalState.senseT > 0, clip: animalView.clip,
         body: motor.body.id, buck: r2(animalState.buck), facing: r2(animalState.facing),
@@ -262,6 +264,7 @@ export function Player({ hm }: { hm: Heightmap }) {
     pumpHold: false,
     bounceHeight: 0,
     bestBounce: 0,
+    driverHead: [0, 0, 0] as number[],
     seenBounces: 0,
     // Animals
     /** Which animal the camera was set up for (its distance changes when you change). */
@@ -352,8 +355,9 @@ export function Player({ hm }: { hm: Heightmap }) {
     s.current = name
   }
 
-  const tmp = useMemo(() => ({ fwd: new THREE.Vector3(), right: new THREE.Vector3(), dir: new THREE.Vector3(), q: new THREE.Quaternion(), e: new THREE.Euler() }), [])
+  const tmp = useMemo(() => ({ fwd: new THREE.Vector3(), right: new THREE.Vector3(), dir: new THREE.Vector3(), q: new THREE.Quaternion(), e: new THREE.Euler(), up: new THREE.Vector3(), side: new THREE.Vector3() }), [])
   const pelvis = useMemo(() => model.getObjectByName('pelvis') ?? model.getObjectByName('Hips') ?? null, [model])
+  const headBone = useMemo(() => model.getObjectByName('head') ?? model.getObjectByName('Head') ?? null, [model])
   const handBone = useMemo(() => model.getObjectByName('hand_r') ?? model.getObjectByName('RightHand') ?? null, [model])
 
   /** Climb in: the character's collider goes away and the vehicle takes the controls. */
@@ -679,7 +683,21 @@ export function Player({ hm }: { hm: Heightmap }) {
         if (pelvis) {
           g.updateMatrixWorld(true)
           const hip = pelvis.getWorldPosition(tmp.dir)
+          // Small drivers sit up until their eyes reach spec.eye (a booster cushion), so they see out.
+          const eye = driving.spec.eye
+          if (eye !== undefined && headBone) {
+            const up = tmp.up.set(0, 1, 0).applyQuaternion(driving.quat)
+            const headAbove = headBone.getWorldPosition(tmp.side).sub(hip).dot(up) + 0.06
+            const lift = eye - (driving.spec.seat[1] + headAbove)
+            if (lift > 0) seat.addScaledVector(up, Math.min(lift, 0.3))
+          }
           g.position.add(seat.sub(hip))
+          if (headBone && TEST_MODE) {
+            g.updateMatrixWorld(true)
+            const h = headBone.getWorldPosition(tmp.side)
+            h.sub(driving.toWorld([0, 0, 0])).applyQuaternion(tmp.q.copy(driving.quat).invert())
+            s.driverHead = [h.x, h.y + 0.2, h.z]
+          }
         }
         motor.pos.copy(driving.toWorld([0, 0, 0]))
       }
@@ -1004,6 +1022,14 @@ export function Player({ hm }: { hm: Heightmap }) {
       if (s.snapCamera) s.camPos.copy(want)
       else s.camPos.lerp(want, 1 - Math.exp(-dt * 20))
       camera.position.copy(s.camPos)
+      // A game's camera shake (a mallet bonk): jitter, then die away fast.
+      if (playerRequests.shake > 0.002) {
+        const k = playerRequests.shake
+        camera.position.x += (Math.random() * 2 - 1) * k
+        camera.position.y += (Math.random() * 2 - 1) * k
+        camera.position.z += (Math.random() * 2 - 1) * k
+        playerRequests.shake = k * Math.exp(-dt * 16)
+      } else playerRequests.shake = 0
       camera.lookAt(s.camTarget)
       s.snapCamera = false
     }

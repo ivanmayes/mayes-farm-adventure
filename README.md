@@ -162,7 +162,8 @@ hay out of the bed. `npm run check:whack` plays whole rounds headless (bot and k
 Shared pieces every mini game builds on. Walk into a game's glowing start ring and press E: a card
 shows how to win, the rules and the controls (E / Enter to start, Esc / R to cancel). Then a 3-2-1
 countdown, a panel with the clock, score and your best (saved in the browser, one per difficulty
-level: the card's score board shows each level's best, X or D-pad up/down changes level), a controls strip
+level: the card's score board shows each level's best, X or D-pad up/down changes level; each level keeps a family top 5 by name, and K opens the Records room
+with every game's boards), a controls strip
 bottom left, and a result card at the end. R (pad Start) quits a game and leaves you just outside
 its start ring. **Making a new game: follow [docs/mini-games.md](docs/mini-games.md).**
 

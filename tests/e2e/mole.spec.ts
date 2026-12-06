@@ -80,6 +80,9 @@ test('Worm Hunt: E at the ring opens the card, Start makes you the mole, R quits
   await page.keyboard.press('KeyE')
   await advance(page, 200)
   await expect(page.locator('.minigame-card')).toContainText(/worm/i)
+  await expect(page.locator('.minigame-card')).toContainText(/easy/i)
+  await expect(page.locator('.minigame-card')).toContainText(/pro/i)
+  await shot(page, 'hunt-card')
   await page.keyboard.press('KeyE')
   await advance(page, 300)
   expect((await moleOf(page)).mode).toBe('under')
@@ -96,4 +99,13 @@ test('Worm Hunt: E at the ring opens the card, Start makes you the mole, R quits
   expect((await moleOf(page)).mode).toBe('')
   const p = await playerState(page)
   expect(Math.hypot(p.position[0] - 46, p.position[2] + 446)).toBeLessThan(5)
+})
+
+test('the treasure shelf by the den shows what the deep dig turned up', async ({ page }) => {
+  test.setTimeout(120_000)
+  await page.addInitScript(() => localStorage.setItem('farm-adventure:mole-treasures', JSON.stringify(['arrowhead', 'marble', 'horseshoe'])))
+  // South of the shelf (den + (1.8, -0.6)), looking north with it to the right of the character.
+  await openAt(page, 39.5, -436.5, 0)
+  await advance(page, 600)
+  await shot(page, 'shelf')
 })

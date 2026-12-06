@@ -11,8 +11,9 @@ import { player } from '../player/motor'
 import { PARKED, SPECS } from './specs'
 import { NO_CONTROLS, VehicleSim, type DriveControls } from './sim'
 import { buildVehicleModel, useVehicleModels, type VehicleModel } from './models'
-import { driveHelp, garage } from './garage'
+import { camFx, driveHelp, garage } from './garage'
 import { activeRun } from '../games/activities'
+import { playerRequests } from '../games/playerApi'
 
 /**
  * The farm's vehicles: physics (src/vehicles/sim.ts), their models, the chase
@@ -80,7 +81,7 @@ export function Vehicles({ hm }: { hm: Heightmap }) {
     }
   })
 
-  const cam = useRef({ yawOffset: 0, pitch: -0.18, dist: 1, idle: 0, pos: new THREE.Vector3(), target: new THREE.Vector3(), snap: true, hud: 0, recoverHeld: 0 })
+  const cam = useRef({ yawOffset: 0, pitch: -0.18, dist: 1, idle: 0, pos: new THREE.Vector3(), target: new THREE.Vector3(), snap: true, hud: 0, recoverHeld: 0, fovAdd: 0 })
   const spot = useMemo(() => {
     const l = new THREE.SpotLight('#fff3d6', 0, 70, 0.55, 0.5, 1.2)
     l.castShadow = false
@@ -163,8 +164,32 @@ export function Vehicles({ hm }: { hm: Heightmap }) {
       if (c.snap) c.pos.copy(want)
       else c.pos.lerp(want, 1 - Math.exp(-dt * 9))
       camera.position.copy(c.pos)
+      // A game's camera kick (a bale speared): jitter, then die away fast.
+      if (playerRequests.shake > 0.002) {
+        const k = playerRequests.shake
+        camera.position.x += (Math.random() * 2 - 1) * k
+        camera.position.y += (Math.random() * 2 - 1) * k
+        camera.position.z += (Math.random() * 2 - 1) * k
+        playerRequests.shake = k * Math.exp(-dt * 16)
+      } else playerRequests.shake = 0
       camera.lookAt(c.target)
+      // A landing knock: the view dips and shudders for a moment.
+      if (camFx.jolt > 0.005) {
+        camFx.jolt *= Math.exp(-dt * 7)
+        camera.position.y -= camFx.jolt * 0.6
+        camera.position.x += Math.sin(performance.now() / 23) * camFx.jolt * 0.15
+      } else camFx.jolt = 0
       c.snap = false
+    } else camFx.jolt = 0
+    // Wider view with speed (added on top of whatever the view is, so it never fights other cameras).
+    const pc = camera as THREE.PerspectiveCamera
+    const fovWant = v && world().mode === 'walk' ? camFx.fov : 0
+    let fovNext = c.fovAdd + (fovWant - c.fovAdd) * (1 - Math.exp(-dt * 3))
+    if (Math.abs(fovWant - fovNext) < 0.01) fovNext = fovWant
+    if (pc.isPerspectiveCamera && fovNext !== c.fovAdd) {
+      pc.fov += fovNext - c.fovAdd
+      pc.updateProjectionMatrix()
+      c.fovAdd = fovNext
     }
 
     // ---- Dashboard, a few times a second ----
