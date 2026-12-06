@@ -416,6 +416,16 @@ Stylized, with real ground. Most assets are CC0; some wildlife models are CC BY 
   `npm run models:animals` joins each animal into one mesh (one draw call) and keeps
   the grazing, walking and idle clips. Herds and their pastures are in `src/scene/Animals.tsx`.
 - **Farm props** (stock tanks, feed bin, wrapped bales, mailbox) are modelled in code in `src/scene/Props.tsx`.
+- **Game props modelled in Blender** (`scripts/blender/props/`, our own models, no downloads): the
+  fishing catches (`fish.py` -> `public/models/props/fish.glb`: bluegill, redear, bass, catfish,
+  Old Whiskers, snapping turtle, old boot; one root per species id, 1 unit long, nose +z) and Haw's
+  drone (`drone.py` -> `drone.glb`: `body`, `prop_0..3`, `nav_0..3`, `stripe`, `strobe`, nose -z).
+  `npm run models:props [fish|drone]` rebuilds them headless (Python 3.13 + `pip install bpy==5.3.0`)
+  and writes a Cycles preview sheet. The same scripts run inside a desktop Blender (the Blender MCP):
+  `runpy.run_path(<script>)` with `PROPS_OUT` set builds into a scene of its own and leaves the open
+  file alone. `lib.py` builds in glTF axes through `P()`; colours are vertex colours, fish skins are
+  textures painted texel by texel from the same colour functions. The game falls back to the old
+  code-built fish if `fish.glb` is missing.
 - **Time of day**: `[` and `]` move the clock half an hour; `#time=18.5` in the URL sets it.
   Dawn brings mist to the creek bottoms, dusk brings fireflies. December sun: up about 7:10, down about 5:00.
 - **Seasons**: `Y` cycles summer, fall and winter; `#season=fall` sets it. Fall tints the crowns
