@@ -34,7 +34,13 @@ export interface DriveControls {
 export const NO_CONTROLS: DriveControls = { throttle: 0, brake: 0, steer: 0, handbrake: false }
 
 export type Surface = 'gravel' | 'dirt' | 'grass' | 'mud' | 'water'
-export type StuckReason = '' | 'spinning' | 'high-centered' | 'too-steep' | 'mud' | 'flooded' | 'flipped'
+export type StuckReason = '' | 'spinning' | 'high-centered' | 'too-steep' | 'mud' | 'deep-water' | 'flooded' | 'flipped'
+
+/**
+ * Seconds a vehicle can push through water deeper than its wading depth before the engine
+ * drowns (fording a creek takes a few). Water over twice the wading depth drowns it in 1 s.
+ */
+export const FLOOD_GRACE = 8
 
 /** Grip multiplier for each surface (on top of the tyre's own grip). */
 const SURFACE_GRIP: Record<Surface, number> = { gravel: 1.1, dirt: 1.0, grass: 0.9, mud: 0.5, water: 0.4 }
@@ -93,6 +99,8 @@ export class VehicleSim {
   fourWD = false
   lowRange = false
   flooded = false
+  /** Seconds spent in water deeper than the wading depth (the engine drowns at FLOOD_GRACE). */
+  deepFor = 0
   /** Seconds the vehicle has been upside down / on its side. */
   flippedFor = 0
   /** Seconds the driver has been pressing on without getting anywhere. */
@@ -193,6 +201,7 @@ export class VehicleSim {
     this.body.setLinvel({ x: 0, y: 0, z: 0 }, true)
     this.body.setAngvel({ x: 0, y: 0, z: 0 }, true)
     this.flooded = false
+    this.deepFor = 0
     this.flippedFor = 0
     this.stuckFor = 0
     this.stuck = ''
@@ -268,6 +277,15 @@ export class VehicleSim {
     return [x, z]
   }
 
+  /** Steepest ground in the next few metres ahead (dir 1) or behind (dir -1): stalled at the foot of a face is "too steep". */
+  private steepAhead(dir: number) {
+    const fx = this.forward.x * dir, fz = this.forward.z * dir
+    const fl = Math.hypot(fx, fz) || 1
+    let m = 0
+    for (const d of [2, 4, 6, 8]) m = Math.max(m, slopeDegrees(this.hm, this.pos.x + (fx / fl) * d, this.pos.z + (fz / fl) * d, 1.5))
+    return m
+  }
+
   toggle4wd() {
     if (this.spec.switchable4wd) this.fourWD = !this.fourWD
     return this.fourWD
@@ -301,7 +319,11 @@ export class VehicleSim {
     const level = waterLevelAt(this.pos.x, this.pos.z)
     const floor = this.toWorld([0, Math.min(...s.wheels.map((w) => w.y)) - 0.1, 0]).y
     this.waterDepth = level > -Infinity ? Math.max(0, level - floor) : 0
-    if (this.waterDepth > s.wadeDepth) this.flooded = true
+    // Too deep: the engine coughs and loses power, and drowns if you stay in too long.
+    // Getting back into shallower water lets it recover.
+    if (this.waterDepth > s.wadeDepth) this.deepFor += dt * (this.waterDepth > s.wadeDepth * 2 ? FLOOD_GRACE : 1)
+    else this.deepFor = Math.max(0, this.deepFor - dt * 2)
+    if (this.deepFor > FLOOD_GRACE) this.flooded = true
 
     // ---- Engine and brakes ----
     const low = this.lowRange && s.lowRange
@@ -329,6 +351,7 @@ export class VehicleSim {
         }
       }
     }
+    if (this.deepFor > 0 && !this.flooded) drive *= 0.75 + 0.15 * Math.sin(this.time * 17) // spluttering
     const coasting = drive === 0 && brake === 0
     const driven = s.wheels.map((w) => w.drive === 'always' || (w.drive === 'awd' && this.fourWD))
     const nDriven = driven.filter(Boolean).length || 1
@@ -412,9 +435,10 @@ export class VehicleSim {
 
     if (this.flippedFor > 1.2) this.stuck = 'flipped'
     else if (this.flooded) this.stuck = 'flooded'
+    else if (this.deepFor > 0.5) this.stuck = 'deep-water'
     else if (this.stuckFor > 2.5) {
       if (inContact <= 2 && this.up.y > 0.7) this.stuck = 'high-centered'
-      else if (steepest > 27) this.stuck = 'too-steep'
+      else if (steepest > 27 || this.steepAhead(fwdSpeed < -0.3 || ctl.brake > ctl.throttle ? -1 : 1) > 27) this.stuck = 'too-steep'
       else if (this.surface === 'mud' || this.surface === 'water') this.stuck = 'mud'
       else this.stuck = 'spinning'
     } else if (this.stuckFor === 0) this.stuck = ''
