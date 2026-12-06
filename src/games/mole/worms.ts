@@ -23,7 +23,11 @@ export class WormField {
   private nextId = 1
   private seed = 1
 
-  constructor(private readonly dig: DigMap) {}
+  private readonly dig: DigMap
+
+  constructor(dig: DigMap) {
+    this.dig = dig
+  }
 
   private rnd() {
     this.seed = (this.seed * 16807) % 2147483647

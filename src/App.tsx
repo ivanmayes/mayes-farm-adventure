@@ -23,6 +23,7 @@ import { Bluffs, bluffRocks } from './scene/Bluffs'
 import { Buildings } from './scene/Buildings'
 import { Trampolines } from './scene/Trampoline'
 import { Games } from './games/Games'
+import { MoleView } from './games/mole/MoleView'
 import { Fields } from './scene/Fields'
 import { Atmosphere } from './scene/Atmosphere'
 import { Physics } from '@react-three/rapier'
@@ -92,6 +93,7 @@ function World({ hm }: { hm: Heightmap }) {
         <Player hm={hm} />
         <Vehicles hm={hm} />
         <Games hm={hm} />
+        <MoleView hm={hm} />
       </Physics>
       <CameraRig hm={hm} />
       <Readout hm={hm} />

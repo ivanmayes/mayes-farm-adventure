@@ -8,8 +8,8 @@ import { registerActivity } from '../activities'
 import { becomeMole, DEN, HUNT_ID, leaveMole, mole } from './mole'
 import { MOLE_CONTROLS } from './controls'
 
-/** The start ring, just south-east of the den. */
-export const HUNT_START = { x: DEN.x + 6, z: DEN.z + 6 }
+/** The start ring, just north-east of the den (the side you arrive on from the road). */
+export const HUNT_START = { x: DEN.x + 6, z: DEN.z - 6 }
 
 export function registerWormHunt(_hm: Heightmap): () => void {
   return registerActivity({

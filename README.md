@@ -95,6 +95,20 @@ misses spell T-R-A-M-P) and the 30-second **flip challenge**. Every landing emit
 `trampoline:trick`. `npm run check:trampoline` checks the bounce and tricks headless,
 `npm run check:games` the games.
 
+### The mole
+
+On the north hay field, south of the county road, a mole peeks out of a molehill (the den at
+40, -440; map place "Molehill"). E there makes you the mole (`src/games/mole/`): a storybook
+mole about 35 cm long, built from shapes in `moleModel.ts` (`buildMole()`, shared with
+whack-a-mole). WASD burrows just under the grass (Shift digs fast), leaving a dirt ridge; Space
+pops up or digs back in, leaving molehills; Q sniffs out worms nearby; C digs deep into a
+side-on slice of the ground (topsoil, red clay, chert, limestone; roots, water seeps and one
+buried treasure; WASD digs, C climbs back); E turns you back into yourself. Gravel, roads,
+buildings, water, trunks and bluffs stop the mole (`digMap.ts`). Stay up more than 4 s and a
+hawk circles in; dig in or it swoops (no harm, it just sends you under). **Worm Hunt** (ring
+beside the den): 90 s to eat as many worms as you can, golden ones count 3, the hawk takes 2.
+`npm run check:mole` checks it all headless; `tests/e2e/mole.spec.ts` plays it.
+
 ### Mini games (src/games)
 
 Shared pieces every mini game builds on. Walk into a game's glowing start ring and press E: a card

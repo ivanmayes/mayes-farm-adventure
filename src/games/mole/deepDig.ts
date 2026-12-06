@@ -63,7 +63,10 @@ export class DeepDig {
    * @param rootCol  column under the nearest tree, or -1 for none
    * @param creek  near a creek: sand and gravel, wetter
    */
-  constructor(x: number, z: number, rootCol: number, readonly creek: boolean) {
+  readonly creek: boolean
+
+  constructor(x: number, z: number, rootCol: number, creek: boolean) {
+    this.creek = creek
     this.seed = 1 + Math.floor(cellHash(Math.floor(x), Math.floor(z), 3) * 2147483000)
     for (let r = 0; r < ROWS; r++) {
       const row: DeepCell[] = []

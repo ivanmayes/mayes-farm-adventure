@@ -12,7 +12,7 @@ import type { StuckReason } from '../vehicles/sim'
 export type CameraMode = 'walk' | 'free' | 'tour'
 
 /** What the character is doing, shown in the HUD. */
-export type PlayerStatus = 'idle' | 'walking' | 'jogging' | 'sprinting' | 'crouching' | 'jumping' | 'falling' | 'wading' | 'swimming' | 'flying' | 'emote' | 'driving'
+export type PlayerStatus = 'idle' | 'walking' | 'jogging' | 'sprinting' | 'crouching' | 'jumping' | 'falling' | 'wading' | 'swimming' | 'flying' | 'emote' | 'driving' | 'burrowing' | 'scurrying' | 'digging'
 
 interface WorldState {
   heightmap: Heightmap | null
@@ -38,6 +38,8 @@ interface WorldState {
   flying: boolean
   /** On a trampoline: the HUD shows its controls. */
   bouncing: boolean
+  /** Playing the mole (src/games/mole): under the ground, up on top, or in the deep dig. */
+  mole: '' | 'under' | 'up' | 'deep'
   /** Show skeleton, capsule and nearby colliders. */
   debug: boolean
   toggleDebug: () => void
@@ -93,6 +95,7 @@ export const useWorld = create<WorldState>((set) => ({
   status: 'idle',
   flying: false,
   bouncing: false,
+  mole: '',
   debug: false,
   toggleDebug: () => set((s) => ({ debug: !s.debug })),
   gamepad: '',

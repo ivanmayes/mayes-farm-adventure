@@ -9,9 +9,9 @@ export const HAWK = {
   startDist: 25,
   /** How fast the circle tightens, m/s, and how fast it goes round, rad/s. */
   closeIn: 3.2,
-  spin: 0.7,
+  spin: 0.15,
   /** Height it circles at, metres above the mole. */
-  alt: 14,
+  alt: 8,
   /** It swoops when its shadow is this close. */
   reach: 1.2,
   leaveTime: 3,
@@ -30,6 +30,8 @@ export class Hawk {
   private dist = HAWK.startDist
   private t = 0
   swoops = 0
+  /** Where round the mole it starts circling (radians, as atan2(dx, dz)); the game points it where the camera looks. */
+  startAngle = 0
 
   /** Returns true on the frame it swoops onto the mole. */
   step(dt: number, mole: { x: number; z: number; under: boolean; upFor: number }): boolean {
@@ -38,7 +40,7 @@ export class Hawk {
       case 'away':
         if (!mole.under && mole.upFor > HAWK.after) {
           this.state = 'circling'
-          this.angle = (this.swoops * 2.3 + mole.x) % (Math.PI * 2)
+          this.angle = this.startAngle
           this.dist = HAWK.startDist
           this.t = 0
         }

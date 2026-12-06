@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useActivityHud, formatValue, dismissResult, quitActivity, briefingSpec, bestFor, confirmBriefing, closeBriefing, QUIT_CONTROL, type GameControl } from '../games/activities'
 import { BOUNCE_CONTROLS } from '../games/trampoline/controls'
+import { DEEP_CONTROLS, MOLE_CONTROLS } from '../games/mole/controls'
 import { useWorld } from '../world/store'
 import './hud/games.css'
 
@@ -12,6 +13,7 @@ import './hud/games.css'
 export function ActivityPanel() {
   const h = useActivityHud()
   const bouncing = useWorld((s) => s.bouncing && s.mode === 'walk')
+  const moleMode = useWorld((s) => s.mole)
   const spec = { scoring: h.scoring, units: h.units }
   return (
     <>
@@ -30,7 +32,7 @@ export function ActivityPanel() {
       )}
       {h.phase === 'countdown' && h.countdown > 0 && <div className="minigame-countdown" key={h.countdown}>{h.countdown}</div>}
       <Callout text={h.callout} at={h.calloutAt} />
-      <GameKeys controls={h.controls.length ? h.controls : bouncing ? BOUNCE_CONTROLS : []} />
+      <GameKeys controls={h.controls.length ? h.controls : moleMode === 'deep' ? DEEP_CONTROLS : moleMode ? MOLE_CONTROLS : bouncing ? BOUNCE_CONTROLS : []} />
       {h.result && <ResultCard />}
       {h.briefing && <StartCard key={h.briefing} />}
     </>

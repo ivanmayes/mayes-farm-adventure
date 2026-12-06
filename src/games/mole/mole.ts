@@ -66,8 +66,9 @@ export const mole = {
   hunt: false,
   /** Ignore actions on the next tick (the E that made you the mole). */
   skipInput: false,
-  /** Camera yaw the view keeps (radians, as Player's camYaw). */
+  /** Camera yaw the view keeps (radians, as Player's camYaw), and pitch (negative looks down). */
   camYaw: 0,
+  camPitch: -0.35,
   /** A short line for the prompt ("Too hard: gravel"), and how long it stays. */
   message: '',
   messageT: 0,
@@ -121,6 +122,7 @@ export function becomeMole(x: number, z: number) {
   mole.deep = null
   mole.active = true
   mole.skipInput = true
+  mole.camPitch = -0.35
   say('You are the mole! Find the worms.', 3)
   mole.host?.become()
   sfx.dig()
@@ -192,8 +194,8 @@ export function tickMole(dt: number, inp: MoleTickInput) {
   for (const e of sim.events) {
     if (e.type === 'bonk') { say(`Too hard: ${e.why}`); if (e.why.includes('rock')) sfx.clink(); else sfx.thunk(0.4) }
     else if (e.type === 'noDive') say(`Can't dig into ${e.why}`)
-    else if (e.type === 'pop') { sfx.popUp(); fx.puff(sim.x, sim.ground(), sim.z, 0.6) }
-    else if (e.type === 'dive') { sfx.dig(); fx.puff(sim.x, sim.ground(), sim.z, 0.5) }
+    else if (e.type === 'pop') { sfx.popUp(); fx.puff(sim.x, sim.ground(), sim.z, 0.3) }
+    else if (e.type === 'dive') { sfx.dig(); fx.puff(sim.x, sim.ground(), sim.z, 0.25) }
   }
   sim.events.length = 0
 
@@ -201,7 +203,7 @@ export function tickMole(dt: number, inp: MoleTickInput) {
   mole.puffT -= dt
   if (sim.under && sim.speed > 0 && mole.puffT <= 0) {
     mole.puffT = PUFF_EVERY
-    fx.puff(sim.x, sim.ground() + 0.05, sim.z, 0.25)
+    fx.puff(sim.x, sim.ground() + 0.05, sim.z, 0.12)
     sfx.dig(0.3)
   }
 
@@ -221,15 +223,17 @@ export function tickMole(dt: number, inp: MoleTickInput) {
     }
   }
 
-  // The hawk.
+  // The hawk (it comes in from where the camera looks, so you see it coming).
   const was = mole.hawk.state
+  mole.hawk.startAngle = mole.camYaw + Math.PI
   if (mole.hawk.step(dt, sim)) {
     const run = activeRun()
     const lose = mole.hunt && run ? Math.min(2, run.score) : 0
     if (lose > 0) addPoints(-lose, `The hawk snatched ${lose} worm${lose > 1 ? 's' : ''}!`)
     say('Swoosh! Dig in when you see the shadow.', 3)
-    fx.puff(sim.x, sim.ground(), sim.z, 0.8)
+    fx.puff(sim.x, sim.ground(), sim.z, 0.4)
     if (mole.dig!.at(sim.x, sim.z).level < 2) sim.dive()
+    else sim.upFor = 0 // on gravel you can't dive: give a moment to scurry off before it comes back
     sim.events.length = 0
   } else if (was === 'away' && mole.hawk.state === 'circling') {
     sfx.screech()

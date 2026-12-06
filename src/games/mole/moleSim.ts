@@ -67,7 +67,13 @@ export class MoleSim {
   /** Molehills ever made (index = n % hillCap), for the renderer. */
   hillCount = 0
 
-  constructor(readonly hm: Heightmap, readonly dig: DigMap) {}
+  readonly hm: Heightmap
+  readonly dig: DigMap
+
+  constructor(hm: Heightmap, dig: DigMap) {
+    this.hm = hm
+    this.dig = dig
+  }
 
   ground(x = this.x, z = this.z) {
     return sampleHeight(this.hm, x, z)
