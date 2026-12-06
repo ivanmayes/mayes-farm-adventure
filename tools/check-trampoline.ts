@@ -9,6 +9,7 @@ import * as THREE from 'three'
 import { readFileSync } from 'node:fs'
 import { decodeHeights, sampleHeight } from '../src/terrain/heightmap.ts'
 import { prepareWater } from '../src/world/water.ts'
+import { stretchBluffs } from '../src/world/bluffStretch.ts'
 import { levelBuildingPads } from '../src/world/pads.ts'
 import { buildStaticColliders } from '../src/physics/colliders.ts'
 import { PlayerMotor, type MotorInput } from '../src/player/motor.ts'
@@ -23,6 +24,7 @@ const b = readFileSync('public/terrain/heights.bin')
 const hm = { meta, heights: decodeHeights(meta, new Uint16Array(b.buffer, b.byteOffset, b.length / 2)) }
 treeSpots(hm)
 bluffRocks(hm)
+stretchBluffs(hm)
 prepareWater(hm)
 levelBuildingPads(hm)
 const world = new R.World({ x: 0, y: -9.81, z: 0 })

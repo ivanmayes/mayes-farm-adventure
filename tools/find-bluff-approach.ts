@@ -4,6 +4,7 @@ import { decodeHeights, sampleHeight, slopeDegrees } from '../src/terrain/height
 import { treeSpots } from '../src/scene/Trees.tsx'
 import { bluffRocks } from '../src/scene/Bluffs.tsx'
 import { prepareWater, waterLevelAt } from '../src/world/water.ts'
+import { stretchBluffs } from '../src/world/bluffStretch.ts'
 const meta = JSON.parse(readFileSync('public/terrain/meta.json', 'utf8'))
 const b = readFileSync('public/terrain/heights.bin')
 const hm = { meta, heights: decodeHeights(meta, new Uint16Array(b.buffer, b.byteOffset, b.length / 2)) }

@@ -26,6 +26,7 @@ import { FishingView } from './fishing/FishingView'
 import { pilot } from './drone/pilot'
 import { RaceView } from './race/RaceView'
 import { JuiceView } from './JuiceView'
+import { ClimbingView } from './climbing/ClimbingView'
 
 function hudOnScreen() {
   const h = useActivityHud.getState()
@@ -138,6 +139,7 @@ export function Games({ hm }: { hm: Heightmap }) {
         <FishingView hm={hm} />
       </Suspense>
       <RaceView hm={hm} />
+      <ClimbingView hm={hm} />
     </>
   )
 }

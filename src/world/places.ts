@@ -111,8 +111,9 @@ export const PLACES: Place[] = [
     blurb: 'Rod rack on the bank. Take a rod and fish.', game: { status: 'ready' } },
   { id: 'fishing-south-pond', name: 'Fishing: Neighbour\'s pond', kind: 'game', icon: 'fish', at: [-420.7, 949.4], arrive: [-423.2, 951.0, 303], discoverRadius: 30,
     blurb: 'Rod rack on the bank. Take a rod and fish.', game: { status: 'ready' } },
-  { id: 'climbing', name: 'Bluff climbing', kind: 'game', icon: 'mountain', at: [-236, 14], arrive: [-205, 14, 90], discoverRadius: 50, // PLACEHOLDER
-    blurb: 'Coming soon: climb the west bluff.', game: { status: 'soon' } },
+  // The foot of Phoebe Ledge on the west bluff (src/games/climbing): five routes along the face, the Bluff Run from the creek.
+  { id: 'climbing', name: 'Bluff climbing', kind: 'game', icon: 'mountain', at: [-246, -3], arrive: [-238, -6, 110], discoverRadius: 50,
+    blurb: 'Five climbs up the west bluff on a top rope, plus the Bluff Run from the creek.', game: { status: 'ready' } },
 
   // ---- Animal dens (src/animals): each animal's home and its game ----
   { id: 'fox-den', name: 'Fox den', kind: 'game', icon: 'paw-print', at: [-235, -635], arrive: [-228, -628, 135], discoverRadius: 30,
