@@ -15,7 +15,7 @@ import { emitGameEvent } from '../events'
 import { activeRun, cancelActivity, shout } from '../activities'
 import { sfx } from '../../audio/sfx'
 import { fx } from '../fx'
-import { playClip } from '../playerApi'
+import { playClip, playerRequests } from '../playerApi'
 
 export type SwingMode = 'free' | 'jump' | 'kick'
 
@@ -240,6 +240,7 @@ export function tickSwing(dt: number, inp: SwingInput) {
       fx.puff(m.pos.x, feet, m.pos.z, 0.45 + 0.6 * fall)
       fx.puff(m.pos.x - m.vel.x * 0.04, feet, m.pos.z - m.vel.z * 0.04, 0.3 + 0.4 * fall)
       if (grade === 'flop' || distance >= 6) playClip('Roll')
+      playerRequests.shake = Math.max(playerRequests.shake, 0.015 + 0.05 * fall)
     }
     emitGameEvent('swing:landed', { distance, grade, slack: r.slack, x: m.pos.x, y: feet, z: m.pos.z, trail: r.trail.slice() })
   }
