@@ -13,6 +13,7 @@
     "creeks": "tsx scripts/extract-creeks.ts",
     "aerial": "tsx scripts/aerial-to-texture.ts",
     "trees:sharp": "tsx scripts/sharp-trees.ts",
+    "creeks:leafoff": "tsx scripts/leafoff-creeks.ts",
     "fences:fields": "tsx scripts/field-fences.ts",
     "models:env": "tsx scripts/build-env-models.ts",
     "models:animals": "tsx scripts/build-animals.ts",

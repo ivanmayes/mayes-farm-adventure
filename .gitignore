@@ -37,3 +37,4 @@ dogfood-runs
 .impeccable/hook.cache.json
 .impeccable/mocks/
 .impeccable/review/
+__pycache__/

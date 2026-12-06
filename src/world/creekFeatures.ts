@@ -2,12 +2,13 @@
  * Where the creek details go, worked out from the creek and pond data:
  *   low-water crossings  where a road or track fords a creek that holds water
  *   stepping stones      one line of flat rocks across the creek near the middle pasture
- *   gravel bars          on the inside of creek bends
+ *   gravel bars          where the 2019 winter photo shows them (creekbed.bin); without
+ *                        that data, on the inside of creek bends
  *   cattails             in the shallow margins of every pond
  * Pure data (no three.js) so physics can use it too. Call after prepareWater().
  */
 import type { Heightmap } from '../terrain/heightmap'
-import { sampleHeight } from '../terrain/heightmap'
+import { sampleCreekBed, sampleHeight } from '../terrain/heightmap'
 import { CREEK_WATER_FLOW, layout, type Vec2 } from './layout'
 import { getWater, waterLevelAt } from './water'
 import { mulberry32 } from './geometry'
@@ -109,8 +110,25 @@ export function creekFeatures(hm: Heightmap): CreekFeatures {
     }
   }
 
-  // Gravel bars: on the inside of each bend, just past the water's edge.
-  for (const c of water.creeks) {
+  // Gravel bars: the real ones from the winter photo, a few loose stones per 2 m cell.
+  const cb = hm.meta.creekbed
+  if (hm.creekbed && cb) {
+    for (let r = 0; r < cb.depth; r++) {
+      for (let c = 0; c < cb.width; c++) {
+        const share = hm.creekbed[(r * cb.width + c) * 2 + 1] / 255
+        if (share < 0.3) continue
+        const n = Math.round(share * 3 * rand() + 0.5)
+        for (let k = 0; k < n; k++) {
+          const x = cb.x0 + (c + rand()) * cb.cell, z = cb.z0 + (r + rand()) * cb.cell
+          if (sampleCreekBed(hm, x, z).bar < 0.25) continue
+          const lvl = waterLevelAt(x, z)
+          out.gravel.push({ x, z, y: Math.max(sampleHeight(hm, x, z), Number.isFinite(lvl) ? lvl - 0.04 : -Infinity), s: 0.6 + rand() * 1.4, rot: rand() * Math.PI * 2, k: Math.floor(rand() * 5) })
+        }
+      }
+    }
+  }
+  // Otherwise on the inside of each bend, just past the water's edge.
+  if (!hm.creekbed) for (const c of water.creeks) {
     for (let i = 2; i < c.points.length - 2; i += 2) {
       const [ax, az] = c.points[i - 2], [bx, bz] = c.points[i], [cx, cz] = c.points[i + 2]
       const turn = (bx - ax) * (cz - bz) - (bz - az) * (cx - bx)

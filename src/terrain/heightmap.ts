@@ -10,6 +10,8 @@
  * In the game, y = elevation - baseHeight so the lowest point sits near y = 0.
  */
 
+import { loadCedarGrid, type CedarGrid } from '../world/treeKinds'
+
 export interface HeightmapMeta {
   /** Samples along x (west -> east). */
   width: number
@@ -31,6 +33,8 @@ export interface HeightmapMeta {
   groundGrid?: number
   /** bare.bin: bare soil 0-255 from the sharp aerial on its own grid (scripts/sharp-trees.ts). */
   bare?: { x0: number; z0: number; cell: number; width: number; depth: number }
+  /** creekbed.bin: wet creek bed and gravel bars from the 2019 leaf-off aerial (scripts/leafoff-creeks.ts). */
+  creekbed?: { x0: number; z0: number; cell: number; width: number; depth: number }
   origin?: { lat?: number; lon?: number; crs?: string; utmZone?: number; easting?: number; northing?: number }
 }
 
@@ -46,6 +50,10 @@ export interface Heightmap {
   ground?: Uint8Array
   /** bare.bin bytes (meta.bare grid): bare soil seen in the sharp aerial, 0-255. */
   bare?: Uint8Array
+  /** creekbed.bin bytes (meta.creekbed grid), two per cell: wet bed, gravel bar, 0-255. */
+  creekbed?: Uint8Array
+  /** cedar.bin (src/world/treeKinds.ts): chance a tree here is a cedar, from a leaf-off aerial. */
+  cedar?: CedarGrid
 }
 
 export function decodeHeights(meta: HeightmapMeta, raw: Uint16Array): Float32Array {
@@ -133,6 +141,14 @@ export async function loadHeightmap(baseUrl = `${import.meta.env.BASE_URL}terrai
       if (bytes.length === meta.bare.width * meta.bare.depth) hm.bare = bytes
     }
   }
+  hm.cedar = await loadCedarGrid(baseUrl)
+  if (meta.creekbed) {
+    const res = await fetch(`${baseUrl}creekbed.bin`)
+    if (res.ok) {
+      const bytes = new Uint8Array(await res.arrayBuffer())
+      if (bytes.length === meta.creekbed.width * meta.creekbed.depth * 2) hm.creekbed = bytes
+    }
+  }
   return hm
 }
 
@@ -145,6 +161,18 @@ export function sampleBare(hm: Heightmap, x: number, z: number): number {
   const c = Math.floor(fx), r = Math.floor(fz), tx = fx - c, tz = fz - r
   const at = (cc: number, rr: number) => d[rr * b.width + cc]
   return ((at(c, r) * (1 - tx) + at(c + 1, r) * tx) * (1 - tz) + (at(c, r + 1) * (1 - tx) + at(c + 1, r + 1) * tx) * tz) / 255
+}
+
+/** Wet creek bed and gravel bar shares 0-1 seen in the 2019 leaf-off aerial (bilinear); zeros without creekbed.bin. */
+export function sampleCreekBed(hm: Heightmap, x: number, z: number): { bed: number; bar: number } {
+  const b = hm.meta.creekbed, d = hm.creekbed
+  if (!d || !b) return { bed: 0, bar: 0 }
+  const fx = (x - b.x0) / b.cell - 0.5, fz = (z - b.z0) / b.cell - 0.5
+  if (fx < 0 || fz < 0 || fx >= b.width - 1 || fz >= b.depth - 1) return { bed: 0, bar: 0 }
+  const c = Math.floor(fx), r = Math.floor(fz), tx = fx - c, tz = fz - r
+  const at = (cc: number, rr: number, k: number) => d[(rr * b.width + cc) * 2 + k]
+  const bl = (k: number) => ((at(c, r, k) * (1 - tx) + at(c + 1, r, k) * tx) * (1 - tz) + (at(c, r + 1, k) * (1 - tx) + at(c + 1, r + 1, k) * tx) * tz) / 255
+  return { bed: bl(0), bar: bl(1) }
 }
 
 /** Tree cover 0-1 at a game position (nearest cell), or undefined without aerial data. */

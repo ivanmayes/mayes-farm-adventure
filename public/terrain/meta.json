@@ -23,5 +23,12 @@
     "cell": 2,
     "width": 720,
     "depth": 960
+  },
+  "creekbed": {
+    "x0": -740,
+    "z0": -960,
+    "cell": 2,
+    "width": 720,
+    "depth": 960
   }
 }
