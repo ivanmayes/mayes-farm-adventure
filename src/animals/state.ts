@@ -29,6 +29,8 @@ export const animalState = {
   facing: 0,
   /** Bull: how far the body is pitched by a buck right now, radians (the rodeo reads it). */
   buck: 0,
+  /** A game asks the bull to buck now (the rodeo): strength 0..1, 0 = none pending. */
+  buckRequest: 0,
 }
 
 export const currentAnimal = () => (animalState.id ? ANIMALS[animalState.id] : null)

@@ -348,6 +348,8 @@ export function Player({ hm }: { hm: Heightmap }) {
     const hv = Math.hypot(motor.actualVel.x, motor.actualVel.z)
     if (id === 'eagle' && motor.flying) s.facing = eagleFlight.heading
     else if (hv > 0.3) s.facing = Math.atan2(motor.actualVel.x, motor.actualVel.z)
+    // Standing still keeps whatever way the animal faces (a mounted horse, a twisting bull).
+    else s.facing = animalState.facing
     if (s.snapCamera) animalState.facing = s.facing
     else {
       let d = s.facing - animalState.facing
@@ -366,6 +368,11 @@ export function Player({ hm }: { hm: Heightmap }) {
     } else if (s.animalAir && (motor.grounded || motor.swimming)) {
       s.animalAir = false
       emitGameEvent('animal:land', { id, x: motor.pos.x, z: motor.pos.z })
+    }
+    if (animalState.buckRequest > 0) {
+      s.buckT = 0.8
+      if (motor.grounded) motor.vel.y = 2 + animalState.buckRequest * 2.5
+      animalState.buckRequest = 0
     }
     // Bull buck: nose down, back legs kick up, then back. Horse: nose up on the way up a jump.
     s.buckT = Math.max(0, s.buckT - dt)

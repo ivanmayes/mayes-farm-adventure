@@ -17,6 +17,7 @@ import { liveFx, tickFx } from './fx'
 import { aimState } from './aim'
 import { shownCourse, travelDir } from './course'
 import { registerCatalog } from './catalog'
+import { allProps, propsVersion, type Prop } from './props'
 
 /**
  * The mini-game layer in the scene: ticks activities, projectiles, targets and
@@ -78,6 +79,7 @@ export function Games({ hm }: { hm: Heightmap }) {
       <Effects />
       <AimArc />
       <CourseView hm={hm} />
+      <Props />
     </>
   )
 }
@@ -341,5 +343,66 @@ function CourseView({ hm }: { hm: Heightmap }) {
     })
   })
   void hm
+  return <group ref={group} />
+}
+
+const propMat = (color: string) => new THREE.MeshStandardMaterial({ color, roughness: 0.85, flatShading: true })
+const PROP_MATS = {
+  barrelRed: propMat('#b8432f'), barrelBand: propMat('#e8e2d0'), bale: propMat('#d6b25e'), baleEnd: propMat('#c49a45'),
+  hive: propMat('#b88a3a'), hiveDark: propMat('#7a5524'), mouse: propMat('#8a7f74'), ear: propMat('#d9a3a0'),
+}
+
+/** One prop as a little group of shapes, standing on its bottom centre. */
+function propMesh(p: Prop): THREE.Object3D {
+  const g = new THREE.Group()
+  const add = (geo: THREE.BufferGeometry, mat: THREE.Material, x = 0, y = 0, z = 0) => {
+    const m = new THREE.Mesh(geo, mat)
+    m.position.set(x, y, z)
+    m.castShadow = true
+    g.add(m)
+    return m
+  }
+  if (p.kind === 'barrel') {
+    add(new THREE.CylinderGeometry(0.42, 0.42, 0.9, 14), PROP_MATS.barrelRed, 0, 0.45)
+    add(new THREE.CylinderGeometry(0.43, 0.43, 0.08, 14), PROP_MATS.barrelBand, 0, 0.7)
+    add(new THREE.CylinderGeometry(0.43, 0.43, 0.08, 14), PROP_MATS.barrelBand, 0, 0.2)
+  } else if (p.kind === 'bale') {
+    // A round bale lying on its side, its flat ends facing along the ring.
+    const b = add(new THREE.CylinderGeometry(0.75, 0.75, 1.2, 16), PROP_MATS.bale, 0, 0.75)
+    b.rotation.z = Math.PI / 2
+  } else if (p.kind === 'hive') {
+    // A wild hive hanging under a branch: stacked rounded combs.
+    for (let i = 0; i < 4; i++) add(new THREE.SphereGeometry(0.28 - i * 0.05, 10, 8), i % 2 ? PROP_MATS.hiveDark : PROP_MATS.hive, 0, -i * 0.17, 0)
+    add(new THREE.CylinderGeometry(0.04, 0.04, 1.2, 6), PROP_MATS.hiveDark, 0, 0.6, 0).rotation.z = 0.2
+  } else {
+    add(new THREE.SphereGeometry(0.07, 8, 6), PROP_MATS.mouse, 0, 0.06).scale.set(1, 0.8, 1.5)
+    for (const s of [-1, 1]) add(new THREE.SphereGeometry(0.025, 6, 4), PROP_MATS.ear, s * 0.04, 0.12, 0.06)
+  }
+  g.rotation.y = p.rot ?? 0
+  return g
+}
+
+/** Game props (src/games/props.ts): barrels, bales, hives, mice. Mice only show when a game unhides them. */
+function Props() {
+  const group = useRef<THREE.Group>(null)
+  const version = useRef(-1)
+  const meshes = useRef<{ p: Prop; o: THREE.Object3D }[]>([])
+  useFrame(() => {
+    const g = group.current
+    if (!g) return
+    if (version.current !== propsVersion.n) {
+      version.current = propsVersion.n
+      g.clear()
+      meshes.current = allProps().map((p) => {
+        const o = propMesh(p)
+        g.add(o)
+        return { p, o }
+      })
+    }
+    for (const { p, o } of meshes.current) {
+      o.position.set(p.x, p.y, p.z)
+      o.visible = !p.hidden
+    }
+  })
   return <group ref={group} />
 }

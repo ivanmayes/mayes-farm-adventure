@@ -150,3 +150,32 @@ test('E next to a horse rides it; E again gets off and the horse stays there', a
   const after = (await state(page)).animals as { kind: string; x: number; z: number }[]
   expect(after.some((a) => a.kind === 'Horse' && Math.hypot(a.x - at[0], a.z - at[2]) < 3)).toBe(true)
 })
+
+/** Each den's game: E opens the card, E starts it and turns you into the animal, R quits. */
+const GAMES: [id: string, x: number, z: number, animal: string][] = [
+  ['mouse-hunt', -231, -631, 'fox'],
+  ['ridge-rings', -258, 36, 'eagle'],
+  ['barrel-race', 44, -482, 'horse'],
+  ['rodeo', 130, -117, 'bull'],
+  ['honey-hunt', -114, 442, 'bear'],
+]
+for (const [id, x, z, animal] of GAMES) {
+  test(`${id}: E twice starts it as the ${animal}`, async ({ page }) => {
+    test.setTimeout(120_000)
+    await openAt(page, x, z, 0)
+    await advance(page, 400)
+    await page.keyboard.press('KeyE')
+    await advance(page, 200)
+    await expect(page.locator('.minigame-card')).toBeVisible()
+    await page.keyboard.press('KeyE')
+    await advance(page, 3400)
+    const s = await state(page)
+    expect((s.games as { running: { id: string; phase: string } | null }).running?.id).toBe(id)
+    expect((s.player as P).animal?.id).toBe(animal)
+    await page.waitForTimeout(300)
+    await page.screenshot({ path: `test-results/animals-game-${id}.png` })
+    await page.keyboard.press('KeyR')
+    await advance(page, 300)
+    expect(((await state(page)).games as { running: unknown }).running).toBeNull()
+  })
+}
