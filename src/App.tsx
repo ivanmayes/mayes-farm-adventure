@@ -11,9 +11,9 @@ import { treeSpots } from './scene/Trees'
 import { Animals } from './scene/Animals'
 import { Mist } from './scene/Mist'
 import { Props } from './scene/Props'
+import { FarmDetails } from './scene/FarmDetails'
 import { Fireflies } from './scene/Fireflies'
 import { Water } from './scene/Water'
-import { Paths } from './scene/Paths'
 import { Fences } from './scene/Fences'
 import { CreekDetails } from './scene/CreekDetails'
 import { WoodsFloor } from './scene/WoodsFloor'
@@ -47,10 +47,12 @@ function Readout({ hm }: { hm: Heightmap }) {
   const acc = useRef(0)
   useFrame((_, dt) => {
     acc.current += dt
-    if (acc.current < 0.2 || !hudReadout.el) return
+    if (acc.current < 0.2) return
     acc.current = 0
-    // Handy when checking performance from the browser console.
+    // Handy when checking performance from the browser console, and tools/perf.mjs waits for it,
+    // so set it even when the HUD has no readout to write to.
     ;(window as unknown as { renderInfo: unknown }).renderInfo = { ...gl.info.render, fps: Math.round(1 / dt) }
+    if (!hudReadout.el) return
     const m = player.motor
     const onFoot = useWorld.getState().mode === 'walk' ? m : null
     const { x, y, z } = onFoot ? onFoot.pos : camera.position
@@ -72,7 +74,6 @@ function World({ hm }: { hm: Heightmap }) {
       <Terrain hm={hm} />
       <Bluffs hm={hm} />
       <Water hm={hm} />
-      <Paths hm={hm} />
       <Fences hm={hm} />
       <CreekDetails hm={hm} />
       <Fields hm={hm} />
@@ -83,6 +84,7 @@ function World({ hm }: { hm: Heightmap }) {
       <Ambience hm={hm} />
       <Animals hm={hm} />
       <Props hm={hm} />
+      <FarmDetails hm={hm} />
       <Mist hm={hm} />
       <Fireflies hm={hm} />
       <Buildings hm={hm} />

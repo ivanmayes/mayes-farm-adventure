@@ -9,6 +9,7 @@ import { TRAMPOLINES, matTop } from '../../world/trampolines'
 import { player } from '../../player/motor'
 import { sfx } from '../../audio/sfx'
 import { STEER_CONTROLS } from './controls'
+import { registerGameState } from '../../debug/testHooks'
 
 /** Heights above the mat, metres. */
 export const STAR_HEIGHTS = [1, 1.6, 2.2, 2.8, 3.3, 3.8, 4.3, 4.7, 5.1, 5.4]
@@ -34,7 +35,9 @@ export function catchStars(x: number, feetY: number, z: number): number {
 
 export function registerSkyStars(hm: Heightmap): () => void {
   const t = TRAMPOLINES[0]
-  return registerActivity({
+  // The stars a player can see, for bots that play like one (tests/dogfood/).
+  const offState = registerGameState('skyStars', () => skyStars.list.map((s) => ({ x: +s.x.toFixed(2), y: +s.y.toFixed(2), z: +s.z.toFixed(2), got: s.got })))
+  const off = registerActivity({
     id: 'sky-stars',
     name: 'Sky stars',
     blurb: 'Bounce up through all ten stars in 60 seconds. Steer under each one; jump just before you land to go higher.',
@@ -73,4 +76,8 @@ export function registerSkyStars(hm: Heightmap): () => void {
       skyStars.list = []
     },
   })
+  return () => {
+    off()
+    offState()
+  }
 }

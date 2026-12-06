@@ -10,9 +10,11 @@ import type { Heightmap } from '../terrain/heightmap'
 import { sampleHeight } from '../terrain/heightmap'
 import { layout } from './layout'
 import { footprint } from '../scene/Buildings'
+import { gradeRoads } from './roads'
 
 const BLEND = 7
 
+/** Level the building pads, then grade the roads across (roads.ts), so every caller gets both. */
 export function levelBuildingPads(hm: Heightmap) {
   const { width: W, depth: D, sizeX, sizeZ } = hm.meta
   const cx = sizeX / (W - 1), cz = sizeZ / (D - 1)
@@ -44,4 +46,5 @@ export function levelBuildingPads(hm: Heightmap) {
       }
     }
   }
+  gradeRoads(hm)
 }

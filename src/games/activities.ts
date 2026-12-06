@@ -18,6 +18,7 @@ import { registerInteractable } from './interact'
 import { emitGameEvent } from './events'
 import { sfx } from '../audio/sfx'
 import { placeById } from '../world/places'
+import { gameNow } from '../debug/clock'
 
 export type Scoring = 'time' | 'points'
 export type Phase = 'countdown' | 'running' | 'done'
@@ -263,7 +264,7 @@ export function setStatus(text: string) {
 
 /** A short message in the middle of the screen. */
 export function shout(text: string) {
-  useActivityHud.setState({ callout: text, calloutAt: performance.now() })
+  useActivityHud.setState({ callout: text, calloutAt: gameNow() })
 }
 
 /** Ends the run as completed: a race over the line, or every can down. */

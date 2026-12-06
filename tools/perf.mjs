@@ -7,6 +7,12 @@
  *   npm run build && npx vite preview --port 4173 &
  *   node tools/perf.mjs --label webgl-main            # Chrome, headed, real GPU
  *   node tools/perf.mjs --label webgpu --query renderer=webgpu
+ *   node tools/perf.mjs --label play --only trampoline,trampoline-game   # just these
+ *
+ * Views are still cameras. `trampoline-game` plays: it starts Sky stars, gets on the
+ * trampoline and keeps bouncing while it times frames, so the character, the HUD and the
+ * game run as they do for a player. Long frames (over 25 ms, a missed 60 Hz frame and a
+ * half) matter most there: a hitch just before a landing eats the pump window.
  *
  * Writes perf-results/<label>.json and prints a table. Run on the machine you play on;
  * the cloud container only has a software renderer, so its numbers mean little.
@@ -31,23 +37,52 @@ const VIEWS = {
   'west-bluff': [-60, 50, 330, 95, -12],
   'in-the-woods': [-300, 6, 600, 0, -4],
   overview: [0, 700, 1000, 0, -35],
+  // Amirah's trampoline from the east, as the mini games are played.
+  trampoline: [-102, 3, -523, 75, -12],
 }
+// Played, not still: x, z, yaw of the #at= start (Sky stars' ring, facing the mat), and what to do.
+const PLAYS = {
+  'trampoline-game': { at: [-111.5, -519.5, 0], play: 'sky-stars' },
+}
+const ONLY = arg('only', '') ? arg('only', '').split(',') : null
 
 const browser = await chromium.launch({
   channel: arg('channel', process.platform === 'darwin' ? 'chrome' : undefined),
   executablePath: process.env.PW_CHROMIUM_PATH || undefined,
   headless: HEADLESS,
-  args: ['--disable-gpu-vsync', '--disable-frame-rate-limit', '--enable-unsafe-webgpu', '--ignore-gpu-blocklist'],
+  args: ['--disable-gpu-vsync', '--disable-frame-rate-limit', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-background-timer-throttling', '--enable-unsafe-webgpu', '--ignore-gpu-blocklist'],
 })
 const page = await browser.newPage({ viewport: { width: 1600, height: 900 } })
 page.on('console', (m) => m.type() === 'error' && console.error('  page:', m.text()))
 
+/** Starts the game at the ring: E opens the card, E starts, then walk on and jump. Keeps bouncing after. */
+async function startPlay() {
+  await page.locator('canvas').click({ position: { x: 640, y: 450 } }).catch(() => {})
+  await page.keyboard.press('KeyE')
+  await page.waitForTimeout(400)
+  await page.keyboard.press('KeyE')
+  await page.waitForTimeout(500)
+  await page.keyboard.down('KeyW')
+  await page.waitForTimeout(900)
+  await page.keyboard.press('Space')
+  await page.waitForTimeout(700)
+  await page.keyboard.up('KeyW')
+  await page.waitForTimeout(2500)
+  // Bounce: a jump press every ~0.45 s (some pump, some flip) while frames are timed.
+  return setInterval(() => page.keyboard.press('Space').catch(() => {}), 450)
+}
+
 const results = {}
-for (const [name, cam] of Object.entries(VIEWS)) {
+const runs = [
+  ...Object.entries(VIEWS).map(([name, cam]) => ({ name, hash: `#cam=${cam.join(',')}&time=11` })),
+  ...Object.entries(PLAYS).map(([name, p]) => ({ name, hash: `#at=${p.at.join(',')}&time=11`, play: true })),
+].filter((r) => !ONLY || ONLY.includes(r.name))
+for (const { name, hash, play } of runs) {
   await page.goto('about:blank') // a hash-only change wouldn't reload the game
-  await page.goto(`${BASE}/?perf${QUERY ? '&' + QUERY : ''}#cam=${cam.join(',')}&time=11`)
+  await page.goto(`${BASE}/?perf${QUERY ? '&' + QUERY : ''}${hash}`)
   await page.waitForFunction(() => window.renderInfo, null, { timeout: 120_000 })
   await page.waitForTimeout(4000)
+  const bouncing = play ? await startPlay() : null
   const r = await page.evaluate(async (seconds) => {
     const times = []
     await new Promise((done) => {
@@ -70,13 +105,20 @@ for (const [name, cam] of Object.entries(VIEWS)) {
       fps: Math.round(1000 / q(0.5)),
       medianMs: +q(0.5).toFixed(2),
       p95Ms: +q(0.95).toFixed(2),
+      p99Ms: +q(0.99).toFixed(2),
+      maxMs: +times[times.length - 1].toFixed(1),
+      longFrames: times.filter((t) => t > 25).length,
       drawCalls: info.calls ?? info.drawCalls,
       triangles: info.triangles,
       backend: window.__RENDERER__ ?? 'webgl (WebGLRenderer)',
     }
   }, SECONDS)
+  if (bouncing) {
+    clearInterval(bouncing)
+    r.game = await page.evaluate(() => document.querySelector('.minigame')?.textContent?.slice(0, 60) ?? 'no game panel')
+  }
   results[name] = r
-  console.log(`${name.padEnd(14)} ${String(r.fps).padStart(4)} fps  median ${r.medianMs} ms  p95 ${r.p95Ms} ms  ${r.drawCalls} draws  ${r.triangles} tris  [${r.backend}]`)
+  console.log(`${name.padEnd(16)} ${String(r.fps).padStart(4)} fps  median ${r.medianMs} ms  p95 ${r.p95Ms} ms  p99 ${r.p99Ms} ms  max ${r.maxMs} ms  ${r.longFrames} long  ${r.drawCalls} draws  ${r.triangles} tris  [${r.backend}]${r.game ? `  (${r.game})` : ''}`)
 }
 const gpu = await page.evaluate(async () => {
   const a = await navigator.gpu?.requestAdapter?.()

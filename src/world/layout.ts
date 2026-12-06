@@ -33,7 +33,7 @@ export interface Field {
   bales?: number
 }
 
-export type BuildingKind = 'farmhouse' | 'barn' | 'silo' | 'shed' | 'grainBin' | 'coop'
+export type BuildingKind = 'farmhouse' | 'barn' | 'silo' | 'shed' | 'grainBin' | 'coop' | 'poleShed'
 
 export interface Building {
   id: string
@@ -107,6 +107,8 @@ export const layout: FarmLayout = {
     { id: 'shed', kind: 'coop', position: [-189, -546], rotation: 0.15, scale: 2.4 }, // D
     { id: 'machine-shed', kind: 'shed', position: [145, -581], rotation: 1.92, scale: 1.05 }, // E: white metal roof
     { id: 'hay-shed', kind: 'coop', position: [207, -626], rotation: 0.35, scale: 2.4 }, // F
+    // Dark board pole shed between the drive and the yard lane, open to the south (Ivan's photos, farm-refs/driveway-gravel).
+    { id: 'pole-shed', kind: 'poleShed', position: [-120.6, -543.5], rotation: 0 },
   ],
 
   ponds: [
@@ -150,6 +152,8 @@ export const layout: FarmLayout = {
     // Farmstead roads, traced from the sharp tiles so they all join up: the drive comes in from the
     // county road, runs through the gravel yard between the house and the shop, and ends at the shop.
     { id: 'driveway', points: [[-341, -588], [-257, -577], [-220, -568], [-190, -560], [-160, -550], [-140, -542], [-110, -538], [-86, -540]], width: 4, kind: 'gravel' },
+    // The gravel yard between the house and the shop: a wide patch, not just the drive's width.
+    { id: 'yard', points: [[-150, -543], [-120, -541], [-94, -541]], width: 12, kind: 'gravel' },
     // Gravel strip along the top of the yard past the shop, then the grass lane through the trees to the
     // machine shed, and the shed's spur down to the county road.
     { id: 'barn-lane', points: [[-140, -546], [-110, -551], [-80, -553], [-52, -555], [-35, -562], [20, -576], [80, -588], [128, -590]], width: 3.5, kind: 'dirt' },

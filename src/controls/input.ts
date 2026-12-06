@@ -4,6 +4,7 @@
  * snapshot, plus one-shot actions (jump, toggle fly, ...) since the last frame.
  */
 import { world } from '../world/store'
+import { gameNow } from '../debug/clock'
 
 export type Action =
   | 'jump' // also "fly up" tap; double-tap toggles flying
@@ -92,7 +93,7 @@ export function attachInput(canvas: HTMLCanvasElement) {
     }
     keys.add(e.code)
     switch (e.code) {
-      case 'Space': tapJump(performance.now()); break
+      case 'Space': tapJump(gameNow()); break
       case 'KeyF': pending.add('toggleFly'); break
       case 'KeyZ': pending.add('toggleWalk'); break
       case 'KeyC': pending.add('toggleCrouch'); break
@@ -172,7 +173,7 @@ export function attachInput(canvas: HTMLCanvasElement) {
 
 /** Lets HUD buttons (touch) fire the same actions as keys. */
 export function pushAction(a: Action) {
-  if (a === 'jump') tapJump(performance.now())
+  if (a === 'jump') tapJump(gameNow())
   else pending.add(a)
 }
 
@@ -310,7 +311,7 @@ export function readInput(dt: number): InputFrame {
 }
 
 function tapJumpInto(f: InputFrame) {
-  const now = performance.now()
+  const now = gameNow()
   f.actions.add('jump')
   if (now - lastSpace < DOUBLE_TAP_MS) {
     f.actions.add('toggleFly')
