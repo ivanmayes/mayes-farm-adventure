@@ -14,12 +14,17 @@ import { treeSpots } from '../scene/Trees'
 import { registerGameState } from '../debug/testHooks'
 import { bakeHabitat } from './habitat'
 import { Population } from './spawner'
-import { TreeIndex, type Agent, type Threat, type Verb } from './brain'
+import { FLYOVER, TreeIndex, type Agent, type Threat, type Verb } from './brain'
 import { collectThreats } from './threats'
 import { wildlifeTrees } from './trees'
 import { PROCEDURAL_MODELS, type Species } from './species'
 import { bakePose } from './pose'
 import { playCalls } from './calls'
+import { animalFx } from './effects'
+import { useSpotted } from './spotted'
+import { hud } from '../ui/hud/hudStore'
+import { sfx } from '../audio/sfx'
+import { fxCount } from '../games/fx'
 import { mulberry32 } from '../world/geometry'
 
 /**
@@ -237,6 +242,9 @@ function WildlifeScene({ hm, manifest }: { hm: Heightmap; manifest: Manifest }) 
         instanced: stats.current.instanced,
         /** Animals (ids) turning their heads to watch you. */
         watching: pool.watching(),
+        /** Species spotted so far, and effects fired (all games share the counts). */
+        spotted: useSpotted.getState().seen,
+        fx: { ...fxCount },
         near,
       }
     })
@@ -250,6 +258,25 @@ function WildlifeScene({ hm, manifest }: { hm: Heightmap; manifest: Manifest }) 
   const callRand = useMemo(() => mulberry32(99), [])
   const updateTimer = useRef(1)
   const elapsed = useRef(0)
+
+  // ---- Spotting: the first sight of each species pops a toast and joins the collection ----
+  useEffect(() => useSpotted.getState().setAll(pop.species.map((sp) => ({ id: sp.id, name: sp.name }))), [pop])
+  const tintOf = useMemo(() => (a: Agent) => a.sp.tints?.[a.tint] ?? '#8a7a66', [])
+  /** One new species a call at most: in view, close enough to make out (big ones and flocks overhead farther). */
+  function spotNew(cx: number, cz: number) {
+    const { seen, spot } = useSpotted.getState()
+    for (const a of pop.agents) {
+      if (!a.present || a.hidden || seen.includes(a.sp.id)) continue
+      const range = a.sp.length >= 1 || a.tile === FLYOVER ? 90 : 30
+      if (Math.hypot(a.x - cx, a.z - cz) > range) continue
+      if (!frustum.containsPoint(tmp.v.set(a.x, sampleHeight(hm, a.x, a.z) + a.lift + 0.4, a.z))) continue
+      if (!spot(a.sp.id)) continue
+      const { seen: now, all } = useSpotted.getState()
+      hud().toast({ tone: 'spotted', title: `Spotted: ${a.sp.name}!`, detail: `${now.length} of ${all.length} animals spotted` })
+      sfx.ding(0.5)
+      return
+    }
+  }
 
   useFrame(({ camera }, rawDt) => {
     const dt = Math.min(rawDt, 0.1)
@@ -266,12 +293,14 @@ function WildlifeScene({ hm, manifest }: { hm: Heightmap; manifest: Manifest }) 
       tmp.m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
       frustum.setFromProjectionMatrix(tmp.m)
       pop.update(px, pz, hour, season, (x, z) => frustum.containsPoint(tmp.v.set(x, sampleHeight(hm, x, z) + 1, z)))
+      spotNew(camera.position.x, camera.position.z)
       // Ready once the population has rolled the day and placed everyone, not merely mounted.
       stats.current.ready = true
     }
     pop.tick(dt, px, pz, collectThreats(hm, threats.current))
     camera.getWorldDirection(tmp.v)
     playCalls(pop.agents, px, pz, tmp.v.x, tmp.v.z, elapsed.current, dt, hour, season, callRand)
+    animalFx(pop.agents, px, pz, elapsed.current, hm, tintOf)
 
     // ---- LOD: nearest SKINNED_CAP get a skeleton, the rest a frozen pose ----
     const cx = camera.position.x, cz = camera.position.z

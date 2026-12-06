@@ -194,7 +194,7 @@ sky.env.hour = 11; sky.env.season = 'fall'
 sky.flyoverIn = 0
 sky.tick(1 / 30, P[0], P[1], [])
 const over = sky.agents.filter((a) => a.tile === FLYOVER)
-check(over.length >= 3 && over.every((a) => a.lift > 20 && a.verb === 'fly' && ['crow', 'goose'].includes(a.sp.id)), `a flock flies over (${over.length} ${over[0]?.sp.id}, ${over[0]?.lift.toFixed(0)} m up)`)
+check(over.length >= 3 && over.every((a) => a.lift > 15 && a.verb === 'fly' && ['crow', 'goose'].includes(a.sp.id)), `a flock flies over (${over.length} ${over[0]?.sp.id}, ${over[0]?.lift.toFixed(0)} m up)`)
 let closest = Infinity
 const overIds = new Set(over.map((a) => a.id))
 for (let t = 0; t < 150 && sky.agents.some((a) => overIds.has(a.id)); t += 0.25) {

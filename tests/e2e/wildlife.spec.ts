@@ -18,6 +18,9 @@ interface Wildlife {
   instanced: number
   herds: Animal[]
   near: Animal[]
+  watching: number[]
+  spotted: string[]
+  fx: Record<string, number>
 }
 
 async function open(page: Page, hash: string) {
@@ -49,12 +52,18 @@ test('wildlife loads with the built models and draws within its budget', async (
   expect(w.skinned).toBeLessThanOrEqual(24)
 })
 
-test('deer bolt when you walk up to them', async ({ page }) => {
+test('deer bolt when you walk up to them, kicking up dust, and the herd goes too', async ({ page }) => {
   const deer = await findDeer(page)
   await open(page, `time=7.5&at=${deer.x + 20},${deer.z},90`)
+  const puffs = (await wild(page)).fx.puff
   await advance(page, 2000)
-  const me = (await wild(page)).near.find((a) => a.id === deer.id)!
+  const w = await wild(page)
+  const me = w.near.find((a) => a.id === deer.id)!
   expect(['flee', 'hide']).toContain(me.state)
+  expect(w.fx.puff).toBeGreaterThan(puffs)
+  // Seen up close: the deer is in the collection, with a "Spotted" toast.
+  expect(w.spotted).toContain('deer')
+  await expect(page.locator('.toast', { hasText: 'Spotted' }).first()).toBeAttached()
 })
 
 test('crouching lets you stay close without spooking them', async ({ page }) => {
@@ -81,4 +90,11 @@ test('#wildlife=elk puts the elk herd out today', async ({ page }) => {
   const w = await wild(page)
   expect(w.rare.elk).toBe(true)
   expect(w.herds.filter((a) => a.species === 'elk').length).toBeGreaterThanOrEqual(7)
+})
+
+test('#wildlife=goose sends a honking V of geese over you', async ({ page }) => {
+  await open(page, 'time=11&season=fall&wildlife=goose&at=108,459,0')
+  await advance(page, 4000)
+  const w = await wild(page)
+  expect(w.counts.goose ?? 0).toBeGreaterThanOrEqual(7)
 })

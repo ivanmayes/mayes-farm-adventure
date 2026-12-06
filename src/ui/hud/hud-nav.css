@@ -269,6 +269,11 @@
   background: var(--gold);
 }
 
+.toast-spotted .toast-icon {
+  background: var(--rust);
+  color: var(--cream);
+}
+
 .toast-text {
   display: flex;
   flex-direction: column;
@@ -842,4 +847,14 @@
 @keyframes area-still {
   0%, 85% { opacity: 1; }
   100% { opacity: 0; }
+}
+
+/* Animals spotted: a read-only list under the places. */
+.hud .map-row.spotted {
+  cursor: default;
+}
+
+.map-list-count {
+  font-weight: 400;
+  opacity: 0.7;
 }
