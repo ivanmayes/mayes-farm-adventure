@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useRef, useState } from 'react'
 import { ActivityPanel } from './ActivityPanel'
+import { DroneHud } from '../games/drone/DroneHud'
 import { AnimalPicker } from './AnimalPicker'
 import { useWorld, type PlayerStatus } from '../world/store'
 import type { StuckReason } from '../vehicles/sim'
@@ -322,6 +323,7 @@ export function Hud() {
           <AreaBanner />
           <Toasts />
           <ActivityPanel />
+          <DroneHud />
           {mode === 'walk' && <AnimalPicker />}
         </>
       )}

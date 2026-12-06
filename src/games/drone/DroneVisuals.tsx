@@ -33,7 +33,7 @@ import { droneAssist } from './assist'
 import { droneEvents, droneRun } from './droneGames'
 import { droneBoosts } from './boosts'
 import { ghostAt } from './records'
-import { motorHum } from './motorSound'
+import { motorHum, windRush } from './droneSound'
 
 export const DRONE_SCALE = 1.4
 
@@ -373,11 +373,17 @@ export function DroneModel({ sim, flash }: { sim: DroneSim; flash: RefObject<{ f
     g.rotateZ(sim.roll)
     g.scale.setScalar(DRONE_SCALE)
     // Props: idle when sitting with the game on, faster with speed and climbing, flat out on boost.
-    const want = !pilot.active ? 0 : sim.grounded && sim.speed < 0.3 ? 25 : 55 + Math.min(sim.speed, 30) * 1.5 + Math.max(0, sim.vel.y) * 4 + (sim.boosting ? 30 : 0)
+    // During the countdown they spin up, a step per second, ready for Go.
+    const run = activeRun()
+    const countdown = pilot.active && run?.phase === 'countdown' ? run.countdown : 0
+    const want = !pilot.active ? 0
+      : countdown > 0 ? 20 + (3 - Math.min(3, countdown)) * 14
+        : sim.grounded && sim.speed < 0.3 ? 25 : 55 + Math.min(sim.speed, 30) * 1.5 + Math.max(0, sim.vel.y) * 4 + (sim.boosting ? 30 : 0)
     spin.current += (want - spin.current) * (1 - Math.exp(-4 * dt))
     const blur = THREE.MathUtils.clamp((spin.current - 20) / 50, 0, 1)
     for (const p of parts.props) p.rotation.y += spin.current * dt
     motorHum(pilot.active ? spin.current : 0, sim.boosting)
+    windRush(pilot.active ? sim.speed : 0)
     parts.blurMat.opacity = 0.35 * blur
     for (const p of parts.props) p.visible = blur < 0.95
     // Blinking lights: nav lights steady, the white strobe flashes.
