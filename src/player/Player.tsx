@@ -26,6 +26,11 @@ import { playerRequests } from '../games/playerApi'
 import { ASSIST, canStartFlip, gradeLanding, landTrick, landingBounce, newAir, startFlip, startSeatDrop, stepTrick } from '../games/trampoline/tricks'
 import { assistLevel } from '../games/trampoline/assist'
 import { skyStars } from '../games/trampoline/skyStars'
+import { NO_SWING_INPUT, dropRider, releaseGlow, riderSnapshot, swingRider, tickSwing } from '../games/swing/rider'
+import { amplitude } from '../games/swing/pendulum'
+import { SWING, bearingDir, restPoint, seatAt } from '../world/swings'
+import { onGameEvent } from '../games/events'
+import { playClip } from '../games/playerApi'
 
 import { CHARACTERS, MANNEQUIN_URL, characterById } from './characters'
 import { stylize } from './characters/stylize'
@@ -68,6 +73,12 @@ const NOMINAL: Partial<Record<string, number>> = {
 const SPAWN: [number, number, number] = [-137, -534, (2 * Math.PI) / 3]
 /** Height of the hips: flips turn the body about this point. */
 const FLIP_PIVOT = 0.95
+
+/** The swing's side-on camera: out along the limb (north-east of the seat), looking back at the swing. */
+const SWING_LIMB = bearingDir(SWING.limbBearing)
+const SWING_LAUNCH = bearingDir(SWING.launchBearing)
+const SWING_CAM_YAW = Math.atan2(SWING_LIMB.x, SWING_LIMB.z)
+const PUMP_WORDS: Record<string, string> = { perfect: 'Perfect pump!', good: 'Good pump', weak: 'Pump at the end of the swing', early: 'Too early' }
 
 /** Model yaw for a camera yaw: the mannequin faces +z, the camera looks down -z. */
 const faceAway = (camYaw: number) => camYaw + Math.PI
@@ -174,12 +185,16 @@ export function Player({ hm }: { hm: Heightmap }) {
         seat: st.current.air.seat,
         lastTrick: st.current.lastTrick,
       },
+      swing: riderSnapshot(),
     }))
     return () => {
       player.motor = null
       unregister()
     }
   }, [motor, hm, flyPose, bouncePose])
+
+  // Off the swing in a heap (a flopped flip, or the rope went slack): roll out of it.
+  useEffect(() => onGameEvent('swing:landed', (e) => { if (e.grade === 'flop' || e.slack) playClip('Roll') }), [])
 
   const group = useRef<THREE.Group>(null)
   const st = useRef({
@@ -212,6 +227,9 @@ export function Player({ hm }: { hm: Heightmap }) {
     bounceHeight: 0,
     bestBounce: 0,
     seenBounces: 0,
+    /** On the swing (seated or flying off it) last frame, and the zoom to go back to after. */
+    wasOnSwing: false,
+    camDistBeforeSwing: 4.5,
   })
   const pivot = useRef<THREE.Group>(null)
 
@@ -224,6 +242,7 @@ export function Player({ hm }: { hm: Heightmap }) {
   // Reset: back to the spawn point.
   useEffect(() => {
     const [x, z, yaw] = SPAWN
+    dropRider()
     motor.teleport(new THREE.Vector3(x, sampleHeight(hm, x, z) + 0.3, z))
     st.current.camYaw = yaw
     st.current.facing = faceAway(yaw)
@@ -306,6 +325,7 @@ export function Player({ hm }: { hm: Heightmap }) {
   useEffect(() => {
     if (!travel.token) return
     if (garage.driving) exit(garage.driving)
+    dropRider()
     const [x, z] = safeSpot(hm, travel.x, travel.z)
     motor.teleport(new THREE.Vector3(x, sampleHeight(hm, x, z) + 0.3, z))
     motor.flying = false
@@ -334,6 +354,13 @@ export function Player({ hm }: { hm: Heightmap }) {
     const mx = active ? inp.moveX : 0
     const my = active ? inp.moveY : 0
     const a = active ? new Set<string>(inp.actions) : new Set<string>()
+
+    // ---- Tree swing (src/games/swing/rider.ts): E gets off; jump flips, it never starts flying ----
+    let swingGetOff = false
+    if (swingRider.seated || swingRider.inFlight) {
+      a.delete('toggleFly')
+      swingGetOff = a.delete('interact') && swingRider.seated
+    }
 
     // ---- Vehicles: get in / out (E, gamepad Y) ----
     if (a.has('interact')) {
@@ -416,21 +443,26 @@ export function Player({ hm }: { hm: Heightmap }) {
     }
     // In the air on the mat, sideways on the stick twists instead of drifting.
     const sideways = inAir && !steerInAir ? 0 : mx
-    motor.step(dt, {
+    if (!swingRider.seated) motor.step(dt, {
       wishX: frozen ? 0 : tmp.fwd.x * my + tmp.right.x * sideways,
       wishZ: frozen ? 0 : tmp.fwd.z * my + tmp.right.z * sideways,
       up: active && inp.up,
       down: active && inp.down,
       sprint: active && inp.sprint,
-      jump: !frozen && a.has('jump'),
+      jump: !frozen && a.has('jump') && !swingRider.inFlight,
       toggleFly: a.has('toggleFly'),
       analog: inp.gamepad,
     })
     if (motor.flying || (motor.grounded === false && motor.airTime > 0.2)) motor.crouching = false
+    tickSwing(dt, active ? {
+      pump: a.has('swingPump'), release: a.has('swingRelease'), drag: inp.down, jump: a.has('jump'), tuck: inp.up,
+      back: my < -0.3, stick: Math.hypot(mx, my), getOff: swingGetOff,
+    } : NO_SWING_INPUT)
+    const onSwing = swingRider.seated || swingRider.inFlight
 
     // ---- Tools: aim and fire (src/games/aim.ts) ----
     const tool = heldTool()
-    if (tool && active && !motor.flying && !motor.swimming && !frozen) {
+    if (tool && active && !motor.flying && !motor.swimming && !frozen && !onSwing) {
       const look = camera.getWorldDirection(new THREE.Vector3())
       const hand = new THREE.Vector3(motor.pos.x, motor.pos.y + 1.55, motor.pos.z).addScaledVector(tmp.right, 0.25)
       const fired = updateAim(dt, { aim: inp.aim, fireHeld: inp.fireHeld, firePressed: a.has('fire') }, hand, look)
@@ -497,7 +529,10 @@ export function Player({ hm }: { hm: Heightmap }) {
       const len = actions.get(s.action)?.getClip().duration ?? 0.8
       if (s.actionT > len || motor.swimming || motor.flying) s.action = ''
     }
-    if (s.action && !motor.swimming && !motor.flying) {
+    if (swingRider.seated) {
+      play(CLIP.sit, 0.15)
+      status = 'idle'
+    } else if (s.action && !motor.swimming && !motor.flying) {
       play(s.action, 0.08)
       status = 'emote'
     } else if (aimingNow && motor.grounded && tool?.clip?.aim && hv < 2.6) {
@@ -543,7 +578,28 @@ export function Player({ hm }: { hm: Heightmap }) {
 
     // ---- Place the model ----
     const g = group.current
-    if (g) {
+    if (g && swingRider.seated) {
+      // On the seat: facing forward along the launch line, tilted with the ropes and leaning into the swing.
+      const { theta, omega } = swingRider.state
+      const lean = theta + THREE.MathUtils.clamp(omega * 0.1, -0.25, 0.25)
+      s.facing = Math.atan2(SWING_LAUNCH.x, SWING_LAUNCH.z)
+      tmp.q.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, s.facing)
+      const up = tmp.fwd.set(-SWING_LAUNCH.x * Math.sin(lean), Math.cos(lean), -SWING_LAUNCH.z * Math.sin(lean))
+      g.quaternion.setFromUnitVectors(THREE.Object3D.DEFAULT_UP, up).multiply(tmp.q)
+      model.quaternion.identity()
+      model.position.set(0, 0, 0)
+      pivot.current?.rotation.set(0, 0, 0)
+      const seat = seatAt(hm, theta)
+      const seatV = new THREE.Vector3(seat.x, seat.y + 0.06, seat.z)
+      g.position.copy(seatV)
+      if (pelvis) {
+        g.updateMatrixWorld(true)
+        g.position.add(seatV.sub(pelvis.getWorldPosition(tmp.dir)))
+      }
+      s.visualY = motor.pos.y
+      flyPose.update(dt, { flying: false, local: tmp.dir.set(0, 0, 0), yawRate: 0 })
+      bouncePose.update(dt, { tuck: 0, open: 0, wobble: 0 })
+    } else if (g) {
       // Face the direction of travel (or the camera direction while hovering/swimming in place).
       // Flying always faces where the camera looks, so strafing banks and backing up leans back.
       if (motor.flying || aimingNow || (s.action && tool)) s.facing = faceAway(s.camYaw)
@@ -566,12 +622,21 @@ export function Player({ hm }: { hm: Heightmap }) {
       g.updateMatrixWorld(true)
       flyPose.update(dt, { flying: motor.flying, local: lv, yawRate })
       // Somersault about the hips, twist about the body's long axis.
-      pivot.current?.rotation.set(s.air.dir * s.air.spin, s.air.twistDir * s.air.twist, 0)
-      const flipping = s.air.dir !== 0 && motor.bouncing
-      bouncePose.update(dt, { tuck: flipping && s.air.tucked ? 1 : 0, open: flipping && !s.air.tucked ? 1 : 0, wobble: s.wobbleT > 0 ? 1 : 0 })
+      const air = swingRider.inFlight ? swingRider.air : s.air
+      pivot.current?.rotation.set(air.dir * air.spin, air.twistDir * air.twist, 0)
+      const flipping = air.dir !== 0 && (motor.bouncing || swingRider.inFlight)
+      bouncePose.update(dt, { tuck: flipping && air.tucked ? 1 : 0, open: flipping && !air.tucked ? 1 : 0, wobble: s.wobbleT > 0 ? 1 : 0 })
     }
 
     // ---- Third-person camera ----
+    // Sitting down on the swing: a side-on view of the whole arc; back to your own zoom after.
+    if (swingRider.seated && !s.wasOnSwing) {
+      s.camDistBeforeSwing = s.camDist
+      s.camYaw = SWING_CAM_YAW
+      s.camPitch = -0.12
+      s.camDist = 7
+    } else if (!onSwing && s.wasOnSwing) s.camDist = s.camDistBeforeSwing
+    s.wasOnSwing = onSwing
     if (active) {
       let headY = motor.swimming ? motor.waterLevel + 0.35 : motor.pos.y + (motor.crouching ? 1.1 : 1.55) * character.scale
       // Bouncing: follow only part of the way up, so the trampoline stays in the picture.
@@ -581,6 +646,10 @@ export function Player({ hm }: { hm: Heightmap }) {
         headY = mt + 1.55 + (motor.pos.y - mt) * 0.45
       }
       const target = tmp.dir.set(motor.pos.x, headY, motor.pos.z)
+      if (swingRider.seated) {
+        const r = restPoint()
+        target.set(r.x, seatAt(hm, 0).y - SWING.seatHeight + 1.4, r.z)
+      }
       // Aiming: look over the right shoulder.
       if (aimingNow) target.addScaledVector(tmp.right, 0.6)
       if (s.snapCamera) s.camTarget.copy(target)
@@ -589,7 +658,7 @@ export function Player({ hm }: { hm: Heightmap }) {
       const cp = Math.cos(s.camPitch)
       const oy = s.camYaw + playerCamera.orbit
       const off = new THREE.Vector3(Math.sin(oy) * cp, -Math.sin(s.camPitch), Math.cos(oy) * cp)
-      let dist = bouncingOn ? Math.max(s.camDist, 7) : aimingNow ? Math.min(s.camDist, 2.8) : s.camDist
+      let dist = bouncingOn ? Math.max(s.camDist, 7) : swingRider.inFlight ? Math.max(s.camDist, 6) : aimingNow ? Math.min(s.camDist, 2.8) : s.camDist
       // Pull the camera in front of objects (walls, trunks, rocks) between it and the character.
       // The terrain is handled below by lifting the camera instead: pulling in against a
       // hillside leaves it at the character's feet looking up.
@@ -619,9 +688,10 @@ export function Player({ hm }: { hm: Heightmap }) {
       if (w.status !== status || w.flying !== motor.flying || w.bouncing !== motor.bouncing) useWorld.setState({ status, flying: motor.flying, bouncing: motor.bouncing })
       const key = inp.gamepad ? 'Y' : 'E'
       const jumpKey = inp.gamepad ? 'A' : 'Space'
-      const near = active && !motor.flying ? vehicleWithinReach(motor.pos.x, motor.pos.z, motor.pos.y) : null
+      const near = active && !motor.flying && !onSwing ? vehicleWithinReach(motor.pos.x, motor.pos.z, motor.pos.y) : null
       const stuck = active && !motor.flying ? strandedNear(motor.pos.x, motor.pos.z) : null
-      const prompt = stuck && (!near || isStranded(near)) ? `${key} · tow the ${stuck.spec.name.toLowerCase()} out`
+      const prompt = swingRider.seated ? swingPrompt(swingRider.time)
+        : stuck && (!near || isStranded(near)) ? `${key} · tow the ${stuck.spec.name.toLowerCase()} out`
         : near ? `${key} · drive the ${near.spec.name.toLowerCase()}`
         : motor.bouncing
           // The last trick for a moment, then the numbers (the keys are in the strip bottom left, ActivityPanel.tsx).
@@ -656,4 +726,13 @@ export function Player({ hm }: { hm: Heightmap }) {
       {debug && <DebugColliders />}
     </>
   )
+}
+
+/** The line under the character while on the swing: how the last pump went, how high, and "let go now" on Easy. */
+function swingPrompt(now: number) {
+  const r = swingRider
+  const deg = Math.round((amplitude(r.state) * 180) / Math.PI)
+  const pump = now - r.lastPump.at < 0.9 && r.lastPump.grade ? `${PUMP_WORDS[r.lastPump.grade] ?? ''} · ` : ''
+  const go = releaseGlow() ? (r.mode === 'kick' ? ' · kick now!' : ' · let go now!') : ''
+  return `${pump}${deg}° high${go}`
 }

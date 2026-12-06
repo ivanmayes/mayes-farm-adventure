@@ -1,0 +1,227 @@
+/**
+ * Riding the tree swing: sitting on the seat, pumping, letting go (or kicking a
+ * boot off), flipping in the air and landing. Owns the pendulum, like a vehicle
+ * owns its driver: while seated the character's collider is off and the motor
+ * just follows the seat. Player.tsx feeds it input once a frame (tickSwing) and
+ * draws the body from it; Node checks drive it the same way.
+ */
+import type { Heightmap } from '../../terrain/heightmap'
+import { player } from '../../player/motor'
+import { SWING, alongLaunch, bearingDir, restPoint, seatAt, seatVelocity } from '../../world/swings'
+import { sampleHeight } from '../../terrain/heightmap'
+import { amplitude, inReleaseWindow, newSwing, pumpSwing, ropeSlack, stepSwing, type PumpGrade, type SwingLevel } from './pendulum'
+import { canStartFlip, gradeLanding, newAir, startFlip, stepTrick, type Grade } from '../trampoline/tricks'
+import { emitGameEvent } from '../events'
+import { activeRun, shout } from '../activities'
+import { sfx } from '../../audio/sfx'
+
+export type SwingMode = 'free' | 'jump' | 'kick'
+
+export interface SwingInput {
+  /** Pump pressed this frame (Space, pad RT). */
+  pump: boolean
+  /** Let go / kick pressed this frame (Enter, pad A). */
+  release: boolean
+  /** Feet down, held (C, pad B). */
+  drag: boolean
+  /** Jump pressed this frame: a flip in the air. */
+  jump: boolean
+  /** Jump held: stay tucked. */
+  tuck: boolean
+  /** Stick pulled back: a back flip. */
+  back: boolean
+  /** Stick tilt 0..1: a flick from rest counts as a pump. */
+  stick: number
+  /** Get off pressed this frame (E, pad Y). */
+  getOff: boolean
+}
+export const NO_SWING_INPUT: SwingInput = { pump: false, release: false, drag: false, jump: false, tuck: false, back: false, stick: 0, getOff: false }
+
+export interface SwingLanding { distance: number; grade: Grade; slack: boolean }
+
+export const swingRider = {
+  state: newSwing(),
+  seated: false,
+  inFlight: false,
+  mode: 'free' as SwingMode,
+  level: 'easy' as SwingLevel,
+  /** Seconds since sitting down / letting go. */
+  seatedT: 0,
+  flightT: 0,
+  /** The body in the air after letting go (trampoline trick model). */
+  air: newAir(),
+  releaseSpeed: 0,
+  slack: false,
+  lastPump: { grade: '' as PumpGrade | '', at: -10 },
+  lastDistance: null as number | null,
+  time: 0,
+  /** Shoe Kick: what happens on "let go" instead (the game launches the boot). */
+  onKick: null as ((pos: { x: number; y: number; z: number }, vel: { x: number; y: number; z: number }) => void) | null,
+  kickCooldown: 0,
+  /** Free swing: E gets you off. */
+  onGetOff: null as (() => void) | null,
+  stickWas: 0,
+}
+
+let hm: Heightmap | null = null
+export function initSwing(h: Heightmap) {
+  hm = h
+}
+
+const motor = () => player.motor
+
+/** Sit on the swing, at rest. */
+export function seatRider(mode: SwingMode, level: SwingLevel) {
+  const m = motor()
+  if (!m || !hm) return
+  const r = swingRider
+  Object.assign(r, { state: newSwing(), seated: true, inFlight: false, mode, level, seatedT: 0, air: newAir(), slack: false, kickCooldown: 0 })
+  m.collider.setEnabled(false)
+  m.vel.set(0, 0, 0)
+  m.flying = m.crouching = false
+  followSeat()
+}
+
+/** Off the swing for good (the game ended): stand beside the seat on the ring side. */
+export function standUp() {
+  const r = swingRider
+  const m = motor()
+  if (r.inFlight && m) m.ballistic = false
+  r.inFlight = false
+  if (!r.seated) return
+  r.seated = false
+  if (!m || !hm) return
+  m.collider.setEnabled(true)
+  const rest = restPoint(), l = bearingDir(SWING.limbBearing)
+  const x = rest.x + l.x * 1.4, z = rest.z + l.z * 1.4
+  m.teleport(m.pos.set(x, sampleHeight(hm, x, z) + 0.05, z))
+}
+
+/** Forget the swing without moving the player (fast travel, respawn). */
+export function dropRider() {
+  const r = swingRider
+  const m = motor()
+  if (m && (r.seated || r.inFlight)) { m.collider.setEnabled(true); m.ballistic = false }
+  r.seated = r.inFlight = false
+}
+
+/** Let go: fly off with the seat's speed. `slack`: the rope went slack and dropped you. */
+export function releaseRider(slack = false) {
+  const m = motor()
+  const r = swingRider
+  if (!m || !hm || !r.seated) return
+  const p = seatAt(hm, r.state.theta)
+  const v = seatVelocity(r.state.theta, r.state.omega)
+  const k = slack ? 0.3 : 1
+  r.seated = false
+  r.inFlight = true
+  r.flightT = 0
+  r.slack = slack
+  r.air = newAir()
+  m.collider.setEnabled(true)
+  m.teleport(m.pos.set(p.x, p.y, p.z))
+  m.vel.set(v.x * k, v.y * k, v.z * k)
+  m.ballistic = true
+  m.grounded = false
+  r.releaseSpeed = Math.hypot(v.x, v.y, v.z) * k
+  if (slack) shout('Slack rope! Hold on lower')
+  sfx.whoosh(Math.min(1, r.releaseSpeed / 10))
+}
+
+/** The rider's feet on the seat: where a kicked boot leaves from. */
+function footAndKick() {
+  const r = swingRider
+  const p = seatAt(hm!, r.state.theta)
+  const v = seatVelocity(r.state.theta, r.state.omega)
+  const d = bearingDir(SWING.launchBearing)
+  return {
+    pos: { x: p.x + d.x * 0.4, y: p.y - 0.2, z: p.z + d.z * 0.4 },
+    vel: { x: v.x * 1.15 + d.x * 1.5, y: v.y * 1.15 + 1.2, z: v.z * 1.15 + d.z * 1.5 },
+  }
+}
+
+const releaseOpen = () => activeRun()?.phase === 'running'
+
+/** Once a frame, after the motor has moved. */
+export function tickSwing(dt: number, inp: SwingInput) {
+  const r = swingRider
+  r.time += dt
+  r.kickCooldown = Math.max(0, r.kickCooldown - dt)
+  const flick = inp.stick > 0.6 && r.stickWas < 0.3
+  r.stickWas = inp.stick
+  if (!r.seated) stepSwing(r.state, dt, { drag: false })
+  if (r.seated) {
+    r.seatedT += dt
+    if ((inp.pump || flick) && !(inp.release && r.mode !== 'kick')) {
+      const g = pumpSwing(r.state, r.level)
+      if (g !== 'spent') r.lastPump = { grade: g, at: r.time }
+    }
+    const was = Math.sign(r.state.omega)
+    stepSwing(r.state, dt, { drag: inp.drag })
+    // A creak at each end of the swing.
+    const amp = amplitude(r.state)
+    if (was !== 0 && Math.sign(r.state.omega) !== was && amp > 0.15) sfx.creak(Math.min(1, amp / 1.4))
+    if (ropeSlack(r.state, r.level)) { releaseRider(true); return }
+    if (inp.getOff && r.seatedT > 0.4) { r.onGetOff?.(); return }
+    if (inp.release && r.seatedT > 0.4 && releaseOpen()) {
+      if (r.mode === 'kick') {
+        if (r.kickCooldown === 0 && r.onKick) {
+          const k = footAndKick()
+          r.kickCooldown = 0.6
+          r.onKick(k.pos, k.vel)
+          sfx.whoosh(0.4)
+        }
+      } else {
+        releaseRider()
+        return
+      }
+    }
+    followSeat()
+    return
+  }
+  if (!r.inFlight) return
+  const m = motor()
+  if (!m) return
+  r.flightT += dt
+  const trick = r.level === 'easy' ? 'little' : 'pro'
+  if (inp.jump && canStartFlip(r.air, m.vel.y, r.releaseSpeed)) startFlip(r.air, inp.back ? -1 : 1, m.vel.y)
+  stepTrick(r.air, dt, { tuck: inp.tuck, twist: 0 }, trick)
+  if (r.flightT > 0.1 && (m.grounded || m.swimming)) {
+    const grade = gradeLanding(r.air, trick).grade
+    const distance = alongLaunch(m.pos.x, m.pos.z)
+    r.inFlight = false
+    m.ballistic = false
+    r.lastDistance = distance
+    sfx.thunk(grade === 'flop' ? 0.9 : 0.5)
+    emitGameEvent('swing:landed', { distance, grade, slack: r.slack })
+  }
+}
+
+/** While seated the motor sits on the seat (so distance checks and the HUD see you there). */
+function followSeat() {
+  const m = motor()
+  if (!m || !hm) return
+  const r = swingRider
+  const p = seatAt(hm, r.state.theta)
+  const v = seatVelocity(r.state.theta, r.state.omega)
+  m.pos.set(p.x, p.y, p.z)
+  m.vel.set(v.x, v.y, v.z)
+  m.grounded = false
+}
+
+export const releaseGlow = () => swingRider.seated && swingRider.level === 'easy' && inReleaseWindow(swingRider.state)
+
+/** For the test hooks and the HUD. */
+export function riderSnapshot() {
+  const r = swingRider
+  const r1 = (n: number) => Math.round(n * 10) / 10
+  return {
+    seated: r.seated, inFlight: r.inFlight, mode: r.mode, level: r.level,
+    theta: r1((r.state.theta * 180) / Math.PI), omega: Math.round(r.state.omega * 100) / 100,
+    amplitudeDeg: r1((amplitude(r.state) * 180) / Math.PI),
+    releaseWindow: inReleaseWindow(r.state),
+    lastPump: r.lastPump.grade,
+    lastDistance: r.lastDistance === null ? null : r1(r.lastDistance),
+    flipping: r.air.dir !== 0,
+  }
+}

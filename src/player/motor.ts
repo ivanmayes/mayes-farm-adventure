@@ -54,6 +54,9 @@ export interface MotorInput {
   analog: boolean
 }
 
+/** Most the stick can steer a swing jump in the air, m/s. */
+const BALLISTIC_STEER = 1.5
+
 /** A normal mat bounce: no wobble or flop pending. */
 const PLAIN_LANDING: { readonly scale: number; readonly speed: number | null } = Object.freeze({ scale: 1, speed: null })
 
@@ -94,6 +97,13 @@ export class PlayerMotor {
    * (a clean trick bounces normally, a wobbly one lower, a flop at a fixed low speed).
    */
   landing: { scale: number; speed: number | null } = PLAIN_LANDING
+  /**
+   * Thrown through the air (let go of the swing): keep the horizontal speed instead of
+   * braking toward the stick; the stick only steers a little. Cleared on landing,
+   * swimming, flying or a teleport.
+   */
+  ballistic = false
+  private steer = { x: 0, z: 0 }
   /** Standing still on a mat after stopping, until you jump or crouch-walk off. */
   private matRest = false
   private jumpPressedAt = -10
@@ -123,6 +133,8 @@ export class PlayerMotor {
     this.vel.set(0, 0, 0)
     this.flying = false
     this.swimming = false
+    this.ballistic = false
+    this.steer.x = this.steer.z = 0
     this.endBounce()
     this.syncCollider()
   }
@@ -181,10 +193,20 @@ export class PlayerMotor {
 
     const dirX = mag > 1e-3 ? inp.wishX / mag : 0
     const dirZ = mag > 1e-3 ? inp.wishZ / mag : 0
-    const control = this.grounded || this.flying || this.swimming ? 12 : 3
-    const k = 1 - Math.exp(-control * dt)
-    this.vel.x += (dirX * target - this.vel.x) * k
-    this.vel.z += (dirZ * target - this.vel.z) * k
+    if (this.ballistic) {
+      // Flying off the swing: the stick adds a small steer on top of the launch speed.
+      const bx = this.vel.x - this.steer.x, bz = this.vel.z - this.steer.z
+      const ks = 1 - Math.exp(-3 * dt)
+      this.steer.x += (dirX * mag * BALLISTIC_STEER - this.steer.x) * ks
+      this.steer.z += (dirZ * mag * BALLISTIC_STEER - this.steer.z) * ks
+      this.vel.x = bx + this.steer.x
+      this.vel.z = bz + this.steer.z
+    } else {
+      const control = this.grounded || this.flying || this.swimming ? 12 : 3
+      const k = 1 - Math.exp(-control * dt)
+      this.vel.x += (dirX * target - this.vel.x) * k
+      this.vel.z += (dirZ * target - this.vel.z) * k
+    }
 
     // Vertical.
     if (this.flying) {
@@ -227,6 +249,11 @@ export class PlayerMotor {
     this.pos.x += mv.x
     this.pos.y += mv.y
     this.pos.z += mv.z
+    if (this.ballistic) {
+      // Hit a trunk or a wall: lose the speed you couldn't use.
+      this.vel.x = mv.x / dt
+      this.vel.z = mv.z / dt
+    }
     if (this.bouncing) this.keepOnMat()
 
     // Keep inside the terrain tile and never below the ground (safety net for fast falls).
@@ -256,6 +283,10 @@ export class PlayerMotor {
     this.onSteep = steep
     this.grounded = !this.flying && !this.swimming && !this.onSteep && this.controller.computedGrounded()
     if (this.bouncing && (this.flying || this.swimming)) this.endBounce()
+    if (this.ballistic && (this.grounded || this.flying || this.swimming)) {
+      this.ballistic = false
+      this.steer.x = this.steer.z = 0
+    }
 
     // Trampoline: landing on the mat throws you back up. Crouch (C) to stop.
     if (inp.jump) this.matRest = false

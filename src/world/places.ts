@@ -65,10 +65,11 @@ export const PLACES: Place[] = [
   { id: 'trampoline', name: "Amirah's trampoline", kind: 'game', icon: 'chevrons-up', at: [-111, -525], arrive: [-116, -530, 225], discoverRadius: 25,
     blurb: 'Bounce, pump higher, flip and twist. Trick streak, Sky stars, Copy me.', game: { status: 'ready' } },
   // Ivan (2026-12-05): hang it from one of the big broadleaf trees on the east edge of the porch-side lawn.
-  // Tree: treeSpots broadleaf at (-101.0, -517.3), scale 0.98 (from trees.bin; headless scripts must load
-  // hm.treeCover to see it). The seat hangs on its lawn (west) side. Backup: broadleaf (-100.5, -502.4), scale 1.21.
-  { id: 'swing', name: 'Tree swing', kind: 'game', icon: 'tree-deciduous', at: [-103, -518], arrive: [-110, -514, 270], discoverRadius: 25,
-    blurb: 'Coming soon.', game: { status: 'soon' } },
+  // Tree: broadleaf at (-101.0, -517.3) (from trees.bin; headless scripts must load hm.treeCover to see it).
+  // Ivan (2026-12-06): swing away from the trampoline, where there's room: the limb grows north-east, the seat
+  // hangs at (-99.4, -519.2) and swings south-east (src/world/swings.ts). The start ring is 3 m north-east of it.
+  { id: 'swing', name: 'Tree swing', kind: 'game', icon: 'tree-deciduous', at: [-99.4, -519.2], arrive: [-95.2, -524.5, 140], discoverRadius: 25,
+    blurb: 'Pump high, then fly off, or kick your boot at the hay bale. Free swing, Swing Jump, Shoe Kick.', game: { status: 'ready' } },
   { id: 'targets', name: 'Target range', kind: 'game', icon: 'target', at: [-40, -560], discoverRadius: 30, // PLACEHOLDER
     blurb: 'Coming soon.', game: { status: 'soon' } },
   { id: 'whack', name: 'Whack-a-mole', kind: 'game', icon: 'hammer', at: [-60, -620], discoverRadius: 30, // PLACEHOLDER
