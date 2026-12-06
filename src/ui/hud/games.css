@@ -863,6 +863,8 @@ button.minigame-key:hover {
 
 @media (prefers-reduced-motion: reduce) {
   .race-hud, .race-flash, .race-pip.is-next, .minigame-result-medal { animation: none; }
+}
+
 /* ---- Family boards: places with names (start card, results card, Records room) ---- */
 .minigame-board-holder {
   margin-left: 6px;
