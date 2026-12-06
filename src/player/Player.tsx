@@ -515,6 +515,12 @@ export function Player({ hm }: { hm: Heightmap }) {
     // ---- Camera-relative movement intent ----
     // While piloting, look and zoom belong to the drone camera.
     if (active && !pilot.active) {
+      // A game asked for a view once (Garden Guard looks across its bed at Go).
+      if (playerRequests.view) {
+        s.camYaw = playerRequests.view.yaw
+        s.camPitch = playerRequests.view.pitch
+        playerRequests.view = null
+      }
       s.camYaw -= inp.lookX
       // Up to ~20° below the head: further and the camera ends up in the ground looking up.
       s.camPitch = THREE.MathUtils.clamp(s.camPitch - inp.lookY, -1.35, 0.35)

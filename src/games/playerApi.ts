@@ -20,6 +20,8 @@ export const playerRequests = {
   face: null as number | null,
   /** Show this point off: the camera swings round in front of the player and looks at it, this frame (Player clears it). A caught fish. */
   showcase: null as THREE.Vector3 | null,
+  /** Turn the third-person camera to this view once (Player clears it): yaw as the camera's, pitch in radians. */
+  view: null as { yaw: number; pitch: number } | null,
 }
 
 export function playClip(name: string) {

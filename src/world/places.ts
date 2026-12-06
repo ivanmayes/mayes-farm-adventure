@@ -75,8 +75,9 @@ export const PLACES: Place[] = [
   // Ivan (2026-12-06): too many games by the house, so the mole lives on the north hay field, south of the county road.
   { id: 'mole', name: 'Molehill', kind: 'game', icon: 'footprints', at: [40, -440], arrive: [50, -452, 40], discoverRadius: 30,
     blurb: 'Be the mole: burrow under the hay field, hunt worms, dig deep. Worm Hunt.', game: { status: 'ready' } },
-  { id: 'whack', name: 'Whack-a-mole', kind: 'game', icon: 'hammer', at: [-60, -620], discoverRadius: 30, // PLACEHOLDER
-    blurb: 'Coming soon.', game: { status: 'soon' } },
+  // Garden Guard's bed, beside the mole on the north hay field (src/games/whack/rules.ts BED); the ring is on its road side.
+  { id: 'whack', name: 'Garden Guard', kind: 'game', icon: 'hammer', at: [62, -480], arrive: [62, -490, 180], discoverRadius: 30,
+    blurb: 'Whack-a-mole: bonk the moles before they steal the carrots.', game: { status: 'ready' } },
   // West bank of the big pond (Ivan, 2026-12-06): throw east along its 40 m length. Spots in src/games/rocks/layout.ts.
   { id: 'rocks', name: 'Rock throwing', kind: 'game', icon: 'waves', at: [342, 505], arrive: [338, 505, 270], discoverRadius: 35,
     blurb: 'Skip flat stones, knock cans off, make big splashes.', game: { status: 'ready' } },

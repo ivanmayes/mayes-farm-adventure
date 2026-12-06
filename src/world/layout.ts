@@ -86,6 +86,8 @@ export interface FarmLayout {
   fences: { id: string; points: Vec2[] }[]
   /** Open (non-forest) areas outside the boundary, e.g. neighbours' fields. */
   clearings: Vec2[][]
+  /** Patches with no grass or standing hay: a mini game's bed or pad. Centre and half size (x, z), metres. */
+  bare: { id: string; center: Vec2; half: Vec2 }[]
 }
 
 /** Catchment (m²) above which a drainage line holds visible water. */
@@ -200,4 +202,7 @@ export const layout: FarmLayout = {
   fences: FIELD_FENCES,
 
   clearings: [],
+
+  // Garden Guard's bed and start ring on the north hay field (src/games/whack/rules.ts BED, START).
+  bare: [{ id: 'garden-guard', center: [62, -481.5], half: [5.6, 7.2] }],
 }

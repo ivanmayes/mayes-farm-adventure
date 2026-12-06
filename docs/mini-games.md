@@ -13,7 +13,9 @@ Other examples: `src/games/drone/` is a game where you control something other t
 character (a `pilot` state the player checks, like driving, and the game owns the camera); its
 Easy/Pro rules differ enough that it re-registers the same ids with the new level's rules when the
 level changes. Fishing (`src/games/fishing/`) keeps a pure
-model (`species.ts`, `fight.ts`, `session.ts`) ticked from `<Games/>`, with the derby as a thin activity on top.
+model (`species.ts`, `fight.ts`, `session.ts`) ticked from `<Games/>`, with the derby as a thin activity on top. Garden Guard
+(`src/games/whack/`) is the smallest timed game with three levels: a pure seeded session (`rules.ts`) the
+headless check plays with a bot and a kid-speed player, and `layout.bare` to clear grass from a game's ground.
 
 ## What every game gets for free
 
