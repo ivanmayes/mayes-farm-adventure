@@ -3,6 +3,7 @@ import { useThree } from '@react-three/fiber'
 import type { Heightmap } from '../terrain/heightmap'
 import { sampleHeight, slopeDegrees } from '../terrain/heightmap'
 import { world } from '../world/store'
+import { driveClockFromSteps, runDueTimers } from './clock'
 
 /**
  * Test hooks so Claude and Playwright can check the game without guessing from pixels.
@@ -16,6 +17,9 @@ import { world } from '../world/store'
  *                                 drawing only the last step
  *   window.__GAME__.ready         true once the world is loaded and one frame is drawn
  *
+ * Timed input and UI (double taps, callouts, the results card) run on the same
+ * stepped clock (debug/clock.ts). tests/dogfood/ plays the mini games through these.
+ *
  * Other systems add their own state to the snapshot with `registerGameState`,
  * for example the player controller:
  *
@@ -26,6 +30,9 @@ export const TEST_MODE = typeof location !== 'undefined' && new URLSearchParams(
 
 /** `?perf` (tools/perf.mjs): a steady pixel ratio and no adaptive quality, so frame times compare fairly. */
 export const PERF_MODE = typeof location !== 'undefined' && new URLSearchParams(location.search).has('perf')
+
+/** `?off=grass,animals`: leave scene parts out, to measure what each one costs. */
+export const OFF = new Set(typeof location === 'undefined' ? [] : (new URLSearchParams(location.search).get('off') ?? '').split(','))
 
 type StateFn = () => unknown
 const extraState = new Map<string, StateFn>()
@@ -57,6 +64,8 @@ export function TestHooks({ hm }: { hm: Heightmap }) {
     window.__GAME__ = game
 
     const step = 1 / 60
+    // Double taps, callouts and self-closing cards follow game time, not real time (debug/clock.ts).
+    driveClockFromSteps(() => (game.frames * 1000) / 60)
     window.advanceTime = (ms: number) => {
       const s = get()
       const steps = Math.max(1, Math.round(ms / 1000 / step))
@@ -69,6 +78,7 @@ export function TestHooks({ hm }: { hm: Heightmap }) {
           if (i === steps - 1) s.gl.render = render
           s.advance(s.clock.elapsedTime + step)
           game.frames++
+          runDueTimers()
         }
       } finally {
         s.gl.render = render

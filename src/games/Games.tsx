@@ -17,6 +17,15 @@ import { liveFx, tickFx } from './fx'
 import { aimState } from './aim'
 import { shownCourse, travelDir } from './course'
 import { registerCatalog } from './catalog'
+import { pilot } from './drone/pilot'
+
+function hudOnScreen() {
+  const h = useActivityHud.getState()
+  return {
+    briefing: h.briefing, countdown: Math.ceil(h.countdown), timeLeft: h.timeLeft === null ? null : Math.round(h.timeLeft * 10) / 10,
+    status: h.status, callout: h.callout, controls: h.controls.map((c) => `${c.key}: ${c.label}`),
+  }
+}
 
 /**
  * The mini-game layer in the scene: ticks activities, projectiles, targets and
@@ -26,7 +35,8 @@ import { registerCatalog } from './catalog'
 export function Games({ hm }: { hm: Heightmap }) {
   const { world, rapier } = useRapier()
   useEffect(() => {
-    initProjectiles(rapier, world, hm, () => player.motor?.collider)
+    // Shots never hit whoever fires them: the drone while you fly it, else the character.
+    initProjectiles(rapier, world, hm, () => (pilot.active && pilot.sim ? pilot.sim.collider : player.motor?.collider))
   }, [rapier, world, hm])
   useEffect(() => registerCatalog(hm), [hm])
   useEffect(() => registerGameState('games', () => ({
@@ -37,6 +47,9 @@ export function Games({ hm }: { hm: Heightmap }) {
     aiming: aimState.aiming,
     shots: aimState.shots,
     course: shownCourse.run ? { id: shownCourse.run.course.id, passed: shownCourse.run.passed, total: shownCourse.run.total } : null,
+    // What the player can read on screen, for bots that play like one (tests/dogfood/).
+    hud: hudOnScreen(),
+    starts: Object.fromEntries(listActivities().map((a) => [a.id, startOf(a)])),
   })), [])
 
   // Quitting puts you just outside the game's start ring, not back at the respawn point.
@@ -289,6 +302,8 @@ function AimArc() {
 
 const gateMat = new THREE.MeshStandardMaterial({ color: '#f6f1e4', roughness: 0.6 })
 const nextMat = new THREE.MeshStandardMaterial({ color: '#f0c86a', emissive: '#7a5410', roughness: 0.4 })
+/** The next ring in the air shows through leaves and hills, so you can always find it. */
+const nextRingMat = new THREE.MeshBasicMaterial({ color: '#f0c86a', transparent: true, opacity: 0.9, depthTest: false, depthWrite: false })
 
 /** The shown course's gates and rings, the next one in gold. */
 function CourseView({ hm }: { hm: Heightmap }) {
@@ -312,7 +327,7 @@ function CourseView({ hm }: { hm: Heightmap }) {
           holder.rotation.y = Math.atan2(dir.x, dir.z)
           const meshes: THREE.Mesh[] = []
           if (gate.kind === 'ring') {
-            const ring = new THREE.Mesh(new THREE.TorusGeometry(gate.width / 2, 0.12, 8, 40), gateMat)
+            const ring = new THREE.Mesh(new THREE.TorusGeometry(gate.width / 2, 0.16, 8, 40), gateMat)
             meshes.push(ring)
           } else {
             const h = gate.height ?? 4
@@ -334,8 +349,10 @@ function CourseView({ hm }: { hm: Heightmap }) {
     if (!run) return
     parts.current.forEach((meshes, i) => {
       const isNext = i === run.next && !run.done
+      const ring = run.course.gates[i].kind === 'ring'
       for (const m of meshes) {
-        m.material = isNext ? nextMat : gateMat
+        m.material = isNext ? (ring ? nextRingMat : nextMat) : gateMat
+        m.renderOrder = isNext && ring ? 20 : 0
         m.visible = !run.done && (isNext || i > run.next || (run.course.laps ?? 1) > 1)
       }
     })

@@ -20,3 +20,39 @@ bpy venv from `npm run models:characters`.
 
 Keys: hair, iris, skin (multiplier), shirt, heart, long_sleeves, pants, trousers, shoes, long_hair {wave, bottom, top,
 half_top, half_bot, locks, thick, slope}. Both are built from kid C.
+
+## Long hair v2: one piece, with bounce (Cora and Roland)
+
+The tube locks from `kidhair.py` split from the head when a character leaned into a run. Cora and
+Roland now use hair modelled in Blender through the Blender MCP connector (looking at the viewport
+after each change): one shell from the crown, a side fringe and locks over the shoulders. The
+Blender export is kept in `src/cora-hair-blender.glb` (body without the old cap and fringe + `LongHair`).
+
+```
+# hair bones (hair_01..03 + hair_end under Head) and weights; "mirror" flips the parting for Roland.
+# It also narrows the hair below the shoulders (TAPER, default 0.5) so elbows pass outside it,
+# and lifts it off the back (LIFT, default 0.03 m) so the shirt does not poke through.
+node scripts/blender/kids/hairbones.mjs scripts/blender/kids/src/cora-hair-blender.glb /tmp/cora-b.glb
+node scripts/blender/kids/hairbones.mjs scripts/blender/kids/src/cora-hair-blender.glb /tmp/roland-b.glb mirror
+# Roland: take the textures (KidTex, LongHairTex) from a recoloured kid.py build of Roland
+node scripts/blender/kids/swap-textures.mjs /tmp/roland-b.glb <roland from kid.py>.glb /tmp/roland-c.glb
+npx gltf-transform optimize /tmp/cora-b.glb public/models/characters/cora.glb --compress meshopt --texture-compress webp --texture-size 1024
+npx gltf-transform optimize /tmp/roland-c.glb public/models/characters/roland.glb --compress meshopt --texture-compress webp --texture-size 1024
+```
+
+The swing is done at runtime by `src/player/characters/hairSpring.ts`: any character whose GLB has
+the `hair_01..hair_end` bones gets it. Watch it with `?characters&only=cora&clip=Sprint_Loop` or
+`&shake=1`. A GLB exported from Blender puts a translation on the `root` node; `hairbones.mjs` zeroes it.
+
+## Amirah (4)
+
+```
+# 1. her colours on kid C (kid A's brown skin confuses the hair/shirt masks, so darken C's skin instead; "skin" is a multiplier)
+KID_CFG='{"hair":"0.10,0.07,0.06","skin":"0.66,0.50,0.40","iris":"0.20,0.11,0.06","shirt":"0.50,0.55,0.33","heart":"0.43,0.48,0.27","pants":"0.50,0.55,0.33","shoes":"0.93,0.92,0.96"}' \
+  python -I scripts/blender/kids/kid.py kids.blend mannequin-plain.glb C 1.0 /tmp/amirah-colours.glb
+# 2. hairless body + her texture + curly hair (spheres on the scalp, two top puffs) + dress skirt + bigger head
+node scripts/blender/kids/amirah.mjs scripts/blender/kids/src/cora-hair-blender.glb /tmp/amirah-colours.glb /tmp/amirah-b.glb
+npx gltf-transform optimize /tmp/amirah-b.glb public/models/characters/amirah.glb --compress meshopt --texture-compress webp --texture-size 1024
+```
+
+The body is the 1.3 m one, so her registry entry has `scale: 0.77` (about 1 m tall). Env knobs: `HAIR`, `DRESS` (sRGB), `HEAD` (head scale, 1.14).

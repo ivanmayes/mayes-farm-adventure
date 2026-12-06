@@ -12,6 +12,9 @@
     "boundary": "tsx scripts/kml-to-boundary.ts",
     "creeks": "tsx scripts/extract-creeks.ts",
     "aerial": "tsx scripts/aerial-to-texture.ts",
+    "trees:sharp": "tsx scripts/sharp-trees.ts",
+    "creeks:leafoff": "tsx scripts/leafoff-creeks.ts",
+    "fences:fields": "tsx scripts/field-fences.ts",
     "models:env": "tsx scripts/build-env-models.ts",
     "models:animals": "tsx scripts/build-animals.ts",
     "models:characters": "bash scripts/build-characters.sh",
@@ -23,7 +26,10 @@
     "check:trampoline": "node tools/run-in-vite.mjs tools/check-trampoline.ts",
     "models:mannequin": "tsx scripts/build-mannequin.ts",
     "check:games": "node tools/run-in-vite.mjs tools/check-games.ts",
-    "check:rocks": "node tools/run-in-vite.mjs tools/check-rocks.ts"
+    "check:rocks": "node tools/run-in-vite.mjs tools/check-rocks.ts",
+    "check:drone": "node tools/run-in-vite.mjs tools/check-drone.ts",
+    "dogfood": "tsx tools/dogfood.ts",
+    "dogfood:drone": "node tools/run-in-vite.mjs tools/dogfood-drone.ts"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "0.19.2",

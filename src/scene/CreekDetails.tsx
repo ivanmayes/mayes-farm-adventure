@@ -5,6 +5,8 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import type { Heightmap } from '../terrain/heightmap'
 import { creekFeatures } from '../world/creekFeatures'
 import { mulberry32 } from '../world/geometry'
+import { makeConcreteTexture } from '../world/textures'
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import { useTime } from '../world/time'
 import { registerGameState } from '../debug/testHooks'
 import { NATURE_URL, addWind, extractModels } from './natureModels'
@@ -17,8 +19,9 @@ import { NearInstances, type Placed } from './NearInstances'
  */
 
 const PEBBLES = ['Pebble_Round_1', 'Pebble_Round_2', 'Pebble_Round_3', 'Pebble_Square_1', 'Pebble_Square_2']
-const concrete = new THREE.MeshStandardMaterial({ color: '#9c988e', roughness: 0.9, flatShading: true })
 const wetConcrete = new THREE.MeshStandardMaterial({ color: '#6f6d66', roughness: 0.35 })
+/** Metres of slab per concrete texture tile. */
+const CONCRETE_TILE = 4
 
 /** A clump of cattails: strap leaves and a few stalks (green), and the brown seed heads. */
 function cattailGeometry() {
@@ -55,29 +58,44 @@ function cattailGeometry() {
 
 function Crossings({ hm }: { hm: Heightmap }) {
   const list = useMemo(() => creekFeatures(hm).crossings, [hm])
+  // Textured, bevelled slabs: weathered concrete, and algae-dark where the water runs over the middle.
+  const parts = useMemo(() => {
+    const tex = makeConcreteTexture()
+    return list.map((c) => {
+      const depth = Math.max(0.4, c.top - c.bottom)
+      const geo = new RoundedBoxGeometry(c.length, depth, c.width, 2, 0.12)
+      // World-scale UVs on every face, so the texture keeps its size whatever the slab's size.
+      const pos = geo.attributes.position, nrm = geo.attributes.normal, uv = geo.attributes.uv
+      for (let i = 0; i < pos.count; i++) {
+        const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i)
+        const ny = Math.abs(nrm.getY(i)), nx = Math.abs(nrm.getX(i))
+        const [u, v] = ny > 0.6 ? [x, z] : nx > 0.6 ? [z, y] : [x, y]
+        uv.setXY(i, u / CONCRETE_TILE, v / CONCRETE_TILE)
+      }
+      const dry = new THREE.MeshStandardMaterial({ map: tex, color: '#ffffff', roughness: 0.92 })
+      const wet = new THREE.MeshStandardMaterial({ map: tex, color: '#b3ae98', roughness: 0.3 })
+      return { c, depth, geo, dry, wet }
+    })
+  }, [list])
+  useEffect(() => () => { for (const p of parts) { p.geo.dispose(); p.dry.dispose(); p.wet.dispose() } }, [parts])
   return (
     <group>
-      {list.map((c, i) => {
-        const depth = Math.max(0.4, c.top - c.bottom)
-        return (
-          <group key={i} position={[c.at[0], c.top, c.at[1]]} rotation-y={-c.angle}>
-            {/* Slab: x along the road, z across it. */}
-            <mesh material={concrete} position-y={-depth / 2} castShadow receiveShadow>
-              <boxGeometry args={[c.length, depth, c.width]} />
+      {parts.map(({ c, depth, geo, dry, wet }, i) => (
+        <group key={i} position={[c.at[0], c.top, c.at[1]]} rotation-y={-c.angle}>
+          {/* Slab: x along the road, z across it. */}
+          <mesh geometry={geo} material={dry} position-y={-depth / 2} castShadow receiveShadow />
+          {/* The wet, algae-dark middle where water washes over. */}
+          <mesh material={wet} position-y={0.008} rotation-x={-Math.PI / 2} receiveShadow>
+            <planeGeometry args={[c.length * 0.45, c.width - 0.2]} />
+          </mesh>
+          {/* Culvert mouths on the downstream side. */}
+          {[-0.25, 0, 0.25].map((t) => (
+            <mesh key={t} material={wetConcrete} position={[t * c.length, -0.25, c.width / 2 + 0.01]}>
+              <circleGeometry args={[0.28, 10]} />
             </mesh>
-            {/* The wet, darker middle where water washes over. */}
-            <mesh material={wetConcrete} position-y={0.006} rotation-x={-Math.PI / 2} receiveShadow>
-              <planeGeometry args={[c.length * 0.45, c.width]} />
-            </mesh>
-            {/* Culvert mouths on the downstream side. */}
-            {[-0.25, 0, 0.25].map((t) => (
-              <mesh key={t} material={wetConcrete} position={[t * c.length, -0.25, c.width / 2 + 0.01]}>
-                <circleGeometry args={[0.28, 10]} />
-              </mesh>
-            ))}
-          </group>
-        )
-      })}
+          ))}
+        </group>
+      ))}
     </group>
   )
 }

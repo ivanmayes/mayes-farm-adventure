@@ -1,0 +1,269 @@
+/**
+ * Haw's drone games at the pad on the north hay field: three ring time trials
+ * (Hay Field Hop, Creek Tunnel, Bluff Line) and Balloon Pop with foam darts.
+ *
+ * Each game's start ring sits 6 m from the pad (north, south, west, east), the
+ * Easy / Pro sign stands to the north-east. Starting a game puts the drone on
+ * the pad and hands you the controls; the character waits at the start ring.
+ * Pro games register under `<id>-pro`, so Easy and Pro keep separate bests.
+ */
+import * as THREE from 'three'
+import type { Heightmap } from '../../terrain/heightmap'
+import { sampleHeight } from '../../terrain/heightmap'
+import { addPoints, finishActivity, registerActivity, setStatus, shout, type ActivitySpec, type GameControl, type Run } from '../activities'
+import { CourseRun, showCourse } from '../course'
+import { registerTarget, listTargets, type Target } from '../targets'
+import { launch } from '../projectiles'
+import { fx } from '../fx'
+import { sfx } from '../../audio/sfx'
+import { mulberry32 } from '../../world/geometry'
+import { DRONE_COURSES, PAD, RING_RADIUS, droneCourse, type DroneCourseSpec } from './courses'
+import { pilot, startPiloting, stopPiloting } from './pilot'
+import { droneAssist, registerDroneAssistSign, useDroneAssist } from './assist'
+import { aimDir, type Assist, type DroneSim } from './sim'
+
+/** Start rings around the pad, metres from its centre. */
+export const START_RING_RADIUS = 1.6
+const SPOTS: Record<DroneCourseSpec['id'] | 'balloons', { dx: number; dz: number }> = {
+  hay: { dx: 0, dz: -6 },
+  creek: { dx: 0, dz: 6 },
+  bluff: { dx: -6, dz: 0 },
+  balloons: { dx: 6, dz: 0 },
+}
+export const startSpot = (id: keyof typeof SPOTS) => ({ x: PAD.x + SPOTS[id].dx, z: PAD.z + SPOTS[id].dz, radius: START_RING_RADIUS })
+
+/** Seconds added to the clock per bump on Pro. */
+export const PRO_BUMP_PENALTY = 2
+/** Darts: speed (m/s), gravity, seconds between shots. */
+export const DART = { speed: 45, gravity: 4, every: 0.25 }
+/** Easy: a shot this close to a balloon (degrees) goes to it. */
+export const AIM_SNAP_DEG = 6
+
+const FLY_CONTROLS: GameControl[] = [
+  { key: 'W A S D', pad: 'Left stick', label: 'fly' },
+  { key: 'Mouse', pad: 'Right stick', label: 'turn' },
+  { key: 'Space / E', pad: 'A', label: 'up' },
+  { key: 'Q / C', pad: 'B', label: 'down' },
+  { key: 'Shift', pad: 'LT', label: 'boost' },
+  { key: 'F', pad: 'Y', label: 'drone camera' },
+]
+const SHOOT_CONTROL: GameControl = { key: 'Click', pad: 'RT', label: 'shoot a dart' }
+
+/** What the drone game is doing now: the rings, and whether it's time to land. Drone.tsx draws the guide line from it. */
+export const droneRun = {
+  course: null as CourseRun | null,
+  /** All rings done: land on the pad to stop the clock. */
+  landing: false,
+}
+
+/** Set by Drone.tsx (or a test) each frame: fire held, and the aim pitch. */
+export const droneShooting = { held: false, pitch: 0 }
+
+/** Where the guide line points: the next ring, or the pad when it's time to land. */
+export function guideTarget(hm: Heightmap, out = new THREE.Vector3()): THREE.Vector3 | null {
+  if (droneRun.landing) return out.set(PAD.x, sampleHeight(hm, PAD.x, PAD.z) + 0.2, PAD.z)
+  const c = droneRun.course
+  if (!c || c.done) return null
+  return out.copy(c.centre(c.next))
+}
+
+/** Put the drone on the pad facing a point, and take the controls. */
+function launchFromPad(sim: DroneSim, faceX: number, faceZ: number) {
+  sim.place(PAD.x, PAD.z, Math.atan2(-(faceX - PAD.x), -(faceZ - PAD.z)))
+  pilot.camera = 'chase'
+  startPiloting()
+}
+
+function land(sim: DroneSim | null) {
+  stopPiloting()
+  droneRun.course = null
+  droneRun.landing = false
+  showCourse(null)
+  sim?.place(PAD.x, PAD.z, sim.yaw)
+}
+
+/** Pro: each bump adds to the clock. */
+function bumpPenalty(run: Run, sim: DroneSim, assist: Assist) {
+  const seen = (run.data.bumps as number | undefined) ?? sim.bumps
+  if (sim.bumps > seen && assist === 'pro') {
+    run.elapsed += PRO_BUMP_PENALTY * (sim.bumps - seen)
+    shout(`Bump! +${PRO_BUMP_PENALTY} s`)
+  }
+  run.data.bumps = sim.bumps
+}
+
+function timeTrial(hm: Heightmap, spec: DroneCourseSpec, assist: Assist): ActivitySpec {
+  const pro = assist === 'pro'
+  const course = droneCourse(spec, RING_RADIUS[assist])
+  const total = course.gates.length
+  return {
+    id: `drone-${spec.id}${pro ? '-pro' : ''}`,
+    name: `${spec.name}${pro ? ' (Pro)' : ''}`,
+    blurb: spec.blurb,
+    place: 'drone',
+    start: startSpot(spec.id),
+    scoring: 'time',
+    duration: 300,
+    controls: FLY_CONTROLS,
+    goal: spec.land ? `Fly through all ${total} rings, then land on the orange pad` : `Fly through all ${total} rings, fastest wins`,
+    rules: [
+      'The gold ring is next. Follow the line to it.',
+      'Leaves slow you down. Bumps wobble the drone' + (pro ? ' and add 2 seconds.' : '.'),
+      pro ? 'Pro: the drone keeps drifting when you let go.' : 'Easy: let go and the drone stops and hovers.',
+    ],
+    onStart: (run) => {
+      const sim = pilot.sim
+      if (!sim) return
+      const g = course.gates[0]
+      launchFromPad(sim, g.x, g.z)
+      droneRun.course = new CourseRun(course, hm)
+      droneRun.landing = false
+      showCourse(droneRun.course)
+      run.data.bumps = sim.bumps
+      run.data.warned = false
+      setStatus(`Ring 1 of ${total}`)
+    },
+    onTick: (run) => {
+      const sim = pilot.sim
+      const cr = droneRun.course
+      if (!sim || !cr) return
+      bumpPenalty(run, sim, assist)
+      if (!droneRun.landing) {
+        const e = cr.update(sim.prev, sim.pos)
+        if (e === 'gate') {
+          shout(`Ring ${cr.passed}/${total}`)
+          setStatus(`Ring ${cr.passed + 1} of ${total}`)
+          sfx.ding(0.5)
+        } else if (e === 'finish') {
+          if (spec.land) {
+            droneRun.landing = true
+            showCourse(null)
+            shout('All rings! Now land on the pad')
+            setStatus('Land on the orange pad')
+            sfx.ding(0.8)
+          } else finishActivity()
+        }
+        return
+      }
+      // Landing: settle on the pad to stop the clock.
+      if (!sim.grounded) { run.data.warned = false; return }
+      if (Math.hypot(sim.pos.x - PAD.x, sim.pos.z - PAD.z) <= PAD.radius) finishActivity()
+      else if (!run.data.warned) {
+        run.data.warned = true
+        shout('Lift off and land on the orange pad')
+      }
+    },
+    onEnd: () => land(pilot.sim),
+  }
+}
+
+/** Fixed balloon spots over the open hay field around the pad: [x, y above ground, z]. */
+export function balloonSpots(hm: Heightmap): [number, number, number][] {
+  const rand = mulberry32(77)
+  const out: [number, number, number][] = []
+  while (out.length < 20) {
+    const a = rand() * Math.PI * 2, d = 18 + rand() * 45
+    const x = PAD.x + Math.cos(a) * d, z = PAD.z + Math.sin(a) * d
+    if (out.some(([ox, , oz]) => Math.hypot(ox - x, oz - z) < 7)) continue
+    out.push([x, sampleHeight(hm, x, z) + 2 + rand() * 6, z])
+  }
+  return out
+}
+
+const BALLOON_COLOURS = ['#e04a6a', '#f0c86a', '#4aa3e0', '#7ac35a', '#c46ae0', '#f08a24']
+
+/**
+ * Fires one foam dart from the drone's nose along its heading, tipped up or
+ * down by `pitch` (radians, the camera's look). On Easy a shot within a few
+ * degrees of a balloon goes to it.
+ */
+export function fireDart(sim: DroneSim, pitch: number, assist: Assist) {
+  const fwd = aimDir(sim.yaw, pitch)
+  const origin = sim.pos.clone().addScaledVector(fwd, 0.4)
+  let dir = fwd
+  if (assist === 'easy') {
+    let best: { d: THREE.Vector3; angle: number } | null = null
+    for (const t of listTargets()) {
+      if (!t.up || t.kind !== 'balloon') continue
+      const to = new THREE.Vector3(t.x, t.y, t.z).sub(origin)
+      const dist = to.length()
+      // Aim a little high: the dart drops on the way.
+      const time = dist / DART.speed
+      to.y += 0.5 * DART.gravity * time * time
+      const angle = to.angleTo(fwd)
+      if (angle < THREE.MathUtils.degToRad(AIM_SNAP_DEG) && (!best || angle < best.angle)) best = { d: to.normalize(), angle }
+    }
+    if (best) dir = best.d
+  }
+  sfx.whoosh(0.25)
+  return launch({ kind: 'dart', pos: origin, vel: dir.multiplyScalar(DART.speed), gravity: DART.gravity, bounce: 0.3, life: 3 })
+}
+
+function balloonPop(hm: Heightmap, assist: Assist): ActivitySpec {
+  const pro = assist === 'pro'
+  let offs: (() => void)[] = []
+  return {
+    id: `drone-balloons${pro ? '-pro' : ''}`,
+    name: `Balloon Pop${pro ? ' (Pro)' : ''}`,
+    blurb: 'Pop the balloons over the hay field with foam darts',
+    place: 'drone',
+    start: startSpot('balloons'),
+    scoring: 'points',
+    units: 'points',
+    duration: 60,
+    controls: [...FLY_CONTROLS, SHOOT_CONTROL],
+    goal: 'Pop as many of the 20 balloons as you can in 60 seconds',
+    rules: ['Each balloon is 10 points.', 'Hold shoot for a dart every quarter second.', pro ? 'Pro: darts fly exactly where you aim.' : 'Easy: darts curve to a balloon near the crosshair.'],
+    onStart: (run) => {
+      const sim = pilot.sim
+      if (!sim) return
+      launchFromPad(sim, PAD.x + 30, PAD.z)
+      run.data.cool = 0
+      offs = balloonSpots(hm).map(([x, y, z], i) => registerTarget({
+        id: `drone-balloon-${i}`, kind: 'balloon', x, y, z, radius: 0.55, points: 10, colour: BALLOON_COLOURS[i % BALLOON_COLOURS.length],
+        onHit: (t: Target) => {
+          fx.pop(t.x, t.y, t.z, t.colour)
+          sfx.pop()
+          addPoints(t.points)
+        },
+      }))
+      setStatus('20 balloons left')
+    },
+    onTick: (run, dt) => {
+      const sim = pilot.sim
+      if (!sim) return
+      run.data.cool = Math.max(0, (run.data.cool as number) - dt)
+      if (droneShooting.held && (run.data.cool as number) === 0) {
+        fireDart(sim, droneShooting.pitch, assist)
+        run.data.cool = DART.every
+      }
+      const left = listTargets().filter((t) => t.kind === 'balloon' && t.up && t.id.startsWith('drone-balloon-')).length
+      setStatus(left ? `${left} balloon${left > 1 ? 's' : ''} left` : 'All popped!')
+      if (!left) finishActivity()
+    },
+    onEnd: () => {
+      offs.forEach((off) => off())
+      offs = []
+      droneShooting.held = false
+      land(pilot.sim)
+    },
+  }
+}
+
+
+/** The sign and the four drone games, re-registered under Pro ids when the sign switches to Pro. */
+export function registerDroneGames(hm: Heightmap): () => void {
+  let offs: (() => void)[] = []
+  const register = (assist: Assist) => {
+    offs.forEach((off) => off())
+    offs = [...DRONE_COURSES.map((c) => registerActivity(timeTrial(hm, c, assist))), registerActivity(balloonPop(hm, assist))]
+  }
+  register(droneAssist())
+  const unsub = useDroneAssist.subscribe((s, prev) => { if (s.level !== prev.level) register(s.level) })
+  const sign = registerDroneAssistSign()
+  return () => {
+    unsub()
+    sign()
+    offs.forEach((off) => off())
+  }
+}

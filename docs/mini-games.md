@@ -7,6 +7,10 @@ this page says what it gives you and what your game must bring. The trampoline g
 in the browser, and a stand-in controller in the e2e spec (`tests/e2e/rocks.spec.ts`) for aiming and
 throwing, since headless Chrome won't lock the pointer.
 
+Other examples: `src/games/drone/` is a game where you control something other than the
+character (a `pilot` state the player checks, like driving, and the game owns the camera), with
+Easy/Pro variants registered under separate ids so each keeps its own best.
+
 ## What every game gets for free
 
 You get these by calling `registerActivity` (`src/games/activities.ts`). Don't rebuild them.
@@ -68,3 +72,58 @@ You get these by calling `registerActivity` (`src/games/activities.ts`). Don't r
 - [ ] A finished run shows the results card and saves a best. A quit saves nothing.
 - [ ] `npx tsc -b`, `npm run lint`, `npm run check:games` and the game's e2e spec pass.
 - [ ] Play it once in the browser with test mode screenshots of the card, the strip and the end.
+- [ ] Dogfood it (below): a bot run, an adult run and a kid run, each with a clip.
+
+## Dogfooding: Claude plays it like a person
+
+A test proves the game works. Dogfooding asks whether it's fun and fair for the people who'll
+play it. `npm run dogfood` has Claude play each game start to finish on the stepped `?test` clock,
+pressing real keys, and records what happened:
+
+```bash
+npm run dogfood -- --game sky-stars --as kid --clip      # one game, one player, with a clip
+npm run dogfood -- --as bot,adult,kid --seeds 5          # every game, five runs each, for hit rates
+```
+
+It writes `dogfood-runs/<time>/` with `summary.md` (score, clean / tried tricks, wobbles, flops,
+top speed per run), and per run `log.txt` (every press and why, every landing), `run.json` and
+`clip.mp4` (30 fps, 960 wide, real speed, under 20 MB for a minute, with a panel bottom right showing the keys held and what Claude
+was going for). Run it on the Mac: Chrome uses the real GPU, so a 60 s game takes 2 to 3 minutes
+with a clip. The cloud has only software rendering, where it works but crawls.
+
+**Players** (`tests/dogfood/kit.ts`). `bot` has perfect timing and shows what the game allows.
+`adult` and `kid` show what a person will manage: they see the game late (`lagMs`), take a
+moment to act on anything new (`reactMs`), press with shaky timing (`jitterMs`) and sometimes
+fumble a press (`missRate`). The policy only gets what a player could see: position, speed, the
+HUD text, the targets. Runs repeat exactly for a seed.
+
+**What the kit needs from a game.** This is the access Claude needs to play well:
+
+1. The stepped clock (`?test`, `advanceTime`). Anything timed against the player (double taps,
+   callouts, self-closing cards) must use `gameNow()` / `gameTimeout()` from `src/debug/clock.ts`,
+   not `performance.now()` or `setTimeout`, or it runs on real time while the game is stepped.
+2. Keys, through the real input layer (`page.keyboard`), never by calling game functions.
+3. Everything the player can see on screen, in `render_game_to_text()`. The shared HUD (status line,
+   callout, clock, countdown, card) and start rings are already in `games.hud` and `games.starts`.
+   A game with its own things to look at adds them with `registerGameState`, as Sky stars does
+   for its stars (`skyStars`). Give positions and whether each is done, not the answer.
+4. A policy in `tests/dogfood/<game>.ts` that plays it from that state through a `Session`
+   (`press`, `move`, `seen`), and a case in `tools/dogfood.ts`. `trampoline.ts` is the example.
+
+A long game (a few minutes of flying or driving) crawls in the cloud's software renderer, one game
+second per minute or worse. Then also fly the same pilot headless against the game's own sim, as
+`tools/dogfood-drone.ts` does for the drone (`npm run dogfood:drone`): same players, every course
+and seed in under a minute, and keep the browser policy for clips on the Mac.
+
+**Play checklist.** Run bot, adult and kid, watch the clips, read the summary, and answer:
+
+- [ ] Can the bot win? If not, the game is broken or impossible, not hard.
+- [ ] Does the kid finish, score, and land something in the first 20 seconds?
+- [ ] Is the gap between bot, adult and kid what you meant? A kid at near zero means the timing
+      windows are too tight for them; a kid near the bot means there's no skill to learn.
+- [ ] Any unplanned results (tricks the policy didn't try, flops it didn't expect)? Those are
+      controls doing two jobs, and a person will hit them too.
+- [ ] Does the clip read? Callouts on screen long enough, the HUD clear, the camera keeping the
+      action in view.
+- [ ] Write what you found in the game's PR, with the summary table and a clip.
+

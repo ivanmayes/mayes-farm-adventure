@@ -132,6 +132,35 @@ throw, climb, carry, farm-work and aim clips for it (`npm run models:mannequin` 
 two Quaternius animation libraries). `npm run check:games` checks the layer headless;
 `tests/e2e/games.spec.ts` checks it in the browser.
 
+### Haw's drone
+
+A launch pad on the north hay field (95, -455) with four start rings around it: Hay Field Hop
+(north), Creek Tunnel (south), Bluff Line (west) and Balloon Pop (east). The sign at the pad's
+north-east corner switches Easy and Pro (separate bests). Starting a game hands you the drone; the
+character waits at the ring.
+
+| Keyboard | Controller | Drone |
+| --- | --- | --- |
+| W A S D | Left stick | fly forward, back, sideways |
+| Mouse | Right stick | turn, look up and down |
+| Space / E | A | up |
+| Q / C | B | down |
+| Shift | LT | boost |
+| F | Y | chase camera / nose camera |
+| Click | RT | shoot foam darts (Balloon Pop) |
+
+Easy stops and hovers when you let go and lands softly; Pro drifts and climbs on the throttle, and
+each bump adds 2 s. Leaves slow the drone, trunks, rocks, buildings and vehicles bump it, and it
+turns home past 650 m or stops at 120 m up. Flying through the woods, the trees between the camera
+and the drone turn see-through (`src/scene/seeThrough.ts`), the next ring shows through everything
+with a line to it, and the low legs of Creek Tunnel and Bluff Line have trunk-free corridors
+(`inFlightCorridor` in `src/games/drone/courses.ts`, used by `Trees.tsx`). `npm run check:drone`
+flies every course with an autopilot headless; `tests/e2e/drone.spec.ts` checks it in the browser.
+`npm run dogfood:drone` (`tools/dogfood-drone.ts`) flies every course as a bot, an adult and a kid
+headless, with keyboard-and-mouse limits, lag and shaky timing (`--assist pro`, `--seeds 5`), and
+writes a summary to `dogfood-runs/`. `npm run dogfood -- --game drone-hay` plays it in the browser
+with real keys and a clip (`tests/dogfood/drone.ts`; use the Mac, the cloud renderer crawls).
+
 ### Vehicles
 
 Three vehicles to drive: a four-wheeler in the yard by the house, and an old farm truck and a
@@ -220,9 +249,14 @@ Re-run them whenever the source data changes.
   water and grazing spots. They follow the contour, avoid woods, pass fences only
   at gates and merge where they meet. Mud rings the tanks, feed bin, gates, pond
   drinking spots and creek fords. Both are a 1 m texture over the property.
-- **Buildings, roads and ponds** are placed by hand in `src/world/layout.ts`
-  from the aerial photo, accurate to a few metres. Each building gets a
-  levelled pad at load (`src/world/pads.ts`). The building models are
+- **Buildings, roads and ponds** are placed by hand in `src/world/layout.ts`,
+  traced from a 0.4 m mosaic of satellite tiles (project files,
+  `farm-adventure/aerial-hi/`), accurate to a few metres. Each building gets a
+  levelled pad at load (`src/world/pads.ts`).
+- **Roads** are part of the ground (`src/world/roads.ts`): at load the terrain
+  is levelled across each road, then a 1 m distance texture tells the terrain
+  shader where to paint gravel, worn lanes and wheel ruts, with ragged edges.
+  Junctions blend because each texel keeps the nearest road of each kind. The building models are
   placeholders until we model the real ones from photos.
 - **Fences**: T-posts and barbed wire on the property line and the cross fences,
   with H-braced corners, pipe gates where tracks cross and cattle guards where

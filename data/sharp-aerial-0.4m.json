@@ -1,0 +1,1 @@
+{"res": 0.4, "x0": -740, "z0": -960, "width": 3600, "height": 4800, "note": "game coords: pixel (i,j) centre = (x0+(i+.5)*res, z0+(j+.5)*res); source Google Maps satellite z19 screenshots via Chrome"}

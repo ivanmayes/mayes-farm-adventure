@@ -7,6 +7,7 @@ import { treeSpots, type TreeSpot } from './Trees'
 import { NATURE_URL, WIND, applySeasonToPlants, extractModels, type ModelLods, type ModelPart } from './natureModels'
 import { lightingAt, useTime, type Season } from '../world/time'
 import { registerGameState } from '../debug/testHooks'
+import { patchSeeThrough } from './seeThrough'
 
 /**
  * Stylized forest from the Quaternius models, in three detail levels:
@@ -34,6 +35,9 @@ const SYCAMORE = 'Sycamore'
 export const TREE_MODELS = [...BROADLEAF, ...BARE, ...CONIFER, SYCAMORE]
 /** Models that drop their leaves in winter. */
 const DECIDUOUS = new Set([...BROADLEAF, SYCAMORE].map((n) => TREE_MODELS.indexOf(n)))
+const indices = (names: string[]) => new Set(names.map((n) => TREE_MODELS.indexOf(n)))
+/** Model indices by kind, for code that needs to know where the leaves are (the drone's crown index). */
+export const TREE_KINDS = { bare: indices(BARE), conifer: indices(CONIFER), deciduous: DECIDUOUS }
 
 /** World size multiplier per model family (the kit's trees are ~7 m tall; Ozark oaks and cedars run 10-15 m). */
 const familyScale = (name: string) => (name.startsWith('Pine') ? 1.6 : name.startsWith('Dead') ? 1.5 : 1.7)
@@ -327,6 +331,10 @@ export function Forest({ hm }: { hm: Heightmap }) {
       return m
     })
   }, [scene])
+  // The drone game cuts a see-through hole in the near and mid trees (seeThrough.ts).
+  useMemo(() => {
+    for (const m of models) for (const p of [...m.near, ...m.mid]) patchSeeThrough(p.material)
+  }, [models])
   const trees = useMemo(() => placeTrees(treeSpots(hm)), [hm])
   const season = useTime((s) => s.season)
   const atlas = useMemo(() => bakeAtlas(gl, models), [gl, models])
