@@ -39,7 +39,6 @@ export const animalState = {
   buckRequest: 0,
 }
 
-export const currentAnimal = () => (animalState.id ? ANIMALS[animalState.id] : null)
 
 /** Turn into an animal where you stand. Riding claims a herd animal: `ride` picks which one. */
 export function becomeAnimal(id: AnimalId, ride?: Rideable | null) {
@@ -103,7 +102,6 @@ export const rideKind = () => animalState.ride?.kind ?? (animalState.id === 'bul
 
 export const openPicker = () => useWorld.setState({ animalPicker: Math.max(0, ANIMAL_ORDER.indexOf(animalState.id ?? 'fox')) })
 export const closePicker = () => useWorld.setState({ animalPicker: null })
-export const pickerOpen = () => useWorld.getState().animalPicker !== null
 export function movePicker(step: number) {
   const i = useWorld.getState().animalPicker
   if (i === null) return

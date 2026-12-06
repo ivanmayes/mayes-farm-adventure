@@ -85,12 +85,13 @@ test('Eagle: flap to climb, glide down and land', async ({ page }) => {
   expect(p.animal?.wings?.flaps).toBeGreaterThanOrEqual(5)
   await page.screenshot({ path: 'test-results/animals-eagle.png' })
   // Dive (Shift): down fast, and touching down lands you, whatever the speed.
-  const high = p.aboveGround
+  // Measure height, not height above the ground: the eagle flies out over the valley, where the ground falls away.
+  const high = p.position[1]
   await page.keyboard.down('ShiftLeft')
   await advance(page, 1500)
   p = await player(page)
   // Diving or already down.
-  expect(p.aboveGround).toBeLessThan(high)
+  expect(p.position[1]).toBeLessThan(high - 2)
   for (let i = 0; i < 20 && p.flying; i++) {
     await advance(page, 1000)
     p = await player(page)
@@ -172,6 +173,11 @@ for (const [id, x, z, animal] of GAMES) {
     const s = await state(page)
     expect((s.games as { running: { id: string; phase: string } | null }).running?.id).toBe(id)
     expect((s.player as P).animal?.id).toBe(animal)
+    // A running game owns your body: F and B don't switch you out of it.
+    await page.keyboard.press('KeyF')
+    await page.keyboard.press('KeyB')
+    await advance(page, 200)
+    expect(((await state(page)).player as P).animal?.id).toBe(animal)
     await page.waitForTimeout(300)
     await page.screenshot({ path: `test-results/animals-game-${id}.png` })
     await page.keyboard.press('KeyR')

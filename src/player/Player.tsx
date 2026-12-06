@@ -23,6 +23,7 @@ import { nearestInteractable } from '../games/interact'
 import { emitGameEvent } from '../games/events'
 import { aimState, heldTool, updateAim } from '../games/aim'
 import { playerRequests } from '../games/playerApi'
+import { activeRun } from '../games/activities'
 import { ASSIST, canStartFlip, gradeLanding, landTrick, landingBounce, newAir, startFlip, startSeatDrop, stepTrick } from '../games/trampoline/tricks'
 import { assistLevel } from '../games/trampoline/assist'
 import { skyStars } from '../games/trampoline/skyStars'
@@ -198,6 +199,8 @@ export function Player({ hm }: { hm: Heightmap }) {
     camYaw: SPAWN[2],
     camPitch: -0.22,
     camDist: 4.5,
+    /** The camera distance you had as yourself, kept while you are an animal. */
+    humanCamDist: 4.5,
     camTarget: new THREE.Vector3(),
     camPos: new THREE.Vector3(),
     emote: '' as string,
@@ -341,6 +344,7 @@ export function Player({ hm }: { hm: Heightmap }) {
     const s = st.current
     const spec = ANIMALS[id]
     if (s.camFor !== id) {
+      if (!s.camFor) s.humanCamDist = s.camDist
       s.camFor = id
       s.camDist = spec.camDist
       // Changing on the spot: the animal faces the way you did (a mounted horse keeps its own way).
@@ -441,8 +445,11 @@ export function Player({ hm }: { hm: Heightmap }) {
 
     // ---- Animals: the picker (B / d-pad down) and turning back (F / pad Y) ----
     const picking = world().animalPicker !== null
+    // A running game owns your body: no switching until it ends (R quits it).
+    const game = activeRun()
+    const inGame = !!game && game.phase !== 'done'
     // D-pad down still means "down" while flying on a controller.
-    if (a.has('animalPicker') && !garage.driving && !(motor.flying && inp.gamepad)) {
+    if (a.has('animalPicker') && !inGame && !garage.driving && !(motor.flying && inp.gamepad)) {
       if (picking) closePicker()
       else openPicker()
     } else if (picking) {
@@ -461,7 +468,11 @@ export function Player({ hm }: { hm: Heightmap }) {
     if (picking) a.clear()
     if (animalState.id) {
       // F / pad Y: back to being you. A quick double jump (flapping, pouncing) never does.
-      if (a.has('toggleFly') && !a.has('doubleTap')) becomeHuman()
+      if (a.has('toggleFly') && !a.has('doubleTap') && !inGame) {
+        becomeHuman()
+        // Pad Y is also E: without this the same press climbs straight back on.
+        a.delete('interact')
+      }
       a.delete('toggleFly')
       // Q / pad B: sense.
       if (a.has('seatDrop')) {
@@ -474,7 +485,7 @@ export function Player({ hm }: { hm: Heightmap }) {
       // As an animal: a game's start ring first, otherwise E gets off a ridden animal.
       const it = nearestInteractable(motor.pos.x, motor.pos.z)
       if (it) it.item.use()
-      else if (animalState.ride) becomeHuman()
+      else if (animalState.ride && !inGame) becomeHuman()
       a.delete('interact')
     }
     if (!animalState.id && a.has('interact') && !garage.driving && !motor.flying) {
@@ -645,6 +656,12 @@ export function Player({ hm }: { hm: Heightmap }) {
       status = animalFrame(dt, asAnimal.id)
     } else {
       if (group.current) group.current.visible = true
+      // Back to you: the next animal runs its setup again (facing, camera) and the camera comes back in.
+      if (s.camFor) {
+        s.camFor = ''
+        s.camDist = s.humanCamDist
+        s.animalAir = false
+      }
       // ---- Animation ----
       const hv = Math.hypot(motor.actualVel.x, motor.actualVel.z)
       const moving = Math.hypot(mx, my) > 0.05

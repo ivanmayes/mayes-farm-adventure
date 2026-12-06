@@ -32,7 +32,7 @@ const { allProps } = await import('../src/games/props.ts')
 const { frameInput } = await import('../src/controls/frameInput.ts')
 const { RODEO } = await import('../src/games/animals/rodeo.ts')
 const { BARREL_RACE } = await import('../src/games/animals/barrelRace.ts')
-const { ridgeCourse } = await import('../src/games/animals/ridgeRings.ts')
+const { ridgeCourse, RIDGE_RINGS } = await import('../src/games/animals/ridgeRings.ts')
 const { placeById } = await import('../src/world/places.ts')
 type MotorInput = import('../src/player/motor.ts').MotorInput
 type Motor = InstanceType<typeof PlayerMotor>
@@ -146,7 +146,10 @@ go('mouse-hunt', den[0] + 4, den[1] + 4)
 check(animalState.id === 'fox', 'Mouse hunt turns you into the fox')
 const mice = allProps().filter((p) => p.kind === 'mouse')
 check(mice.length === 5, '5 mice hiding')
-emitGameEvent('animal:land', { id: 'fox', x: mice[0].x + 4, z: mice[0].z + 4 })
+// A patch of grass at least 3 m from every mouse (the layout is random each round).
+const grass = [4, 6, 8, 10, 12].flatMap((r) => [0, 1, 2, 3, 4, 5, 6, 7].map((k) => ({ x: mice[0].x + r * Math.cos(k), z: mice[0].z + r * Math.sin(k) })))
+  .find((g) => mice.every((mo) => Math.hypot(mo.x - g.x, mo.z - g.z) > 3))!
+emitGameEvent('animal:land', { id: 'fox', x: grass.x, z: grass.z })
 check(activityState().running?.score === 0, 'a pounce on empty grass catches nothing')
 emitGameEvent('animal:land', { id: 'fox', x: mice[0].x + 0.4, z: mice[0].z })
 check(activityState().running?.score === 1, 'a pounce on a mouse catches it')
@@ -194,7 +197,7 @@ check(activityState().lastResult?.name === 'Barrel race' && activityState().last
 
 // Ridge rings: every ring is in the open air, and flying the line through them finishes.
 const course = ridgeCourse(hm)
-check(course.gates.every((g) => (g.above ?? 0) >= 5), 'every ring is at least 5 m off the ground')
+check(RIDGE_RINGS.every(([x, z, y]) => y - sampleHeight(hm, x, z) >= 5), 'every ring is placed at least 5 m off the ground')
 const nest = placeById('eagle-nest')!.at
 go('ridge-rings', nest[0] + 4, nest[1] - 4)
 check(animalState.id === 'eagle', 'Ridge rings turns you into the eagle')

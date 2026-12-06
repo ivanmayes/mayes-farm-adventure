@@ -358,6 +358,17 @@ const PROP_MATS = {
 }
 
 /** One prop as a little group of shapes, standing on its bottom centre. */
+/** Prop shapes, shared by every prop so rebuilding the props allocates no GPU buffers. */
+const PROP_GEOS = {
+  barrel: new THREE.CylinderGeometry(0.42, 0.42, 0.9, 14),
+  band: new THREE.CylinderGeometry(0.43, 0.43, 0.08, 14),
+  bale: new THREE.CylinderGeometry(0.75, 0.75, 1.2, 16),
+  comb: [0, 1, 2, 3].map((i) => new THREE.SphereGeometry(0.28 - i * 0.05, 10, 8)),
+  branch: new THREE.CylinderGeometry(0.04, 0.04, 1.2, 6),
+  mouse: new THREE.SphereGeometry(0.07, 8, 6),
+  ear: new THREE.SphereGeometry(0.025, 6, 4),
+}
+
 function propMesh(p: Prop): THREE.Object3D {
   const g = new THREE.Group()
   const add = (geo: THREE.BufferGeometry, mat: THREE.Material, x = 0, y = 0, z = 0) => {
@@ -368,20 +379,20 @@ function propMesh(p: Prop): THREE.Object3D {
     return m
   }
   if (p.kind === 'barrel') {
-    add(new THREE.CylinderGeometry(0.42, 0.42, 0.9, 14), PROP_MATS.barrelRed, 0, 0.45)
-    add(new THREE.CylinderGeometry(0.43, 0.43, 0.08, 14), PROP_MATS.barrelBand, 0, 0.7)
-    add(new THREE.CylinderGeometry(0.43, 0.43, 0.08, 14), PROP_MATS.barrelBand, 0, 0.2)
+    add(PROP_GEOS.barrel, PROP_MATS.barrelRed, 0, 0.45)
+    add(PROP_GEOS.band, PROP_MATS.barrelBand, 0, 0.7)
+    add(PROP_GEOS.band, PROP_MATS.barrelBand, 0, 0.2)
   } else if (p.kind === 'bale') {
     // A round bale lying on its side, its flat ends facing along the ring.
-    const b = add(new THREE.CylinderGeometry(0.75, 0.75, 1.2, 16), PROP_MATS.bale, 0, 0.75)
+    const b = add(PROP_GEOS.bale, PROP_MATS.bale, 0, 0.75)
     b.rotation.z = Math.PI / 2
   } else if (p.kind === 'hive') {
     // A wild hive hanging under a branch: stacked rounded combs.
-    for (let i = 0; i < 4; i++) add(new THREE.SphereGeometry(0.28 - i * 0.05, 10, 8), i % 2 ? PROP_MATS.hiveDark : PROP_MATS.hive, 0, -i * 0.17, 0)
-    add(new THREE.CylinderGeometry(0.04, 0.04, 1.2, 6), PROP_MATS.hiveDark, 0, 0.6, 0).rotation.z = 0.2
+    for (let i = 0; i < 4; i++) add(PROP_GEOS.comb[i], i % 2 ? PROP_MATS.hiveDark : PROP_MATS.hive, 0, -i * 0.17, 0)
+    add(PROP_GEOS.branch, PROP_MATS.hiveDark, 0, 0.6, 0).rotation.z = 0.2
   } else {
-    add(new THREE.SphereGeometry(0.07, 8, 6), PROP_MATS.mouse, 0, 0.06).scale.set(1, 0.8, 1.5)
-    for (const s of [-1, 1]) add(new THREE.SphereGeometry(0.025, 6, 4), PROP_MATS.ear, s * 0.04, 0.12, 0.06)
+    add(PROP_GEOS.mouse, PROP_MATS.mouse, 0, 0.06).scale.set(1, 0.8, 1.5)
+    for (const s of [-1, 1]) add(PROP_GEOS.ear, PROP_MATS.ear, s * 0.04, 0.12, 0.06)
   }
   g.rotation.y = p.rot ?? 0
   return g
