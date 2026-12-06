@@ -21,6 +21,7 @@ import { allProps, propsVersion, type Prop } from './props'
 import { castAt, fishing, fishingState, tickFishing } from './fishing/fishing'
 import { FishingView } from './fishing/FishingView'
 import { pilot } from './drone/pilot'
+import { RaceView } from './race/RaceView'
 
 function hudOnScreen() {
   const h = useActivityHud.getState()
@@ -120,6 +121,7 @@ export function Games({ hm }: { hm: Heightmap }) {
       <CourseView hm={hm} />
       <Props />
       <FishingView hm={hm} />
+      <RaceView hm={hm} />
     </>
   )
 }

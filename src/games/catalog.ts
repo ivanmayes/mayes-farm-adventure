@@ -22,9 +22,10 @@ import { registerFishing } from './fishing/derby'
 import { initMole } from './mole/mole'
 import { registerWormHunt } from './mole/wormHunt'
 import { registerWhack } from './whack/whack'
+import { registerRaces } from './race/race'
 
 export function registerCatalog(hm: Heightmap): () => void {
   const offs = [registerFlipChallenge(hm), registerAssistSign(), registerTrickStreak(), registerSkyStars(hm), registerCopyMe(),
-    registerMouseHunt(hm), registerBarrelRace(hm), registerRodeo(hm), registerRidgeRings(hm), registerHoneyHunt(hm), registerDroneGames(hm), registerSwing(hm), registerRockGames(hm), registerHayBaleRange(hm), initMole(hm), registerWormHunt(hm), registerWhack(hm), registerFishing(hm)]
+    registerMouseHunt(hm), registerBarrelRace(hm), registerRodeo(hm), registerRidgeRings(hm), registerHoneyHunt(hm), registerDroneGames(hm), registerSwing(hm), registerRockGames(hm), registerHayBaleRange(hm), initMole(hm), registerWormHunt(hm), registerWhack(hm), registerFishing(hm), registerRaces(hm)]
   return () => offs.forEach((off) => off())
 }

@@ -39,6 +39,7 @@
     "dogfood:range": "node tools/run-in-vite.mjs tools/dogfood-range.ts",
     "dogfood:rocks": "node tools/run-in-vite.mjs tools/dogfood-rocks.ts",
     "check:mole": "node tools/run-in-vite.mjs tools/check-mole.ts",
+    "check:race": "node tools/run-in-vite.mjs tools/check-race.ts",
     "dogfood:animals": "node tools/run-in-vite.mjs tools/dogfood-animals.ts",
     "check:whack": "node tools/run-in-vite.mjs tools/check-whack.ts"
   },
