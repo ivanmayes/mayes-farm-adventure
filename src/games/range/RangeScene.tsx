@@ -9,7 +9,7 @@ import { getTarget } from '../targets'
 import { balloonId, MARKS_KEPT, rangeSession, rangeState, switchRangeTool, TIN_ID } from './range'
 import { rangeSpots, BOARD_BALE_BACK } from './spots'
 import { useHelper } from './helper'
-import { HELPERS, LAYOUT, TIN } from './rules'
+import { BOARD, HELPERS, LAYOUT, TIN } from './rules'
 
 /**
  * The Hay Bale Range's props, in the farm's chunky flat-shaded style: a bale
@@ -170,6 +170,13 @@ export function RangeScene({ hm }: { hm: Heightmap }) {
     g.position.set(spots.windSock.x, spots.windSock.y + 2.9, spots.windSock.z)
     return g
   }, [spots])
+  // A grey veil over a bullseye while it rests after scoring (BOARD_REST), fading as it gets ready.
+  const veils = useMemo(() => spots.boards.map((b) => {
+    const v = new THREE.Mesh(new THREE.CircleGeometry(BOARD.radius * 1.02, 32), new THREE.MeshBasicMaterial({ color: '#6b6b6b', transparent: true, opacity: 0.55, depthWrite: false }))
+    v.position.set(b.x, b.y, b.z + 0.02)
+    v.visible = false
+    return v
+  }), [spots])
   const marks = useMemo(() => Array.from({ length: spots.boards.length * MARKS_KEPT }, () => {
     const m = new THREE.Mesh(new THREE.CircleGeometry(0.03, 10), mat.mark)
     m.visible = false
@@ -208,6 +215,12 @@ export function RangeScene({ hm }: { hm: Heightmap }) {
     sock.rotation.z = -(1 - k) * 1.2 + Math.sin(swayT.current * 2.3) * 0.05 * k
     sock.scale.set(0.6 + 0.4 * k, 1, 1)
 
+    spots.boards.forEach((b, i) => {
+      const rest = s?.boardRest[`range:board:${b.id}`] ?? 0
+      veils[i].visible = rest > 0
+      ;(veils[i].material as THREE.MeshBasicMaterial).opacity = 0.55 * Math.min(1, rest / 0.6)
+    })
+
     let m = 0
     if (s) {
       for (const b of spots.boards) {
@@ -230,6 +243,7 @@ export function RangeScene({ hm }: { hm: Heightmap }) {
       <primitive object={sock} />
       {strings.map((l, i) => <primitive key={i} object={l} />)}
       {marks.map((mk, i) => <primitive key={`m${i}`} object={mk} />)}
+      {veils.map((v, i) => <primitive key={`v${i}`} object={v} />)}
     </>
   )
 }

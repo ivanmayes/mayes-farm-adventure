@@ -14,6 +14,10 @@ export const ROUND_SECONDS = 60
 
 export const CAN = { radius: 0.09, height: 0.24 }
 export const BOARD = { radius: 0.55, centreY: 0.95 }
+/** A bullseye pays out once, then rests this long (seconds) before it scores again. */
+export const BOARD_REST = 3
+/** The foam blaster holds this many darts and reloads by itself when it runs dry (seconds). */
+export const BLASTER = { magazine: 6, reload: 1.5 }
 export const BALLOON = { radius: 0.22 }
 export const TIN = { radius: 0.25 }
 
@@ -85,10 +89,10 @@ export class Streak {
 
 export interface Ribbon { name: string; at: number; colour: string }
 export const RIBBONS: Ribbon[] = [
-  { name: 'White ribbon', at: 150, colour: '#efeae0' },
-  { name: 'Red ribbon', at: 300, colour: '#c0392b' },
-  { name: 'Blue ribbon', at: 450, colour: '#2e6fd0' },
-  { name: 'Grand Champion', at: 650, colour: '#7d3c98' },
+  { name: 'White ribbon', at: 300, colour: '#efeae0' },
+  { name: 'Red ribbon', at: 800, colour: '#c0392b' },
+  { name: 'Blue ribbon', at: 1500, colour: '#2e6fd0' },
+  { name: 'Grand Champion', at: 2500, colour: '#7d3c98' },
 ]
 export function ribbonFor(score: number): Ribbon | null {
   let best: Ribbon | null = null

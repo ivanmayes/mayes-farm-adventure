@@ -23,12 +23,12 @@ check(mults.join(',') === '1,1,1,1,2,2', `streak doubles from the 5th hit (${mul
 s.miss()
 check(s.count === 0 && s.multiplier === 1, 'a miss resets the streak')
 
-check(ribbonFor(149) === null, '149 points: no ribbon yet')
-check(ribbonFor(150)?.name === 'White ribbon', '150 points: white ribbon')
-check(ribbonFor(460)?.name === 'Blue ribbon', '460 points: blue ribbon')
-check(ribbonFor(700)?.name === 'Grand Champion', '700 points: Grand Champion')
-const nr = nextRibbon(320)
-check(nr?.name === 'Blue ribbon' && nr.need === 130, `320 points: blue is next, 130 to go (${JSON.stringify(nr)})`)
+check(ribbonFor(299) === null, '299 points: no ribbon yet')
+check(ribbonFor(300)?.name === 'White ribbon', '300 points: white ribbon')
+check(ribbonFor(1600)?.name === 'Blue ribbon', '1600 points: blue ribbon')
+check(ribbonFor(2600)?.name === 'Grand Champion', '2600 points: Grand Champion')
+const nr = nextRibbon(900)
+check(nr?.name === 'Blue ribbon' && nr.need === 600, `900 points: blue is next, 600 to go (${JSON.stringify(nr)})`)
 check(nextRibbon(RIBBONS[RIBBONS.length - 1].at) === null, 'nothing after Grand Champion')
 
 const allUp = () => PYRAMID.map(() => true)
@@ -62,7 +62,7 @@ const mem = new Map<string, string>()
 const { startActivity, tickActivities, activityState, quitActivity, useActivityHud } = await import('../src/games/activities.ts')
 const { initProjectiles, tickProjectiles, launch, liveProjectiles } = await import('../src/games/projectiles.ts')
 const { tickTargets, getTarget, listTargets } = await import('../src/games/targets.ts')
-const { aimState } = await import('../src/games/aim.ts')
+const { aimState, updateAim } = await import('../src/games/aim.ts')
 const { nearestInteractable } = await import('../src/games/interact.ts')
 const { registerCatalog } = await import('../src/games/catalog.ts')
 const { RANGE_ID, rangeState, switchRangeTool } = await import('../src/games/range/range.ts')
@@ -143,6 +143,15 @@ shootAt(bl.x, bl.y, bl.z)
 tick(1.5)
 const gained = activityState().running!.score - before
 check(gained === 50 && rangeState()!.marks.L === 1 && getTarget('range:board:L')!.up, `dead centre on the left board: +${gained}, one mark, still standing`)
+// Straight back at it: the board rests for 3 s after paying out, so spamming it scores nothing.
+const restBefore = { score: activityState().running!.score, streak: rangeState()!.streak, hits: rangeState()!.hits }
+shootAt(bl.x, bl.y, bl.z)
+tick(1)
+check(activityState().running!.score === restBefore.score && rangeState()!.streak === restBefore.streak && rangeState()!.hits === restBefore.hits && rangeState()!.marks.L === 2,
+  'a second shot into a resting board sticks but scores nothing and leaves the streak alone')
+check(rangeState()!.resting.includes('range:board:L'), 'the left board is resting')
+tick(2.2)
+check(rangeState()!.resting.length === 0, '...and ready again 3 s after it scored')
 
 // Clearing the last two cans: +50 Pyramid, and a fresh pyramid 1.5 s later.
 const beforePyramid = activityState().running!.score
@@ -187,6 +196,12 @@ tick(0.8)
 check(!getTarget('range:balloon:0')!.up, 'a dart pops a balloon')
 tick(3)
 check(getTarget('range:balloon:0')!.up, '...and a new one is up 2.5 s later')
+// The blaster holds 6 darts, then reloads by itself.
+const down = new THREE.Vector3(-0.3, -0.4, -1).normalize()
+for (let i = 0; i < 8; i++) { updateAim(0.35, { aim: true, fireHeld: false, firePressed: true }, hand, down); tick(0.35) }
+check(aimState.tool!.ammo === 0 && rangeState()!.darts === 0, `six darts and it's empty (${aimState.tool!.ammo})`)
+tick(1.6)
+check(aimState.tool!.ammo === 6 && rangeState()!.darts === 6, `reloaded after 1.5 s (${aimState.tool!.ammo})`)
 
 // Round 2.
 tick(ROUND_SECONDS - activityState().running!.elapsed + 0.5)

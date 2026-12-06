@@ -14,7 +14,7 @@ import * as THREE from 'three'
 import type { Heightmap } from '../../terrain/heightmap'
 import { registerActivity, addPoints, setStatus, shout, type GameControl, type Run } from '../activities'
 import { registerTarget, getTarget, hitTarget, resetTarget, type Target } from '../targets'
-import { equipTool, type Tool } from '../aim'
+import { aimState, equipTool, type Tool } from '../aim'
 import { slingshot, blaster } from '../tools'
 import { liveProjectiles, removeProjectile, type Projectile, type ProjectileEvent } from '../projectiles'
 import { fx } from '../fx'
@@ -22,7 +22,7 @@ import { sfx } from '../../audio/sfx'
 import { helperLevel, registerHelperSign } from './helper'
 import { rangeSpots, type RangeSpots } from './spots'
 import {
-  BALLOON, BOARD, CAN, HELPERS, LAYOUT, POINTS, PYRAMID, ROUND_SECONDS, TIN,
+  BALLOON, BLASTER, BOARD, BOARD_REST, CAN, HELPERS, LAYOUT, POINTS, PYRAMID, ROUND_SECONDS, TIN,
   Streak, fallsWith, nextRibbon, ribbonFor, ringPoints, type HelperLevel,
 } from './rules'
 
@@ -54,6 +54,10 @@ export class RangeSession {
   restock = 0
   balloonTimers: number[]
   tinHidden = 0
+  /** Seconds until each bullseye scores again. */
+  boardRest: Record<string, number> = {}
+  darts = BLASTER.magazine
+  reload = 0
   /** Hit marks on each bullseye, in the board's plane: x right, y up from the centre. */
   marks: Record<string, { x: number; y: number }[]> = {}
   /** Shots already counted as a hit or a miss. */
@@ -125,8 +129,12 @@ function onTargetHit(s: RangeSession, t: Target, point: THREE.Vector3, p: Projec
     const k0 = Math.abs(p.vel.z) > 1e-3 ? (t.z - point.z) / p.vel.z : 0
     const dx = point.x + p.vel.x * k0 - t.x, dy = point.y + p.vel.y * k0 - t.y
     const d = Math.hypot(dx, dy)
-    const pts = ringPoints(d)
-    score(s, pts, pts === 50 ? 'Bullseye!' : '')
+    if ((s.boardRest[t.id] ?? 0) > 0) shout('That board is resting')
+    else {
+      const pts = ringPoints(d)
+      score(s, pts, pts === 50 ? 'Bullseye!' : '')
+      s.boardRest[t.id] = BOARD_REST
+    }
     const k = d > BOARD.radius ? BOARD.radius / d : 1
     const marks = s.marks[board]
     marks.push({ x: dx * k, y: dy * k })
@@ -151,7 +159,9 @@ function onTargetHit(s: RangeSession, t: Target, point: THREE.Vector3, p: Projec
 function onShot(s: RangeSession, e: ProjectileEvent, p: Projectile) {
   if (s !== session) return
   if (e.type === 'target') {
-    if (!s.resolved.has(p.id)) { s.resolved.add(p.id); s.streak.hit(); s.hits++ }
+    // A shot into a resting bullseye sticks but neither scores nor counts for the streak.
+    const resting = e.target.id.startsWith('range:board:') && (s.boardRest[e.target.id] ?? 0) > 0
+    if (!s.resolved.has(p.id)) { s.resolved.add(p.id); if (!resting) { s.streak.hit(); s.hits++ } }
     onTargetHit(s, e.target, e.point, p)
   } else if (e.type === 'ground' || e.type === 'solid' || e.type === 'rest' || e.type === 'gone' || (e.type === 'water' && !e.skipped)) {
     if (!s.resolved.has(p.id)) { s.resolved.add(p.id); s.streak.miss(); s.misses++ }
@@ -163,7 +173,7 @@ function makeTool(s: RangeSession): Tool {
   const onEvent = (e: ProjectileEvent, p: Projectile) => onShot(s, e, p)
   return s.tool === 'slingshot'
     ? { ...slingshot(onEvent), minSpeed: 14, speed: 34, chargeTime: 0.8, arc: true, arcLength }
-    : { ...blaster(onEvent), arc: s.level === 'little', arcLength }
+    : { ...blaster(onEvent), arc: s.level === 'little', arcLength, ammo: s.darts }
 }
 
 /** Q / pad B at the line: swap slingshot and blaster. */
@@ -231,6 +241,13 @@ function onTick(run: Run, dt: number) {
       if (t.y > floatY + 1.6) t.y = floatY - 0.3
     }
   })
+  for (const id in s.boardRest) s.boardRest[id] = Math.max(0, s.boardRest[id] - dt)
+  const held = aimState.tool
+  if (s.tool === 'blaster' && held?.ammo !== undefined) {
+    s.darts = held.ammo
+    if (s.darts === 0 && s.reload <= 0) { s.reload = BLASTER.reload; shout('Reloading…') }
+    if (s.reload > 0 && (s.reload -= dt) <= 0) { s.reload = 0; s.darts = held.ammo = BLASTER.magazine; sfx.pickup() }
+  }
   const tin = getTarget(TIN_ID)
   if (tin && s.round === 2) {
     tin.x = s.spots.line.centre.x + Math.sin((run.elapsed - ROUND_SECONDS) * LAYOUT.line.speed) * LAYOUT.line.travel
@@ -249,7 +266,8 @@ function statusLine(s: RangeSession, score: number) {
   const next = nextRibbon(score)
   const streak = s.streak.count >= 2 ? ` · streak ${s.streak.count}${s.streak.multiplier > 1 ? ' ×2' : ''}` : ''
   const ribbon = next ? `${next.need} to ${next.name.toLowerCase()}` : 'Grand Champion!'
-  return `Round ${s.round} · ${ribbon}${streak}`
+  const darts = s.tool === 'blaster' ? (s.reload > 0 ? ' · reloading' : ` · darts ${s.darts}`) : ''
+  return `Round ${s.round} · ${ribbon}${streak}${darts}`
 }
 
 function onEnd(run: Run) {
@@ -275,7 +293,8 @@ export function registerHayBaleRange(hm: Heightmap): () => void {
     goal: 'Score as many points as you can in two minutes.',
     rules: [
       'Cans 10, the gold can 30. Cans on top fall too.',
-      'Bullseye: 50 in the middle. Balloons 20.',
+      'Bullseye: 50 in the middle, once every 3 seconds per board. Balloons 20.',
+      'The blaster holds 6 darts, then reloads.',
       'Five hits in a row and every point counts double.',
       'After one minute things start moving.',
     ],
@@ -299,6 +318,6 @@ export function rangeState() {
   return s ? {
     round: s.round, tool: s.tool, level: s.level, wind: s.wind, streak: s.streak.count,
     cansUp: s.cansUp.filter(Boolean).length, hits: s.hits, misses: s.misses,
-    tinUp: getTarget(TIN_ID)?.up ?? false, marks: Object.fromEntries(Object.entries(s.marks).map(([k, v]) => [k, v.length])),
+    tinUp: getTarget(TIN_ID)?.up ?? false, darts: s.darts, resting: Object.keys(s.boardRest).filter((id) => s.boardRest[id] > 0), marks: Object.fromEntries(Object.entries(s.marks).map(([k, v]) => [k, v.length])),
   } : null
 }
