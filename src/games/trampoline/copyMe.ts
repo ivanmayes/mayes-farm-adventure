@@ -14,7 +14,7 @@ import { BOUNCE_CONTROLS } from './controls'
 
 export const WORD = 'TRAMP'
 /** Rounds to win (the list is this many tricks long plus one by then). */
-export const WIN_ROUNDS = 10
+export const WIN_ROUNDS = 8
 
 /** Tricks the game asks for, by who's bouncing. */
 export const COPY_POOL: Record<AssistLevel, string[]> = {
@@ -42,7 +42,7 @@ export function registerCopyMe(pick: (pool: string[]) => string = (p) => p[Math.
   return registerActivity({
     id: 'copy-me',
     name: 'Copy me',
-    blurb: 'Land the tricks in order. Each round adds one. Ten rounds wins; spell TRAMP and you are out.',
+    blurb: 'Land the tricks in order. Each round adds one. Eight rounds wins; spell TRAMP and you are out.',
     goal: `Get through ${WIN_ROUNDS} rounds. Each letter you never got is 2 bonus points.`,
     rules: [
       'Land the tricks shown under the score, in order.',
