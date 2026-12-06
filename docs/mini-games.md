@@ -80,7 +80,7 @@ npm run dogfood -- --as bot,adult,kid --seeds 5          # every game, five runs
 
 It writes `dogfood-runs/<time>/` with `summary.md` (score, clean / tried tricks, wobbles, flops,
 top speed per run), and per run `log.txt` (every press and why, every landing), `run.json` and
-`clip.mp4` (30 fps, real speed, with a panel bottom right showing the keys held and what Claude
+`clip.mp4` (30 fps, 960 wide, real speed, under 20 MB for a minute, with a panel bottom right showing the keys held and what Claude
 was going for). Run it on the Mac: Chrome uses the real GPU, so a 60 s game takes 2 to 3 minutes
 with a clip. The cloud has only software rendering, where it works but crawls.
 

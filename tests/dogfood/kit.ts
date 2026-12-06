@@ -258,7 +258,7 @@ export class Session {
     const out = join(this.clip.dir, 'clip.mp4')
     try {
       execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-framerate', String(this.clip.fps ?? 30), '-i', join(this.clip.dir, 'frames', '%06d.jpg'),
-        '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '26', '-movflags', '+faststart', out])
+        '-vf', 'scale=960:-2', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '30', '-movflags', '+faststart', out])
       rmSync(join(this.clip.dir, 'frames'), { recursive: true, force: true })
       return out
     } catch (e) {
