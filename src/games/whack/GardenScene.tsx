@@ -9,7 +9,7 @@ import { fx, juice } from '../fx'
 import { playerRequests } from '../playerApi'
 import { buildMole, animateMole, isMoleFur, useMoleModel } from '../mole/moleModel'
 import { whack, whackState } from './whack'
-import { BED, CARROTS, HOLES, SLAM, START, SWING, holeAt, type HoleState, type WhackSession } from './rules'
+import { BED, CARROTS, HOLES, LATE, SLAM, START, SWING, holeAt, type HoleState, type WhackSession } from './rules'
 import { feel, type FeelEvent } from './feel'
 
 /**
@@ -341,7 +341,7 @@ export function GardenScene({ hm }: { hm: Heightmap }) {
         const gold = e.moleKind === 'gold'
         juice.clods(c.x, y + 0.2, c.z, gold ? 14 : 9, '#7a5232', 2)
         juice.ring(c.x, y, c.z, gold ? 1.4 : 0.9, gold ? '#ffd23f' : '#fff3c4')
-        const sub = s && s.big > 0 ? 'big mallet x2' : e.combo >= 3 ? `${e.combo} in a row!` : ''
+        const sub = s && s.big > 0 ? 'Frenzy x2' : e.combo >= 3 ? `${e.combo} in a row!` : ''
         juice.popup(c.x, y + 1.4, c.z, `+${e.points}`, sub, gold ? '#ffd23f' : e.moleKind === 'hat' ? '#ffcf2e' : '#ffffff')
       }
     }
@@ -383,7 +383,7 @@ export function GardenScene({ hm }: { hm: Heightmap }) {
       r.base.visible = out > 0.001
       if (!r.base.visible || !h) return
       if (frozen && h.phase === 'bonk') return // hit-stop: hold the squash
-      const leaving = h.phase === 'up' && h.kind !== 'cat' && h.up - h.t < 0.45
+      const leaving = h.phase === 'up' && h.kind !== 'cat' && h.up - h.t < LATE
       // Look at the player; a mole about to leave glances back at the carrots.
       const wantAt = leaving ? { x: BED.x, z: BED.z + 6 } : p
       if (wantAt) {

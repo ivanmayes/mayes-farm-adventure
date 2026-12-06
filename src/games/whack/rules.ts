@@ -64,7 +64,7 @@ export const LEVEL_ORDER: LevelId[] = ['little', 'guard', 'storm']
 export const LEVELS: Record<LevelId, Level> = {
   little: { name: 'Little farmer', up: [3.2, 2.0], max: [1, 2], gap: [1.2, 0.7], steal: false, cat: 0, hat: 0, gold: 0.08, peek: 0, assist: 2.7, reach: 2.6, stars: [150, 300, 500] },
   guard: { name: 'Garden guard', up: [2.6, 1.3], max: [1, 3], gap: [1.0, 0.45], steal: true, cat: 0.08, hat: 0.12, gold: 0.06, peek: 0, assist: 2.2, reach: 1.6, stars: [150, 350, 550] },
-  storm: { name: 'Mole storm', up: [1.6, 0.65], max: [2, 4], gap: [0.6, 0.2], steal: true, cat: 0.14, hat: 0.18, gold: 0.05, peek: 0.25, assist: 0, reach: 1.5, stars: [200, 450, 700] },
+  storm: { name: 'Mole storm', up: [1.6, 0.65], max: [2, 4], gap: [0.6, 0.2], steal: true, cat: 0.14, hat: 0.18, gold: 0.05, peek: 0.25, assist: 0, reach: 1.5, stars: [200, 450, 650] },
 }
 
 export const POINTS = { mole: 10, hat: 20, gold: 50, cat: -20, carrot: 15 }
@@ -73,10 +73,12 @@ export const GOLD_UP = 0.9
 export const SWING = { time: 0.4, hitAt: 0.16, cone: 1.15 }
 /** On a mound, a slam reaches the four mounds next to it (2.4 m away). */
 export const SLAM = { radius: 2.6, cooldown: 3 }
-export const BIG = { streak: 5, seconds: 6, reach: 1.35, cone: 1.4 }
+export const BIG = { streak: 5, seconds: 5, reach: 1.35, cone: 1.4 }
 /** Mole timings, seconds: dust before it shows, rising, diving, bonked, peeking. */
 export const T = { pre: 0.3, rise: 0.16, dive: 0.22, bonk: 0.55, peek: 0.45, wait: 0.3 }
 export const CAT_DIZZY = 0.9
+/** A bonk this close to a mole leaving (seconds) saved a carrot: "Saved it!". The scene shows it glancing at the carrots. */
+export const LATE = 0.45
 
 export type MolePhase = 'empty' | 'peek' | 'wait' | 'pre' | 'rise' | 'up' | 'dive' | 'bonk'
 export interface HoleState {
@@ -97,7 +99,7 @@ export interface HoleState {
 export interface WhackPlayer { x: number; z: number; /** heading, radians, 0 = +z */ facing: number; air: boolean }
 export type WhackEvent =
   | { kind: 'dust' | 'pop' | 'peek' | 'escape' | 'clank' | 'cat' | 'gone'; hole: number }
-  | { kind: 'bonk'; hole: number; points: number; moleKind: MoleKind }
+  | { kind: 'bonk'; hole: number; points: number; moleKind: MoleKind; /** It was about to leave with a carrot. */ late: boolean }
   | { kind: 'steal'; hole: number; carrot: number }
   | { kind: 'big' | 'bigOver' | 'whiff' | 'slam' | 'swing' }
 
@@ -171,7 +173,7 @@ export class WhackSession {
     return true
   }
 
-  /** Points for a bonk, doubled with the big mallet. */
+  /** Points for a bonk, doubled in a Frenzy (the big mallet). */
   private bonk(i: number) {
     const h = this.holes[i]
     if (h.kind === 'cat') {
@@ -189,13 +191,14 @@ export class WhackSession {
       this.events.push({ kind: 'clank', hole: i })
       return
     }
+    const late = this.level.steal && h.phase === 'up' && h.up - h.t < LATE && this.carrots.includes(true)
     const pts = POINTS[h.kind] * (this.big > 0 ? 2 : 1)
     this.score += pts
     this.bonks++
     this.combo++
     this.bestCombo = Math.max(this.bestCombo, this.combo)
     h.phase = 'bonk'; h.t = 0
-    this.events.push({ kind: 'bonk', hole: i, points: pts, moleKind: h.kind })
+    this.events.push({ kind: 'bonk', hole: i, points: pts, moleKind: h.kind, late })
     if (this.combo % BIG.streak === 0) {
       this.big = BIG.seconds
       this.events.push({ kind: 'big' })

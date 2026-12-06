@@ -131,7 +131,7 @@ function dom() {
 .juice-flash,.juice-tint{position:fixed;inset:0;pointer-events:none;z-index:40;opacity:0}
 .juice-flash{transition:opacity 260ms ease-out}
 .juice-tint{transition:opacity 400ms ease;mix-blend-mode:soft-light}
-.juice-praise{position:fixed;left:50%;top:30%;transform:translate(-50%,-50%);pointer-events:none;z-index:41;
+.juice-praise{position:fixed;left:50%;top:38%;transform:translate(-50%,-50%);pointer-events:none;z-index:41;
   font:900 64px/1 Nunito,system-ui,sans-serif;color:#fff6d8;-webkit-text-stroke:7px #3a2412;paint-order:stroke fill;
   text-shadow:0 6px 0 rgba(58,36,18,.35);white-space:nowrap}
 .juice-praise.go{animation:juice-praise 900ms cubic-bezier(.2,1.4,.4,1) both}
