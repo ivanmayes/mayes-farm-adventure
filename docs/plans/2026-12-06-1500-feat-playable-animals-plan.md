@@ -47,7 +47,7 @@ Source: the approved pitch (https://claude.ai/artifact/SBh8rqH71c3HaQeWcAzFW7) a
 - KTD5. While an animal: `seatDrop` (Q / pad B) means sense, `toggleFly` (F / pad Y) means back to human, `toggleCrouch` (C / pad X) means the low verb, `jump` the jump verb. While an animal, drop `toggleFly` from the frame whenever `doubleTap` is present (fast flapping must not turn the eagle back), and delete `toggleFly` after it turns you back so the human does not also start flying.
 - KTD6. Models: the CC0 Fox.glb and Wolf.glb (Quaternius pack, GitHub mirror) are downloaded to an untracked folder; `scripts/build-animals.ts` accepts .glb input and an `--only` filter so the existing animal files are not rebuilt, and gains Fox. A new `scripts/build-bear.ts` reshapes the CC0 Wolf (per-vertex scale by dominant joint: thicker torso and legs, short tail, round ears, short snout) and recolours it brown, keeping the Wolf clips. Eagle is a code-built rigid-part model with flap/glide/dive poses; snake is a code-built tube that follows the head's trail.
 - KTD7. Horse jump and bull buck are procedural (root motion + body pitch), because the in-game clips are trimmed.
-- KTD8. Games use `registerActivity` per `docs/mini-games.md`, with `onStart` calling `becomeAnimal(id)` and `onEnd` leaving you as that animal (you turn back with Y/F).
+- KTD8. Games use `registerActivity` per `docs/mini-games.md`, with `onStart` calling `becomeAnimal(id)` and `onEnd` turning you back into yourself (Ivan, 2026-12-06; was: leave you as the animal).
 
 ### High-Level Technical Design
 

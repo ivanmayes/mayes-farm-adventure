@@ -117,6 +117,8 @@ export function registerRodeo(hm: Heightmap): () => void {
       }
     },
     onEnd: () => {
+      // The game is over: back to being you.
+      becomeHuman()
       setStatus('')
     },
   })

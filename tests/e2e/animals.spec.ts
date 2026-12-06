@@ -68,6 +68,25 @@ test('B opens the picker, 1 is the fox, F turns you back without flying', async 
   expect(p.animal).toBeNull()
   expect(p.flying).toBe(false)
   await expect(page.locator('.minigame-keys')).toHaveCount(0)
+
+  // The strip's buttons work too: "animals" opens the picker, "be you again" turns you back.
+  await page.keyboard.press('KeyB')
+  await advance(page, 100)
+  await page.keyboard.press('Digit1')
+  await advance(page, 200)
+  await page.getByRole('button', { name: /be you again/i }).click()
+  await advance(page, 200)
+  expect((await player(page)).animal).toBeNull()
+  await page.keyboard.press('KeyB')
+  await advance(page, 100)
+  await page.keyboard.press('Digit2')
+  await advance(page, 200)
+  await page.getByRole('button', { name: /animals/i }).click()
+  await advance(page, 100)
+  await expect(picker).toBeVisible()
+  await page.keyboard.press('Digit7')
+  await advance(page, 200)
+  expect((await player(page)).animal).toBeNull()
 })
 
 test('Eagle: flap to climb, glide down and land', async ({ page }) => {
@@ -183,5 +202,7 @@ for (const [id, x, z, animal] of GAMES) {
     await page.keyboard.press('KeyR')
     await advance(page, 300)
     expect(((await state(page)).games as { running: unknown }).running).toBeNull()
+    // Quitting is the game ending: you're you again.
+    expect(((await state(page)).player as P).animal).toBeNull()
   })
 }

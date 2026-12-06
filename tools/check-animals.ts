@@ -155,6 +155,7 @@ emitGameEvent('animal:land', { id: 'fox', x: mice[0].x + 0.4, z: mice[0].z })
 check(activityState().running?.score === 1, 'a pounce on a mouse catches it')
 tick(91)
 check(activityState().lastResult?.name === 'Mouse hunt' && activityState().lastResult?.value === 1, 'ends after 90 s with the catch count')
+check(animalState.id === null, 'the game ending turns you back into yourself')
 
 // Honey hunt: walking up to each hive takes its honey; all five finishes.
 const bd = placeById('bear-den')!.at

@@ -9,8 +9,8 @@ import { registerActivity, addPoints, setStatus, finishActivity } from '../activ
 import { setProps, clearProps, type Prop } from '../props'
 import { fx } from '../fx'
 import { placeById, bearingTo } from '../../world/places'
-import { animalState, becomeAnimal } from '../../animals/state'
-import { animalControls } from '../../animals/controls'
+import { animalState, becomeAnimal, becomeHuman } from '../../animals/state'
+import { animalGameControls } from '../../animals/controls'
 import { player } from '../../player/motor'
 import { spotNear, roundRandom } from './common'
 
@@ -41,7 +41,7 @@ export function registerHoneyHunt(hm: Heightmap): () => void {
       'Bears climb steep woods. Stand up (C / X) to look around.',
     ],
     place: 'bear-den',
-    controls: animalControls('bear'),
+    controls: animalGameControls('bear'),
     start: { x: den[0] + 6, z: den[1] - 8, radius: 2.2 },
     scoring: 'time',
     leaveRadius: 110,
@@ -87,6 +87,8 @@ export function registerHoneyHunt(hm: Heightmap): () => void {
       } else setStatus(`${found} of ${HONEY_HUNT.hives} · sniff (Q) to smell honey`)
     },
     onEnd: () => {
+      // The game is over: back to being you.
+      becomeHuman()
       clearProps('honey-hunt')
       hives = []
     },

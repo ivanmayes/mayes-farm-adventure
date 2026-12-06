@@ -9,8 +9,8 @@ import { sampleHeight } from '../../terrain/heightmap'
 import { registerActivity, setStatus, shout, finishActivity } from '../activities'
 import { CourseRun, showCourse, type Course, type Gate } from '../course'
 import { placeById } from '../../world/places'
-import { becomeAnimal } from '../../animals/state'
-import { animalControls } from '../../animals/controls'
+import { becomeAnimal, becomeHuman } from '../../animals/state'
+import { animalGameControls } from '../../animals/controls'
 import { player } from '../../player/motor'
 
 /** Ring centres: x, z and height in the farm's elevation units (the nest lip is about 74). */
@@ -47,7 +47,7 @@ export function registerRidgeRings(hm: Heightmap): () => void {
       'Missed a ring? Turn round and go through it: the next one only lights up when you do.',
     ],
     place: 'eagle-nest',
-    controls: animalControls('eagle'),
+    controls: animalGameControls('eagle'),
     start: { x: nest[0] + 4, z: nest[1] - 4, radius: 2 },
     scoring: 'time',
     duration: 240,
@@ -69,6 +69,8 @@ export function registerRidgeRings(hm: Heightmap): () => void {
       setStatus(`Ring ${cr.passed + 1} of ${cr.total} · ${Math.round(Math.hypot(c.x - p.x, c.z - p.z))} m`)
     },
     onEnd: () => {
+      // The game is over: back to being you.
+      becomeHuman()
       showCourse(null)
       cr = null
     },

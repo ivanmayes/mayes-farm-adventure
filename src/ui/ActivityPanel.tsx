@@ -3,7 +3,8 @@ import { useActivityHud, formatValue, dismissResult, quitActivity, briefingSpec,
 import { BOUNCE_CONTROLS } from '../games/trampoline/controls'
 import { gameTimeout } from '../debug/clock'
 import { useWorld } from '../world/store'
-import { animalControls } from '../animals/controls'
+import { animalControls, ANIMALS_BUTTON, BACK_TO_YOU, GET_OFF } from '../animals/controls'
+import { becomeHuman, openPicker } from '../animals/state'
 import { isAnimalId } from '../animals/animals'
 import './hud/games.css'
 
@@ -45,6 +46,14 @@ export function ActivityPanel() {
  * The keys for what you're doing, bottom left: the running game's (quit last,
  * and clickable) or the trampoline's while you bounce. Gamepad names when one is in use.
  */
+/** Strip entries you can also click or tap: quitting a game, and changing back or picking an animal in free play. */
+const STRIP_BUTTONS: Record<string, () => void> = {
+  'quit game': quitActivity,
+  [BACK_TO_YOU]: becomeHuman,
+  [GET_OFF]: becomeHuman,
+  [ANIMALS_BUTTON]: openPicker,
+}
+
 function GameKeys({ controls }: { controls: GameControl[] }) {
   const pad = useWorld((s) => !!s.gamepad)
   if (!controls.length) return null
@@ -52,8 +61,9 @@ function GameKeys({ controls }: { controls: GameControl[] }) {
     <section className="minigame-keys" aria-label="Game controls">
       {controls.map((c) => {
         const k = <kbd className="keycap">{pad ? c.pad : c.key}</kbd>
-        return c.label === 'quit game'
-          ? <button key={c.label} type="button" className="minigame-key is-quit" onClick={quitActivity}>{k}{c.label}</button>
+        const click = STRIP_BUTTONS[c.label]
+        return click
+          ? <button key={c.label} type="button" className={`minigame-key${c.label === "quit game" ? " is-quit" : ""}`} onClick={click}>{k}{c.label}</button>
           : <div key={c.label} className="minigame-key">{k}{c.label}</div>
       })}
     </section>

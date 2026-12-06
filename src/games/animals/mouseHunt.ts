@@ -10,8 +10,8 @@ import { onGameEvent } from '../events'
 import { fx } from '../fx'
 import { setProps, clearProps, type Prop } from '../props'
 import { placeById } from '../../world/places'
-import { animalState, becomeAnimal } from '../../animals/state'
-import { animalControls } from '../../animals/controls'
+import { animalState, becomeAnimal, becomeHuman } from '../../animals/state'
+import { animalGameControls } from '../../animals/controls'
 import { player } from '../../player/motor'
 import { spotNear, roundRandom } from './common'
 
@@ -52,7 +52,7 @@ export function registerMouseHunt(hm: Heightmap): () => void {
       'Listen to make every mouse rustle at once.',
     ],
     place: 'fox-den',
-    controls: animalControls('fox'),
+    controls: animalGameControls('fox'),
     start: { x: den[0] + 4, z: den[1] + 4, radius: 1.8 },
     scoring: 'points',
     units: 'mice',
@@ -90,6 +90,8 @@ export function registerMouseHunt(hm: Heightmap): () => void {
       setStatus(nearest < 3 ? 'Right here! Pounce!' : nearest < 8 ? 'Close… listen (Q)' : 'Look for rustling grass')
     },
     onEnd: () => {
+      // The game is over: back to being you.
+      becomeHuman()
       offs.forEach((off) => off())
       offs = []
       clearProps('mouse-hunt')

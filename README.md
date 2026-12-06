@@ -127,8 +127,10 @@ Press **B** (pad: d-pad down) for the animal picker and be a **fox, eagle, horse
 snake**; **F** (pad Y) turns you back. Every animal shares the same buttons: Space / A is its jump
 (pounce, flap, leap, buck, strike), Shift / LT goes fast (dash, dive, gallop, charge), C / X is its
 low move (stalk, slow glide, stand up, coil), Q / pad B senses (listen, sniff). The strip bottom left
-names them. Walk up to a horse or the bull and press E to ride the real herd animal; E again gets off
-and leaves it there.
+names them; in free play its "be you again" (or "get off") and "animals" entries are also buttons to
+click or tap. Walk up to a horse or the bull and press E to ride the real herd animal; E again gets off
+and leaves it there. Each den's game turns you into its animal and back into yourself when it ends;
+while it runs you stay the animal (R quits).
 
 | Animal | Moves | Den and game |
 | --- | --- | --- |

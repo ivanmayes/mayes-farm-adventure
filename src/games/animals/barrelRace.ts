@@ -11,8 +11,8 @@ import { CourseRun, showCourse, type Course } from '../course'
 import { setProps, clearProps, type Prop } from '../props'
 import { fx } from '../fx'
 import { placeById } from '../../world/places'
-import { becomeAnimal } from '../../animals/state'
-import { animalControls } from '../../animals/controls'
+import { becomeAnimal, becomeHuman } from '../../animals/state'
+import { animalGameControls } from '../../animals/controls'
 import { player } from '../../player/motor'
 
 export const BARREL_RACE = {
@@ -50,7 +50,7 @@ export function registerBarrelRace(hm: Heightmap): () => void {
       'Gallop (Shift / LT) on the straights, slow down to turn.',
     ],
     place: 'horse-herd',
-    controls: animalControls('horse'),
+    controls: animalGameControls('horse'),
     start: { x: sx, z: sz, radius: 2.2 },
     scoring: 'time',
     duration: BARREL_RACE.cutoff,
@@ -107,6 +107,8 @@ export function registerBarrelRace(hm: Heightmap): () => void {
       prev.copy(p)
     },
     onEnd: () => {
+      // The game is over: back to being you.
+      becomeHuman()
       clearProps('barrel-race')
       showCourse(null)
       finishLine = null
