@@ -22,6 +22,8 @@ export interface GameEvents {
   'animal:jump': { id: string; x: number; z: number }
   /** An animal came down from its jump verb here. */
   'animal:land': { id: string; x: number; z: number }
+  /** A fish (or a boot) landed: species id, inches, pounds, and whether it beat the journal. */
+  'fishing:catch': { species: string; length: number; weight: number; newBest: boolean }
 }
 
 type Handler<K extends keyof GameEvents> = (e: GameEvents[K]) => void

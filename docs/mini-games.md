@@ -12,7 +12,8 @@ colliders in `src/physics/colliders.ts`, one session object per run, and a `resu
 Other examples: `src/games/drone/` is a game where you control something other than the
 character (a `pilot` state the player checks, like driving, and the game owns the camera); its
 Easy/Pro rules differ enough that it re-registers the same ids with the new level's rules when the
-level changes.
+level changes. Fishing (`src/games/fishing/`) keeps a pure
+model (`species.ts`, `fight.ts`, `session.ts`) ticked from `<Games/>`, with the derby as a thin activity on top.
 
 ## What every game gets for free
 

@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import { useActivityHud, formatValue, dismissResult, quitActivity, briefingSpec, bestFor, bestsByLevel, setCardLevel, confirmBriefing, closeBriefing, cycleCardOption, groupMembers, openBriefing, QUIT_CONTROL, type GameControl } from '../games/activities'
 import { BOUNCE_CONTROLS } from '../games/trampoline/controls'
+import { FISHING_CONTROLS, useFishingHud } from '../games/fishing/fishing'
+import { FishingPanel } from './FishingPanel'
 import { DEEP_CONTROLS, MOLE_CONTROLS } from '../games/mole/controls'
 import { useRockHud } from '../games/rocks/rocks'
 import { ROCK_CONTROLS, HEAVE_CONTROLS } from '../games/rocks/controls'
@@ -15,16 +17,19 @@ import './hud/games.css'
  * Mini-game HUD (src/games/activities.ts): the panel top left while a game runs
  * (name, clock, score, best), the big countdown, short callouts ("+10",
  * "Gate 3/8"), the start card before a game and the results card at the end.
+ * The fishing panel stacks under the game panel while you hold the rod.
  */
 export function ActivityPanel() {
   const h = useActivityHud()
   const bouncing = useWorld((s) => s.bouncing && s.mode === 'walk')
   const animal = useWorld((s) => (s.mode === 'walk' ? s.animal : null))
+  const fishing = useFishingHud((s) => s.rod)
   const moleMode = useWorld((s) => s.mole)
   const rocks = useRockHud((s) => s.holding)
   const spec = { scoring: h.scoring, units: h.units, decimals: h.decimals }
   return (
     <>
+      <div className="minigame-col">
       {h.phase && (
         <section className="minigame" aria-label={h.name}>
           <div className="minigame-name">{h.name}{h.levelName && <span className="minigame-level"> · {h.levelName}</span>}</div>
@@ -44,9 +49,11 @@ export function ActivityPanel() {
           )}
         </section>
       )}
+      <FishingPanel />
+      </div>
       {h.phase === 'countdown' && h.countdown > 0 && <div className="minigame-countdown" key={h.countdown}>{h.countdown}</div>}
       <Callout text={h.callout} at={h.calloutAt} />
-      <GameKeys controls={h.controls.length ? h.controls : moleMode === 'deep' ? DEEP_CONTROLS : moleMode ? MOLE_CONTROLS : bouncing ? BOUNCE_CONTROLS : rocks === 'flat' ? ROCK_CONTROLS : rocks === 'big' ? HEAVE_CONTROLS : isAnimalId(animal) ? animalControls(animal) : []} />
+      <GameKeys controls={h.controls.length ? h.controls : moleMode === 'deep' ? DEEP_CONTROLS : moleMode ? MOLE_CONTROLS : bouncing ? BOUNCE_CONTROLS : rocks === 'flat' ? ROCK_CONTROLS : rocks === 'big' ? HEAVE_CONTROLS : isAnimalId(animal) ? animalControls(animal) : fishing ? FISHING_CONTROLS : []} />
       {h.result && <ResultCard />}
       {h.briefing && <StartCard key={h.briefing} />}
     </>

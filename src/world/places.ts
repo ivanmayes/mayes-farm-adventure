@@ -86,8 +86,8 @@ export const PLACES: Place[] = [
     blurb: 'Fly the drone through the rings, down the creek and along the bluff, or pop balloons with foam darts.', game: { status: 'ready' } },
   { id: 'haying', name: 'Haying', kind: 'game', icon: 'tractor', at: [60, -480], discoverRadius: 40, // PLACEHOLDER
     blurb: 'Coming soon: bale the north hay field.', game: { status: 'soon' } },
-  { id: 'fishing', name: 'Fishing', kind: 'game', icon: 'fish', at: [350, 505], arrive: [340, 490, 240], discoverRadius: 40, // PLACEHOLDER
-    blurb: 'Coming soon: cast off the big pond bank.', game: { status: 'soon' } },
+  { id: 'fishing', name: 'Fishing', kind: 'game', icon: 'fish', at: [-314, -627], arrive: [-318, -627, 270], discoverRadius: 40,
+    blurb: 'Rod rack and dock on the house pond. Fish any pond, or try the 3 minute derby.', game: { status: 'ready' } },
   { id: 'climbing', name: 'Bluff climbing', kind: 'game', icon: 'mountain', at: [-236, 14], arrive: [-205, 14, 90], discoverRadius: 50, // PLACEHOLDER
     blurb: 'Coming soon: climb the west bluff.', game: { status: 'soon' } },
 

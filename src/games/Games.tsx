@@ -7,9 +7,9 @@ import { sampleHeight } from '../terrain/heightmap'
 import { frameInput } from '../controls/frameInput'
 import { player } from '../player/motor'
 import { garage } from '../vehicles/garage'
-import { registerGameState } from '../debug/testHooks'
+import { registerGameState, TEST_MODE } from '../debug/testHooks'
 import { activeRun, activityState, closeBriefing, confirmBriefing, cycleBriefing, cycleCardOption, stepCardLevel, listActivities, onQuit, ownsRing, quitActivity, quitSpot, startOf, tickActivities, useActivityHud } from './activities'
-import { freezePlayer } from './playerApi'
+import { freezePlayer, playerRequests } from './playerApi'
 import { useWorld } from '../world/store'
 import { initProjectiles, liveProjectiles, tickProjectiles } from './projectiles'
 import { listTargets, targetsVersion, tickTargets, type Target } from './targets'
@@ -18,6 +18,8 @@ import { aimState } from './aim'
 import { shownCourse, travelDir } from './course'
 import { registerCatalog } from './catalog'
 import { allProps, propsVersion, type Prop } from './props'
+import { castAt, fishing, fishingState, tickFishing } from './fishing/fishing'
+import { FishingView } from './fishing/FishingView'
 import { pilot } from './drone/pilot'
 
 function hudOnScreen() {
@@ -52,6 +54,19 @@ export function Games({ hm }: { hm: Heightmap }) {
     hud: hudOnScreen(),
     starts: Object.fromEntries(listActivities().map((a) => [a.id, startOf(a)])),
   })), [])
+
+  // Fishing: its state in render_game_to_text, and (in ?test) a way to cast and bite without a mouse.
+  useEffect(() => {
+    const off = registerGameState('fishing', fishingState)
+    if (TEST_MODE) {
+      window.__fishing = {
+        castAt: (x: number, z: number) => castAt(x, z, playerRequests.hand.lengthSq() ? playerRequests.hand : { x: fishing.at.x, y: sampleHeight(hm, fishing.at.x, fishing.at.z) + 1.5, z: fishing.at.z }),
+        forceBite: () => fishing.session.forceBite(),
+        holdReel: (on: boolean) => { fishing.testReel = on },
+      }
+    }
+    return () => { off(); delete window.__fishing }
+  }, [hm])
 
   // Quitting puts you just outside the game's start ring, not back at the respawn point.
   useEffect(() => {
@@ -89,6 +104,7 @@ export function Games({ hm }: { hm: Heightmap }) {
     if (a.has('reset') && activeRun()) quitActivity()
     const p = garage.driving?.pos ?? player.motor?.pos
     tickActivities(dt, p ? { x: p.x, z: p.z } : undefined)
+    tickFishing(dt, player.motor ? { x: player.motor.pos.x, z: player.motor.pos.z } : undefined)
     tickProjectiles(dt)
     tickTargets(dt)
     tickFx(dt)
@@ -103,8 +119,16 @@ export function Games({ hm }: { hm: Heightmap }) {
       <AimArc />
       <CourseView hm={hm} />
       <Props />
+      <FishingView hm={hm} />
     </>
   )
+}
+
+declare global {
+  interface Window {
+    /** ?test only: cast the bobber at a point, make a fish bite now, hold the reel. */
+    __fishing?: { castAt: (x: number, z: number) => void; forceBite: () => void; holdReel: (on: boolean) => void }
+  }
 }
 
 const ringMat = new THREE.MeshBasicMaterial({ color: '#f0c86a', transparent: true, opacity: 0.85, depthWrite: false, side: THREE.DoubleSide })

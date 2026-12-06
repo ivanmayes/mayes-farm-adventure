@@ -165,9 +165,9 @@ its start ring. **Making a new game: follow [docs/mini-games.md](docs/mini-games
 | `projectiles.ts` | `launch()` stones, pellets, darts, balls, lures; gravity, bounces, stone skipping on ponds and creeks, splashes; `hitscan()` |
 | `targets.ts` | `registerTarget()` cans, bullseyes, balloons, moles, bottles; hit tests (`hitPad` widens them for helpers), knock-down and reset |
 | `course.ts` | gates and rings in order, laps, for races and drone runs (`showCourse()` draws them) |
-| `events.ts` | typed events: `trampoline:flip`, `trampoline:trick`, `swing:landed`, `target:hit`, `projectile:water`, `course:gate`, `activity:start/end` |
-| `playerApi.ts` | `playClip('OverhandThrow')`, `freezePlayer()` |
-| `fx.ts`, `src/audio/sfx.ts` | splashes, puffs, pops; tick, go, ding, fanfare, fail, whoosh, splash, plip, clank, pop sounds |
+| `events.ts` | typed events: `trampoline:flip`, `trampoline:trick`, `swing:landed`, `target:hit`, `projectile:water`, `course:gate`, `fishing:catch`, `activity:start/end` |
+| `playerApi.ts` | `playClip('OverhandThrow')`, `freezePlayer()`, the right hand's position (`hand`) and a one-frame `face` heading |
+| `fx.ts`, `src/audio/sfx.ts` | splashes, puffs, pops; tick, go, ding, fanfare, fail, whoosh, splash, plip, clank, pop, reel, snap, nibble sounds |
 
 A new game is a file under `src/games/<game>/` that calls `registerActivity` (and targets, tools or
 a course), plus one line in `catalog.ts`, and its spot in `src/world/places.ts`. The mannequin has
@@ -201,6 +201,29 @@ Animated Animal Pack (CC0); the bear is that pack's Wolf bulked up and recoloure
 `npm run models:animals -- --src <pack folder> --only Fox,Bear`; the eagle and the snake are built in
 code (`eagleModel.ts`, `snakeModel.ts`). Horse and bull are the herd models. `npm run check:animals`
 checks bodies and plays each game through headless; `tests/e2e/animals.spec.ts` in the browser.
+
+### Fishing
+
+The rod rack, a mode sign and a plank dock are on the house pond's west bank (`src/world/fishingSpot.ts`;
+fast travel: Fishing). E at the rack takes a rod (E again puts it back); E at the sign switches
+**Helper** (hooks for you, the line never snaps), **Normal** and **Pro** (short hook window, fake
+nibbles, the line snaps fast). You can fish any farm pond, not creeks.
+
+| Keys | Pad | What |
+| --- | --- | --- |
+| hold left click, let go | hold RT, let go | cast (right mouse / LT shows the arc) |
+| Space or click | A or RT | hook it when the bobber dunks |
+| hold left click | hold RT | reel; let go when the tension bar is in the striped notch |
+| Q | B | reel in early |
+
+What bites depends on the depth under the bobber and the hour (`[` `]` or `#time=` change it):
+bluegill shallow by day, bass at dawn and dusk, catfish deep at night, and Old Whiskers only at night
+in the deepest water. The journal (best size per fish) is kept in the browser. The **Pond derby**
+start ring at the dock scores the inches you land in 3 minutes (boots and turtles score 0); a fish on the line at the buzzer holds the clock until you land or lose it.
+Code: `src/games/fishing/` (`species.ts` odds, `fight.ts` tension, `session.ts` the line, `fishing.ts`
+the rod and HUD state, `derby.ts`, `FishingView.tsx`); `src/ui/FishingPanel.tsx`.
+`npm run check:fishing` plays it headless; `tests/e2e/fishing.spec.ts` in the browser
+(`window.__fishing.castAt/forceBite/holdReel` in `?test`, since headless has no pointer lock).
 
 ### Haw's drone
 

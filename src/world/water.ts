@@ -250,18 +250,25 @@ function fillFords(hm: Heightmap, creeks: CreekWater[]) {
   }
 }
 
-/**
- * Water surface height at (x, z), or -Infinity where there is no water.
- * Ponds first, then creeks (interpolated along the nearest wet segment).
- */
-export function waterLevelAt(x: number, z: number): number {
+/** The pond whose surface covers (x, z), or null (creeks don't count). */
+export function pondAt(x: number, z: number): PondWater | null {
   for (const p of data.ponds) {
     const rot = p.rotation ?? 0
     const ox = x - p.center[0], oz = z - p.center[1]
     const lx = ox * Math.cos(rot) - oz * Math.sin(rot)
     const lz = ox * Math.sin(rot) + oz * Math.cos(rot)
-    if (Math.hypot(lx / p.radius[0], lz / p.radius[1]) < 1) return p.level
+    if (Math.hypot(lx / p.radius[0], lz / p.radius[1]) < 1) return p
   }
+  return null
+}
+
+/**
+ * Water surface height at (x, z), or -Infinity where there is no water.
+ * Ponds first, then creeks (interpolated along the nearest wet segment).
+ */
+export function waterLevelAt(x: number, z: number): number {
+  const pond = pondAt(x, z)
+  if (pond) return pond.level
   const list = grid.get(`${Math.floor(x / CELL)},${Math.floor(z / CELL)}`)
   if (!list) return -Infinity
   let best = -Infinity
