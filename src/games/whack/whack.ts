@@ -8,7 +8,7 @@
 import type { Heightmap } from '../../terrain/heightmap'
 import { registerActivity, setScore, setStatus, shout, type Difficulty, type GameControl, type Run } from '../activities'
 import { playClip, freezePlayer, playerRequests } from '../playerApi'
-import { fx } from '../fx'
+import { fx, juiceState } from '../fx'
 import { feel, pushFeel } from './feel'
 import { sfx } from '../../audio/sfx'
 import { sampleHeight } from '../../terrain/heightmap'
@@ -217,7 +217,7 @@ export function whackState() {
     swings: s.swings,
     swinging: s.swinging,
     rush: feel.rush,
-    shown: { ...feel.shown },
+    shown: { clods: juiceState.count.clod, popups: juiceState.count.popup, rings: juiceState.count.ring, tugs: feel.shown.tugs },
     holes: s.holes.map((h, i) => ({ ...holeAt(i), up: h.phase === 'up' || h.phase === 'rise', kind: h.kind })),
   }
 }

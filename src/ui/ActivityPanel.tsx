@@ -42,6 +42,18 @@ export function ActivityPanel() {
             </div>
           )}
           {h.status && <div className="minigame-status">{h.status}</div>}
+          {h.meter && (
+            <div className={`minigame-meter${h.meter.hot ? ' is-hot' : ''}${h.meter.fill >= 1 ? ' is-full' : ''}`} aria-label={h.meter.label}>
+              <div className="minigame-meter-fill" style={{ transform: `scaleX(${Math.min(1, Math.max(0, h.meter.fill))})` }} />
+              <span className="minigame-meter-label">{h.meter.label}</span>
+            </div>
+          )}
+          {h.mission && (
+            <div className={`minigame-mission${h.mission.done >= h.mission.total ? ' is-done' : ''}`} key={h.mission.done >= h.mission.total ? 'done' : 'todo'}>
+              <span className="minigame-mission-mark">{h.mission.done >= h.mission.total ? '✓' : '★'}</span>
+              {h.mission.text} <strong>{Math.min(h.mission.done, h.mission.total)}/{h.mission.total}</strong>
+            </div>
+          )}
           {!h.scoreless && (h.best !== null || h.levelName) && (
             <div className="minigame-best">
               {h.levelName ? `${h.levelName} best ` : 'Best '}{h.best !== null ? formatValue(spec, h.best) : '–'}

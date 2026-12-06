@@ -25,6 +25,7 @@ import { castAt, fishing, fishingState, tickFishing } from './fishing/fishing'
 import { FishingView } from './fishing/FishingView'
 import { pilot } from './drone/pilot'
 import { RaceView } from './race/RaceView'
+import { JuiceView } from './JuiceView'
 
 function hudOnScreen() {
   const h = useActivityHud.getState()
@@ -122,6 +123,7 @@ export function Games({ hm }: { hm: Heightmap }) {
       </Suspense>
       <Shots />
       <Effects />
+      <JuiceView />
       <AimArc />
       <CourseView hm={hm} />
       {/* Blender models load here; until then these draw nothing (the rest of the games keep running). */}

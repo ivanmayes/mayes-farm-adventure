@@ -135,6 +135,10 @@ export interface ActivityHud {
   calloutAt: number
   /** A line under the score that stays up while the game runs ("Next: Back flip", "x1.5 streak"). */
   status: string
+  /** This round's little mission ("Bonk 2 gold moles"), progress and target; null hides the chip. */
+  mission: { text: string; done: number; total: number } | null
+  /** A streak meter 0..1 filling toward a power-up, with its label; null hides it. `hot` while the power-up runs. */
+  meter: { fill: number; label: string; hot: boolean } | null
   /** The running game's controls strip, quit last. Empty when no game runs. */
   controls: GameControl[]
   /** The game whose start card is open (rules, controls, Start or Cancel), or null. */
@@ -146,7 +150,7 @@ export interface ActivityHud {
 
 export const useActivityHud = create<ActivityHud>(() => ({
   id: null, name: '', units: '', scoring: 'points', decimals: 0, scoreless: false, phase: null, countdown: 0, clock: 0, timeLeft: null, score: 0, best: null, levelName: '',
-  callout: '', calloutAt: 0, status: '', controls: [], briefing: null, cardTick: 0, result: null,
+  callout: '', calloutAt: 0, status: '', mission: null, meter: null, controls: [], briefing: null, cardTick: 0, result: null,
 }))
 
 const specs = new Map<string, ActivitySpec>()
@@ -416,7 +420,7 @@ export function startActivity(id: string) {
   run = { spec, phase: cd > 0 ? 'countdown' : 'running', elapsed: 0, countdown: cd, score: 0, level, data: {} }
   useActivityHud.setState({
     id, name: spec.name, units: spec.units ?? '', scoring: spec.scoring, decimals: spec.decimals ?? 0, scoreless: !!spec.scoreless, phase: run.phase, countdown: Math.ceil(cd),
-    clock: 0, timeLeft: spec.duration ?? null, score: 0, best: bestFor(id, level), levelName: levelName(spec, level), callout: '', status: '', result: null, briefing: null,
+    clock: 0, timeLeft: spec.duration ?? null, score: 0, best: bestFor(id, level), levelName: levelName(spec, level), callout: '', status: '', mission: null, meter: null, result: null, briefing: null,
     controls: [...(spec.controls ?? []), QUIT_CONTROL],
   })
   spec.onStart?.(run)
@@ -437,6 +441,20 @@ export function setScore(n: number) {
   if (!run || run.score === n) return
   run.score = n
   useActivityHud.setState({ score: n })
+}
+
+/** The round's mission chip ("Bonk 2 gold moles 1/2"); null hides it. A chip turns green when done >= total. */
+export function setMission(m: { text: string; done: number; total: number } | null) {
+  const cur = useActivityHud.getState().mission
+  if (cur === m || (cur && m && cur.text === m.text && cur.done === m.done && cur.total === m.total)) return
+  useActivityHud.setState({ mission: m })
+}
+
+/** The streak meter under the score: fill 0..1 toward a power-up; hot while it runs. null hides it. */
+export function setMeter(m: { fill: number; label: string; hot: boolean } | null) {
+  const cur = useActivityHud.getState().meter
+  if (cur === m || (cur && m && Math.abs(cur.fill - m.fill) < 0.01 && cur.label === m.label && cur.hot === m.hot)) return
+  useActivityHud.setState({ meter: m })
 }
 
 /** The game's standing line under the score; '' hides it. */
@@ -464,7 +482,7 @@ export function cancelActivity() {
   const r = run
   run = null
   r.spec.onEnd?.(r, null)
-  useActivityHud.setState({ id: null, phase: null, result: null, callout: '', status: '', controls: [] })
+  useActivityHud.setState({ id: null, phase: null, result: null, callout: '', status: '', mission: null, meter: null, controls: [] })
 }
 export function dismissResult() {
   useActivityHud.setState({ result: null })
@@ -482,7 +500,7 @@ function end(completed: boolean) {
   run = null
   r.spec.onEnd?.(r, result)
   useActivityHud.setState({
-    id: null, phase: null, score: r.score, best: result.best, status: '', controls: [],
+    id: null, phase: null, score: r.score, best: result.best, status: '', mission: null, meter: null, controls: [],
     result: { ...result, name: r.spec.name, blurb: r.spec.blurb, note: r.spec.resultNote?.(r, result) },
   })
   emitGameEvent('activity:end', { id: r.spec.id, value, completed, newBest, level: r.level })
