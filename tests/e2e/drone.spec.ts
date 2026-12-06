@@ -1,0 +1,107 @@
+import { test, expect, type Page } from '@playwright/test'
+import { openAt, advance, state } from './game'
+
+/** Haw's drone (src/games/drone): start card, take-off, cameras, quitting, and seeing it in the woods. */
+interface DroneState { piloting: boolean; position: [number, number, number]; aboveGround: number; camera: string; cutout: number; nextRing: number | null; inLeaves: boolean }
+interface Run { id: string; phase: string }
+const drone = async (page: Page) => (await state(page)).drone as DroneState
+const games = async (page: Page) => (await state(page)).games as { running: Run | null; registered: string[] }
+const player = async (page: Page) => (await state(page)).player as { position: [number, number, number] }
+
+/** Starts a drone game from its start ring (E for the card, E to start) and waits out the countdown. */
+async function startAt(page: Page, ring: [number, number], id: string) {
+  await page.goto('about:blank') // a hash change alone doesn't reload
+  await openAt(page, ring[0], ring[1], 180)
+  await advance(page, 400)
+  expect((await games(page)).registered).toContain(id)
+  await page.keyboard.press('KeyE')
+  await advance(page, 200)
+  await expect(page.locator('.minigame-card')).toBeVisible()
+  await page.keyboard.press('KeyE')
+  await advance(page, 3300)
+  const g = await games(page)
+  expect(g.running?.id).toBe(id)
+  expect(g.running?.phase).toBe('running')
+}
+
+test('Hay Field Hop: take off, fly at ring 1, switch cameras, R quits back by the pad', async ({ page }) => {
+  test.setTimeout(240_000)
+  // Hay Field Hop's start ring is 6 m north of the pad (95, -455).
+  await openAt(page, 95, -461, 180)
+  await advance(page, 400)
+  await expect(page.locator('.prompt')).toContainText(/hay field hop/i)
+  await page.keyboard.press('KeyE')
+  await advance(page, 200)
+  const card = page.locator('.minigame-card')
+  await expect(card).toContainText(/land on the orange pad/i)
+  await page.waitForTimeout(500)
+  await page.screenshot({ path: 'test-results/drone-start-card.png' })
+  await page.keyboard.press('KeyE')
+  await advance(page, 3300)
+  expect((await games(page)).running?.phase).toBe('running')
+  const stood = (await player(page)).position
+  expect((await drone(page)).piloting).toBe(true)
+
+  // Space lifts the drone; the character stays put.
+  await page.keyboard.down('Space')
+  await advance(page, 1200)
+  await page.keyboard.up('Space')
+  let d = await drone(page)
+  expect(d.aboveGround).toBeGreaterThan(2)
+  const p = (await player(page)).position
+  expect(Math.hypot(p[0] - stood[0], p[2] - stood[2])).toBeLessThan(1)
+
+  // W flies toward ring 1 (east-south-east of the pad: the drone faces it at take-off).
+  const ring1 = [125, -475]
+  const before = Math.hypot(d.position[0] - ring1[0], d.position[2] - ring1[1])
+  await page.keyboard.down('KeyW')
+  await advance(page, 1500)
+  await page.keyboard.up('KeyW')
+  d = await drone(page)
+  expect(Math.hypot(d.position[0] - ring1[0], d.position[2] - ring1[1])).toBeLessThan(before - 5)
+  expect(d.cutout).toBeGreaterThan(0)
+  await page.screenshot({ path: 'test-results/drone-chase.png' })
+
+  // F: nose camera and back.
+  await page.keyboard.press('KeyF')
+  await advance(page, 100)
+  expect((await drone(page)).camera).toBe('fpv')
+  await page.screenshot({ path: 'test-results/drone-fpv.png' })
+  await page.keyboard.press('KeyF')
+  await advance(page, 100)
+  expect((await drone(page)).camera).toBe('chase')
+
+  // E is the drone's climb key: it must not switch Easy/Pro or poke anything at the pad.
+  await page.keyboard.press('KeyE')
+  await advance(page, 200)
+  expect((await games(page)).running?.id).toBe('drone-hay')
+
+  // R: game over, drone back on the pad, you stand just outside the start ring.
+  await page.keyboard.press('KeyR')
+  await advance(page, 600)
+  expect((await games(page)).running).toBeNull()
+  d = await drone(page)
+  expect(d.piloting).toBe(false)
+  expect(Math.hypot(d.position[0] - 95, d.position[2] + 455)).toBeLessThan(0.5)
+  const after = (await player(page)).position
+  const fromRing = Math.hypot(after[0] - 95, after[2] + 461)
+  expect(fromRing).toBeGreaterThan(1.6)
+  expect(fromRing).toBeLessThan(5)
+})
+
+test('in the creek and bluff woods the drone and the next ring stay in view', async ({ page }) => {
+  test.setTimeout(300_000)
+  for (const [id, ringStart, ring] of [['drone-creek', [95, -449], 3], ['drone-creek', [95, -449], 7], ['drone-bluff', [89, -455], 6], ['drone-bluff', [89, -455], 10]] as const) {
+    await startAt(page, ringStart as unknown as [number, number], id)
+    const placed = await page.evaluate((i) => (window as unknown as { __drone: { toRing: (i: number) => boolean } }).__drone.toRing(i), ring)
+    expect(placed).toBe(true)
+    await advance(page, 700)
+    const d = await drone(page)
+    expect(d.piloting).toBe(true)
+    expect(d.cutout).toBeGreaterThan(0)
+    expect(d.nextRing).toBe(ring)
+    await page.screenshot({ path: `test-results/drone-${id.replace('drone-', '')}-ring${ring + 1}.png` })
+    await page.keyboard.press('KeyR')
+    await advance(page, 400)
+  }
+})

@@ -121,6 +121,31 @@ throw, climb, carry, farm-work and aim clips for it (`npm run models:mannequin` 
 two Quaternius animation libraries). `npm run check:games` checks the layer headless;
 `tests/e2e/games.spec.ts` checks it in the browser.
 
+### Haw's drone
+
+A launch pad on the north hay field (95, -455) with four start rings around it: Hay Field Hop
+(north), Creek Tunnel (south), Bluff Line (west) and Balloon Pop (east). The sign at the pad's
+north-east corner switches Easy and Pro (separate bests). Starting a game hands you the drone; the
+character waits at the ring.
+
+| Keyboard | Controller | Drone |
+| --- | --- | --- |
+| W A S D | Left stick | fly forward, back, sideways |
+| Mouse | Right stick | turn, look up and down |
+| Space / E | A | up |
+| Q / C | B | down |
+| Shift | LT | boost |
+| F | Y | chase camera / nose camera |
+| Click | RT | shoot foam darts (Balloon Pop) |
+
+Easy stops and hovers when you let go and lands softly; Pro drifts and climbs on the throttle, and
+each bump adds 2 s. Leaves slow the drone, trunks, rocks, buildings and vehicles bump it, and it
+turns home past 650 m or stops at 120 m up. Flying through the woods, the trees between the camera
+and the drone turn see-through (`src/scene/seeThrough.ts`), the next ring shows through everything
+with a line to it, and the low legs of Creek Tunnel and Bluff Line have trunk-free corridors
+(`inFlightCorridor` in `src/games/drone/courses.ts`, used by `Trees.tsx`). `npm run check:drone`
+flies every course with an autopilot headless; `tests/e2e/drone.spec.ts` checks it in the browser.
+
 ### Vehicles
 
 Three vehicles to drive: a four-wheeler in the yard by the house, and an old farm truck and a

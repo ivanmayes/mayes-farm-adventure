@@ -4,6 +4,10 @@ The checklist for every new mini game. The shared layer in `src/games` does most
 this page says what it gives you and what your game must bring. The trampoline games
 (`src/games/trampoline/`) are the worked example: `flipChallenge.ts` is the smallest.
 
+Other examples: `src/games/drone/` is a game where you control something other than the
+character (a `pilot` state the player checks, like driving, and the game owns the camera), with
+Easy/Pro variants registered under separate ids so each keeps its own best.
+
 ## What every game gets for free
 
 You get these by calling `registerActivity` (`src/games/activities.ts`). Don't rebuild them.
