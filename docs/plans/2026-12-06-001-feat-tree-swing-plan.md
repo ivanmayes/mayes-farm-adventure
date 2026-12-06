@@ -36,7 +36,7 @@ The kids' list has a tree swing. The farm already has a trampoline game hub; a s
 - R1. A procedural limb, two ropes and a plank seat hang from the broadleaf at (-101.0, -517.3): limb out north-east (bearing 40°) about 2.5 m, seat at about (-99.4, -519.2), 0.55 m above the ground at rest, 3 m rope; the seat moves in the vertical plane along bearing 130°/310°. Neither rope nor seat passes through the trunk or the cedar at (-105.6, -512.3) at any swing angle.
 - R2. Swinging follows a damped pendulum with the game's gravity (22 m/s², period about 2.3 s). Without pumping it slowly dies down.
 - R3. Pump (keyboard Space, pad RT, or the stick pushed the way you are swinging) adds a push toward the bottom when pressed near the end of a swing. Timing is graded: Easy accepts any press in the outer half of the swing as good; Pro grades Perfect / Good / Early-Late in a narrow window near the turnaround. A press at the wrong time adds a little (Easy) or nothing (Pro); it never costs height on Easy.
-- R4. Easy caps the swing at 75°; Pro allows up to about 95°, and above 80° the rope can go slack near the top and drop you off (you fall clear, no damage).
+- R4. Easy caps the swing at 75°; Pro allows up to about 95°, and above 86° the rope goes slack near the top and drops you off (you fall clear, no damage). (Built at 86° with |omega| < 0.5 rad/s rather than 80°, so Pro can still reach the 7 m Sky medal at about 85°.)
 - R5. Drag feet (keyboard C, pad B) slows the swing quickly.
 
 **Letting go and landing**

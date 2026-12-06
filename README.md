@@ -95,6 +95,32 @@ misses spell T-R-A-M-P) and the 30-second **flip challenge**. Every landing emit
 `trampoline:trick`. `npm run check:trampoline` checks the bounce and tricks headless,
 `npm run check:games` the games.
 
+### Tree swing
+
+A rope swing hangs from the big broadleaf on the porch-side lawn (`src/world/swings.ts`): the limb grows
+north-east, the plank seat swings south-east, away from the trampoline. One start ring beside it
+opens a card with three tabs: **Free swing** (no score), **Swing Jump** (three jumps, best one counts;
+Bronze 3 m, Silver 4.5 m, Gold 6 m, Sky 7 m) and **Shoe Kick** (five boots at a hay bale stood on end:
+on top 3 and the bale moves back 1 m, side 2, within 1.5 m 1). The card also has Easy / Pro (X):
+Easy takes any pump in the outer half of the swing, caps at 75 degrees and lights the seat green when
+it's time to let go; Pro wants pumps right at the turnaround, goes higher, and past 86 degrees the
+rope goes slack and drops you.
+
+| Keyboard | Controller | On the swing |
+| --- | --- | --- |
+| ← / → | LB / RB | switch tabs on the start card |
+| X | X | Easy / Pro on the start card |
+| Space | RT (or flick the stick) | pump, at the end of each swing |
+| Enter | A | let go (Shoe Kick: kick your boot) |
+| Space | A | flip in the air after letting go (hold to tuck, pull back for a back flip) |
+| C | B | drag your feet to slow down |
+| E | Y | get off (Free swing) |
+
+The pendulum (`src/games/swing/pendulum.ts`) uses the game's gravity, so the swing and the flight
+agree; the rider (`rider.ts`) seats the character like a vehicle seat and hands the seat's speed to
+the motor's `ballistic` flight when you let go. `npm run check:swing` checks it all headless,
+`tests/e2e/swing.spec.ts` in the browser.
+
 ### Mini games (src/games)
 
 Shared pieces every mini game builds on. Walk into a game's glowing start ring and press E: a card
@@ -105,13 +131,13 @@ its start ring. **Making a new game: follow [docs/mini-games.md](docs/mini-games
 
 | Module | What it gives a game |
 | --- | --- |
-| `activities.ts` | `registerActivity({ id, name, blurb, goal, rules, controls, place, start, scoring: 'time' \| 'points', duration, onStart, onTick, onEnd })`, `addPoints`, `shout`, `setStatus`, `finishActivity`, `failActivity`, `quitActivity`, best scores |
+| `activities.ts` | `registerActivity({ id, name, blurb, goal, rules, controls, place, start, scoring: 'time' \| 'points', duration, onStart, onTick, onEnd })`, `addPoints`, `shout`, `setStatus`, `finishActivity`, `failActivity`, `quitActivity`, best scores. Several games on one ring: `group` (tabs on the card), plus `cardOption` (an X setting row), `scoreless`, `decimals` |
 | `interact.ts` | `registerInteractable({ id, x, z, radius, label, use })`: anything E can use when no vehicle is near |
 | `aim.ts`, `tools.ts` | hold right mouse / LT to aim (over-the-shoulder camera, arc preview), click / RT to fire, hold to charge. Tools: `stones()`, `slingshot()`, `blaster()` |
 | `projectiles.ts` | `launch()` stones, pellets, darts, balls, lures; gravity, bounces, stone skipping on ponds and creeks, splashes; `hitscan()` |
 | `targets.ts` | `registerTarget()` cans, bullseyes, balloons, moles, bottles; hit tests, knock-down and reset |
 | `course.ts` | gates and rings in order, laps, for races and drone runs (`showCourse()` draws them) |
-| `events.ts` | typed events: `trampoline:flip`, `trampoline:trick`, `target:hit`, `projectile:water`, `course:gate`, `activity:start/end` |
+| `events.ts` | typed events: `trampoline:flip`, `trampoline:trick`, `swing:landed`, `target:hit`, `projectile:water`, `course:gate`, `activity:start/end` |
 | `playerApi.ts` | `playClip('OverhandThrow')`, `freezePlayer()` |
 | `fx.ts`, `src/audio/sfx.ts` | splashes, puffs, pops; tick, go, ding, fanfare, fail, whoosh, splash, plip, clank, pop sounds |
 

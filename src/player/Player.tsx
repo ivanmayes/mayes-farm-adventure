@@ -31,6 +31,7 @@ import { amplitude } from '../games/swing/pendulum'
 import { SWING, bearingDir, restPoint, seatAt } from '../world/swings'
 import { onGameEvent } from '../games/events'
 import { playClip } from '../games/playerApi'
+import { useActivityHud } from '../games/activities'
 
 import { CHARACTERS, MANNEQUIN_URL, characterById } from './characters'
 import { stylize } from './characters/stylize'
@@ -347,7 +348,8 @@ export function Player({ hm }: { hm: Heightmap }) {
       s.camYaw -= inp.lookX
       // Up to ~20° below the head: further and the camera ends up in the ground looking up.
       s.camPitch = THREE.MathUtils.clamp(s.camPitch - inp.lookY, -1.35, 0.35)
-      s.camDist = THREE.MathUtils.clamp(s.camDist * Math.pow(1.15, inp.zoom), 1.6, 18)
+      // (LB / RB switch tabs on a start card: don't zoom then.)
+      if (!useActivityHud.getState().briefing) s.camDist = THREE.MathUtils.clamp(s.camDist * Math.pow(1.15, inp.zoom), 1.6, 18)
     }
     tmp.fwd.set(-Math.sin(s.camYaw), 0, -Math.cos(s.camYaw))
     tmp.right.set(Math.cos(s.camYaw), 0, -Math.sin(s.camYaw))
@@ -359,8 +361,11 @@ export function Player({ hm }: { hm: Heightmap }) {
     let swingGetOff = false
     if (swingRider.seated || swingRider.inFlight) {
       a.delete('toggleFly')
+      a.delete('toggleCrouch') // C / B drag your feet here
       swingGetOff = a.delete('interact') && swingRider.seated
     }
+    // X on a start card changes its option row (Easy / Pro), it doesn't crouch.
+    if (useActivityHud.getState().briefing) a.delete('toggleCrouch')
 
     // ---- Vehicles: get in / out (E, gamepad Y) ----
     if (a.has('interact')) {
@@ -456,7 +461,8 @@ export function Player({ hm }: { hm: Heightmap }) {
     if (motor.flying || (motor.grounded === false && motor.airTime > 0.2)) motor.crouching = false
     tickSwing(dt, active ? {
       pump: a.has('swingPump'), release: a.has('swingRelease'), drag: inp.down, jump: a.has('jump'), tuck: inp.up,
-      back: my < -0.3, stick: Math.hypot(mx, my), getOff: swingGetOff,
+      // A stick flick pumps on a controller (WASD would pump by accident).
+      back: my < -0.3, stick: inp.gamepad ? Math.hypot(mx, my) : 0, getOff: swingGetOff,
     } : NO_SWING_INPUT)
     const onSwing = swingRider.seated || swingRider.inFlight
 
@@ -531,7 +537,7 @@ export function Player({ hm }: { hm: Heightmap }) {
     }
     if (swingRider.seated) {
       play(CLIP.sit, 0.15)
-      status = 'idle'
+      status = 'swinging'
     } else if (s.action && !motor.swimming && !motor.flying) {
       play(s.action, 0.08)
       status = 'emote'

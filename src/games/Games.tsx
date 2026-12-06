@@ -56,8 +56,6 @@ export function Games({ hm }: { hm: Heightmap }) {
     const a = frameInput.actions
     if (useActivityHud.getState().briefing) {
       freezePlayer(0.2)
-      // X on the card changes its option row; it mustn't also crouch the player.
-      a.delete('toggleCrouch')
       if (cardFrames.current++ > 0) {
         if (a.has('interact') || a.has('jump')) confirmBriefing()
         else if (a.has('reset') || a.has('seatDrop')) closeBriefing()

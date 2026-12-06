@@ -249,7 +249,7 @@ export class PlayerMotor {
     this.pos.x += mv.x
     this.pos.y += mv.y
     this.pos.z += mv.z
-    if (this.ballistic) {
+    if (this.ballistic && dt > 0) {
       // Hit a trunk or a wall: lose the speed you couldn't use.
       this.vel.x = mv.x / dt
       this.vel.z = mv.z / dt

@@ -5,7 +5,8 @@
  */
 import * as THREE from 'three'
 import type RAPIER from '@dimforge/rapier3d-compat'
-import { addPoints, finishActivity, registerActivity, setStatus, shout, type Run } from '../activities'
+import { activeRun, addPoints, finishActivity, registerActivity, setStatus, shout, type Run } from '../activities'
+import { onGameEvent } from '../events'
 import { launch, projectileWorld, removeProjectile, type ProjectileEvent, type Projectile } from '../projectiles'
 import { GRAVITY } from '../../world/trampolines'
 import { launchPoint } from '../../world/swings'
@@ -18,7 +19,7 @@ export const BOOTS = 5
 /** A round bale stood on end. */
 export const BALE = { radius: 0.75, height: 1.2, start: 5, step: 1, max: 7, near: 1.5 }
 
-interface KickData { kicked: number; resolved: number; finishAt: number | null }
+interface KickData { kicked: number; resolved: number; finishAt: number | null; reseatAt: number | null }
 
 let hm: Heightmap | null = null
 let bale: RAPIER.Collider | null = null
@@ -48,6 +49,7 @@ export const baleCollider = () => bale
 
 export function registerShoeKick(h?: Heightmap): () => void {
   if (h) hm = h
+  let off: (() => void) | null = null
   return registerActivity({
     id: 'swing-shoe-kick',
     name: 'Shoe Kick',
@@ -63,13 +65,15 @@ export function registerShoeKick(h?: Heightmap): () => void {
     scoring: 'points',
     units: 'pts',
     onStart: (run) => {
-      const d: KickData = { kicked: 0, resolved: 0, finishAt: null }
+      const d: KickData = { kicked: 0, resolved: 0, finishAt: null, reseatAt: null }
       run.data.kick = d
       swingScene.bale = BALE.start
       swingScene.bootsOnTop = 0
       placeBale()
       seatRider('kick', swingLevel())
       setStatus(`Boot 1 of ${BOOTS}`)
+      // Pro: swing too high and the slack rope drops you. Back on the seat after a moment.
+      off = onGameEvent('swing:landed', () => { d.reseatAt = run.elapsed + 1.5 })
       swingRider.onKick = (pos, vel) => {
         if (d.kicked >= BOOTS) return
         d.kicked++
@@ -85,9 +89,15 @@ export function registerShoeKick(h?: Heightmap): () => void {
     },
     onTick: (run) => {
       const d = run.data.kick as KickData
-      if (d.finishAt !== null && run.elapsed >= d.finishAt) finishActivity()
+      if (d.finishAt !== null && run.elapsed >= d.finishAt) { finishActivity(); return }
+      if (d.reseatAt !== null && run.elapsed >= d.reseatAt) {
+        d.reseatAt = null
+        seatRider('kick', swingLevel())
+      }
     },
     onEnd: () => {
+      off?.()
+      off = null
       removeBale()
       endSwing()
     },
@@ -116,7 +126,8 @@ export function scoreBoot(e: ProjectileEvent, p: Projectile): number | null {
 
 function resolved(run: Run, pts: number) {
   const d = run.data.kick as KickData
-  if (run.phase !== 'running') return
+  // A boot still flying from a run that was quit doesn't count in the next one.
+  if (activeRun() !== run || run.phase !== 'running') return
   d.resolved++
   if (pts === 3) {
     addPoints(3, 'On top! +3')

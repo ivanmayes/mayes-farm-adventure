@@ -294,6 +294,22 @@ const off = registerSwing(hm)
   check(swingScene.bale === null && !rider.swingRider.seated, 'cleaned up: no bale, off the swing')
 }
 
+// ---- Pro: the slack rope drops you, and you're put back on ----
+{
+  A.startActivity('swing-shoe-kick')
+  for (let i = 0; i < 3.2 / dt; i++) frame()
+  rider.swingRider.level = 'pro'
+  rider.swingRider.state.theta = rad(88)
+  rider.swingRider.state.omega = 0
+  frame()
+  check(rider.swingRider.inFlight && !rider.swingRider.seated, 'Pro Shoe Kick: past 86 deg the slack rope drops you')
+  flyUntilLanded()
+  for (let i = 0; i < 1.7 / dt; i++) frame()
+  check(rider.swingRider.seated && A.activityState().running?.id === 'swing-shoe-kick', '...and you are back on the seat to keep kicking')
+  rider.dropRider()
+  check(A.activityState().running === null && motor.collider.isEnabled(), 'fast travel off the swing stops the game')
+}
+
 // ---- Quit ----
 {
   A.startActivity('swing-jump')

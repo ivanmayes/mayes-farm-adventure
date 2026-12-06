@@ -12,7 +12,7 @@ import { sampleHeight } from '../../terrain/heightmap'
 import { amplitude, inReleaseWindow, newSwing, pumpSwing, ropeSlack, stepSwing, type PumpGrade, type SwingLevel } from './pendulum'
 import { canStartFlip, gradeLanding, newAir, startFlip, stepTrick, type Grade } from '../trampoline/tricks'
 import { emitGameEvent } from '../events'
-import { activeRun, shout } from '../activities'
+import { activeRun, cancelActivity, shout } from '../activities'
 import { sfx } from '../../audio/sfx'
 
 export type SwingMode = 'free' | 'jump' | 'kick'
@@ -97,12 +97,14 @@ export function standUp() {
   m.teleport(m.pos.set(x, sampleHeight(hm, x, z) + 0.05, z))
 }
 
-/** Forget the swing without moving the player (fast travel, respawn). */
+/** Forget the swing without moving the player (fast travel, respawn): a swing game running stops too. */
 export function dropRider() {
   const r = swingRider
+  if (!r.seated && !r.inFlight) return
   const m = motor()
-  if (m && (r.seated || r.inFlight)) { m.collider.setEnabled(true); m.ballistic = false }
+  if (m) { m.collider.setEnabled(true); m.ballistic = false }
   r.seated = r.inFlight = false
+  if (activeRun()?.spec.group?.id === 'swing') cancelActivity()
 }
 
 /** Let go: fly off with the seat's speed. `slack`: the rope went slack and dropped you. */
@@ -186,7 +188,8 @@ export function tickSwing(dt: number, inp: SwingInput) {
   const trick = r.level === 'easy' ? 'little' : 'pro'
   if (inp.jump && canStartFlip(r.air, m.vel.y, r.releaseSpeed)) startFlip(r.air, inp.back ? -1 : 1, m.vel.y)
   stepTrick(r.air, dt, { tuck: inp.tuck, twist: 0 }, trick)
-  if (r.flightT > 0.1 && (m.grounded || m.swimming)) {
+  // Down (or stuck somewhere the ground check never says so: give up after 4 s).
+  if (r.flightT > 0.1 && (m.grounded || m.swimming || r.flightT > 4)) {
     const grade = gradeLanding(r.air, trick).grade
     const distance = alongLaunch(m.pos.x, m.pos.z)
     r.inFlight = false
