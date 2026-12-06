@@ -37,14 +37,17 @@ test('runs forward at jogging speed and sprints faster', async ({ page }) => {
 })
 
 test('a building wall stops you', async ({ page }) => {
-  // 30 m east of the barn (layout 'barn', at x -164, z -599), running west into it.
+  // 32 m east of the barn (layout 'barn': centre (-166, -601), 13.5 x 16 m, turned -0.714 rad), running west into it.
   await openAt(page, -134, -599, 90)
   await advance(page, 300)
   await hold(page, 'KeyW', 10_000)
   const p = await playerState(page)
-  // The barn runs east-west, half length 13 x scale 0.75 = 9.75 m; we stop at its east end, not inside.
-  expect(p.position[0]).toBeGreaterThan(-164 + 8.5)
-  expect(p.position[0]).toBeLessThan(-164 + 13)
+  // The barn sits on the diagonal, so you slide along its wall, but never into it or through it.
+  const dx = p.position[0] + 166, dz = p.position[2] + 601, r = -0.714
+  const lx = dx * Math.cos(r) - dz * Math.sin(r), lz = dx * Math.sin(r) + dz * Math.cos(r)
+  expect(Math.abs(lx) > 6.75 || Math.abs(lz) > 8).toBe(true)
+  expect(Math.hypot(dx, dz)).toBeLessThan(14) // stopped against it, not wandered off
+  expect(p.position[0]).toBeGreaterThan(-178) // not out the far side
   expect(p.grounded).toBe(true)
 })
 

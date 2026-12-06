@@ -18,8 +18,9 @@ import { hitTarget, segmentHitsTarget, type Target } from './targets'
 import { emitGameEvent } from './events'
 import { fx } from './fx'
 import { sfx } from '../audio/sfx'
+import { skipModel, type Skipper } from './skip'
 
-export type ProjectileKind = 'stone' | 'pellet' | 'dart' | 'ball' | 'lure' | 'bolt'
+export type ProjectileKind = 'stone' | 'pellet' | 'dart' | 'ball' | 'lure' | 'bolt' | 'boot'
 
 export type ProjectileEvent =
   | { type: 'target'; target: Target; point: THREE.Vector3; speed: number }
@@ -40,6 +41,8 @@ export interface LaunchOptions {
   bounce?: number
   /** Can skip on water (stones). */
   skip?: boolean
+  /** A flat stone's tilt and spin: skips by the fuller model in skip.ts instead of the simple rule. */
+  skipper?: Skipper
   /** Floats where it lands in water instead of sinking (lures, balls). */
   floats?: boolean
   /** Seconds before it disappears. Default 8. */
@@ -47,7 +50,8 @@ export interface LaunchOptions {
   onEvent?: (e: ProjectileEvent, p: Projectile) => void
 }
 
-export interface Projectile extends Required<Omit<LaunchOptions, 'onEvent' | 'pos' | 'vel'>> {
+export interface Projectile extends Required<Omit<LaunchOptions, 'onEvent' | 'pos' | 'vel' | 'skipper'>> {
+  skipper?: Skipper
   id: number
   pos: THREE.Vector3
   vel: THREE.Vector3
@@ -59,7 +63,7 @@ export interface Projectile extends Required<Omit<LaunchOptions, 'onEvent' | 'po
   onEvent?: LaunchOptions['onEvent']
 }
 
-const DEFAULT_RADIUS: Record<ProjectileKind, number> = { stone: 0.05, pellet: 0.015, dart: 0.02, ball: 0.12, lure: 0.03, bolt: 0.05 }
+const DEFAULT_RADIUS: Record<ProjectileKind, number> = { stone: 0.05, pellet: 0.015, dart: 0.02, ball: 0.12, lure: 0.03, bolt: 0.05, boot: 0.1 }
 
 let physics: { R: typeof RAPIER; world: RAPIER.World; hm: Heightmap; ignore?: () => RAPIER.Collider | undefined } | null = null
 const live: Projectile[] = []
@@ -70,11 +74,14 @@ export function initProjectiles(R: typeof RAPIER, world: RAPIER.World, hm: Heigh
   physics = { R, world, hm, ignore }
 }
 
+/** The physics world projectiles fly in, for games that add their own solid things (the swing's hay bale). */
+export const projectileWorld = () => (physics ? { R: physics.R, world: physics.world } : null)
+
 export function launch(o: LaunchOptions): Projectile {
   const p: Projectile = {
     id: nextId++, kind: o.kind, pos: o.pos.clone(), vel: o.vel.clone(),
     gravity: o.gravity ?? 9.81, radius: o.radius ?? DEFAULT_RADIUS[o.kind], bounce: o.bounce ?? 0.3,
-    skip: o.skip ?? false, floats: o.floats ?? false, life: o.life ?? 8,
+    skip: o.skip ?? false, skipper: o.skipper ? { ...o.skipper } : undefined, floats: o.floats ?? false, life: o.life ?? 8,
     age: 0, skips: 0, resting: false, floating: false, alive: true, onEvent: o.onEvent,
   }
   live.push(p)
@@ -167,15 +174,23 @@ function step(p: Projectile, dt: number) {
     point.y = wl
     const hs = Math.hypot(p.vel.x, p.vel.z)
     const angle = Math.atan2(-p.vel.y, hs)
-    const skipped = p.skip && hs > 6 && angle < THREE.MathUtils.degToRad(20)
+    let skipped: boolean
+    let up = 0, keep = 0
+    if (p.skipper) {
+      const r = skipModel(hs, p.vel.y, p.skipper)
+      skipped = r.skip; up = r.vy; keep = r.keep
+    } else {
+      skipped = p.skip && hs > 6 && angle < THREE.MathUtils.degToRad(20)
+      up = -p.vel.y * 0.55; keep = 0.8
+    }
     if (skipped) {
       p.skips++
-      p.vel.y = -p.vel.y * 0.55
-      p.vel.x *= 0.8
-      p.vel.z *= 0.8
+      p.vel.y = up
+      p.vel.x *= keep
+      p.vel.z *= keep
       p.pos.copy(point).setY(wl + 0.01)
       fx.ripple(point.x, wl, point.z, 0.4)
-      sfx.plip()
+      sfx.plip(p.skips - 1)
     } else {
       p.pos.copy(point)
       fx.splash(point.x, wl, point.z, Math.min(1, p.radius * 6 + speed / 40))

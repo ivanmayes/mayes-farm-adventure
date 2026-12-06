@@ -761,6 +761,62 @@
   to { clip-path: circle(160vmax at calc(100% - 82px) 82px); }
 }
 
+/* ---- Controller button caps (Xbox layout colours, muted to sit in the umber world) ---- */
+
+.pad-glyph {
+  display: inline-grid;
+  place-items: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--cream);
+  color: var(--umber);
+  font-size: 11px;
+  font-weight: 900;
+  line-height: 1;
+  text-shadow: none;
+  box-shadow: inset 0 -2px 0 rgb(0 0 0 / 0.25);
+}
+
+.pad-a { background: #7fb069; color: #14200f; }
+.pad-b { background: #d9694f; color: #2a0e07; }
+.pad-x { background: #6fa3d1; color: #0d1c2a; }
+.pad-y { background: #e8c15a; color: #2b2008; }
+.pad-lb, .pad-rb, .pad-lt, .pad-rt { border-radius: 6px; min-width: 28px; }
+.pad-stick { box-shadow: inset 0 0 0 3px rgb(43 36 24 / 0.35); }
+
+.map-keys--pad {
+  gap: 14px;
+  align-items: center;
+}
+
+.map-keys--pad span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+
+.map-keys--pad .pad-glyph {
+  margin: 0;
+}
+
+.map-keys .pad-glyph {
+  color: inherit;
+}
+
+.map-keys .pad-a { color: #14200f; }
+.map-keys .pad-b { color: #2a0e07; }
+.map-keys .pad-x { color: #0d1c2a; }
+.map-keys .pad-y { color: #2b2008; }
+.map-keys .pad-lb, .map-keys .pad-rb, .map-keys .pad-lt, .map-keys .pad-rt, .map-keys .pad-stick { color: var(--umber); }
+
+.map-card-actions .pad-glyph {
+  min-width: 20px;
+  height: 20px;
+}
+
 @media (max-width: 760px) {
   .hud button.minimap { width: 132px; height: 132px; }
   .goal { width: 200px; }

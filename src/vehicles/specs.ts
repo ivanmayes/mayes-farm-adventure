@@ -253,11 +253,12 @@ export const SPECS: Record<VehicleKind, VehicleSpec> = {
 /**
  * Where each one is parked when the farm loads: x, z, heading in radians (0 = facing north, -z).
  * All in a row on the open grass west of the house, by the end of the driveway, facing north
+ * (the UTV and ATV backed up to the pole shed, facing south)
  * with a clear run ahead (checked by `npm run check:vehicles -- park`).
  */
 export const PARKED: { kind: VehicleKind; x: number; z: number; heading: number }[] = [
-  { kind: 'utv', x: -139, z: -538, heading: 0 },
-  { kind: 'atv', x: -146, z: -538, heading: 0 },
+  { kind: 'utv', x: -141.5, z: -538, heading: Math.PI }, // backed up to the pole shed, nose to the yard
+  { kind: 'atv', x: -146.5, z: -538, heading: Math.PI },
   { kind: 'pickup', x: -153, z: -538, heading: 0 },
   { kind: 'truck', x: -160, z: -538, heading: 0 },
   { kind: 'flatbed', x: -167, z: -538, heading: 0 },

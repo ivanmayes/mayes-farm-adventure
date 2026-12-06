@@ -95,23 +95,63 @@ misses spell T-R-A-M-P) and the 30-second **flip challenge**. Every landing emit
 `trampoline:trick`. `npm run check:trampoline` checks the bounce and tricks headless,
 `npm run check:games` the games.
 
+### Tree swing
+
+A rope swing hangs from the big broadleaf on the porch-side lawn (`src/world/swings.ts`): the limb grows
+north-east, the plank seat swings south-east, away from the trampoline. One start ring beside it
+opens a card with three tabs: **Free swing** (no score), **Swing Jump** (three jumps, best one counts;
+Bronze 3 m, Silver 4.5 m, Gold 6 m, Sky 7 m) and **Shoe Kick** (five boots at a hay bale stood on end:
+on top 3 and the bale moves back 1 m, side 2, within 1.5 m 1). The card also has Easy / Pro (X):
+Easy takes any pump in the outer half of the swing, caps at 75 degrees and lights the seat green when
+it's time to let go; Pro wants pumps right at the turnaround, goes higher, and past 86 degrees the
+rope goes slack and drops you.
+
+| Keyboard | Controller | On the swing |
+| --- | --- | --- |
+| ← / → | LB / RB | switch tabs on the start card |
+| X | X | Easy / Pro on the start card |
+| Space | RT (or flick the stick) | pump, at the end of each swing |
+| Enter | A | let go (Shoe Kick: kick your boot) |
+| Space | A | flip in the air after letting go (hold to tuck, pull back for a back flip) |
+| C | B | drag your feet to slow down |
+| E | Y | get off (Free swing) |
+
+The pendulum (`src/games/swing/pendulum.ts`) uses the game's gravity, so the swing and the flight
+agree; the rider (`rider.ts`) seats the character like a vehicle seat and hands the seat's speed to
+the motor's `ballistic` flight when you let go. `npm run check:swing` checks it all headless,
+`tests/e2e/swing.spec.ts` in the browser.
+
+### Rocks at the big pond
+
+Rock throwing is on the west bank of the big pond (`src/games/rocks/`, scene in `src/scene/RockPond.tsx`).
+Press E at a pile to pick up five flat stones (skipping) or five big rocks (chucking). Hold right mouse /
+LT to aim (the arc shows where it first meets the water), hold left mouse / RT and let go when the throw
+is full, mouse wheel / LB-RB tilts the stone (about 20 degrees skips best), C / X crouches for a lower
+throw. The "Rock help" sign (E) switches Easy / Normal / Pro. Three games start from the rings on the
+bank: Skip it, Knock the cans and Big splash. The skip board beside them keeps each player's bests in the
+browser (`farm-adventure:board:rocks`), named after the character you play. `npm run check:rocks` checks
+the skip physics, layout, board and games headless; `tests/e2e/rocks.spec.ts` in the browser;
+`npm run dogfood:rocks` (`--assist easy|normal|pro`) plays all three as a bot, an adult and a kid through the
+real aim and throw and writes scores to `dogfood-runs/`. Easy and Normal bend a throw that just misses a can onto it.
+
 ### Mini games (src/games)
 
 Shared pieces every mini game builds on. Walk into a game's glowing start ring and press E: a card
 shows how to win, the rules and the controls (E / Enter to start, Esc / R to cancel). Then a 3-2-1
-countdown, a panel with the clock, score and your best (saved in the browser), a controls strip
+countdown, a panel with the clock, score and your best (saved in the browser, one per difficulty
+level: the card's score board shows each level's best, X or D-pad up/down changes level), a controls strip
 bottom left, and a result card at the end. R (pad Start) quits a game and leaves you just outside
 its start ring. **Making a new game: follow [docs/mini-games.md](docs/mini-games.md).**
 
 | Module | What it gives a game |
 | --- | --- |
-| `activities.ts` | `registerActivity({ id, name, blurb, goal, rules, controls, place, start, scoring: 'time' \| 'points', duration, onStart, onTick, onEnd })`, `addPoints`, `shout`, `setStatus`, `finishActivity`, `failActivity`, `quitActivity`, best scores |
+| `activities.ts` | `registerActivity({ id, name, blurb, goal, rules, controls, place, start, scoring: 'time' \| 'points', duration, onStart, onTick, onEnd, resultNote })`, `addPoints`, `shout`, `setStatus`, `finishActivity`, `failActivity`, `quitActivity`, best scores per level via `difficulty` (required for any game with levels). Several games on one ring: `group` (tabs on the card), plus `cardOption` (an X setting row), `scoreless`, `decimals` |
 | `interact.ts` | `registerInteractable({ id, x, z, radius, label, use })`: anything E can use when no vehicle is near |
-| `aim.ts`, `tools.ts` | hold right mouse / LT to aim (over-the-shoulder camera, arc preview), click / RT to fire, hold to charge. Tools: `stones()`, `slingshot()`, `blaster()` |
+| `aim.ts`, `tools.ts` | hold right mouse / LT to aim (over-the-shoulder camera, arc preview), click / RT to fire, hold to charge. Tools: `stones()`, `slingshot()`, `blaster()`; `arcLength` trims the arc preview |
 | `projectiles.ts` | `launch()` stones, pellets, darts, balls, lures; gravity, bounces, stone skipping on ponds and creeks, splashes; `hitscan()` |
-| `targets.ts` | `registerTarget()` cans, bullseyes, balloons, moles, bottles; hit tests, knock-down and reset |
+| `targets.ts` | `registerTarget()` cans, bullseyes, balloons, moles, bottles; hit tests (`hitPad` widens them for helpers), knock-down and reset |
 | `course.ts` | gates and rings in order, laps, for races and drone runs (`showCourse()` draws them) |
-| `events.ts` | typed events: `trampoline:flip`, `trampoline:trick`, `target:hit`, `projectile:water`, `course:gate`, `activity:start/end` |
+| `events.ts` | typed events: `trampoline:flip`, `trampoline:trick`, `swing:landed`, `target:hit`, `projectile:water`, `course:gate`, `activity:start/end` |
 | `playerApi.ts` | `playClip('OverhandThrow')`, `freezePlayer()` |
 | `fx.ts`, `src/audio/sfx.ts` | splashes, puffs, pops; tick, go, ding, fanfare, fail, whoosh, splash, plip, clank, pop sounds |
 
@@ -147,6 +187,43 @@ Animated Animal Pack (CC0); the bear is that pack's Wolf bulked up and recoloure
 `npm run models:animals -- --src <pack folder> --only Fox,Bear`; the eagle and the snake are built in
 code (`eagleModel.ts`, `snakeModel.ts`). Horse and bull are the herd models. `npm run check:animals`
 checks bodies and plays each game through headless; `tests/e2e/animals.spec.ts` in the browser.
+
+### Haw's drone
+
+A launch pad on the north hay field (95, -455) with four start rings around it: Hay Field Hop
+(north), Creek Tunnel (south), Bluff Line (west) and Balloon Pop (east). The sign at the pad's
+north-east corner switches Easy and Pro (separate bests). Starting a game hands you the drone; the
+character waits at the ring.
+
+| Keyboard | Controller | Drone |
+| --- | --- | --- |
+| W A S D | Left stick | fly forward, back, sideways |
+| Mouse | Right stick | turn, look up and down |
+| Space / E | A | up |
+| Q / C | B | down |
+| Shift | LT | boost |
+| F | Y | chase camera / nose camera |
+| Click | RT | shoot foam darts (Balloon Pop) |
+
+Easy stops and hovers when you let go and lands softly; Pro drifts and climbs on the throttle, and
+each bump adds 2 s. Leaves slow the drone, trunks, rocks, buildings and vehicles bump it, and it
+turns home past 650 m or stops at 120 m up. Flying through the woods, the trees between the camera
+and the drone turn see-through (`src/scene/seeThrough.ts`), the next ring shows through everything
+with a line to it, and the low legs of Creek Tunnel and Bluff Line have trunk-free corridors
+(`inFlightCorridor` in `src/games/drone/courses.ts`, used by `Trees.tsx`). `npm run check:drone`
+flies every course with an autopilot headless; `tests/e2e/drone.spec.ts` checks it in the browser.
+`npm run dogfood:drone` (`tools/dogfood-drone.ts`) flies every course as a bot, an adult and a kid
+headless, with keyboard-and-mouse limits, lag and shaky timing (`--assist pro`, `--seeds 5`), and
+writes a summary to `dogfood-runs/`. `npm run dogfood -- --game drone-hay` plays it in the browser
+with real keys and a clip (`tests/dogfood/drone.ts`; use the Mac, the cloud renderer crawls).
+
+**Hay Bale Range** (`src/games/range/`, north of the big barn): two 60 s rounds with the slingshot
+(hold to pull, let go to shoot) or the foam blaster (click). Q (pad B) switches
+tool at the line. E at the Helper sign by the line cycles Little kid / Big kid / Grown-up (wider hit
+zones, a longer arc preview, less wind). A bullseye board scores once every 3 s (grey veil while it
+rests), the blaster holds 6 darts then reloads for 1.5 s, and ribbons are White 300 / Red 800 /
+Blue 1500 / Grand Champion 2500. `npm run check:range`, `tests/e2e/range.spec.ts`,
+`npm run dogfood:range [-- --as kid --level little --tool blaster]` (headless players, summary in `dogfood-runs/`).
 
 ### Vehicles
 
@@ -257,7 +334,8 @@ Re-run them whenever the source data changes.
 
 ## Art
 
-Stylized, with real ground. All assets are CC0 (free for any use, no credit required, credited anyway).
+Stylized, with real ground. Most assets are CC0; some wildlife models are CC BY or CC BY-NC
+(fine for this private family game; see `public/models/CREDITS.md`).
 
 - **Trees and rocks**: [Quaternius Stylized Nature MegaKit](https://quaternius.com).
   `npm run models:env` merges the models we use into one `nature.glb` with
@@ -284,6 +362,41 @@ Stylized, with real ground. All assets are CC0 (free for any use, no credit requ
 
 Coordinates: x = east, z = south, y = up, in meters. The origin is the
 centre of the terrain tile. Its real-world position is in `public/terrain/meta.json`.
+
+## Wildlife
+
+Wild animals live on the farm by habitat and time of day, in `src/wildlife/`. They have no physics
+bodies: they walk on the heightmap. They never attack and can't be hit; a stone landing near them
+only startles them.
+
+- `habitat.ts` bakes an 8 m grid at load (woods, edge, open, yard, creek side, pond shore, bluff, water)
+  with distance fields and a "towards the woods" flow field that fleeing animals follow.
+- `species.ts` is the table: habitat score, day/night pattern, seasons, group sizes, how far off they
+  notice you, calls, and which models they may use (first one present wins).
+  Deer, elk (rare), squirrels, songbirds, crows, turkey vultures, hawks, bald eagles (rare, winter),
+  herons, bullfrogs, opossums, skunks, coyotes, barred owls, bats, red foxes, black bears (rare).
+  Rabbits and raccoons have rows but no model yet, so they are skipped.
+- `spawner.ts`: residents (deer, elk, vultures, hawks, herons, coyotes, eagle, bear) are seeded once
+  with a bed and feeding spots; small critters come and go in a ring 40 to 140 m around you.
+  Rare species roll once per day.
+- `brain.ts`: each animal fills a "noticed" meter when you are close (sprinting fills it fast, crouching
+  `C` slowly, a vehicle fastest). Half full: it looks up and calls. Full: it runs for the woods, a
+  squirrel climbs, an opossum plays dead, a frog plops into the water, birds fly off.
+- `Wildlife.tsx` draws up to 24 animated animals within 75 m and the rest as one frozen pose per model
+  (instanced) out to 650 m. Small birds and bats are drawn in code with flapping wings.
+
+URL options: `#wildlife=elk,bear` puts those rare animals out today. `?critters&verb=walk` shows
+every wildlife model with one clip. `?test` exposes `wildlife` in the game state.
+
+Models: `npm run models:wildlife -- --quaternius <folder with Fox.gltf, Wolf.gltf> --downloads <folder>`
+builds `public/models/wildlife/*.glb` and `manifest.json`. The downloads folder holds files named by
+model id (`elk.glb`, `squirrel.glb`, `rabbit.glb` ...); the script keeps the clips the game needs and
+records each model's author and page in the manifest.
+
+To add a species: add a row to `SPECIES`, drop its model in the downloads folder under a new id (add the
+id to `DOWNLOAD_IDS`, and clip names to `OVERRIDES` if the automatic verb match misses), rebuild and check
+it in `?critters`. `npm run check:wildlife` checks habitat, seeding, behaviour and timing headless;
+`tests/e2e/wildlife.spec.ts` checks it in the browser.
 
 ## Layout
 

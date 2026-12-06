@@ -4,17 +4,20 @@
  * hay bales. Kept free of React so it can also run in Node for tests.
  */
 import * as THREE from 'three'
+import { entrancePosts } from '../scene/Entrance'
 import type RAPIER from '@dimforge/rapier3d-compat'
 import type { Heightmap } from '../terrain/heightmap'
 import { sampleHeight } from '../terrain/heightmap'
 import { layout, type BuildingKind } from '../world/layout'
-import { footprint, groundUnder } from '../scene/Buildings'
+import { buildingScale, footprint, groundUnder } from '../scene/Buildings'
 import { treeSpots } from '../scene/Trees'
 import { placeTrees } from '../scene/Forest'
 import { bluffRocks } from '../scene/Bluffs'
 import { baleTransforms } from '../scene/Fields'
 import { propPlacements } from '../scene/Props'
 import { TRAMPOLINES, matTop } from '../world/trampolines'
+import { rangeSpots, BOARD_BALE_BACK } from '../games/range/spots'
+import { LAYOUT } from '../games/range/rules'
 import { powerPoles, POLE, GRAVEL_PILE, gravelPileBase, CLUTTER, HAY_RING, STOCK_TANK, STOCK_TRAILER, WRAPPED_BALE } from '../world/farmDetails'
 
 type Rapier = typeof RAPIER
@@ -23,6 +26,8 @@ type Rapier = typeof RAPIER
 export const GROUP_WORLD = 0x0001
 export const GROUP_PLAYER = 0x0002
 export const GROUP_VEHICLE = 0x0004
+/** The drone (src/games/drone/sim.ts): hits the world and vehicles, flies through the player. */
+export const GROUP_DRONE = 0x0008
 export const groups = (member: number, filter: number) => (member << 16) | filter
 
 /** Simple boxes per building kind, in the building's local frame (before its scale): [cx, cy, cz, hx, hy, hz]. */
@@ -119,11 +124,11 @@ export function buildStaticColliders(R: Rapier, world: RAPIER.World, hm: Heightm
   const q = new THREE.Quaternion()
   const v = new THREE.Vector3()
   for (const b of layout.buildings) {
-    const s = b.scale ?? 1
+    const [sx, s, sz] = buildingScale(b)
     const y = groundUnder(hm, b, footprint[b.kind])
     q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), b.rotation)
     // Foundation skirt: top sits 0.1 m above the building's floor level.
-    add('building', R.ColliderDesc.cuboid((footprint[b.kind] * 1.3 * s) / 2, 1.1 * s, (footprint[b.kind] * 1.3 * s) / 2)
+    add('building', R.ColliderDesc.cuboid((footprint[b.kind] * 1.3 * sx) / 2, 1.1 * s, (footprint[b.kind] * 1.3 * sz) / 2)
       .setTranslation(b.position[0], y - 1 * s, b.position[1]).setRotation(q))
     if (b.kind === 'silo' || b.kind === 'grainBin') {
       const [r, hh] = b.kind === 'silo' ? [3, 9] : [5.6, 4]
@@ -131,8 +136,8 @@ export function buildStaticColliders(R: Rapier, world: RAPIER.World, hm: Heightm
       continue
     }
     for (const [cx, cy, cz, hx, hy, hz] of BUILDING_BOXES[b.kind]) {
-      v.set(cx * s, cy * s, cz * s).applyQuaternion(q)
-      add('building', R.ColliderDesc.cuboid(hx * s, hy * s, hz * s)
+      v.set(cx * sx, cy * s, cz * sz).applyQuaternion(q)
+      add('building', R.ColliderDesc.cuboid(hx * sx, hy * s, hz * sz)
         .setTranslation(b.position[0] + v.x, y + v.y, b.position[1] + v.z).setRotation(q))
     }
   }
@@ -175,6 +180,17 @@ export function buildStaticColliders(R: Rapier, world: RAPIER.World, hm: Heightm
       add('prop', R.ColliderDesc.cylinder(0.625, 0.75).setTranslation(p.x, p.y, p.z).setRotation(rq))
     }
   }
+
+  // The target range: the bale backstop, the bales behind the bullseyes and the can plank stop shots.
+  const rs = rangeSpots(hm)
+  const { radius: br, length: bl } = LAYOUT.backstop
+  rq.setFromEuler(ax.set(0, 0, Math.PI / 2))
+  for (const b of rs.backstop) add('range', R.ColliderDesc.cylinder(bl / 2, br).setTranslation(b.x, b.y + br, b.z).setRotation(rq))
+  rq.setFromEuler(ax.set(Math.PI / 2, 0, 0))
+  for (const b of rs.boards) add('range', R.ColliderDesc.cylinder(bl / 2, br).setTranslation(b.x, b.ground + br, b.z - BOARD_BALE_BACK).setRotation(rq))
+  add('range', R.ColliderDesc.cuboid(LAYOUT.plank.halfWidth, 0.025, 0.13).setTranslation(rs.plank.x, rs.plankTop - 0.025, rs.plank.z))
+  // The entrance arch's two pipe posts.
+  for (const [x, z] of entrancePosts()) add('prop', R.ColliderDesc.cylinder(3, 0.2).setTranslation(x, sampleHeight(hm, x, z) + 3, z))
 
   // Power poles along the drive and the white gravel pile by the shop.
   for (const p of powerPoles(hm)) {

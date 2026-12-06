@@ -14,7 +14,7 @@ import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js
 import type { AnimalId } from './animals'
 import { createEagle } from './eagleModel'
 import { createSnake } from './snakeModel'
-import { animalModelUrl as url } from '../scene/Animals'
+import { angus, animalModelUrl as url } from '../scene/Animals'
 
 /** Skinned models: length nose to tail (m), and the speeds their walk and gallop clips were made for. */
 const SKINNED = {
@@ -82,6 +82,8 @@ export function AnimalAvatar() {
         const mat = (m.material as THREE.MeshStandardMaterial).clone()
         mat.vertexColors = true
         mat.roughness = 0.85
+        // The farm's bulls are black Angus, like the herd copy you climbed off.
+        if (n === 'Bull') angus(m.geometry, mat)
         m.material = mat
       })
       model.updateMatrixWorld(true)

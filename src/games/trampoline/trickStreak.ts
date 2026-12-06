@@ -8,12 +8,14 @@ import { onGameEvent } from '../events'
 import { TRAMPOLINES } from '../../world/trampolines'
 import { Streak } from './tricks'
 import { BOUNCE_CONTROLS } from './controls'
+import { BOUNCE_DIFFICULTY } from './assist'
 
 export function registerTrickStreak(): () => void {
   const t = TRAMPOLINES[0]
   const streak = new Streak()
   let off: (() => void) | null = null
   return registerActivity({
+    difficulty: BOUNCE_DIFFICULTY,
     id: 'trick-streak',
     name: 'Trick streak',
     blurb: '60 seconds of tricks. Land clean and mix them up to grow the multiplier.',

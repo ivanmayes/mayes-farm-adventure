@@ -72,7 +72,7 @@ export function gravelPileBase(hm: Heightmap) {
 // ---------------------------------------------------------------- pole shed and hay gear
 
 /** Dark board pole shed, open to the south, between the drive and the yard lane (aerial; driveway-gravel/*_18). */
-export const POLE_SHED = { at: [-120.6, -543.5] as Vec2, rotation: 0, width: 10, depth: 6, height: 3.6 }
+export const POLE_SHED = { at: [-141, -544.6] as Vec2, rotation: -0.25, width: 10, depth: 6, height: 3.6 }
 
 export const HAY_GEAR: { kind: 'rake' | 'mower'; at: Vec2; rotation: number }[] = [
   { kind: 'rake', at: [-121.5, -544.5], rotation: Math.PI / 2 },
