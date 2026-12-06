@@ -69,6 +69,9 @@ export const PLACES: Place[] = [
   // hm.treeCover to see it). The seat hangs on its lawn (west) side. Backup: broadleaf (-100.5, -502.4), scale 1.21.
   { id: 'swing', name: 'Tree swing', kind: 'game', icon: 'tree-deciduous', at: [-103, -518], arrive: [-110, -514, 270], discoverRadius: 25,
     blurb: 'Coming soon.', game: { status: 'soon' } },
+  // Ivan (2026-12-06): too many games by the house, so the mole lives on the north hay field, south of the county road.
+  { id: 'mole', name: 'Molehill', kind: 'game', icon: 'footprints', at: [40, -440], arrive: [50, -452, 40], discoverRadius: 30,
+    blurb: 'Be the mole: burrow under the hay field, hunt worms, dig deep. Worm Hunt.', game: { status: 'ready' } },
   { id: 'targets', name: 'Target range', kind: 'game', icon: 'target', at: [-40, -560], discoverRadius: 30, // PLACEHOLDER
     blurb: 'Coming soon.', game: { status: 'soon' } },
   { id: 'whack', name: 'Whack-a-mole', kind: 'game', icon: 'hammer', at: [-60, -620], discoverRadius: 30, // PLACEHOLDER
