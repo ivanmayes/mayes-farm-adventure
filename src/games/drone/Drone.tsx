@@ -48,6 +48,7 @@ export function Drone({ hm }: { hm: Heightmap }) {
     }
   }, [sim, world])
 
+  const tmpTarget = useMemo(() => new THREE.Vector3(), [])
   const st = useRef({ pitch: -CHASE_PITCH, camPos: new THREE.Vector3(), snap: true, bumps: 0, leafHits: 0, homing: false, ceiling: false, flash: 0, wasActive: false })
   useEffect(() => registerGameState('drone', () => {
     const r2 = (n: number) => Math.round(n * 100) / 100
@@ -64,8 +65,13 @@ export function Drone({ hm }: { hm: Heightmap }) {
       seeThroughPrograms: seeThrough.compiled,
       landing: droneRun.landing,
       nextRing: droneRun.course ? droneRun.course.next : null,
+      // What the player sees on screen: which way the drone faces and where the next ring (or the pad) is.
+      yaw: r2(sim.yaw),
+      target: guideTarget(hm, tmpTarget)?.toArray().map(r2) ?? null,
+      leafHits: sim.leafHits,
+      homing: sim.homing,
     }
-  }), [sim])
+  }), [sim, hm, tmpTarget])
 
   // Tests: put the drone just before a ring of the running course (window.__drone.toRing(i)).
   useEffect(() => {

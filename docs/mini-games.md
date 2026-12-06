@@ -107,6 +107,11 @@ HUD text, the targets. Runs repeat exactly for a seed.
 4. A policy in `tests/dogfood/<game>.ts` that plays it from that state through a `Session`
    (`press`, `move`, `seen`), and a case in `tools/dogfood.ts`. `trampoline.ts` is the example.
 
+A long game (a few minutes of flying or driving) crawls in the cloud's software renderer, one game
+second per minute or worse. Then also fly the same pilot headless against the game's own sim, as
+`tools/dogfood-drone.ts` does for the drone (`npm run dogfood:drone`): same players, every course
+and seed in under a minute, and keep the browser policy for clips on the Mac.
+
 **Play checklist.** Run bot, adult and kid, watch the clips, read the summary, and answer:
 
 - [ ] Can the bot win? If not, the game is broken or impossible, not hard.

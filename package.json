@@ -27,7 +27,8 @@
     "models:mannequin": "tsx scripts/build-mannequin.ts",
     "check:games": "node tools/run-in-vite.mjs tools/check-games.ts",
     "check:drone": "node tools/run-in-vite.mjs tools/check-drone.ts",
-    "dogfood": "tsx tools/dogfood.ts"
+    "dogfood": "tsx tools/dogfood.ts",
+    "dogfood:drone": "node tools/run-in-vite.mjs tools/dogfood-drone.ts"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "0.19.2",

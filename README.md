@@ -145,6 +145,10 @@ and the drone turn see-through (`src/scene/seeThrough.ts`), the next ring shows 
 with a line to it, and the low legs of Creek Tunnel and Bluff Line have trunk-free corridors
 (`inFlightCorridor` in `src/games/drone/courses.ts`, used by `Trees.tsx`). `npm run check:drone`
 flies every course with an autopilot headless; `tests/e2e/drone.spec.ts` checks it in the browser.
+`npm run dogfood:drone` (`tools/dogfood-drone.ts`) flies every course as a bot, an adult and a kid
+headless, with keyboard-and-mouse limits, lag and shaky timing (`--assist pro`, `--seeds 5`), and
+writes a summary to `dogfood-runs/`. `npm run dogfood -- --game drone-hay` plays it in the browser
+with real keys and a clip (`tests/dogfood/drone.ts`; use the Mac, the cloud renderer crawls).
 
 ### Vehicles
 

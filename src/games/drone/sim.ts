@@ -224,6 +224,12 @@ export class DroneSim {
       // Slide along: drop the blocked part of the velocity.
       if (hit > 0.01) this.vel.sub(blocked.multiplyScalar(0.9))
     }
+    // Sitting on the ground it doesn't skate: Pro's drift stops once it's down, so a landing sticks.
+    if (touchingGround && assist === 'pro' && c.vertical <= 0) {
+      const f = Math.exp(-6 * dt)
+      this.vel.x *= f
+      this.vel.z *= f
+    }
     this.grounded = touchingGround && Math.abs(this.vel.y) < 0.5 && Math.hypot(this.vel.x, this.vel.z) < 1
     if (touchingGround && this.vel.y < 0) this.vel.y = 0
 

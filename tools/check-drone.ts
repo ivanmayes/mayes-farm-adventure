@@ -89,6 +89,13 @@ let landSpeed = 0
 fly(8, ctl({ vertical: -1 }), 'easy', () => { if (sim.aboveGround < 0.3) landSpeed = Math.max(landSpeed, -sim.vel.y); return sim.grounded })
 check(sim.grounded && sim.bumps === 0 && landSpeed <= 2, `Easy: holding down from 5 m touches down softly (${r1(landSpeed)} m/s, ${sim.bumps} bumps)`)
 
+// Pro: setting down while still drifting, it stops on the ground instead of skating off.
+sim.place(openSpot.x, openSpot.z, 0, 0.3)
+sim.vel.set(0, -0.5, -6)
+const slideFrom = sim.pos.clone()
+fly(2, NO_CONTROLS, 'pro')
+check(sim.grounded && Math.hypot(sim.pos.x - slideFrom.x, sim.pos.z - slideFrom.z) < 5, `Pro: touching down while drifting, it stops (${r1(Math.hypot(sim.pos.x - slideFrom.x, sim.pos.z - slideFrom.z))} m) and is landed`)
+
 // Straight down into the ground at speed (Pro, boosted).
 sim.place(openSpot.x, openSpot.z, 0, 30)
 let minAbove = Infinity
