@@ -27,6 +27,10 @@ You get these by calling `registerActivity` (`src/games/activities.ts`). Don't r
   sounds are tick, go, ding, fanfare and fail.
 - Aim and throw, projectiles, targets, courses, events, effects and player clips: see the
   table in README "Mini games".
+- **Playing as an animal** (`src/games/animals/` are the examples): call `becomeAnimal(id)` in
+  `onStart`, use `animalControls(id)` as the strip, and listen for `animal:jump` / `animal:land`
+  (where a pounce, flap or strike left the ground and came down). `animalState.senseT > 0` while the
+  player senses (Q / pad B). Simple props (barrels, bales, hives, mice) come from `props.ts`.
 
 ## What each new game must supply
 

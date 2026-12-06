@@ -121,6 +121,31 @@ throw, climb, carry, farm-work and aim clips for it (`npm run models:mannequin` 
 two Quaternius animation libraries). `npm run check:games` checks the layer headless;
 `tests/e2e/games.spec.ts` checks it in the browser.
 
+### Animals (src/animals)
+
+Press **B** (pad: d-pad down) for the animal picker and be a **fox, eagle, horse, bull, bear or
+snake**; **F** (pad Y) turns you back. Every animal shares the same buttons: Space / A is its jump
+(pounce, flap, leap, buck, strike), Shift / LT goes fast (dash, dive, gallop, charge), C / X is its
+low move (stalk, slow glide, stand up, coil), Q / pad B senses (listen, sniff). The strip bottom left
+names them. Walk up to a horse or the bull and press E to ride the real herd animal; E again gets off
+and leaves it there.
+
+| Animal | Moves | Den and game |
+| --- | --- | --- |
+| Fox | fast, low, pounce carries forward | Fox den, woods SW of the big barn: **Mouse hunt** (90 s, pounce on rustling grass) |
+| Eagle | flap to climb, glide, dive, lands by itself | Eagle nest on the west bluff: **Ridge rings** (8 rings down to the creek bend) |
+| Horse | gallops at 14 m/s, jumps | The north-hay horses: **Barrel race** (loop three barrels, back over the line) |
+| Bull | charge, buck | Bull ring of bales, middle pasture: **Eight-second rodeo** (lean to stay on) |
+| Bear | climbs slopes up to 40° (not the bluff rock), stands up | Bear den, south woods: **Honey hunt** (sniff out five hives) |
+| Snake | slithers, swims at the surface, coils | Snake rocks by the big barn (the egg game is its own thread) |
+
+Bodies are `BodySpec`s in `src/animals/animals.ts`; `motor.setBody()` swaps the collider and the
+movement numbers in place (the human is `HUMAN_BODY`). Models: Fox from the Quaternius Ultimate
+Animated Animal Pack (CC0); the bear is that pack's Wolf bulked up and recoloured by
+`npm run models:animals -- --src <pack folder> --only Fox,Bear`; the eagle and the snake are built in
+code (`eagleModel.ts`, `snakeModel.ts`). Horse and bull are the herd models. `npm run check:animals`
+checks bodies and plays each game through headless; `tests/e2e/animals.spec.ts` in the browser.
+
 ### Vehicles
 
 Three vehicles to drive: a four-wheeler in the yard by the house, and an old farm truck and a
