@@ -96,6 +96,8 @@ test('the start card keeps a best per level: X and the arrow keys switch, the ru
   await advance(page, 100)
   await expect(rows.nth(2)).toHaveClass(/is-on/)
   await page.keyboard.press('ArrowUp')
+  await advance(page, 100)
+  await expect(rows.nth(1)).toHaveClass(/is-on/)
   await page.keyboard.press('ArrowUp')
   await advance(page, 100)
   await expect(rows.nth(0)).toHaveClass(/is-on/)
