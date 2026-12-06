@@ -48,7 +48,8 @@ export const DRONE_COURSES: DroneCourseSpec[] = [
     id: 'bluff', name: 'Bluff Line', blurb: 'Weave high and low along the west bluff',
     // The pitched slalom sat in the talus under the rock face. These rings are nudged sideways (and
     // some raised) until every ring and leg clears the drawn bluff rocks by 1 m. The rocks never move.
-    rings: [[-40, -330, 18], [-300, -160, 14], [-325, -120, 3], [-322, -100, 14], [-286, -80, 13], [-280, -60, 15], [-253, -51, 3],
+    // Ring 2 (Ivan 2026-12-06) breaks up the long straight transit out to the bluff.
+    rings: [[-40, -330, 18], [-170, -245, 12], [-300, -160, 14], [-325, -120, 3], [-322, -100, 14], [-286, -80, 13], [-280, -60, 15], [-253, -51, 3],
       [-256, -20, 16], [-235, -11, 3], [-236, 16, 16], [-211, 40, 3], [-214, 60, 16], [-195, 80, 3], [-150, 60, 22], [-120, -112, 6]],
   },
 ]
