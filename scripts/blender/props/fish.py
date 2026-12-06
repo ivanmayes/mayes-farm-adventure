@@ -542,109 +542,183 @@ def build_turtle():
 # Old boot (heel -0.5 .. toe +0.5 along z)
 
 def build_boot():
+    """An old leather work boot, built from side-on cross sections heel (z -0.5) to toe (z +0.5):
+    ankle shaft over the heel, laced throat, rounded toe box, lugged rubber sole and heel."""
     root = empty('boot')
-    EX = 2.4  # superellipse exponent of the cross sections (rounded box)
+    Y0 = 0.045  # top of the sole
 
-    def ring_at(y):
-        """(z centre, half length, half width) of the upper at height y."""
-        foot = 1 - smoothstep(0.1, 0.38, y)
-        zc = 0.04 * foot - 0.27 * (1 - foot)
-        hl = 0.46 * foot + 0.25 * (1 - foot)
-        hw = 0.19 * foot + 0.185 * (1 - foot)
-        hl *= 1 - 0.22 * smoothstep(0.04, 0.24, y) * foot  # round toe box slopes up
-        return zc - 0.1 * smoothstep(0.04, 0.24, y) * foot * 0 + 0.09 * smoothstep(0.04, 0.24, y) * foot, hl, hw
+    def top(z):
+        """Height of the upper along the boot (side profile)."""
+        shaft = 0.62 - 0.03 * smoothstep(-0.3, -0.5, z)
+        throat = smoothstep(-0.1, 0.16, z)  # shaft front slopes down into the laced throat
+        h = shaft + (0.3 - shaft) * throat
+        h -= 0.07 * smoothstep(0.16, 0.36, z)  # vamp down onto the toe box
+        if z > 0.3:  # round toe
+            h = Y0 + (h - Y0) * math.sqrt(max(0.0, 1 - ((z - 0.3) / 0.2) ** 2))
+        if z < -0.47:  # rounded heel back
+            h = Y0 + (h - Y0) * math.sqrt(max(0.0, 1 - ((z + 0.47) / 0.03) ** 2)) ** 0.2
+        return h
 
-    def lean(y):
-        return smoothstep(0.45, 0.85, y) * 0.06  # old leather slumps forward
+    def half_width(z):
+        w = 0.125 + 0.06 * smoothstep(-0.3, 0.15, z) - 0.03 * smoothstep(0.32, 0.5, z)
+        if z > 0.36:
+            w *= math.sqrt(max(0.0, 1 - ((z - 0.36) / 0.14) ** 2)) ** 0.6
+        if z < -0.34:  # round heel and shaft back
+            w *= math.sqrt(max(0.0, 1 - ((z + 0.34) / 0.16) ** 2))
+        return max(w, 0.004)
 
-    def front_z(y, x):
-        zc, hl, hw = ring_at(y)
-        q = max(0.0, 1 - abs(x / hw) ** EX) ** (1 / EX)
-        return zc + hl * q + lean(y)
-
-    NA = 48
+    NZ, NA = 64, 36
     rings = []
-    for i in range(18):
-        y = 0.03 + (i / 17) ** 1.1 * 0.8
-        zc, hl, hw = ring_at(y)
+    for i in range(NZ + 1):
+        t = i / NZ
+        z = -0.4995 + 0.999 * (0.5 - 0.5 * math.cos(math.pi * t))  # more sections at the ends
+        w, h = half_width(z), top(z)
         ring = []
         for k in range(NA):
             a = k / NA * 2 * math.pi
             c, s = math.cos(a), math.sin(a)
-            r = (abs(c) ** EX + abs(s) ** EX) ** (-1 / EX)
-            z = zc + c * hl * r * (1.0 if c > 0 else 0.9) + lean(y)
-            ring.append((s * hw * r, y - (0.025 * c if y > 0.6 else 0), z))
+            e = 2 / 3.0 if c > 0 else 2 / 6.0  # rounded top, flat bottom
+            y = (Y0 + h) / 2 + (h - Y0) / 2 * math.copysign(abs(c) ** e, c)
+            x = w * math.copysign(abs(s) ** (2 / 3.2), s)
+            # the shaft leans back a touch and the old leather slumps
+            y_rel = (y - Y0) / 0.7
+            ring.append((x, y, z - 0.03 * max(0.0, y_rel) ** 2))
         rings.append(ring)
-    upper = new_obj('boot_upper', loft(rings, cap_start=True, cap_end=False))
-    solidify(upper, 0.02, -1)
+    upper = new_obj('boot_upper', loft(rings))
     subsurf(upper, 1)
 
     def leather(p, n):
         nz = fbm(p.x * 7, p.y * 7, p.z * 7)
-        col = mix(hexc('#4f3521'), hexc('#6a4629'), nz)
-        col = mix(col, hexc('#8a6a48'), smoothstep(0.7, 0.85, fbm(p.x * 22 + 9, p.y * 22, p.z * 22)) * 0.45)  # worn, faded spots
-        crease = abs(math.sin(p.y * 90 + 3 * fbm(p.x * 6, p.y * 6, p.z * 6)))  # creases across the ankle
-        col = mix(col, hexc('#2e1f13'), smoothstep(0.06, 0.0, crease) * smoothstep(0.2, 0.3, p.y) * smoothstep(0.55, 0.4, p.y) * 0.6)
-        col = mix(col, hexc('#4b4a2c'), smoothstep(0.22, 0.04, p.y) * 0.6)  # pond mud
-        if p.y > 0.7 and n.y > 0.3:
-            col = hexc('#22170e')  # the inside of the shaft
-        # stitched toe cap seam and a heel counter seam
-        zc, hl, hw = ring_at(max(0.03, p.y))
-        if abs(p.z - (zc + hl * 0.55)) < 0.008 and p.y < 0.2:
-            col = tuple(x * 0.5 for x in col)
-        if abs(p.y - 0.2) < 0.006 and p.z < -0.15:
-            col = tuple(x * 0.5 for x in col)
+        col = mix(hexc('#4a3020'), hexc('#6b4529'), nz)
+        col = mix(col, hexc('#8c6a47'), smoothstep(0.68, 0.85, fbm(p.x * 20 + 9, p.y * 20, p.z * 20)) * 0.5)  # worn spots
+        col = mix(col, hexc('#8c6a47'), smoothstep(0.3, 0.46, p.z) * smoothstep(0.25, 0.1, p.y) * 0.35)  # scuffed toe
+        crease = abs(math.sin(p.z * 70 + p.y * 20 + 3 * fbm(p.x * 5, p.y * 5, p.z * 5)))
+        col = mix(col, hexc('#2c1d12'), smoothstep(0.08, 0.0, crease) * smoothstep(0.05, 0.15, p.z) * smoothstep(0.32, 0.18, p.z) * 0.6)
+        col = mix(col, hexc('#4c4a2c'), smoothstep(0.13, 0.05, p.y) * 0.55)  # pond mud round the bottom
+        # stitched seams: toe cap, quarter (side) seam, heel counter
+        if abs(p.z - 0.29 + 0.15 * (p.y - Y0)) < 0.006 and p.y < 0.28:
+            col = tuple(x * 0.55 for x in col)
+        if abs(p.z + 0.1 - 0.12 * (p.y - 0.1)) < 0.005 and 0.1 < p.y < 0.5 and abs(p.x) > 0.06:
+            col = tuple(x * 0.55 for x in col)
+        if abs(p.y - 0.2 + 0.25 * (p.z + 0.3)) < 0.005 and p.z < -0.28:
+            col = tuple(x * 0.55 for x in col)
+        if n.y > 0.75 and p.z < -0.1 and p.y > 0.66:
+            col = hexc('#1c130c')  # the opening at the top of the shaft
         return col
     paint(upper, leather)
-    # one sole under the whole outline, thicker at the heel
-    zc, hl, hw = ring_at(0.03)
-    rings = []
-    for y in (1, 0):
-        ring = []
-        for k in range(NA):
-            a = k / NA * 2 * math.pi
-            c, s = math.cos(a), math.sin(a)
-            r = (abs(c) ** EX + abs(s) ** EX) ** (-1 / EX)
-            z = zc + c * (hl + 0.014) * r * (1.0 if c > 0 else 0.9)
-            yy = 0.035 if y else (-0.05 if z < -0.12 else -0.012)
-            ring.append((s * (hw + 0.016) * r, yy, z))
-        rings.append(ring)
-    sole = new_obj('boot_sole', loft(rings))
-    paint(sole, lambda p, n: mix(hexc('#161412'), hexc('#2b2620'), fbm(p.x * 30, p.y * 30, p.z * 30)) if abs(p.y - 0.0) > 0.004 else hexc('#3a332a'))
-    parts = [upper, sole]
-    # eyelets up the front and one criss-crossed lace through them
+    parts = [upper]
+
+    # sole: one slab under the outline, plus a deeper heel block
+    def outline_ring(y, grow, z0=-0.5, z1=0.5):
+        pts = []
+        N = 56
+        for k in range(N):
+            a = k / N * 2 * math.pi
+            z = math.sin(a) * 0.5
+            zz = max(z0, min(z1, z))
+            w = half_width(min(0.4999, max(-0.4999, zz))) + grow
+            x = math.cos(a) * w
+            pts.append((x, y, zz + (grow if z > 0.45 else -grow if z < -0.45 else 0)))
+        return pts
+    sole = new_obj('boot_sole', loft([outline_ring(Y0 + 0.002, 0.014), outline_ring(0.0, 0.016)]))
+    heel = new_obj('boot_heel', loft([outline_ring(0.002, 0.012, -0.5, -0.22), outline_ring(-0.045, 0.012, -0.5, -0.22)]))
+
+    def rubber(p, n):
+        c = mix(hexc('#171513'), hexc('#2a2621'), fbm(p.x * 30, p.y * 30, p.z * 30))
+        if n.y < -0.6 and math.sin(p.z * 120) > 0.3:
+            c = hexc('#0c0b0a')  # lugs
+        if n.y > -0.6 and n.y < 0.6 and abs(p.y - Y0 + 0.008) < 0.004:
+            c = hexc('#6b5a3e')  # welt stitching
+        return c
+    for o in (sole, heel):
+        paint(o, rubber)
+    parts += [sole, heel]
+
+    # tongue: a curved leather flap rising out of the throat
+    tongue_pts = []
+    for k in range(9):
+        t = k / 8
+        z = 0.14 - 0.24 * t
+        tongue_pts.append((0, top(z) - 0.002 + 0.06 * t ** 3, z + 0.03 * t))
+    tongue = tube('boot_tongue', tongue_pts, 0.005, 0.005, 10)
+    tongue.scale = (1, 1, 1)
+    me = tongue.data
+    for v in me.vertices:  # flatten the tube into a wide strap
+        v.co.x *= 10
+    paint(tongue, lambda p, n: mix(hexc('#5b3a23'), hexc('#7a5432'), fbm(p.x * 9, p.y * 9, p.z * 9)))
+    parts.append(tongue)
+
+    # eyelets either side of the throat and a lace criss-crossed between them, lying on the leather
     holes = []
-    for i in range(6):
-        y = 0.28 + i * 0.085
+    for k in range(6):
+        t = k / 5
+        z = 0.12 - 0.2 * t
+        y = top(z) - 0.004
         for side in (-1, 1):
-            x = side * 0.05
-            z = front_z(y, x)
-            holes.append((side, Vector((x, y, z))))
-            e = new_obj('boot_eyelet', cylinder((x, y, z - 0.008), (x, y, z + 0.006), 0.011, 0.011, 12))
-            paint(e, lambda p, n: hexc('#a08f62'))
+            holes.append((k, side, Vector((side * 0.06, y, z))))
+            e = torus((side * 0.06, y + 0.003, z), 0.008, 0.0028, 12, 6)
+            # lay the ring flat on the slope
+            paint(e, lambda p, n: hexc('#b7a57a'))
             parts.append(e)
     for start in (-1, 1):
         pts = []
-        for i in range(6):
-            side = start if i % 2 == 0 else -start
-            h = holes[i * 2 + (0 if side < 0 else 1)][1]
-            pts.append(h + Vector((0, 0, 0.01)))
-        # loose ends flop down the front
-        top = pts[-1]
-        for k in range(1, 6):
-            pts.append(top + Vector((-start * 0.012 * k, -0.035 * k + 0.004 * k * k, 0.012 + 0.004 * k)))
-        lace = tube('boot_lace', pts, 0.0065, 0.0065, 6)
+        for k in range(6):
+            side = start if k % 2 == 0 else -start
+            h = [hp for kk, s, hp in holes if kk == k and s == side][0]
+            pts.append(h + Vector((0, 0.016, 0)))
+        lace = tube('boot_lace', pts, 0.0055, 0.0055, 6)
         paint(lace, lambda p, n: hexc('#b39a6a'))
         parts.append(lace)
-    # a strand of pond weed hanging off it
-    weed_pts = [(0.225 + 0.015 * math.sin(i * 0.9), 0.68 - i * 0.04, -0.22 + 0.025 * math.cos(i * 1.3)) for i in range(12)]
-    weed = tube('boot_weed', weed_pts, 0.016, 0.006, 8)
-    paint(weed, lambda p, n: hexc('#3f6a22'))
+    # the loose lace ends draped over the side
+    for side in (-1, 1):
+        top_hole = [hp for kk, s, hp in holes if kk == 5 and s == side][0]
+        end = [top_hole + Vector((side * (0.02 + 0.02 * k), 0.01 - 0.035 * k + 0.003 * k * k, 0.01 * k)) for k in range(6)]
+        lace = tube('boot_lace_end', end, 0.0055, 0.004, 6)
+        paint(lace, lambda p, n: hexc('#b39a6a'))
+        parts.append(lace)
+    # pull loop at the back of the shaft
+    loop = tube('boot_loop', [(0, 0.57 + 0.05 * math.sin(a), -0.48 - 0.035 * math.sin(a)) for a in [k / 10 * math.pi for k in range(11)]], 0.006, 0.006, 6)
+    paint(loop, lambda p, n: hexc('#3a2616'))
+    parts.append(loop)
+    # pond weed draped over the toe
+    weed_pts = []
+    for k in range(15):
+        x = -0.24 + k * 0.034
+        z = 0.24 + 0.03 * math.sin(k * 0.9)
+        hw = half_width(z) + 0.012
+        if abs(x) < hw:
+            y = Y0 + (top(z) - Y0) * max(0.0, 1 - (abs(x) / hw) ** 3) ** (1 / 3) + 0.012
+        else:
+            y = Y0 + 0.1 - (abs(x) - hw) * 2.5
+        weed_pts.append((x, y, z))
+    weed = tube('boot_weed', weed_pts, 0.014, 0.008, 8)
+    for v in weed.data.vertices:
+        v.co.y *= 1  # keep
+    paint(weed, lambda p, n: mix(hexc('#3c6a24'), hexc('#5d8a2e'), fbm(p.x * 30, p.y * 30, p.z * 30)))
     parts.append(weed)
     obj = join(parts, 'boot_mesh')
-    obj.data.materials.append(material('boot', rough=0.75))
+    obj.data.materials.append(material('boot', rough=0.72))
     obj.parent = root
     return root
+
+
+def torus(centre, R, r, segs=16, rsegs=6):
+    """A ring lying flat (in the x-z plane), glTF axes."""
+    bm = bmesh.new()
+    rings = []
+    for k in range(segs):
+        a = k / segs * 2 * math.pi
+        c = Vector(centre) + Vector((math.cos(a) * R, 0, math.sin(a) * R))
+        out = Vector((math.cos(a), 0, math.sin(a)))
+        rings.append([bm.verts.new(P(*(c + out * math.cos(b) * r + Vector((0, math.sin(b) * r, 0)))))
+                      for b in (j / rsegs * 2 * math.pi for j in range(rsegs))])
+    for k in range(segs):
+        a, b = rings[k], rings[(k + 1) % segs]
+        for j in range(rsegs):
+            j2 = (j + 1) % rsegs
+            bm.faces.new((a[j], a[j2], b[j2], b[j]))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    return new_obj('torus', bm)
 
 
 def main():
