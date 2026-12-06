@@ -73,6 +73,8 @@ export interface ActivitySpec {
   onTick?: (run: Run, dt: number) => void
   /** A line for the results card under the score ("Blue ribbon!"); called when a run finishes or fails. */
   resultNote?: (run: Run, result: Result) => string
+  /** A medal for the result card (gold, silver or bronze), if the game gives them. */
+  resultBadge?: (run: Run, result: Result) => 'gold' | 'silver' | 'bronze' | null
   /** Always called when the run ends: finished, out of time, failed or cancelled. Clean up here. */
   onEnd?: (run: Run, result: Result | null) => void
 }
@@ -157,7 +159,7 @@ export interface ActivityHud {
   briefing: string | null
   /** Bumped when the card's option row changes, so the card redraws. */
   cardTick: number
-  result: (Result & { name: string; blurb: string; note?: string }) | null
+  result: (Result & { name: string; blurb: string; note?: string; badge?: 'gold' | 'silver' | 'bronze' | null }) | null
 }
 
 export const useActivityHud = create<ActivityHud>(() => ({
@@ -527,7 +529,7 @@ function end(completed: boolean) {
   r.spec.onEnd?.(r, result)
   useActivityHud.setState({
     id: null, phase: null, score: r.score, best: result.best, status: '', mission: null, meter: null, controls: [],
-    result: { ...result, name: r.spec.name, blurb: r.spec.blurb, note: r.spec.resultNote?.(r, result) },
+    result: { ...result, name: r.spec.name, blurb: r.spec.blurb, note: r.spec.resultNote?.(r, result), badge: r.spec.resultBadge?.(r, result) ?? null },
   })
   emitGameEvent('activity:end', { id: r.spec.id, value, completed, newBest, level: r.level })
   if (newBest || result.record) sfx.fanfare()

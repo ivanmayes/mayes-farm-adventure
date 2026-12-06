@@ -120,7 +120,9 @@ export function crosses(g: Gate, c: THREE.Vector3, prev: THREE.Vector3, cur: THR
 }
 
 /** The course <CourseView/> draws. */
-export const shownCourse: { run: CourseRun | null } = { run: null }
-export function showCourse(run: CourseRun | null) {
+export const shownCourse: { run: CourseRun | null; line: [number, number][] | null } = { run: null, line: null }
+/** `line` (optional): the path to draw on the maps; without it the maps join the gates. */
+export function showCourse(run: CourseRun | null, line: [number, number][] | null = null) {
   shownCourse.run = run
+  shownCourse.line = run ? line : null
 }

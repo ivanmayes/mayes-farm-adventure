@@ -112,6 +112,38 @@ export const sfx = {
     const t = c.currentTime
     ;[523, 659, 784, 1047].forEach((f, i) => tone(c, t + i * 0.11, 'triangle', f, f, i === 3 ? 0.6 : 0.16, 0.13, 0.005))
   },
+  /**
+   * Race gate: a bell that climbs as you get round (`k` 0..1). Ahead of your best adds a bright
+   * rising note, behind a low one; none without a best.
+   */
+  gate(k = 0, vs: 'ahead' | 'behind' | null = null) {
+    const c = audio('gate')
+    if (!c) return
+    const t = c.currentTime, f = 880 * Math.pow(2, k * 0.75)
+    tone(c, t, 'sine', f, f, 0.45, 0.11, 0.003)
+    tone(c, t, 'sine', f * 2.01, f * 2.01, 0.25, 0.035, 0.003)
+    if (vs === 'ahead') tone(c, t + 0.1, 'triangle', f * 1.5, f * 1.5, 0.3, 0.07, 0.004)
+    if (vs === 'behind') tone(c, t + 0.1, 'triangle', f * 0.5, f * 0.47, 0.32, 0.07, 0.004)
+  },
+  /** A heavy landing off a jump: a low thump and a scuff of dirt. */
+  land(k = 0.6) {
+    const c = audio('land')
+    if (!c) return
+    const t = c.currentTime
+    tone(c, t, 'sine', 120, 38, 0.3, 0.12 + 0.2 * k, 0.004)
+    burst(c, t, 'lowpass', 1400, 300, 0.35, 0.05 + 0.1 * k, 0.7)
+  },
+  /** Across the finish line: a crowd-ish cheer and, after it, a jingle for the medal. */
+  finishLine(medal: 'gold' | 'silver' | 'bronze' | null) {
+    const c = audio('finish')
+    if (!c) return
+    const t = c.currentTime
+    burst(c, t, 'bandpass', 1800, 1200, 1.4, 0.09, 0.8)
+    burst(c, t + 0.15, 'bandpass', 2600, 1700, 1.1, 0.06, 1.2)
+    const notes = medal === 'gold' ? [523, 659, 784, 1047, 1319] : medal === 'silver' ? [523, 659, 784, 988] : medal === 'bronze' ? [392, 523, 659] : [392, 440]
+    notes.forEach((f, i) => tone(c, t + 0.75 + i * 0.12, medal === 'gold' ? 'square' : 'triangle', f, f, i === notes.length - 1 ? 0.8 : 0.18, medal === 'gold' ? 0.06 : 0.1, 0.005))
+    if (medal === 'gold') [1047, 1319, 1568].forEach((f) => tone(c, t + 0.75 + notes.length * 0.12, 'sine', f, f, 1.1, 0.05, 0.01))
+  },
   /** Run over without a result: two falling notes. */
   fail() {
     const c = audio('fail')
