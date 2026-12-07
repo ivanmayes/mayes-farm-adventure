@@ -20,6 +20,7 @@ import { TRAMPOLINES, matTop } from '../world/trampolines'
 import { rangeSpots, BOARD_BALE_BACK } from '../games/range/spots'
 import { CRITTER, LAYOUT } from '../games/range/rules'
 import { eggShelfBoxes } from '../games/eggs/shelf'
+import { creekFeatures } from '../world/creekFeatures'
 import { powerPoles, POLE, GRAVEL_PILE, gravelPileBase, CLUTTER, HAY_RING, STOCK_TANK, STOCK_TRAILER, WRAPPED_BALE } from '../world/farmDetails'
 
 type Rapier = typeof RAPIER
@@ -205,6 +206,10 @@ export function buildStaticColliders(R: Rapier, world: RAPIER.World, hm: Heightm
   for (const c of rs.critters) add('range', R.ColliderDesc.cylinder(CRITTER.stump / 2, 0.22).setTranslation(c.x, c.ground + CRITTER.stump / 2, c.z))
   // Egg Raid: the nest-box shelf on the little red barn and its ramp board, so the snake can climb up.
   for (const b of eggShelfBoxes(hm)) add('eggs', R.ColliderDesc.cuboid(b.hx, b.hy, b.hz).setTranslation(b.x, b.y, b.z).setRotation(b.q))
+  // Stepping stones across the creek: flat-topped discs you can hop along without a swim.
+  for (const st of creekFeatures(hm).stones) {
+    add('stone', R.ColliderDesc.cylinder(0.25, st.r * 0.95).setTranslation(st.x, st.y + 0.05 - 0.25, st.z))
+  }
   // The entrance arch's two pipe posts.
   for (const [x, z] of entrancePosts()) add('prop', R.ColliderDesc.cylinder(3, 0.2).setTranslation(x, sampleHeight(hm, x, z) + 3, z))
 

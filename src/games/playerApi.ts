@@ -30,6 +30,11 @@ export const playerRequests = {
   showcase: null as THREE.Vector3 | null,
   /** Turn the third-person camera to this view once (Player clears it): yaw as the camera's, pitch in radians. */
   view: null as { yaw: number; pitch: number } | null,
+  /** Frame the action this frame (Player clears it): the camera stays behind you but looks
+   *  partway toward `at`, tilts down to `pitch` (radians, negative = looking down) and sits `dist` back. The bobber. */
+  focus: null as { at: THREE.Vector3; pitch: number; dist: number } | null,
+  /** Hold this looping clip this frame instead of idling (Player clears it): holding a caught fish up. */
+  pose: '' as string,
   /** Camera shake, metres; Player.tsx jitters the camera by it and lets it die away. A mallet bonk. */
   shake: 0,
 }

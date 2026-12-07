@@ -13,11 +13,13 @@ import * as THREE from 'three'
 import type { Heightmap } from '../../terrain/heightmap'
 import { sampleHeight } from '../../terrain/heightmap'
 import { DOCK, POND_SPOTS, addDockCollider, dockTop } from '../../world/fishingSpot'
+import { getWater, pondAt } from '../../world/water'
+import { newShadows, stepShadows, type Shadows } from './shadows'
 import type { PondSpot } from '../../world/fishingSpot'
 import { aimState } from '../aim'
 import { playerRequests } from '../playerApi'
-import { fishing, holdPoint, rodHeld, useFishingHud } from './fishing'
-import { LEAP_TIME, NIBBLE_TIME } from './session'
+import { RELEASE_TIME, fishing, holdPoint, rodHeld, useFishingHud } from './fishing'
+import { JUMP_TIME, LEAP_TIME, NIBBLE_TIME } from './session'
 import { disposeFish, loadFishModels, makeFish } from './fishMesh'
 
 loadFishModels()
@@ -56,7 +58,73 @@ export function FishingView({ hm }: { hm: Heightmap }) {
       <Dock hm={hm} />
       {POND_SPOTS.map((spot) => <RackAndSign key={spot.pond} hm={hm} spot={spot} />)}
       <RodAndLine />
+      <FishShadows />
     </>
+  )
+}
+
+/** A fish silhouette, 1 m long, nose along +z, flat on the water (scaled per fish). */
+const shadowGeo = (() => {
+  const sh = new THREE.Shape()
+  // Drawn with the nose at -y, so laying it flat puts the nose along +z.
+  sh.moveTo(0, -0.5)
+  sh.bezierCurveTo(0.16, -0.42, 0.16, 0.1, 0.04, 0.3)
+  sh.lineTo(0.16, 0.5)
+  sh.lineTo(-0.16, 0.5)
+  sh.lineTo(-0.04, 0.3)
+  sh.bezierCurveTo(-0.16, 0.1, -0.16, -0.42, 0, -0.5)
+  const g = new THREE.ShapeGeometry(sh, 8)
+  g.rotateX(-Math.PI / 2)
+  return g
+})()
+const shadowMat = new THREE.MeshBasicMaterial({ color: '#0a100c', transparent: true, opacity: 0.62, depthWrite: false,
+  // The pond surface writes depth with its own polygon offset; pull these further forward so it doesn't hide them.
+  polygonOffset: true, polygonOffsetFactor: -8, polygonOffsetUnits: -8,
+})
+const SHADOW_COUNT = 4
+
+/** Dark shapes cruising in the pond you're fishing (or standing by with a rod), one swimming up to take the bobber. */
+function FishShadows() {
+  const group = useRef<THREE.Group>(null)
+  // Drawn after the pond's see-through water, so they show under its surface.
+  const meshes = useMemo(() => Array.from({ length: SHADOW_COUNT }, () => Object.assign(new THREE.Mesh(shadowGeo, shadowMat), { renderOrder: 5 })), [])
+  const sim = useRef<{ id: string; sh: Shadows } | null>(null)
+  useFrame(({ clock }, dt) => {
+    const g = group.current
+    if (!g) return
+    const s = fishing.session
+    const line = s.state === 'floating' || s.state === 'bite' || s.state === 'fight'
+    let pond = line ? pondAt(s.bobber.x, s.bobber.z) : null
+    if (!pond && rodHeld()) {
+      const here = fishing.at
+      pond = getWater().ponds.find((p) => Math.hypot(here.x - p.center[0], here.z - p.center[1]) < Math.max(p.radius[0], p.radius[1]) + 20) ?? null
+    }
+    g.visible = !!pond
+    if (!pond) { sim.current = null; return }
+    if (sim.current?.id !== pond.id) sim.current = { id: pond.id, sh: newShadows(pond, SHADOW_COUNT, Math.random) }
+    const sh = sim.current.sh
+    stepShadows(sh, Math.min(dt, 0.1), { bobber: line ? s.bobber : null, untilBite: s.untilBite, hooked: s.state === 'fight', rng: Math.random })
+    const t = clock.elapsedTime
+    sh.fish.forEach((f, i) => {
+      const m = meshes[i]
+      m.position.set(f.x, pond.level + 0.015, f.z)
+      m.rotation.y = f.heading + Math.sin(t * (4 + f.speed * 6) + i) * 0.12
+      m.scale.setScalar(0.7 + f.size * 1.4) // read from the bank, bigger than life
+      m.visible = true
+      if (s.state === 'fight' && i === Math.max(0, sh.taker)) {
+        // On the line: thrashing at the end of it, until it's close enough to see (or jumping).
+        const close = (s.fight?.distance ?? 0) < 4 || fishing.jump >= 0
+        m.visible = !close
+        f.x = s.bobber.x; f.z = s.bobber.z
+        m.position.set(f.x, pond.level + 0.015, f.z)
+        m.rotation.y = s.heading + Math.sin(t * 14) * 0.5
+      }
+    })
+  })
+  return (
+    <group ref={group}>
+      {meshes.map((m, i) => <primitive key={i} object={m} />)}
+    </group>
   )
 }
 
@@ -213,11 +281,13 @@ function RodAndLine() {
       return g
     }
     const g = new THREE.Group()
-    const top = new THREE.Mesh(new THREE.SphereGeometry(0.05, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#d8322a', roughness: 0.4 }))
+    const top = new THREE.Mesh(new THREE.SphereGeometry(0.05, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#e0342a', emissive: '#5a0d08', roughness: 0.4 }))
     const bot = new THREE.Mesh(new THREE.SphereGeometry(0.05, 14, 8, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#f6f3ea', roughness: 0.4 }))
     const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.05, 6), new THREE.MeshStandardMaterial({ color: '#d8322a' }))
     stem.position.y = 0.065
     g.add(top, bot, stem)
+    // Bigger than a real one, so it reads from the bank 15 m away (the nibbles are the game).
+    g.scale.setScalar(1.8)
     return g
   }, [gear])
   const marker = useMemo(() => {
@@ -279,7 +349,7 @@ function RodAndLine() {
     if (line.visible) {
       rod.root.updateMatrixWorld(true)
       rod.tip.getWorldPosition(v.a)
-      v.b.copy(bobber.position).setY(bobber.position.y + 0.09)
+      v.b.copy(bobber.position).setY(bobber.position.y + 0.16)
       const sag = s.state === 'flying' ? 0 : (1 - Math.min(1, tension)) * 0.06 * v.a.distanceTo(v.b)
       const pos = line.geometry.attributes.position as THREE.BufferAttribute
       for (let i = 0; i < LINE_PTS; i++) {
@@ -294,13 +364,15 @@ function RodAndLine() {
     // The fish: under the bobber in the last 4 m of the fight, then held up after landing.
     const g = fishGroup.current
     if (!g) return
-    const fight = s.state === 'fight' && s.fight && s.fight.distance < 4
+    const jumping = s.state === 'fight' && fishing.jump >= 0
+    const fight = s.state === 'fight' && s.fight && (s.fight.distance < 4 || jumping)
     const landed = fishing.held
-    const key = landed ? `held:${landed.species.id}:${landed.length}` : fight ? `fight:${s.species!.id}:${s.length}` : ''
+    const rel = !landed && !fight ? fishing.release : null
+    const key = landed ? `held:${landed.species.id}:${landed.length}` : fight ? `fight:${s.species!.id}:${s.length}` : rel ? `rel:${rel.species.id}:${rel.length}` : ''
     if (key !== shown.current.key) {
       if (shown.current.obj) { g.remove(shown.current.obj); disposeFish(shown.current.obj) }
-      const sp = landed?.species ?? s.species
-      shown.current = { key, obj: key && sp ? makeFish(sp, landed?.length ?? s.length) : null }
+      const sp = landed?.species ?? (fight ? s.species : rel?.species)
+      shown.current = { key, obj: key && sp ? makeFish(sp, landed?.length ?? (fight ? s.length : rel!.length)) : null }
       if (shown.current.obj) g.add(shown.current.obj)
     }
     const obj = shown.current.obj
@@ -327,9 +399,24 @@ function RodAndLine() {
         // Small fish are shown off a bit bigger, so you can see what you caught.
         obj.scale.setScalar(Math.min(2, Math.max(1, 0.32 / (landed.length * 0.0254))))
       }
+    } else if (rel) {
+      // Let go: it flips out of your hands in an arc and dives back in.
+      const k = Math.min(1, rel.t / RELEASE_TIME)
+      obj.position.lerpVectors(rel.from, rel.to, k).y += Math.sin(Math.PI * k) * 0.8
+      obj.rotation.set(-0.9 + k * 1.8, s.heading, Math.PI * k)
+      obj.scale.setScalar(1)
+    } else if (jumping) {
+      // A jump: straight up out of the water, shaking its head at the top, and back in.
+      const k = Math.min(1, fishing.jump / JUMP_TIME)
+      const up = Math.sin(Math.PI * k)
+      obj.position.set(s.bobber.x, s.bobber.y + up * 1.6 - 0.1, s.bobber.z)
+      obj.rotation.set(-1.2 + k * 2.4, Math.atan2(-v.d.x, -v.d.z) + Math.sin(t * 30) * 0.6 * up, Math.sin(t * 25) * 0.4 * up)
+      // Shown big: it's 10 m out and this is the moment to see it.
+      obj.scale.setScalar(1.6)
     } else {
       obj.position.set(s.bobber.x, s.bobber.y - 0.12, s.bobber.z)
       obj.rotation.set(0, Math.atan2(-v.d.x, -v.d.z) + Math.sin(t * 9) * 0.5, Math.sin(t * 7) * 0.3)
+      obj.scale.setScalar(1)
     }
   })
 
