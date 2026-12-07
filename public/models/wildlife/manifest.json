@@ -278,6 +278,59 @@
       },
       "length": 6.239,
       "source": "Volture - Animated Low Poly by WildPoly3D (https://sketchfab.com/WildPoly3D), CC-BY-NC-4.0 (http://creativecommons.org/licenses/by-nc/4.0/): https://sketchfab.com/3d-models/volture-animated-low-poly-8bc23c5b83b449c9919fba9f9f4085d6"
+    },
+    "rabbit": {
+      "file": "rabbit.glb",
+      "clips": [
+        "idle",
+        "eat",
+        "walk",
+        "run"
+      ],
+      "verbs": {
+        "idle": "idle",
+        "eat": "eat",
+        "walk": "walk",
+        "run": "run"
+      },
+      "length": 0.388,
+      "source": "ours, modelled in Blender: scripts/blender/wildlife/rabbit.py"
+    },
+    "opossum": {
+      "file": "opossum.glb",
+      "clips": [
+        "idle",
+        "eat",
+        "walk",
+        "run",
+        "dead"
+      ],
+      "verbs": {
+        "idle": "idle",
+        "eat": "eat",
+        "walk": "walk",
+        "run": "run",
+        "dead": "dead"
+      },
+      "length": 0.812,
+      "source": "ours, modelled in Blender: scripts/blender/wildlife/opossum.py"
+    },
+    "raccoon": {
+      "file": "raccoon.glb",
+      "clips": [
+        "idle",
+        "eat",
+        "walk",
+        "run"
+      ],
+      "verbs": {
+        "idle": "idle",
+        "eat": "eat",
+        "walk": "walk",
+        "run": "run"
+      },
+      "length": 0.793,
+      "source": "ours, modelled in Blender: scripts/blender/wildlife/raccoon.py"
     }
   }
 }

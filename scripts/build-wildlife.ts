@@ -48,7 +48,7 @@ function dropClip(a: Animation) {
 const QUATERNIUS: Record<string, string> = { Fox: 'fox', Wolf: 'wolf' }
 const QUATERNIUS_CLIPS = new Set(['Eating', 'Walk', 'Idle', 'Idle_2_HeadLow', 'Gallop'])
 /** Ids accepted from the downloads folder. */
-const DOWNLOAD_IDS = ['elk', 'squirrel', 'bird', 'crow', 'eagle', 'vulture', 'owl', 'bear', 'skunk', 'heron', 'rabbit', 'raccoon', 'frog', 'bat', 'rat']
+const DOWNLOAD_IDS = ['elk', 'squirrel', 'bird', 'crow', 'eagle', 'vulture', 'owl', 'bear', 'skunk', 'heron', 'rabbit', 'raccoon', 'frog', 'bat', 'rat', 'opossum']
 /**
  * Clip choices that the name patterns get wrong for a download (clip names after
  * dropping any "Rig|Rig|" prefix), and a turn so the model faces +z like the rest.
@@ -141,8 +141,11 @@ const POLY_PIZZA: Record<string, string> = {
   rat: 'https://poly.pizza/m/iltq5bVNaV',
 }
 /** Sketchfab downloads name their author, licence and page in asset.extras. */
+/** Species modelled and animated in Blender here (scripts/blender/wildlife/<id>.py, built into a downloads folder). */
+const OURS = new Set(['rabbit', 'raccoon', 'opossum', 'coyote', 'hawk', 'songbird', 'crow', 'heron'])
 function sourceOf(asset: { extras?: Record<string, unknown> }, id: string, file: string): string {
   const x = asset.extras ?? {}
+  if (!x.source && OURS.has(id)) return `ours, modelled in Blender: scripts/blender/wildlife/${id}.py`
   if (x.source) return `${x.title} by ${x.author}, ${x.license}: ${x.source}`
   if (POLY_PIZZA[id]) return `Quaternius (CC0) via Poly Pizza: ${POLY_PIZZA[id]}`
   return `free download: ${file}`

@@ -163,8 +163,8 @@ export const SPECIES: Species[] = [
   {
     id: 'opossum', name: 'Opossum', pattern: 'night', seasons: ALL, resident: false, groups: 0.04, groupSize: [1, 1], spread: 0,
     score: (h, i) => b(ground(h, i)) * (b(woods(h, i)) + b(h.dBld[i] < 80 && h.dBld[i] > 10)),
-    body: 'ground', special: 'playDead', notice: 6, flee: 20, walk: 0.5, run: 1.5, models: ['rat'], length: 0.75,
-    tints: ['#e8e4dc'], calls: { alert: 'hiss' },
+    body: 'ground', special: 'playDead', notice: 6, flee: 20, walk: 0.5, run: 1.5, models: ['opossum', 'rat'], length: 0.75,
+    calls: { alert: 'hiss' },
   },
   {
     id: 'skunk', name: 'Striped skunk', pattern: 'night', seasons: ALL, resident: false, groups: 0.03, groupSize: [1, 1], spread: 0,
