@@ -132,6 +132,9 @@ export async function checkSession({ R, world, hm, check, rng }: Ctx) {
   frame({ ...none, hook: true })
   frame()
   check(s.state === 'idle' && f.useFishingHud.getState().caught === null, 'then Space / A puts it away and the card goes')
+  check(!!f.fishing.release && f.fishing.release.species.id === catches[0].species, 'putting it away lets it go back in the pond')
+  run(f.RELEASE_TIME + 0.1)
+  check(f.fishing.release === null, '...and it splashes in')
   run(6, none, () => s.state === 'idle')
   check(s.state === 'idle' && heldTool()?.id === 'rod', 'after showing it, the rod is ready to cast again')
   frame()
@@ -266,6 +269,25 @@ export async function checkSession({ R, world, hm, check, rng }: Ctx) {
 
   // ---- Every pond: its rack, its sign, and a fish from its bank ----
   f.setFishingMode('helper')
+  {
+    // A bass jumps when it runs.
+    const { speciesById } = await import('../src/games/fishing/species.ts')
+    f.fishing.rng = rng(21)
+    if (!f.rodHeld()) f.takeRod()
+    let jumped = false
+    for (let i = 0; i < 4 && !jumped; i++) {
+      at.x = DOCK.x1 - 0.6; at.z = DOCK.z
+      f.fishing.at = { ...at }
+      castTo(-293, -627)
+      run(3, none, () => s.state !== 'flying')
+      s.forceBite({ species: speciesById('bass'), length: 18 })
+      run(0.6, { ...none, reel: true }, () => s.state === 'fight')
+      run(40, { ...none, reel: true }, () => { if (f.fishing.jump >= 0) jumped = true; return s.state !== 'fight' })
+      run(6, none, () => s.state === 'idle')
+    }
+    check(jumped, 'a hooked bass jumps out of the water')
+    f.putRodBack()
+  }
   for (const spot of POND_SPOTS) {
     const pond = getWater().ponds.find((p) => p.id === spot.pond)
     if (!pond) { check(false, `${spot.pond}: no such pond`); continue }

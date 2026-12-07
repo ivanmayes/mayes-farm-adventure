@@ -33,6 +33,7 @@ export type SessionEvent =
   | { type: 'bite' }
   | { type: 'hooked' }
   | { type: 'run' }
+  | { type: 'jump' }
   | { type: 'landed'; species: Species; length: number; mode: ModeId }
   | { type: 'end'; outcome: Outcome }
 
@@ -50,6 +51,11 @@ export interface SessionInput { hook: boolean; reel: boolean; reelIn: boolean }
 
 /** Seconds a nibble lasts: striking inside it scares the fish (Normal and Pro). */
 export const NIBBLE_TIME = 0.45
+/** Species that jump out of the water when they run. */
+export const JUMPERS = new Set(['bass'])
+/** Seconds a jump lasts, out of the water and back. */
+export const JUMP_TIME = 0.9
+
 /** Seconds the catch is shown off: it leaps out of the water into your hands, then you hold it up. */
 export const SHOW_TIME = 5
 /** Seconds of the leap from the water to your hands. */
@@ -81,6 +87,11 @@ export class LineSession {
   private sideAim = 0
   /** Direction from the rod out to where the bobber landed (unit, horizontal). */
   private dir = { x: 1, z: 0 }
+
+  /** Seconds until the bite while the bobber floats (Infinity otherwise). */
+  get untilBite() {
+    return this.state === 'floating' ? this.biteAt - this.t : Infinity
+  }
 
   /** Which way the line runs from the rod (radians, 0 = +z, like player facing). */
   get heading() {
@@ -140,10 +151,10 @@ export class LineSession {
   }
 
   /** Bites now (test hook), optionally a given catch. */
-  forceBite(catchOf?: { species: Species; length: number }) {
+  forceBite(catchOf?: { species: Species; length: number }, inSecs = 0) {
     if (this.state !== 'floating') return
     this.nibbles = []
-    this.biteAt = this.t
+    this.biteAt = this.t + inSecs
     this.forced = catchOf ?? null
   }
   private forced: { species: Species; length: number } | null = null
@@ -197,6 +208,8 @@ export class LineSession {
           // It turns and runs off to one side.
           this.sideAim = (this.deps.rng() < 0.5 ? -1 : 1) * Math.min(3, f.distance * 0.3)
           this.deps.emit({ type: 'run' })
+          // Bass are jumpers: most runs end in a leap and a headshake.
+          if (JUMPERS.has(f.species.id) && this.deps.rng() < 0.7) this.deps.emit({ type: 'jump' })
         }
         if (f.runLeft <= 0) this.sideAim = 0
         this.side += (this.sideAim * Math.min(1, f.distance / 6) - this.side) * Math.min(1, dt * 1.5)

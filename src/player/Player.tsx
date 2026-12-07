@@ -234,6 +234,11 @@ export function Player({ hm }: { hm: Heightmap }) {
     /** 0..1: how far the camera has swung round to a game's showcase, and the point it shows. */
     showBlend: 0,
     showAt: new THREE.Vector3(),
+    /** 0..1: how far the camera has eased into a game's focus framing, and that framing. */
+    focusBlend: 0,
+    focusAt: new THREE.Vector3(),
+    focusPitch: 0,
+    focusDist: 0,
     /** The camera distance you had as yourself, kept while you are an animal. */
     humanCamDist: 4.5,
     camTarget: new THREE.Vector3(),
@@ -974,6 +979,13 @@ export function Player({ hm }: { hm: Heightmap }) {
       s.showBlend = THREE.MathUtils.clamp(s.showBlend + (showcase ? dt : -dt) / 0.9, 0, 1)
       const sb = s.showBlend * s.showBlend * (3 - 2 * s.showBlend)
       if (sb > 0) target.lerp(s.showAt, sb)
+      // A game framing the action (the bobber): look partway toward it from higher up.
+      const focus = playerRequests.focus
+      playerRequests.focus = null
+      if (focus) { s.focusAt.copy(focus.at); s.focusPitch = focus.pitch; s.focusDist = focus.dist }
+      s.focusBlend = THREE.MathUtils.clamp(s.focusBlend + (focus ? dt : -dt) / 0.8, 0, 1)
+      const fb = s.focusBlend * s.focusBlend * (3 - 2 * s.focusBlend) * (1 - sb)
+      if (fb > 0) target.lerp(s.focusAt, fb * 0.45)
       if (s.snapCamera) s.camTarget.copy(target)
       else s.camTarget.lerp(target, 1 - Math.exp(-dt * 14))
       // Spherical offset behind the character.
@@ -981,11 +993,12 @@ export function Player({ hm }: { hm: Heightmap }) {
       let dy = (frontYaw - (s.camYaw + playerCamera.orbit)) % (Math.PI * 2)
       if (dy > Math.PI) dy -= Math.PI * 2
       if (dy < -Math.PI) dy += Math.PI * 2
-      const pitch = THREE.MathUtils.lerp(s.camPitch, -0.3, sb)
+      const pitch = THREE.MathUtils.lerp(THREE.MathUtils.lerp(s.camPitch, Math.min(s.camPitch, s.focusPitch), fb), -0.3, sb)
       const cp = Math.cos(pitch)
       const oy = s.camYaw + playerCamera.orbit + dy * sb
       const off = new THREE.Vector3(Math.sin(oy) * cp, -Math.sin(pitch), Math.cos(oy) * cp)
       let dist = bouncingOn ? Math.max(s.camDist, 7) : swingRider.inFlight ? Math.max(s.camDist, 6) : aimingNow ? Math.min(s.camDist, 2.8) : s.camDist
+      if (fb > 0) dist = THREE.MathUtils.lerp(dist, Math.max(dist, s.focusDist), fb)
       if (sb > 0) dist = THREE.MathUtils.lerp(dist, 2.1, sb)
       // Pull the camera in front of objects (walls, trunks, rocks) between it and the character.
       // The terrain is handled below by lifting the camera instead: pulling in against a

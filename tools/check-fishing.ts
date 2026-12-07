@@ -92,6 +92,25 @@ check(boot.landed, 'an old boot comes in even reeling flat out on Pro')
   for (let i = 0; i < 600; i++) stepFight(b, 1 / 60, false, r)
   check(b.runs === 0, 'an old boot never makes a run')
 }
+{
+  // Shadows: cruise inside the pond; the taker is under the bobber when it bites.
+  const { newShadows, stepShadows, APPROACH_TIME } = await import('../src/games/fishing/shadows.ts')
+  const pond = { center: [-291, -627] as [number, number], radius: [17, 14] as [number, number] }
+  const r = rng(9)
+  const sh = newShadows(pond, 4, r)
+  const bobber = { x: -296, z: -627 }
+  let inside = true
+  for (let i = 0; i < 600; i++) {
+    stepShadows(sh, 1 / 60, { bobber, untilBite: Infinity, hooked: false, rng: r })
+    for (const f of sh.fish) if (Math.hypot((f.x - pond.center[0]) / pond.radius[0], (f.z - pond.center[1]) / pond.radius[1]) > 1) inside = false
+  }
+  check(inside && sh.taker === -1, 'fish shadows cruise and stay in the pond')
+  let until = APPROACH_TIME + 0.5
+  while (until > 0) { stepShadows(sh, 1 / 60, { bobber, untilBite: until, hooked: false, rng: r }); until -= 1 / 60 }
+  const tk = sh.fish[sh.taker]
+  const d = tk ? Math.hypot(tk.x - bobber.x, tk.z - bobber.z) : 99
+  check(sh.taker >= 0 && d < 0.6, `a shadow swims up and is under the bobber at the bite (${d.toFixed(2)} m)`)
+}
 
 // ---- Session on the real pond (U2) ----
 await R.init()

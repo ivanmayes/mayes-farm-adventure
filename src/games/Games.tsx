@@ -64,7 +64,7 @@ export function Games({ hm }: { hm: Heightmap }) {
     if (TEST_MODE) {
       window.__fishing = {
         castAt: (x: number, z: number) => castAt(x, z, playerRequests.hand.lengthSq() ? playerRequests.hand : { x: fishing.at.x, y: sampleHeight(hm, fishing.at.x, fishing.at.z) + 1.5, z: fishing.at.z }),
-        forceBite: (species?: string, length?: number) => fishing.session.forceBite(species ? { species: speciesById(species), length: length ?? speciesById(species).len[1] } : undefined),
+        forceBite: (species?: string, length?: number, inSecs?: number) => fishing.session.forceBite(species ? { species: speciesById(species), length: length ?? speciesById(species).len[1] } : undefined, inSecs),
         holdReel: (on: boolean) => { fishing.testReel = on },
       }
     }
@@ -131,7 +131,7 @@ export function Games({ hm }: { hm: Heightmap }) {
 declare global {
   interface Window {
     /** ?test only: cast the bobber at a point, make a fish bite now, hold the reel. */
-    __fishing?: { castAt: (x: number, z: number) => void; forceBite: (species?: string, length?: number) => void; holdReel: (on: boolean) => void }
+    __fishing?: { castAt: (x: number, z: number) => void; forceBite: (species?: string, length?: number, inSecs?: number) => void; holdReel: (on: boolean) => void }
   }
 }
 
