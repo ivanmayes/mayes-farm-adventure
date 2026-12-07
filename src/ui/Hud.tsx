@@ -4,6 +4,7 @@ import { RaceHud } from './RaceHud'
 import { DroneHud } from '../games/drone/DroneCockpit'
 import { RecordsRoom, openRecords, useRecords } from './RecordsRoom'
 import { useActivityHud, activeRun } from '../games/activities'
+import { Wardrobe, openWardrobe, useWardrobe } from './Wardrobe'
 import { AnimalPicker } from './AnimalPicker'
 import { useWorld, type PlayerStatus } from '../world/store'
 import type { StuckReason } from '../vehicles/sim'
@@ -72,6 +73,7 @@ function LiftButton({ dir, label }: { dir: 1 | -1; label: string }) {
 const STATUS_LABEL: Record<PlayerStatus, string> = {
   idle: 'Standing',
   swinging: 'Swinging',
+  climbing: 'Climbing',
   walking: 'Walking',
   jogging: 'Running',
   sprinting: 'Sprinting',
@@ -219,7 +221,7 @@ function Toasts() {
     <ol className="toasts" aria-live="polite">
       {toasts.map((t) => (
         <li key={t.id} className={`toast toast-${t.tone}`}>
-          <span className="toast-icon" aria-hidden><Icon name={t.tone === 'goal' ? 'star' : t.tone === 'found' ? 'map-pin' : 'zap'} size={16} /></span>
+          <span className="toast-icon" aria-hidden><Icon name={t.tone === 'goal' ? 'star' : t.tone === 'found' ? 'map-pin' : t.tone === 'spotted' ? 'paw-print' : 'zap'} size={16} /></span>
           <span className="toast-text">
             <strong>{t.title}</strong>
             {t.detail && <span>{t.detail}</span>}
@@ -309,9 +311,10 @@ export function Hud() {
   // HUD keys: Tab map, H controls, F3 builder tools. The map handles its own keys while open.
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if (e.repeat || (e.target as HTMLElement)?.tagName === 'INPUT' || useHud.getState().mapOpen || useRecords.getState().open) return
+      if (e.repeat || (e.target as HTMLElement)?.tagName === 'INPUT' || useHud.getState().mapOpen || useRecords.getState().open || useWardrobe.getState().open) return
       if (e.code === 'Tab') { e.preventDefault(); toggleMap(true) }
       else if (e.code === 'KeyK' && !useActivityHud.getState().briefing && !activeRun()) openRecords(true)
+      else if (e.code === 'KeyO' && !useActivityHud.getState().briefing && !activeRun()) openWardrobe(true)
       else if (e.code === 'F3') { e.preventDefault(); useHud.getState().toggleDev() }
       else if (e.code === 'KeyH') useHud.getState().toggleHelp()
     }
@@ -394,6 +397,7 @@ export function Hud() {
 
       {mapOpen && <MapScreen />}
       <RecordsRoom />
+      <Wardrobe />
       <div className={`travel-fade ${fade ? 'on' : ''}`} aria-hidden />
     </div>
   )

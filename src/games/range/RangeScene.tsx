@@ -7,6 +7,9 @@ import { frameInput } from '../../controls/frameInput'
 import { player } from '../../player/motor'
 import { registerGameState } from '../../debug/testHooks'
 import { getTarget } from '../targets'
+import { aimState } from '../aim'
+import { liveProjectiles } from '../projectiles'
+import { fx, juice } from '../fx'
 import { balloonId, CLAY_ID, critterId, MARKS_KEPT, rangeSession, rangeState, switchRangeTool, TIN_ID } from './range'
 import { rangeSpots, BOARD_BALE_BACK } from './spots'
 import { useHelper } from './helper'
@@ -286,9 +289,25 @@ export function RangeScene({ hm }: { hm: Heightmap }) {
   useEffect(() => registerGameState('range', rangeState), [])
 
   const swayT = useRef(0)
+  const shots = useRef(aimState.shots)
+  const trail = useRef(0)
   useFrame((_, dt) => {
     swayT.current += dt
     const s = rangeSession()
+    // Every shot: the band snaps (a few bright flecks) or the blaster puffs at the hand.
+    if (aimState.shots !== shots.current) {
+      shots.current = aimState.shots
+      const o = aimState.origin
+      if (s?.armed) {
+        if (s.tool === 'slingshot') juice.sparkles(o.x, o.y, o.z, 4, '#fff3c4', 1.1)
+        else { fx.puff(o.x, o.y, o.z, 0.18, '#f4efe2', 0.35); juice.sparkles(o.x, o.y, o.z, 3, '#ff9a3c', 0.9) }
+      }
+    }
+    // Hot shot: every shot in the air leaves a short gold sparkle trail.
+    if (s && s.streak.hot > 0 && (trail.current += dt) > 1 / 30) {
+      trail.current = 0
+      for (const p of liveProjectiles()) if (!p.resting) juice.sparkles(p.pos.x, p.pos.y, p.pos.z, 1, '#ffd23a', 0.25)
+    }
     // Q / pad B is also the trampoline seat drop: only one of them takes it.
     if (s && frameInput.actions.has('seatDrop') && !player.motor?.bouncing) switchRangeTool()
 

@@ -24,6 +24,8 @@ import * as THREE from 'three'
 import type { Heightmap } from '../../terrain/heightmap'
 import { sampleHeight } from '../../terrain/heightmap'
 import { sfx } from '../../audio/sfx'
+import { fx, juice } from '../fx'
+import { waterLevelAt } from '../../world/water'
 import { activeRun } from '../activities'
 import { travelDir } from '../course'
 import { DRONE, type DroneSim } from './sim'
@@ -389,7 +391,9 @@ export function DroneModel({ sim, flash }: { sim: DroneSim; flash: RefObject<{ f
     // Blinking lights: nav lights steady, the white strobe flashes.
     const t = clock.elapsedTime
     parts.strobe.visible = pilot.active && t % 1.2 < 0.08
+    const jetCol = sim.freeBoostT > 0 ? '#f0c86a' : '#6fd0ff'
     for (const j of parts.jets) {
+      ;(j.material as THREE.MeshBasicMaterial).color.set(jetCol)
       j.visible = sim.boosting
       j.scale.setScalar(0.8 + Math.random() * 0.5)
     }
@@ -464,7 +468,7 @@ export function BoostOrbs() {
 // ---------------------------------------------------------------------------
 // Particles: prop wash dust, boost trail, ring and orb bursts.
 
-interface P { x: number; y: number; z: number; vx: number; vy: number; vz: number; age: number; life: number; size: number; grow: number; r: number; g: number; b: number; drag: number }
+interface P { x: number; y: number; z: number; vx: number; vy: number; vz: number; age: number; life: number; size: number; grow: number; r: number; g: number; b: number; drag: number; gravity: number }
 const MAXP = 260
 
 export function DroneParticles({ hm, sim }: { hm: Heightmap; sim: DroneSim }) {
@@ -481,12 +485,27 @@ export function DroneParticles({ hm, sim }: { hm: Heightmap; sim: DroneSim }) {
     return { dust: make(THREE.NormalBlending, 0.45), glow: make(THREE.AdditiveBlending, 1) }
   }, [])
   const ps = useMemo(() => ({ dust: [] as P[], glow: [] as P[] }), [])
-  const tmp = useMemo(() => ({ m: new THREE.Matrix4(), q: new THREE.Quaternion(), s: new THREE.Vector3(), p: new THREE.Vector3(), c: new THREE.Color(), acc: { dust: 0, trail: 0 } }), [])
+  // Shock rings: flat rings that face the camera and grow and fade from a ring pass or an orb.
+  const shocks = useMemo(() => Array.from({ length: 8 }, () => {
+    const m = new THREE.Mesh(new THREE.RingGeometry(0.85, 1, 48), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }))
+    m.visible = false
+    m.frustumCulled = false
+    return { m, age: 1, life: 0.5, size: 1 }
+  }), [])
+  const shock = (x: number, y: number, z: number, colour: string, size: number) => {
+    const s0 = shocks.reduce((a, b) => (b.age / b.life > a.age / a.life ? b : a))
+    s0.m.position.set(x, y, z)
+    ;(s0.m.material as THREE.MeshBasicMaterial).color.set(colour)
+    s0.age = 0
+    s0.size = size
+    s0.m.visible = true
+  }
+  const tmp = useMemo(() => ({ m: new THREE.Matrix4(), q: new THREE.Quaternion(), s: new THREE.Vector3(), p: new THREE.Vector3(), c: new THREE.Color(), acc: { dust: 0, trail: 0, ripple: 0, streak: 0 } }), [])
 
   const emit = (list: P[], p: Partial<P> & { x: number; y: number; z: number }, colour: string) => {
     if (list.length >= MAXP) list.shift()
     tmp.c.set(colour)
-    list.push({ vx: 0, vy: 0, vz: 0, age: 0, life: 0.8, size: 0.3, grow: 0, drag: 1, ...p, r: tmp.c.r, g: tmp.c.g, b: tmp.c.b })
+    list.push({ vx: 0, vy: 0, vz: 0, age: 0, life: 0.8, size: 0.3, grow: 0, drag: 1, gravity: 0, ...p, r: tmp.c.r, g: tmp.c.g, b: tmp.c.b })
   }
   const burst = (x: number, y: number, z: number, colour: string, n: number, speed: number) => {
     for (let i = 0; i < n; i++) {
@@ -501,15 +520,44 @@ export function DroneParticles({ hm, sim }: { hm: Heightmap; sim: DroneSim }) {
     // Events from the game: rings, orbs, misses.
     while (droneEvents.length) {
       const e = droneEvents.shift()!
-      if (e.kind === 'ring') burst(e.x, e.y, e.z, '#f0c86a', 46, 7)
-      else if (e.kind === 'boost') burst(e.x, e.y, e.z, '#6fd0ff', 40, 6)
-      else burst(e.x, e.y, e.z, '#ff7a4a', 12, 3)
+      if (e.kind === 'ring') {
+        // Bigger on a Perfect, bigger still as the streak grows.
+        const k = e.perfect ? 1 + Math.min(e.streak ?? 0, 8) * 0.12 : 0.6
+        burst(e.x, e.y, e.z, e.perfect ? '#fff1b0' : '#f0c86a', Math.round(46 * k), 7 * k)
+        shock(e.x, e.y, e.z, e.perfect ? '#fff1b0' : '#f0c86a', 3 + 4 * k)
+        juice.flash(e.perfect ? 0.35 : 0.18, e.perfect ? '#fff4c8' : '#f0c86a')
+        if (e.perfect) juice.punchFov(4 + Math.min(e.streak ?? 0, 8) * 0.5)
+      } else if (e.kind === 'boost') {
+        burst(e.x, e.y, e.z, '#6fd0ff', 40, 6)
+        shock(e.x, e.y, e.z, '#6fd0ff', 5)
+        juice.flash(0.3, '#9fe2ff')
+      } else if (e.kind === 'turbo') {
+        burst(e.x, e.y, e.z, '#f0c86a', 90, 10)
+        shock(e.x, e.y, e.z, '#ffe38a', 10)
+        juice.flash(0.5, '#ffe38a')
+        juice.punchFov(12)
+      } else if (e.kind === 'shave') {
+        burst(e.x, e.y, e.z, '#ffffff', 16, 4)
+        juice.punchFov(3)
+      } else if (e.kind === 'crash') {
+        // Bits knocked off: dark chips that fall, and a puff.
+        for (let i = 0; i < 14; i++) {
+          const a = Math.random() * Math.PI * 2, v = 2 + Math.random() * 3
+          emit(ps.dust, { x: e.x, y: e.y, z: e.z, vx: Math.cos(a) * v, vy: 1 + Math.random() * 3, vz: Math.sin(a) * v, life: 0.9, size: 0.12, grow: -0.5, drag: 0.6, gravity: 9 }, i % 3 ? '#2b2f34' : '#e8792b')
+        }
+        emit(ps.dust, { x: e.x, y: e.y, z: e.z, life: 0.8, size: 0.6, grow: 1.5, drag: 2 }, '#b59a76')
+      } else burst(e.x, e.y, e.z, '#ff7a4a', 12, 3)
     }
     if (pilot.active) {
       // Prop wash: dust blown out over the ground when low.
       const gy = sampleHeight(hm, sim.pos.x, sim.pos.z)
       const agl = sim.pos.y - gy
-      if (agl < 3.5 && !sim.grounded) {
+      // Over water the wash makes rings on the surface instead of dust.
+      const wl = waterLevelAt(sim.pos.x, sim.pos.z)
+      if (wl > -Infinity && sim.pos.y - wl < 4) {
+        tmp.acc.ripple += dt * 5 * (1 - (sim.pos.y - wl) / 4)
+        if (tmp.acc.ripple >= 1) { tmp.acc.ripple = 0; fx.ripple(sim.pos.x, wl + 0.02, sim.pos.z, 0.5 + Math.random() * 0.4) }
+      } else if (agl < 3.5 && !sim.grounded) {
         tmp.acc.dust += dt * 40 * (1 - agl / 3.5)
         while (tmp.acc.dust >= 1) {
           tmp.acc.dust--
@@ -517,16 +565,38 @@ export function DroneParticles({ hm, sim }: { hm: Heightmap; sim: DroneSim }) {
           emit(ps.dust, { x: sim.pos.x + Math.cos(a) * r, y: gy + 0.15, z: sim.pos.z + Math.sin(a) * r, vx: Math.cos(a) * v, vy: 0.3 + Math.random() * 0.4, vz: Math.sin(a) * v, life: 0.9, size: 0.35, grow: 1.2, drag: 2 }, '#b59a76')
         }
       }
+      // Boosting: specks of air rushing past the camera.
+      if (sim.boosting && sim.speed > 8) {
+        tmp.acc.streak += dt * 60
+        const sp = sim.speed, vx = sim.vel.x / sp, vy = sim.vel.y / sp, vz = sim.vel.z / sp
+        while (tmp.acc.streak >= 1) {
+          tmp.acc.streak--
+          const a = Math.random() * Math.PI * 2, r = 1.2 + Math.random() * 2.2, ahead = 6 + Math.random() * 6
+          // A point ahead of the drone, off to the side of its line of flight.
+          const ox = Math.cos(a) * r, oy = Math.sin(a) * r * 0.7
+          const px = sim.pos.x + vx * ahead + (-vz) * ox, pz = sim.pos.z + vz * ahead + vx * ox
+          emit(ps.glow, { x: px, y: sim.pos.y + vy * ahead + oy, z: pz, vx: -vx * sp * 0.8, vy: -vy * sp * 0.8, vz: -vz * sp * 0.8, life: 0.35, size: 0.07, grow: 0, drag: 0 }, sim.freeBoostT > 0 ? '#ffe38a' : '#cfefff')
+        }
+      }
       // Boost: blue sparks out the back.
       if (sim.boosting) {
         tmp.acc.trail += dt * 70
-        const fx = -Math.sin(sim.yaw), fz = -Math.cos(sim.yaw)
+        const fwx = -Math.sin(sim.yaw), fz = -Math.cos(sim.yaw)
         while (tmp.acc.trail >= 1) {
           tmp.acc.trail--
           const j = () => (Math.random() - 0.5) * 0.25
-          emit(ps.glow, { x: sim.pos.x - fx * 0.35 + j(), y: sim.pos.y - 0.05 + j(), z: sim.pos.z - fz * 0.35 + j(), vx: sim.vel.x * 0.3 - fx * 2, vy: -0.3, vz: sim.vel.z * 0.3 - fz * 2, life: 0.45, size: 0.22, grow: -0.3, drag: 1 }, Math.random() < 0.3 ? '#ffffff' : '#6fd0ff')
+          emit(ps.glow, { x: sim.pos.x - fwx * 0.35 + j(), y: sim.pos.y - 0.05 + j(), z: sim.pos.z - fz * 0.35 + j(), vx: sim.vel.x * 0.3 - fwx * 2, vy: -0.3, vz: sim.vel.z * 0.3 - fz * 2, life: 0.45, size: 0.22, grow: -0.3, drag: 1 }, Math.random() < 0.3 ? '#ffffff' : sim.freeBoostT > 0 ? '#f0c86a' : '#6fd0ff')
         }
       }
+    }
+    for (const sh of shocks) {
+      if (!sh.m.visible) continue
+      sh.age += dt
+      const f = sh.age / sh.life
+      if (f >= 1) { sh.m.visible = false; continue }
+      sh.m.scale.setScalar(0.5 + sh.size * (1 - (1 - f) * (1 - f)))
+      sh.m.quaternion.copy(camera.quaternion)
+      ;(sh.m.material as THREE.MeshBasicMaterial).opacity = 1 - f
     }
     for (const key of ['dust', 'glow'] as const) {
       const list = ps[key], mesh = meshes[key]
@@ -537,6 +607,7 @@ export function DroneParticles({ hm, sim }: { hm: Heightmap; sim: DroneSim }) {
         if (p.age >= p.life) { list.splice(i, 1); continue }
         const k = Math.exp(-p.drag * dt)
         p.vx *= k; p.vy *= k; p.vz *= k
+        p.vy -= p.gravity * dt
         p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt
       }
       for (const p of list) {
@@ -558,6 +629,7 @@ export function DroneParticles({ hm, sim }: { hm: Heightmap; sim: DroneSim }) {
     <>
       <primitive object={meshes.dust} />
       <primitive object={meshes.glow} />
+      {shocks.map((sh, i) => <primitive key={i} object={sh.m} />)}
     </>
   )
 }

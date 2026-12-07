@@ -10,6 +10,7 @@ import * as THREE from 'three'
 import { existsSync, readFileSync } from 'node:fs'
 import { decodeHeights, sampleHeight, type Heightmap } from '../src/terrain/heightmap.ts'
 import { prepareWater } from '../src/world/water.ts'
+import { stretchBluffs } from '../src/world/bluffStretch.ts'
 import { levelBuildingPads } from '../src/world/pads.ts'
 import { buildStaticColliders } from '../src/physics/colliders.ts'
 import { treeSpots } from '../src/scene/Trees.tsx'
@@ -42,7 +43,7 @@ const hm: Heightmap = { meta, heights: decodeHeights(meta, new Uint16Array(b.buf
 // Without these the scatter is a made-up forest and the corridor checks test the wrong trees.
 if (existsSync('public/terrain/trees.bin')) hm.treeCover = Float32Array.from(readFileSync('public/terrain/trees.bin'), (v) => v / 255)
 if (existsSync('public/terrain/cedar.bin')) hm.cedar = new Uint8Array(readFileSync('public/terrain/cedar.bin'))
-const spots = treeSpots(hm); bluffRocks(hm); prepareWater(hm); levelBuildingPads(hm)
+const spots = treeSpots(hm); bluffRocks(hm); stretchBluffs(hm); prepareWater(hm); levelBuildingPads(hm)
 const world = new R.World({ x: 0, y: -9.81, z: 0 })
 const statics = buildStaticColliders(R, world, hm)
 const sim = new DroneSim(R, world, hm, PAD)
@@ -112,6 +113,21 @@ const b1 = sim.bumps
 let closest = Infinity
 fly(3, ctl({ moveY: 0.8 }), 'easy', () => { closest = Math.min(closest, Math.hypot(sim.pos.x - trunk.spot.x, sim.pos.z - trunk.spot.z)) })
 check(closest > 0.5 && sim.bumps > b1, `flying at a trunk: stops short of it (${r1(closest)} m from its centre) and bumps (${sim.bumps - b1})`)
+
+// Close shaves: whizz past that trunk just clear of it and it counts; well clear doesn't.
+{
+  let counted = -1, offset = 0
+  for (let off = 0.5; off <= 2.2 && counted < 0; off += 0.1) {
+    sim.place(trunk.spot.x + off, trunk.spot.z + 12, 0, 1.5)
+    const b0 = sim.bumps, c0s = sim.closeShaves
+    fly(2.5, ctl({ moveY: 1 }))
+    if (sim.bumps === b0) { counted = sim.closeShaves - c0s; offset = off }
+  }
+  sim.place(trunk.spot.x + 5, trunk.spot.z + 12, 0, 1.5)
+  const c1s = sim.closeShaves
+  fly(2.5, ctl({ moveY: 1 }))
+  check(counted === 1 && sim.closeShaves === c1s, `close shave: past a trunk ${r1(offset)} m off its centre without a bump counts once; 5 m off doesn't`)
+}
 
 // A parked vehicle: the drone hits vehicles too.
 const box = world.createRigidBody(R.RigidBodyDesc.fixed().setTranslation(openSpot.x, sampleHeight(hm, openSpot.x, openSpot.z) + 1, openSpot.z - 15))

@@ -12,7 +12,8 @@
  *
  * One DriveFeel per drive; Vehicles.tsx calls update() every frame and reads
  * `shake` for its camera. Shared bits (praise words, rings, clods, FOV punch,
- * screen drops) come from the juice kit in src/games/fx.ts.
+ * screen drops) come from the juice kit in src/games/fx.ts. While a mini game runs
+ * (a race), the game owns the words and rings: this keeps to sound, dust and kicks.
  */
 import * as THREE from 'three'
 import { juice } from '../games/fx'
@@ -22,6 +23,7 @@ import { vehicleAudio } from './vehicleAudio'
 import { fxBurst } from './bursts'
 import type { Drivetrain } from './drivetrain'
 import type { VehicleSim } from './sim'
+import { activeRun } from '../games/activities'
 
 /** Totals, for tests and the console. */
 export const feelCount = { softLanding: 0, hardLanding: 0, air: 0, slide: 0, splash: 0, crash: 0 }
@@ -65,7 +67,7 @@ export class DriveFeel {
     if (!grounded) this.air += dt
     if (grounded) {
       if (dvy > 2.2) this.land(v, Math.min(1, (dvy - 2.2) / 6))
-      if (this.air > 0.6) {
+      if (this.air > 0.6 && !activeRun()) {
         const t = this.air
         feelCount.air++
         const word = t > 2 ? 'Huge air' : t > 1.2 ? 'Big air' : 'Air'
@@ -103,7 +105,7 @@ export class DriveFeel {
       if (Math.random() < 0.15 + rate * 0.2) juice.clods(back.x, back.y + 0.3, back.z, 2 + Math.round(rate * 3), col, 2 + rate * 2)
       this.shake = Math.max(this.shake, 0.08 + rate * 0.12)
     } else if (this.slideFor > 0 && (this.slideGap += dt) > 0.35) {
-      if (this.slideFor > 1.1 && this.slideCooldown === 0) {
+      if (this.slideFor > 1.1 && this.slideCooldown === 0 && !activeRun()) {
         feelCount.slide++
         juice.praise(this.slideFor > 2.2 ? `Massive slide ${this.slideFor.toFixed(1)} s!` : `Powerslide ${this.slideFor.toFixed(1)} s!`, Math.min(1, this.slideFor / 2.5), '#ffe2b0')
         this.slideCooldown = 2
@@ -136,6 +138,7 @@ export class DriveFeel {
     rumble(0.4 + 0.6 * k, 0.3 + 0.5 * k, 140 + 160 * k)
     // A ring of dust pushed out from under the wheels: 12 puffs soft, 18 hard.
     fxBurst({ kind: 'ring', x: p.x, y: gy, z: p.z, vx: 0, vz: 0, n: hard ? 18 : 12, surface: v.surface, size: v.spec.mass > 1500 ? 1.4 : 1 })
+    if (activeRun()) return // the game does its own landing (race/feel.ts)
     juice.ring(p.x, gy + 0.1, p.z, hard ? 3.2 : 1.8, '#f3e3c0')
     if (hard) {
       juice.punchFov(3 + 2 * k)
@@ -156,7 +159,7 @@ export class DriveFeel {
     juice.clods(f.x, f.y + 0.2, f.z, 4 + Math.round(k * 6), '#d9c27a', 2 + k * 2)
     if (k > 0.3) juice.sparkles(f.x, f.y, f.z, 6, '#ffe6a0', 3)
     juice.punchFov(2 + 4 * k)
-    if (k > 0.5) { juice.flash(0.25 + 0.3 * k, '#fff0d0'); juice.praise(k > 0.8 ? 'CRUNCH!' : 'Bonk!', 0.4 + 0.5 * k, '#ffd0b0') }
+    if (k > 0.5 && !activeRun()) { juice.flash(0.25 + 0.3 * k, '#fff0d0'); juice.praise(k > 0.8 ? 'CRUNCH!' : 'Bonk!', 0.4 + 0.5 * k, '#ffd0b0') }
   }
 
   private splash(v: VehicleSim, k: number) {
@@ -170,7 +173,7 @@ export class DriveFeel {
     if (k > 0.45) {
       juice.droplets(0.5 + 0.5 * k)
       juice.punchFov(2 + 3 * k)
-      if (k > 0.7) juice.praise('SPLASH!', 0.6 + 0.4 * k, '#d8f0ff')
+      if (k > 0.7 && !activeRun()) juice.praise('SPLASH!', 0.6 + 0.4 * k, '#d8f0ff')
     }
   }
 }

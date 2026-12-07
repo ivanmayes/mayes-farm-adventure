@@ -16,6 +16,10 @@ let noise: AudioBuffer | null = null
 /** Sounds played, by name (tests read this; also handy in the console). */
 export const sfxLog: string[] = []
 
+/** Where the next sound goes: set by spatial() for the one sound it plays, else the speakers. */
+let place: { pan: number; muffle: number } | null = null
+let out: AudioNode | null = null
+
 function audio(name: string): AudioContext | null {
   sfxLog.push(name)
   if (sfxLog.length > 50) sfxLog.shift()
@@ -27,7 +31,33 @@ function audio(name: string): AudioContext | null {
     return null
   }
   if (ctx.state === 'suspended') void ctx.resume()
+  out = null
+  if (place) {
+    // Left/right from where it is, and duller the farther away (high notes fade first in the woods).
+    const pan = ctx.createStereoPanner()
+    pan.pan.value = place.pan
+    const dull = ctx.createBiquadFilter()
+    dull.type = 'lowpass'
+    dull.frequency.value = 18000 * Math.pow(0.09, place.muffle)
+    pan.connect(dull).connect(ctx.destination)
+    out = pan
+  }
   return ctx
+}
+
+/**
+ * Plays one sound from a place in the world: `pan` -1 (left) .. 1 (right),
+ * `muffle` 0 (close) .. 1 (far off, low-passed).
+ *   spatial(0.6, 0.4, () => sfx.snort(0.5))
+ */
+export function spatial(pan: number, muffle: number, play: () => void) {
+  place = { pan: Math.max(-1, Math.min(1, pan)), muffle: Math.max(0, Math.min(1, muffle)) }
+  try {
+    play()
+  } finally {
+    place = null
+    out = null
+  }
 }
 
 function noiseBuffer(c: AudioContext) {
@@ -44,7 +74,7 @@ function env(c: AudioContext, t: number, peak: number, len: number, attack = 0.0
   g.gain.setValueAtTime(0.0001, t)
   g.gain.exponentialRampToValueAtTime(peak, t + attack)
   g.gain.exponentialRampToValueAtTime(0.0001, t + len)
-  g.connect(c.destination)
+  g.connect(out ?? c.destination)
   return g
 }
 
@@ -285,6 +315,14 @@ export const sfx = {
     tone(c, t, 'triangle', 1320 * pitch, 1320 * pitch, 0.3, 0.035, 0.003)
     if (perfect) tone(c, t + 0.09, 'sine', 990 * pitch, 990 * pitch, 0.5, 0.07, 0.003)
   },
+  /** Climbing: a hand slaps a hold (a soft chalky tap); `pitch` climbs with a clean-move streak. */
+  hold(pitch = 1) {
+    const c = audio('hold')
+    if (!c) return
+    const t = c.currentTime
+    tone(c, t, 'triangle', 260, 140, 0.06, 0.06, 0.002)
+    tone(c, t + 0.01, 'sine', 660 * pitch, 660 * pitch, 0.18, 0.035, 0.004)
+  },
   /** Garden Guard: a cartoon squeak from a bonked mole; pitch climbs with the streak. */
   squeak(pitch = 1) {
     const c = audio('squeak')
@@ -364,6 +402,15 @@ export const sfx = {
       burst(c, t + i * 0.35, 'bandpass', 1400, 1000, 0.22, 0.04 * k, 2)
     }
   },
+  /** Canada goose: a nasal two-note honk ("ah-honk"). */
+  honk(k = 1) {
+    const c = audio('honk')
+    if (!c) return
+    const t = c.currentTime
+    tone(c, t, 'sawtooth', 330, 360, 0.09, 0.035 * k, 0.01)
+    tone(c, t + 0.11, 'sawtooth', 440, 400, 0.18, 0.045 * k, 0.015)
+    burst(c, t + 0.11, 'bandpass', 1100, 900, 0.18, 0.02 * k, 4)
+  },
   /** Red-tailed hawk: a falling, hoarse scream. */
   scream(k = 1) {
     const c = audio('scream')
@@ -426,61 +473,6 @@ export const sfx = {
    * Score boards: a bright chime run with a shimmer. 0 = a new personal best, 1 = a podium place,
    * 2 = a family record (longer, higher, with a low "ta-da" under it). `pitch` lifts it (a pitch ladder).
    */
-  /** A hen's contented "buk-buk" (k: loudness 0..1, from distance; pitch varies per bird). */
-  cluck(k = 1, pitch = 1) {
-    const c = audio('cluck')
-    if (!c || k <= 0.01) return
-    const t = c.currentTime
-    const n = 2 + Math.floor(Math.random() * 2)
-    for (let i = 0; i < n; i++) {
-      const f = (330 + Math.random() * 40) * pitch, at = t + i * 0.13
-      tone(c, at, 'square', f * 1.25, f, 0.07, 0.035 * k, 0.004)
-      burst(c, at, 'bandpass', 1500 * pitch, 900 * pitch, 0.06, 0.05 * k, 3)
-    }
-  },
-  /** Startled squawk: a hen flapping off (k: loudness 0..1). */
-  squawk(k = 1, pitch = 1) {
-    const c = audio('squawk')
-    if (!c || k <= 0.01) return
-    const t = c.currentTime
-    const o = c.createOscillator()
-    o.type = 'sawtooth'
-    o.frequency.setValueAtTime(620 * pitch, t)
-    o.frequency.exponentialRampToValueAtTime(1150 * pitch, t + 0.08)
-    o.frequency.exponentialRampToValueAtTime(700 * pitch, t + 0.32)
-    const f = c.createBiquadFilter()
-    f.type = 'bandpass'
-    f.frequency.value = 1400 * pitch
-    f.Q.value = 2
-    o.connect(f).connect(env(c, t, 0.07 * k, 0.36, 0.01))
-    o.start(t)
-    o.stop(t + 0.4)
-    burst(c, t + 0.05, 'highpass', 2500, 4000, 0.3, 0.03 * k, 0.7)
-  },
-  /** The rooster's cock-a-doodle-doo (k: loudness 0..1). */
-  crow(k = 1) {
-    const c = audio('crow')
-    if (!c || k <= 0.01) return
-    const t = c.currentTime
-    const notes: [number, number, number, number][] = [[520, 560, 0, 0.14], [600, 640, 0.17, 0.14], [700, 760, 0.34, 0.16], [760, 540, 0.53, 0.75]]
-    for (const [f0, f1, at, len] of notes) {
-      const o = c.createOscillator()
-      o.type = 'sawtooth'
-      o.frequency.setValueAtTime(f0, t + at)
-      o.frequency.linearRampToValueAtTime(f1, t + at + len)
-      const lfo = c.createOscillator(), lg = c.createGain()
-      lfo.frequency.value = 28
-      lg.gain.value = 18
-      lfo.connect(lg).connect(o.frequency)
-      const f = c.createBiquadFilter()
-      f.type = 'bandpass'
-      f.frequency.value = 1300
-      f.Q.value = 1.5
-      o.connect(f).connect(env(c, t + at, 0.08 * k, len, 0.02))
-      o.start(t + at); o.stop(t + at + len + 0.05)
-      lfo.start(t + at); lfo.stop(t + at + len + 0.05)
-    }
-  },
   cheer(level: 0 | 1 | 2 = 0, pitch = 1) {
     const c = audio('cheer')
     if (!c) return
@@ -495,6 +487,67 @@ export const sfx = {
     if (level === 2) {
       tone(c, t, 'triangle', 262, 262, 0.25, 0.08, 0.01)
       tone(c, t + 0.3, 'triangle', 392, 392, 0.9, 0.09, 0.01)
+    }
+  },
+  /** Snake swallowing an egg: a soft wet gulp that drops away. */
+  gulp(k = 1, p = 1) {
+    // p: frequency ratio, a step up the pitch ladder for each egg in a row (fx.ts pitchLadder).
+    const c = audio('gulp')
+    if (!c) return
+    const t = c.currentTime
+    tone(c, t, 'sine', 320 * p, 110 * p, 0.22, 0.14 * k, 0.01)
+    tone(c, t + 0.12, 'sine', 180 * p, 70 * p, 0.25, 0.1 * k, 0.02)
+    burst(c, t, 'lowpass', 900, 250, 0.18, 0.04 * k, 2)
+    tone(c, t + 0.16, 'triangle', 880 * p, 880 * p, 0.12, 0.05 * k, 0.004)
+  },
+  /** Spotted! A short rising two-note sting. */
+  sting(k = 1) {
+    const c = audio('sting')
+    if (!c) return
+    const t = c.currentTime
+    tone(c, t, 'square', 660, 660, 0.08, 0.06 * k, 0.003)
+    tone(c, t + 0.08, 'square', 990, 990, 0.16, 0.07 * k, 0.003)
+  },
+  /** A hen muttering: two or three short clucks. */
+  cluck(k = 1) {
+    const c = audio('cluck')
+    if (!c) return
+    const t = c.currentTime
+    const n = 2 + Math.floor(Math.random() * 2)
+    for (let i = 0; i < n; i++) {
+      const f = 520 + Math.random() * 160
+      tone(c, t + i * 0.13, 'square', f * 1.3, f, 0.06, 0.03 * k, 0.003)
+      burst(c, t + i * 0.13, 'bandpass', 1400, 900, 0.05, 0.03 * k, 3)
+    }
+  },
+  /** A hen that's seen you: an alarmed, rising "buh-GAWK!". */
+  squawk(k = 1) {
+    const c = audio('squawk')
+    if (!c) return
+    const t = c.currentTime
+    tone(c, t, 'square', 600, 650, 0.08, 0.04 * k, 0.003)
+    tone(c, t + 0.12, 'sawtooth', 700, 1250, 0.18, 0.05 * k, 0.01)
+    tone(c, t + 0.3, 'sawtooth', 1250, 650, 0.25, 0.045 * k, 0.01)
+    burst(c, t + 0.12, 'bandpass', 2200, 1400, 0.35, 0.05 * k, 2)
+  },
+  /** A hen that's just laid: "bawk bawk bawk ba-GAWK". */
+  bawk(k = 1) {
+    const c = audio('bawk')
+    if (!c) return
+    const t = c.currentTime
+    ;[0, 0.16, 0.32].forEach((d) => tone(c, t + d, 'square', 560, 520, 0.08, 0.035 * k, 0.004))
+    tone(c, t + 0.5, 'square', 520, 560, 0.08, 0.035 * k, 0.004)
+    tone(c, t + 0.62, 'sawtooth', 640, 1150, 0.3, 0.045 * k, 0.01)
+  },
+  /** The rooster: cock-a-doodle-doo. */
+  crow(k = 1) {
+    const c = audio('crow')
+    if (!c) return
+    const t = c.currentTime
+    const notes: [number, number, number, number][] = [[0, 520, 600, 0.14], [0.17, 640, 700, 0.12], [0.32, 700, 760, 0.14], [0.5, 820, 640, 0.75]]
+    for (const [d, f0, f1, len] of notes) {
+      tone(c, t + d, 'sawtooth', f0, f1, len, 0.04 * k, 0.02)
+      burst(c, t + d, 'bandpass', f0 * 2.2, f1 * 2, len, 0.025 * k, 4)
     }
   },
 }

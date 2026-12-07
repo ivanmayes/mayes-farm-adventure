@@ -108,12 +108,57 @@ export function ringPoints(dist: number): number {
 }
 
 /** Hits in a row. From the 5th, every point counts double until a shot misses. */
+/** Hits in a row that fill the streak meter, and how long the "Hot shot" it gives lasts (seconds). */
+export const HOT = { fill: 5, time: 6 }
+
+/**
+ * Hits in a row fill the meter; full, it turns into a few seconds of "Hot shot" where every
+ * point counts double and a miss can't break it. When it runs out the meter starts again.
+ */
 export class Streak {
   count = 0
-  hit() { this.count++ }
-  miss() { this.count = 0 }
-  get multiplier() { return this.count >= 5 ? 2 : 1 }
+  /** Seconds of Hot shot left (0: not hot). */
+  hot = 0
+  /** Counts a hit; true when this hit fills the meter and starts a Hot shot. */
+  hit(): boolean {
+    this.count++
+    if (this.hot <= 0 && this.count >= HOT.fill) { this.hot = HOT.time; return true }
+    return false
+  }
+  miss() { if (this.hot <= 0) this.count = 0 }
+  /** Runs the Hot shot down; true on the frame it ends. */
+  tick(dt: number): boolean {
+    if (this.hot <= 0) return false
+    this.hot -= dt
+    if (this.hot > 0) return false
+    this.hot = 0
+    this.count = 0
+    return true
+  }
+  get multiplier() { return this.hot > 0 ? 2 : 1 }
+  /** The meter: filling toward a Hot shot, then draining while it runs. */
+  get fill() { return this.hot > 0 ? this.hot / HOT.time : Math.min(1, this.count / HOT.fill) }
 }
+
+/**
+ * One goal per round for the mission chip; done gives a bonus. `kind` is what counts toward it.
+ */
+export interface Mission { kind: 'bullseye' | 'can' | 'balloon' | 'critter' | 'tin' | 'clay' | 'pyramid'; text: string; total: number }
+export const MISSIONS: Record<1 | 2, Mission[]> = {
+  1: [
+    { kind: 'bullseye', text: 'Hit 2 bullseyes', total: 2 },
+    { kind: 'can', text: 'Knock 6 cans', total: 6 },
+    { kind: 'balloon', text: 'Pop 4 balloons', total: 4 },
+    { kind: 'critter', text: 'Hit 2 critters', total: 2 },
+  ],
+  2: [
+    { kind: 'tin', text: 'Ding the tin twice', total: 2 },
+    { kind: 'balloon', text: 'Pop 5 drifting balloons', total: 5 },
+    { kind: 'pyramid', text: 'Clear a whole pyramid', total: 1 },
+    { kind: 'critter', text: 'Hit 3 critters', total: 3 },
+  ],
+}
+export const MISSION_BONUS = 60
 
 export interface Ribbon { name: string; at: number; colour: string }
 export const RIBBONS: Ribbon[] = [

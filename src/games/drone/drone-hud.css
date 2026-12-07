@@ -1,5 +1,5 @@
 /* Drone cockpit HUD (DroneHud.tsx). Shares the HUD's Nunito face and warm palette. */
-.drone-piloting .status { display: none; }
+body.drone-piloting .hud .status { display: none; }
 
 .drone-hud {
   position: absolute;
@@ -61,6 +61,7 @@
 .drone-hud__fill.is-on { background: #6fd0ff; }
 .drone-hud__fill.is-turbo { background: linear-gradient(90deg, #6fd0ff, #e8f8ff, #6fd0ff); }
 .drone-hud__fill.is-low { background: #e0704a; }
+.drone-hud__fill.is-gold { background: linear-gradient(90deg, #f0c86a, #fff3c4, #f0c86a); }
 
 .drone-hud__streak {
   position: absolute;

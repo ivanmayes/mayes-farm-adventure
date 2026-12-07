@@ -19,7 +19,7 @@ export type Body = 'ground' | 'bird' | 'soar' | 'bat' | 'wader'
 /** What it does when it notices you, beyond plain running to cover. */
 export type Special = 'climb' | 'freeze' | 'playDead' | 'plop' | 'stare' | 'perch' | 'wade' | 'soar' | 'loop'
 
-export type CallName = 'snort' | 'bugle' | 'chatter' | 'caw' | 'scream' | 'croak' | 'peep' | 'hiss' | 'yip' | 'hoot' | 'bark' | 'huff'
+export type CallName = 'snort' | 'bugle' | 'chatter' | 'caw' | 'scream' | 'croak' | 'peep' | 'hiss' | 'yip' | 'hoot' | 'bark' | 'huff' | 'honk'
 
 export interface Calls {
   alert?: CallName
@@ -63,6 +63,8 @@ export interface Species {
   /** Height above the ground when perched or flying, metres. */
   perch?: [number, number]
   calls?: Calls
+  /** Flocks that now and then pass high over you: `size` birds, `height` metres up, in a V or loose. */
+  flyover?: { seasons: Season[]; size: [number, number]; height: [number, number]; v?: boolean }
 }
 
 // ---- Habitat helpers (cell i) ----
@@ -113,6 +115,15 @@ export const SPECIES: Species[] = [
     score: (h, i) => b(dry(h, i)) * (b(open(h, i)) + b(edge(h, i))),
     body: 'bird', special: 'perch', notice: 35, flee: 60, walk: 1, run: 10, models: ['crow', 'bird', 'proc-bird'], length: 0.45,
     tints: ['#1d1d22'], perch: [8, 14], calls: { flee: 'caw', idle: { name: 'caw', every: 25, range: 250 } },
+    flyover: { seasons: ALL, size: [3, 6], height: [18, 28] },
+  },
+  {
+    // Only ever seen passing over in a V (they have no ground habitat here), honking.
+    id: 'goose', name: 'Canada goose', pattern: 'day', seasons: ['fall', 'winter'], resident: false, groups: 0, groupSize: [1, 1], spread: 0,
+    score: () => 0,
+    body: 'bird', notice: 0, flee: 0, walk: 0, run: 17, models: ['proc-bird'], length: 0.9,
+    tints: ['#5a4e44'], calls: { idle: { name: 'honk', every: 2.5, range: 400 } },
+    flyover: { seasons: ['fall', 'winter'], size: [7, 13], height: [30, 45], v: true },
   },
   {
     id: 'vulture', name: 'Turkey vulture', pattern: 'day', seasons: ALL, resident: true, groups: 1, groupSize: [4, 6], spread: 60,

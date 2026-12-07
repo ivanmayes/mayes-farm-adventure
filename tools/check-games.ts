@@ -9,6 +9,7 @@ import * as THREE from 'three'
 import { readFileSync } from 'node:fs'
 import { decodeHeights, sampleHeight } from '../src/terrain/heightmap.ts'
 import { prepareWater, waterLevelAt } from '../src/world/water.ts'
+import { stretchBluffs } from '../src/world/bluffStretch.ts'
 import { levelBuildingPads } from '../src/world/pads.ts'
 import { buildStaticColliders } from '../src/physics/colliders.ts'
 import { treeSpots } from '../src/scene/Trees.tsx'
@@ -35,7 +36,7 @@ await R.init()
 const meta = JSON.parse(readFileSync('public/terrain/meta.json', 'utf8'))
 const b = readFileSync('public/terrain/heights.bin')
 const hm = { meta, heights: decodeHeights(meta, new Uint16Array(b.buffer, b.byteOffset, b.length / 2)) }
-treeSpots(hm); bluffRocks(hm); prepareWater(hm); levelBuildingPads(hm)
+treeSpots(hm); bluffRocks(hm); stretchBluffs(hm); prepareWater(hm); levelBuildingPads(hm)
 const world = new R.World({ x: 0, y: -9.81, z: 0 })
 buildStaticColliders(R, world, hm)
 world.step()
@@ -152,6 +153,12 @@ check(nearestInteractable(1e4, 1e4) === null, 'no stray rings') // (the test gam
   check(['scarf-red', 'cape-blue', 'scarf-blue', 'cape-red', 'scarf-gold'].every((id) => unlockedBy(who.name).includes(id)), `records unlock rewards (${unlockedBy(who.name).join(', ')})`)
   lvl = 'pro'; startActivity('test-levels'); addPoints(60); run(6)
   check(useActivityHud.getState().result!.unlocked.length === 0, 'an unlock is only announced once')
+  // Every unlock is something the skins code can draw (src/player/characters/cosmetics.ts).
+  const { COSMETIC_IDS } = await import('../src/player/characters/cosmetics.ts')
+  const { UNLOCKS, FREE_UNLOCKS } = await import('../src/games/unlocks.ts')
+  const unknown = [...FREE_UNLOCKS, ...UNLOCKS.map((u) => u.id)].filter((id) => !(COSMETIC_IDS as readonly string[]).includes(id))
+  const unearnable = COSMETIC_IDS.filter((id) => !FREE_UNLOCKS.includes(id) && !UNLOCKS.some((u) => u.id === id))
+  check(!unknown.length && !unearnable.length, `unlock ids match the cosmetics list (unknown: ${unknown.join(',') || '-'}; no way to earn: ${unearnable.join(',') || '-'})`)
 
   // The chase line: what it takes to pass the leader on this level, then "New record!".
   mem.set(SCORES_KEY('test-chase', null), JSON.stringify([{ name: 'Cora', value: 20, at: 1 }]))
@@ -307,7 +314,7 @@ check(go(0, -45) === 'finish' && cr.done, 'through the last gate finishes')
   const { TRAMPOLINES, matTop } = await import('../src/world/trampolines.ts')
   const tr = TRAMPOLINES[0]
   const trick = (name: string, grade: 'clean' | 'wobbly' | 'flop' = 'clean', points = 100) =>
-    emitGameEvent('trampoline:trick', { id: tr.id, name, grade, dir: 1, flips: name ? 1 : 0, halfTwists: 0, seat: false, points, height: 0 })
+    emitGameEvent('trampoline:trick', { id: tr.id, name, grade, dir: 1, flips: name ? 1 : 0, halfTwists: 0, seat: false, points, height: 0, rot: null })
 
   const offs = [registerTrickStreak(), registerSkyStars(hm), registerCopyMe((p) => p[0])]
   startActivity('trick-streak')
@@ -353,6 +360,45 @@ check(go(0, -45) === 'finish' && cr.done, 'through the last gate finishes')
   for (let r = 0; r < WIN_ROUNDS && activityState().running; r++) for (const name of copyMe.seq.slice()) trick(name)
   check(activityState().running === null && activityState().lastResult?.value === WIN_ROUNDS + 8 && activityState().lastResult?.completed === true, `copy me: ${WIN_ROUNDS} rounds wins, with 2 points per letter left (${activityState().lastResult?.value})`)
   offs.forEach((o) => o())
+}
+
+// ---- Trampoline feel: pumps, milestones, landings, game meters ----
+{
+  const { emitGameEvent } = await import('../src/games/events.ts')
+  const { registerTrampolineJuice, trampJuice, hintFor, PERFECT_PUMP } = await import('../src/games/trampoline/juice.ts')
+  const { juiceState } = await import('../src/games/fx.ts')
+  const { registerTrickStreak } = await import('../src/games/trampoline/trickStreak.ts')
+  const { TRAMPOLINES } = await import('../src/world/trampolines.ts')
+  const { useActivityHud } = await import('../src/games/activities.ts')
+  const tr = TRAMPOLINES[0]
+  const offJ = registerTrampolineJuice(hm)
+  const bounce = (speed: number, pumpLead = -1, impact = speed) => emitGameEvent('trampoline:bounce', { id: tr.id, speed, impact, pumpLead })
+  const c0 = { ...juiceState.count }
+  bounce(8, PERFECT_PUMP / 2); bounce(10, 0.05); bounce(12, 0.08)
+  check(trampJuice.pumpStreak === 3 && juiceState.count.spark > c0.spark && juiceState.count.popup > c0.popup, `three timed pumps: a streak of 3 with sparkles and a "Perfect pump!" pop-up (${trampJuice.pumpStreak})`)
+  bounce(12)
+  check(trampJuice.pumpStreak === 0, 'a high unpumped bounce ends the pump streak')
+  check(trampJuice.reached.has(3) && !trampJuice.reached.has(4), `a 12 m/s bounce (3.3 m) calls out 2 m and 3 m, not 4 m (${[...trampJuice.reached]})`)
+  bounce(15.5)
+  check(trampJuice.reached.has(5), 'near the top bounce: "Sky high!" at 5 m')
+  const flop = { id: tr.id, name: '', grade: 'flop' as const, dir: 1 as const, flips: 1, halfTwists: 0, seat: false, points: 0, height: 3, rot: 'over' as const }
+  emitGameEvent('trampoline:trick', flop)
+  check(trampJuice.lastHint === hintFor(flop) && /sooner/.test(trampJuice.lastHint), `an over-rotated flop gets "let go sooner" (${trampJuice.lastHint})`)
+  check(/longer/.test(hintFor({ ...flop, rot: 'under' })), 'an under-rotated one gets "hold longer"')
+  const praise0 = juiceState.count.praise
+  emitGameEvent('trampoline:trick', { ...flop, name: 'Front flip', grade: 'clean', points: 20, rot: 'under' })
+  check(juiceState.count.praise === praise0 + 1 && trampJuice.cleanRun === 1, 'a clean trick gets praise')
+
+  // Trick streak: the meter fills to x3 and turns hot ("On fire!"); the mission counts different tricks.
+  const offT = registerTrickStreak()
+  startActivity('trick-streak'); run(3.1)
+  const names = ['Front flip', 'Back flip', 'Seat drop', 'Half turn', 'Full turn', 'Front flip', 'Back flip', 'Seat drop', 'Half turn']
+  for (const n of names) emitGameEvent('trampoline:trick', { ...flop, name: n, grade: 'clean', points: 20, height: 1 })
+  const hud = useActivityHud.getState()
+  check(!!hud.meter?.hot && hud.meter.fill >= 1 && hud.mission?.done === hud.mission?.total, `trick streak: meter hot at x3, mission done (${JSON.stringify(hud.meter)} ${JSON.stringify(hud.mission)})`)
+  emitGameEvent('trampoline:trick', { ...flop, height: 1 })
+  check(useActivityHud.getState().meter?.hot === false, 'a flop puts the fire out')
+  cancelActivity(); offT(); offJ()
 }
 
 // ---- Every game in the catalog: nothing to shoot or throw before "Go!" ----

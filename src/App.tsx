@@ -27,6 +27,7 @@ import { Buildings } from './scene/Buildings'
 import { Trampolines } from './scene/Trampoline'
 import { RangeScene } from './games/range/RangeScene'
 import { GardenScene } from './games/whack/GardenScene'
+import { EggScene } from './games/eggs/EggScene'
 import { RockPond } from './scene/RockPond'
 import { Games } from './games/Games'
 import { Drone } from './games/drone/Drone'
@@ -45,6 +46,7 @@ import { VehicleEffects } from './vehicles/VehicleEffects'
 import { player } from './player/motor'
 import { garage } from './vehicles/garage'
 import { prepareWater } from './world/water'
+import { stretchBluffs } from './world/bluffStretch'
 import { levelBuildingPads } from './world/pads'
 import { Hud, hudReadout } from './ui/Hud'
 import { NavProbe } from './ui/hud/nav'
@@ -108,6 +110,7 @@ function World({ hm }: { hm: Heightmap }) {
       <Trampolines hm={hm} />
       <RangeScene hm={hm} />
       <GardenScene hm={hm} />
+      <EggScene hm={hm} />
       <RockPond hm={hm} />
       <InputPump />
       <Physics gravity={[0, -9.81, 0]}>
@@ -139,8 +142,10 @@ export default function App() {
     loadHeightmap().then((hm) => {
       // Scatter trees and bluff rocks on the survey terrain first (both are cached), so carving
       // the pond bowls doesn't re-roll the forest. Then carve, before anything else reads heights.
+      // The west bluff is stretched for the climbing game the same way (src/world/bluffStretch.ts).
       treeSpots(hm)
       bluffRocks(hm)
+      stretchBluffs(hm)
       prepareWater(hm)
       levelBuildingPads(hm)
       setHeightmap(hm)

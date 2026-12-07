@@ -16,7 +16,6 @@ import { useWorld } from '../world/store'
 import { initProjectiles, liveProjectiles, tickProjectiles } from './projectiles'
 import { Shots } from './ShotView'
 import { ScopeView, scopeState } from './ScopeView'
-import { WorldText } from './WorldText'
 import { listTargets, targetsVersion, tickTargets, type Target } from './targets'
 import { liveFx, tickFx } from './fx'
 import { aimState } from './aim'
@@ -31,6 +30,7 @@ import { RaceView } from './race/RaceView'
 import { JuiceView } from './JuiceView'
 import { setCelebrationAnchor } from './celebrate'
 import { HayingView } from './haying/HayingView'
+import { ClimbingView } from './climbing/ClimbingView'
 
 function hudOnScreen() {
   const h = useActivityHud.getState()
@@ -147,7 +147,6 @@ export function Games({ hm }: { hm: Heightmap }) {
       </Suspense>
       <Shots />
       <ScopeView />
-      <WorldText />
       <Effects />
       <JuiceView />
       <AimArc />
@@ -159,6 +158,7 @@ export function Games({ hm }: { hm: Heightmap }) {
       </Suspense>
       <RaceView hm={hm} />
       <HayingView hm={hm} />
+      <ClimbingView hm={hm} />
     </>
   )
 }
@@ -326,7 +326,11 @@ function Targets() {
       if (!m) continue
       m.position.set(t.x, t.y, t.z)
       if (t.up) { m.visible = true; m.rotation.x = 0; m.rotation.z = 0; m.scale.setScalar(1); continue }
-      if (t.kind === 'can' || t.kind === 'bottle') { m.rotation.x = Math.min(Math.PI / 2, t.downFor * 9); m.visible = t.downFor < 3 }
+      if (t.kind === 'can' || t.kind === 'bottle') {
+        // Tumbles end over end while it flies (a turn and a quarter in 1.2 s), landing on its side.
+        m.rotation.x = Math.PI / 2 + CAN_SPIN * Math.max(0, CAN_TUMBLE - t.downFor)
+        m.visible = t.downFor < 3
+      }
       else if (t.kind === 'balloon') m.visible = false
       else if (t.kind === 'mole') m.scale.y = Math.max(0.05, 1 - t.downFor * 6)
       else if (t.kind === 'bullseye') m.visible = true // stays; the game marks the hit
@@ -356,6 +360,10 @@ function softDot() {
 }
 
 /** Splash crowns, ripples, dust puffs and pops (fx.ts). */
+/** A knocked can turns 1.25 times over CAN_TUMBLE seconds: starts upright, ends on its side. */
+const CAN_TUMBLE = 1.2
+const CAN_SPIN = (4 * Math.PI - Math.PI / 2) / CAN_TUMBLE
+
 function Effects() {
   const group = useRef<THREE.Group>(null)
   const camera = useThree((st) => st.camera)
@@ -386,7 +394,7 @@ function Effects() {
     pool.forEach((p, i) => {
       const it = items[i]
       p.ring.visible = p.ball.visible = p.cone.visible = p.mark.visible = p.puff.visible = false
-      if (!it || it.kind === 'text') return // text is drawn by <WorldText/>
+      if (!it) return
       const k = it.age / it.life
       if (it.kind === 'mark') {
         // Pops in, stays, fades over the last third.

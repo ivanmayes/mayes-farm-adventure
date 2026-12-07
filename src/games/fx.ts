@@ -3,12 +3,11 @@
  * confetti pops. Pooled and drawn by <Fx/>; this module is pure data.
  *   fx.splash(x, y, z, 0.6)    fx.puff(x, y, z)    fx.pop(x, y, z, '#e33')
  *   fx.mark(x, y, z, nx, ny, nz, '#fc3')   a ring on the surface where a shot landed, for a couple of seconds
- *   fx.text(x, y, z, '+50', '#fc3')        points rising from where you scored (WorldText.tsx)
  *   fx.hit(big)                            a hit marker on the scope's reticle (ScopeView.tsx)
  */
 import { playerRequests } from './playerApi'
 
-export type FxKind = 'splash' | 'ripple' | 'puff' | 'pop' | 'mark' | 'text'
+export type FxKind = 'splash' | 'ripple' | 'puff' | 'pop' | 'mark'
 
 export interface FxItem {
   kind: FxKind
@@ -23,18 +22,17 @@ export interface FxItem {
   nx: number
   ny: number
   nz: number
-  text?: string
 }
 
 const items: FxItem[] = []
 const MAX = 64
 /** Total fired, by kind (tests read this). */
-export const fxCount: Record<FxKind, number> = { splash: 0, ripple: 0, puff: 0, pop: 0, mark: 0, text: 0 }
+export const fxCount: Record<FxKind, number> = { splash: 0, ripple: 0, puff: 0, pop: 0, mark: 0 }
 
-function add(kind: FxKind, x: number, y: number, z: number, size: number, life: number, colour: string, nx = 0, ny = 1, nz = 0, text?: string) {
+function add(kind: FxKind, x: number, y: number, z: number, size: number, life: number, colour: string, nx = 0, ny = 1, nz = 0) {
   fxCount[kind]++
   if (items.length >= MAX) items.shift()
-  items.push({ kind, x, y, z, size, age: 0, life, colour, nx, ny, nz, text })
+  items.push({ kind, x, y, z, size, age: 0, life, colour, nx, ny, nz })
 }
 
 /** Hits that should flash the reticle: counts, read by ScopeView. `big` marks a bullseye-grade hit. */
@@ -47,7 +45,6 @@ export const fx = {
   pop: (x: number, y: number, z: number, colour = '#f0c86a', size = 0.6) => add('pop', x, y, z, size, 0.8, colour),
   mark: (x: number, y: number, z: number, nx: number, ny: number, nz: number, colour = '#ffd23a', size = 0.25) =>
     add('mark', x, y, z, size, 2.5, colour, nx, ny, nz),
-  text: (x: number, y: number, z: number, text: string, colour = '#fff7e0', size = 1) => add('text', x, y, z, size, 1.1, colour, 0, 1, 0, text),
   hit: (big = false) => { hitFeel.n++; if (big) hitFeel.big++ },
 }
 

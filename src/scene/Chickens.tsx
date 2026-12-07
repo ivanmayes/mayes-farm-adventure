@@ -142,7 +142,7 @@ export function Chickens({ hm }: { hm: Heightmap }) {
       const near = (b: Chicken) => Math.max(0, 1 - Math.hypot(b.x - me.x, b.z - me.z) / 25)
       if (flock.scared.length) {
         const b = flock.scared[0]
-        sfx.squawk(near(b), b.kind === 'rooster' ? 0.8 : 0.95 + (b.id % 4) * 0.05)
+        sfx.squawk(near(b))
       }
       sound.next -= dt
       if (sound.next <= 0) {
@@ -150,7 +150,7 @@ export function Chickens({ hm }: { hm: Heightmap }) {
         const out = flock.visible
         if (out.length) {
           const b = out[Math.floor(Math.random() * out.length)]
-          if (b.kind === 'hen') sfx.cluck(near(b) * 0.9, 0.9 + (b.id % 5) * 0.05)
+          if (b.kind === 'hen') sfx.cluck(near(b) * 0.9)
         }
       }
       // The rooster crows now and then, more at sunrise.

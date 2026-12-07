@@ -127,8 +127,11 @@ Rock throwing is on the west bank of the big pond (`src/games/rocks/`, scene in 
 Press E at a pile to pick up five flat stones (skipping) or five big rocks (chucking). Hold right mouse /
 LT to aim (the arc shows where it first meets the water), hold left mouse / RT and let go when the throw
 is full, mouse wheel / LB-RB tilts the stone (about 20 degrees skips best), C / X crouches for a lower
-throw. The "Rock help" sign (E) switches Easy / Normal / Pro. Three games start from the rings on the
-bank: Skip it, Knock the cans and Big splash. The skip board beside them keeps each player's bests in the
+throw. The "Rock help" sign (E) switches Easy / Normal / Pro. Three games start from one ring on the bank, as tabs
+on its card: Skip it, Knock the cans and Big splash. Each run gives a mission for bonus points; Knock the
+cans has a Hot hand meter (3 cans in a row = double points for 8 s). On Easy and Normal, dots on the water
+show where a full throw will skip, and a stone that plunks shouts a tip (`src/games/rocks/rockJuice.ts`
+holds the sounds, particles and praise). The skip board beside them keeps each player's bests in the
 browser (`farm-adventure:board:rocks`), named after the character you play. `npm run check:rocks` checks
 the skip physics, layout, board and games headless; `tests/e2e/rocks.spec.ts` in the browser;
 `npm run dogfood:rocks` (`--assist easy|normal|pro`) plays all three as a bot, an adult and a kid through the
@@ -156,6 +159,24 @@ cat, five in a row grows a big mallet, and a mole you miss takes a carrot. Level
 is `GardenScene.tsx` and uses the mole from `mole/moleModel.ts`. `layout.bare` keeps grass and
 hay out of the bed. `npm run check:whack` plays whole rounds headless (bot and kid speed);
 `tests/e2e/whack.spec.ts` plays it in the browser.
+
+**Egg Raid** (`src/games/eggs/`): be the snake at the rocks west of the small red barn (the hen
+house). Nest boxes sit on an open lean-to shelf on its west wall, with a ramp up; six more eggs lie
+in ground nests around the yard. Touch an egg to swallow it (Space strikes for a longer reach),
+each one is a lump that slows you 7%, five at most, and they only count once you bring them back
+to the rocks, where the snake grows longer. Hide coiled (C) in the long grass or under the shelf.
+Blue eggs are 2, golden eggs (40 s and 95 s) are 3 and make every chicken run for 8 s, rotten
+eggs make you slow. Levels: Hatchling (one hen that never pecks, the way to an egg shows), Rat
+snake (two hens chase and a peck costs an egg), King of the coop (three hens and a rooster who
+runs you home and takes the lot). Rules are pure and seeded (`rules.ts`), the shelf, nests, grass
+and procedural chickens are `EggScene.tsx`, the shelf colliders `shelf.ts`. `npm run check:eggs`
+checks spots and the shelf on the real physics and plays whole rounds headless (bot and kid);
+`tests/e2e/eggs.spec.ts` plays it in the browser.
+Feel (shared kit in `fx.ts`): each gulp climbs a pitch ladder with shell bits, a ring, a jaw stretch
+and a lump that pops in; hens see in a cone ahead (blind behind and while pecking), so slipping past
+is "Sneaky!"; being spotted stings, chasing hens shed feathers, a peck flashes red; banking chimes
+once per egg up the scale; a golden egg flashes gold and tints the screen while chickens run. One
+mission per round on the chip (3 eggs in one trip, or 3 banked without a peck) is worth +2.
 
 ### Mini games (src/games)
 
@@ -203,7 +224,7 @@ while it runs you stay the animal (R quits).
 | Horse | gallops at 14 m/s, jumps | The north-hay horses: **Barrel race** (loop three barrels, back over the line) |
 | Bull | charge, buck | Bull ring of bales, middle pasture: **Eight-second rodeo** (lean to stay on) |
 | Bear | climbs slopes up to 40° (not the bluff rock), stands up | Bear den, south woods: **Honey hunt** (sniff out five hives) |
-| Snake | slithers, swims at the surface, coils | Snake rocks by the big barn (the egg game is its own thread) |
+| Snake | slithers, swims at the surface, coils | Snake rocks by the red hen house: **Egg Raid** (2.5 min, steal eggs, bank them at the rocks) |
 
 Bodies are `BodySpec`s in `src/animals/animals.ts`; `motor.setBody()` swaps the collider and the
 movement numbers in place (the human is `HUMAN_BODY`). Models: Fox from the Quaternius Ultimate

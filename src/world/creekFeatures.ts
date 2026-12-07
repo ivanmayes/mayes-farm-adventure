@@ -11,7 +11,7 @@ import type { Heightmap } from '../terrain/heightmap'
 import { sampleCreekBed, sampleHeight } from '../terrain/heightmap'
 import { CREEK_WATER_FLOW, layout, type Vec2 } from './layout'
 import { getWater, waterLevelAt } from './water'
-import { mulberry32 } from './geometry'
+import { distToPolyline, mulberry32 } from './geometry'
 
 export interface Crossing {
   at: Vec2
@@ -31,6 +31,10 @@ export interface CreekFeatures {
   stones: { x: number; z: number; y: number; r: number; rot: number }[]
   gravel: { x: number; z: number; y: number; s: number; rot: number; k: number }[]
   cattails: { x: number; z: number; y: number; s: number; rot: number }[]
+  /** Flat shale plates on the creek floor and ledges at the bank toes, as in the farm photos. */
+  /** White water: across each ford and where the creek drops fastest. dir = downstream angle (atan2 z,x). */
+  riffles: { x: number; z: number; y: number; dir: number; width: number; length: number; ford: boolean }[]
+  shale: { x: number; z: number; y: number; s: number; rot: number; tiltX: number; tiltZ: number; k: number }[]
 }
 
 function segIntersect(a: Vec2, b: Vec2, c: Vec2, d: Vec2) {
@@ -47,7 +51,7 @@ export function creekFeatures(hm: Heightmap): CreekFeatures {
   const hit = cache.get(hm)
   if (hit) return hit
   const water = getWater()
-  const out: CreekFeatures = { crossings: [], stones: [], gravel: [], cattails: [] }
+  const out: CreekFeatures = { crossings: [], stones: [], gravel: [], cattails: [], shale: [], riffles: [] }
   const rand = mulberry32(77)
 
   // Low-water crossings: a concrete slab level with the water, long enough to span the channel.
@@ -167,6 +171,115 @@ export function creekFeatures(hm: Heightmap): CreekFeatures {
         const x = bx + nx * off + (dx / len) * along, z = bz + nz * off + (dz / len) * along
         const g = sampleHeight(hm, x, z)
         out.gravel.push({ x, z, y: Math.max(g, c.levels[i] - 0.04), s: 0.6 + rand() * 1.4, rot: rand() * Math.PI * 2, k: Math.floor(rand() * 5) })
+      }
+    }
+  }
+
+  // Riffles: white water over every ford, and on the steepest drops of the creek (at least 45 m apart).
+  {
+    const fords = layout.paths.filter((p) => p.id !== 'county-road')
+    const wetHalf = (x: number, z: number, nx: number, nz: number, lvl: number) => {
+      let lo = 0, hi = 0
+      for (let d = 0.5; d < 20; d += 0.5) { if (sampleHeight(hm, x - nx * d, z - nz * d) > lvl) break; lo = d }
+      for (let d = 0.5; d < 20; d += 0.5) { if (sampleHeight(hm, x + nx * d, z + nz * d) > lvl) break; hi = d }
+      return { lo, hi }
+    }
+    const add = (c: (typeof water.creeks)[number], i: number, x: number, z: number, ford: boolean, length: number) => {
+      const j = Math.min(i + 1, c.points.length - 1), h = Math.max(0, j - 2)
+      const dx = c.points[j][0] - c.points[h][0], dz = c.points[j][1] - c.points[h][1]
+      const len = Math.hypot(dx, dz) || 1
+      const nx = -dz / len, nz = dx / len
+      const lvl = waterLevelAt(x, z)
+      if (!Number.isFinite(lvl)) return
+      const { lo, hi } = wetHalf(x, z, nx, nz, lvl)
+      // Too narrow to show, or a wide still pool where water doesn't break.
+      if (lo + hi < 1.5 || (!ford && lo + hi > 14)) return
+      // Centre the band on the wet stretch.
+      const off = (hi - lo) / 2
+      out.riffles.push({ x: x + nx * off, z: z + nz * off, y: lvl, dir: Math.atan2(dz, dx), width: lo + hi + 0.6, length, ford })
+    }
+    for (const c of water.creeks) {
+      for (let i = 0; i < c.points.length - 1; i++) {
+        const [ax, az] = c.points[i], [bx, bz] = c.points[i + 1]
+        for (const p of fords) {
+          for (let k = 0; k < p.points.length - 1; k++) {
+            const t = segIntersect(p.points[k], p.points[k + 1], [ax, az], [bx, bz])
+            if (t === null) continue
+            const px = p.points[k][0] + (p.points[k + 1][0] - p.points[k][0]) * t
+            const pz = p.points[k][1] + (p.points[k + 1][1] - p.points[k][1]) * t
+            // Slab fords pour off their downstream edge; gravel fords riffle right across the track.
+            const dl = Math.hypot(bx - ax, bz - az) || 1
+            const push = p.ford === 'gravel' ? 0.5 : p.width / 2 + 3.5
+            add(c, i, px + ((bx - ax) / dl) * push, pz + ((bz - az) / dl) * push, true, p.ford === 'gravel' ? p.width + 5 : 6)
+          }
+        }
+      }
+      // Natural riffles: level drop over ~12 m.
+      let run = 0
+      const cand: { i: number; drop: number; at: number }[] = []
+      for (let i = 1; i < c.points.length; i++) {
+        run += Math.hypot(c.points[i][0] - c.points[i - 1][0], c.points[i][1] - c.points[i - 1][1])
+        let k = i, d = 0
+        while (k > 0 && d < 12) { d += Math.hypot(c.points[k][0] - c.points[k - 1][0], c.points[k][1] - c.points[k - 1][1]); k-- }
+        if (d < 8 || c.fade[i] < 1) continue
+        cand.push({ i, drop: (c.levels[k] - c.levels[i]) / d, at: run })
+      }
+      cand.sort((a, b) => b.drop - a.drop)
+      const taken: number[] = []
+      for (const r of cand) {
+        if (r.drop < 0.025) break
+        if (taken.some((a) => Math.abs(a - r.at) < 45)) continue
+        taken.push(r.at)
+        add(c, r.i, c.points[r.i][0], c.points[r.i][1], false, 5 + Math.min(6, r.drop * 120))
+      }
+    }
+  }
+
+  // Shale: the creek floor is broken plates of flat brown shale. Scatter them on a jittered grid along
+  // the wet channel, thicker where the 2019 photo shows bare bed, and leave every road and track clear.
+  {
+    const paths = layout.paths
+    const seen = new Set<number>()
+    const CELL = 1.7
+    for (const c of water.creeks) {
+      for (let i = 0; i < c.points.length - 1; i++) {
+        const [ax, az] = c.points[i], [bx, bz] = c.points[i + 1]
+        const len = Math.hypot(bx - ax, bz - az) || 1
+        const tx = (bx - ax) / len, tz = (bz - az) / len
+        const reach = c.halfWidths[i] + 1.5
+        for (let d = 0; d < len; d += CELL * 0.8) {
+          for (let o = -reach; o <= reach; o += CELL * 0.8) {
+            const gx = Math.round((ax + tx * d - tz * o) / CELL), gz = Math.round((az + tz * d + tx * o) / CELL)
+            const key = gx * 100003 + gz
+            if (seen.has(key)) continue
+            seen.add(key)
+            const x = (gx + (rand() - 0.5) * 0.9) * CELL, z = (gz + (rand() - 0.5) * 0.9) * CELL
+            const lvl = waterLevelAt(x, z)
+            if (!Number.isFinite(lvl)) continue
+            const g = sampleHeight(hm, x, z)
+            const cb = sampleCreekBed(hm, x, z)
+            const depth = lvl - g
+            // Under water, or a bank toe just above it (exposed ledges), or bare bed in the photo.
+            const wet = depth > 0.05, toe = depth > -0.35 && depth <= 0.05, bare = cb.bed > 0.3
+            if (!wet && !toe && !bare) continue
+            if (rand() > (bare ? 0.75 : wet ? 0.5 : 0.35)) continue
+            if (paths.some((p) => distToPolyline([x, z], p.points) < p.width / 2 + 1.2)) continue
+            // Bank toes: plates follow the slope, sticking out of the bank like bedding planes.
+            const sx = sampleHeight(hm, x + 0.6, z) - sampleHeight(hm, x - 0.6, z)
+            const sz = sampleHeight(hm, x, z + 0.6) - sampleHeight(hm, x, z - 0.6)
+            const slope = Math.hypot(sx, sz) / 1.2
+            const tilt = toe ? Math.min(0.35, slope * 0.6) : 0.06
+            out.shale.push({
+              x, z,
+              y: g + (toe ? 0.04 : 0.015),
+              s: (toe ? 1.1 : 0.8) + rand() * (toe ? 1.6 : 1.4),
+              rot: rand() * Math.PI * 2,
+              tiltX: Math.atan(sz / 1.2) * (toe ? 0.8 : 0.4) + (rand() - 0.5) * tilt,
+              tiltZ: -Math.atan(sx / 1.2) * (toe ? 0.8 : 0.4) + (rand() - 0.5) * tilt,
+              k: Math.floor(rand() * 4),
+            })
+          }
+        }
       }
     }
   }
