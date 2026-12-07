@@ -5,7 +5,8 @@
  */
 import type { Heightmap } from '../../terrain/heightmap'
 import { registerInteractable } from '../interact'
-import { activeRun, addPoints, registerActivity, setStatus, shout } from '../activities'
+import { activeRun, addPoints, registerActivity, setMission, setStatus, shout } from '../activities'
+import { juice } from '../fx'
 import { onGameEvent } from '../events'
 import { sfx } from '../../audio/sfx'
 import { DERBY_START, POND_SPOTS } from '../../world/fishingSpot'
@@ -44,6 +45,8 @@ function registerDerby(): () => void {
   let gaveRod = false
   let fish = 0
   let overtime = false
+  // The round's side goal, on the mission chip: three of anything on Helper, two bass otherwise.
+  let mission = { text: '', species: '', done: 0, total: 0 }
   return registerActivity({
     id: DERBY_ID,
     name: 'Pond derby',
@@ -77,10 +80,19 @@ function registerDerby(): () => void {
       overtime = false
       gaveRod = !rodHeld()
       fish = 0
+      mission = fishingMode() === 'helper'
+        ? { text: 'Catch 3 fish', species: '', done: 0, total: 3 }
+        : { text: 'Catch 2 bass', species: 'bass', done: 0, total: 2 }
+      setMission(mission)
       setStatus(`Mode: ${MODES[fishingMode()].name}`)
       offCatch = onGameEvent('fishing:catch', (e) => {
         const n = derbyInches(speciesById(e.species), e.length)
         if (n > 0) fish++
+        if (n > 0 && mission.done < mission.total && (!mission.species || e.species === mission.species)) {
+          mission = { ...mission, done: mission.done + 1 }
+          setMission(mission)
+          if (mission.done === mission.total) { juice.praise('Mission done!', 0.7, '#9be07a'); sfx.sting(1) }
+        }
         addPoints(n, n > 0 ? `+${n} in` : 'No points for that!')
         setStatus(`${fish} fish · Mode: ${MODES[fishingMode()].name}`)
       })
@@ -88,6 +100,7 @@ function registerDerby(): () => void {
     onEnd: (_run, result) => {
       offCatch?.()
       offCatch = null
+      setMission(null)
       const s = fishing.session
       endLine(s.lineOut && s.state !== 'landed' && result ? 'timeUp' : undefined)
       if (gaveRod) putRodBack()

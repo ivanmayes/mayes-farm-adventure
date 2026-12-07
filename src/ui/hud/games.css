@@ -401,8 +401,21 @@ button.minigame-key:hover {
   75% { transform: translateX(2px); }
 }
 
+/* Getting tight: the bar breathes, faster as it nears the notch. */
+.fishing-tension.is-warm .fishing-tension-fill {
+  animation: fishing-pulse 420ms ease-in-out infinite alternate;
+}
+.fishing-tension.is-danger .fishing-tension-fill {
+  animation: fishing-pulse 160ms ease-in-out infinite alternate;
+}
+
+@keyframes fishing-pulse {
+  from { filter: brightness(1); }
+  to { filter: brightness(1.35); }
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .fishing-tension.is-danger { animation: none; }
+  .fishing-tension.is-danger, .fishing-tension .fishing-tension-fill { animation: none; }
 }
 
 .fishing-message {

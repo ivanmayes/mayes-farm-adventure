@@ -72,9 +72,9 @@ export function FishingStage() {
       <div className="fishing-stage-say" role="status" key={tone}>{say}</div>
       {h.state === 'fight' && (
         <>
-          <div className={`fishing-tension ${danger ? 'is-danger' : ''}`} role="meter" aria-label="Line tension" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(h.tension * 100)}>
+          <div className={`fishing-tension ${danger ? 'is-danger' : h.tension >= 0.65 ? 'is-warm' : ''}`} role="meter" aria-label="Line tension" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(h.tension * 100)}>
             <div className="fishing-tension-notch" />
-            <div className="fishing-tension-fill" style={{ width: `${Math.min(100, h.tension * 100)}%` }} />
+            <div className="fishing-tension-fill" style={{ width: `${Math.min(100, h.tension * 100)}%`, background: tensionColour(h.tension) }} />
           </div>
           <div className="fishing-stage-row">
             <span>Line tension</span>
@@ -84,6 +84,12 @@ export function FishingStage() {
       )}
     </section>
   )
+}
+
+/** Green while it's easy, through yellow, to red at the snapping point. */
+function tensionColour(t: number) {
+  const k = Math.min(1, Math.max(0, (t - 0.4) / 0.5))
+  return `hsl(${Math.round(110 - 105 * k)} ${Math.round(48 + 30 * k)}% ${Math.round(62 - 8 * k)}%)`
 }
 
 /** The catch, big: what it is, how long, how heavy, and a new best in gold. */
