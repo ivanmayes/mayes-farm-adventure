@@ -181,8 +181,9 @@ def surface(kind):
     return _cache[kind]
 
 
-def textured_material(name, kind, alpha=None):
-    tile, detail, normal, orm = surface(kind)
+def textured_material(name, kind, alpha=None, tile=None, strength=1.0):
+    base_tile, detail, normal, orm = surface(kind)
+    tile = tile or base_tile
     m = bpy.data.materials.new(name)
     m.use_nodes = True
     nt = m.node_tree
@@ -197,6 +198,7 @@ def textured_material(name, kind, alpha=None):
     nt.links.new(col.outputs['Color'], mul.inputs[7])
     nt.links.new(mul.outputs[2], bsdf.inputs['Base Color'])
     nm = nt.nodes.new('ShaderNodeNormalMap')
+    nm.inputs['Strength'].default_value = strength
     nt.links.new(tn.outputs['Color'], nm.inputs['Color'])
     nt.links.new(nm.outputs['Normal'], bsdf.inputs['Normal'])
     sep = nt.nodes.new('ShaderNodeSeparateColor')
@@ -236,7 +238,8 @@ _KEYS = [('_paint2', 'paint'), ('_paint', 'paint'), ('_rubber', 'rubber'), ('tyr
 
 def texture_all(objs=None, keys=None):
     """Swap every matching mesh's material for a textured one (same rough/metal look, plus maps).
-    keys: [(material name substring, surface)], checked before the default list."""
+    keys: [(material name substring, surface[, tile metres[, normal strength]])], checked before
+    the default list. Small props want a smaller tile and a gentler normal."""
     done = {}
     table = (keys or []) + _KEYS
     for o in (objs or bpy.data.objects):
@@ -245,11 +248,12 @@ def texture_all(objs=None, keys=None):
         old = o.data.materials[0]
         if old is None:
             continue
-        kind = next((k for key, k in table if key in old.name), None)
-        if not kind:
+        hit = next((k for k in table if k[0] in old.name), None)
+        if not hit:
             continue
         if old.name not in done:
-            done[old.name] = textured_material(old.name + '_tex', kind)
+            done[old.name] = textured_material(old.name + '_tex', hit[1], tile=hit[2] if len(hit) > 2 else None,
+                                               strength=hit[3] if len(hit) > 3 else 1.0)
         m, tile = done[old.name]
         box_uvs(o, tile)
         o.data.materials[0] = m

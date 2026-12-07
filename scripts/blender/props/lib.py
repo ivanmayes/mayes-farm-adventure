@@ -285,6 +285,7 @@ def preview(path, roots, cols=4, size=420, cam_dir=(0.9, 0.55, 1.0), fit=0.62, s
     scn.collection.objects.link(sun)
     cam = bpy.data.objects.new('cam', bpy.data.cameras.new('cam'))
     cam.data.lens = 50
+    cam.data.clip_start = 0.002  # small props (darts, slingshots) sit closer than the default 0.1 m
     scn.collection.objects.link(cam)
     scn.camera = cam
     tiles = []
