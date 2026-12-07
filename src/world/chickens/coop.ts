@@ -68,7 +68,7 @@ export const COOP_BOXES: [number, number, number, number, number, number][] = [
 
 /**
  * The patch of yard the hens range over in the daytime: from the yard fence north to the
- * drive, between the small red barn and the pole shed. Traced on Ivan's screenshot.
+ * drive, between the west pole shed and the gravel yard. Traced on Ivan's screenshot.
  */
 export const RANGE: Vec2[] = [
   [-183.5, -531.2], [-162.5, -531.6], [-155.5, -536], [-151.5, -541.5], [-152, -547.5],

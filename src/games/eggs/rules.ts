@@ -57,7 +57,7 @@ export const LEAVE_RADIUS = 60
 export const GROUND_NESTS: { id: string; name: string; x: number; z: number }[] = [
   { id: 'hay', name: 'the hay ring by the big barn', x: -162.4, z: -578.2 },
   { id: 'tank', name: 'the stock tank', x: -136.6, z: -579.4 },
-  { id: 'pole-shed', name: 'the pole shed', x: -144.6, z: -549.4 },
+  { id: 'pole-shed', name: 'the gravel yard', x: -144.6, z: -549.4 },
   { id: 'bales', name: 'the wrapped bales', x: -202.3, z: -532.2 },
   { id: 'grass', name: 'the long grass by the woods', x: -213.2, z: -557.6 },
   { id: 'under-coop', name: 'under the hen house', x: 0, z: 0 },
