@@ -21,7 +21,7 @@ import { droneRun, droneShooting, guideTarget, DART } from './droneGames'
 import { gateCentre, travelDir } from '../course'
 import { BoostOrbs, DepthAids, DroneModel, DroneParticles, GhostDrone, ringAim, type RingAim } from './DroneVisuals'
 import { droneBoosts } from './boosts'
-import { droneHud } from './droneHud'
+import { droneHud } from './hudState'
 
 /** Chase camera: metres behind and above the drone. */
 const CHASE = { dist: 4.2, height: 1.2 }

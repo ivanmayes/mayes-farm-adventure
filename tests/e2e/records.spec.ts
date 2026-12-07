@@ -32,11 +32,14 @@ test('family boards: start card names the record holder, a run takes 1st, K open
   // Play it and score 60: a new farm record, 1st over Roland.
   await page.keyboard.press('KeyE')
   await advance(page, 3300)
-  await page.evaluate(() => {
-    const g = (window as unknown as { __games__: { addPoints: (n: number) => void; finishActivity: () => void } }).__games__
-    g.addPoints(60)
-    g.finishActivity()
-  })
+  const chase = page.locator('.minigame-chase')
+  await expect(chase).toHaveText('40 pts to beat Roland')
+  type Hooks = { __games__: { addPoints: (n: number) => void; finishActivity: () => void } }
+  await page.evaluate(() => (window as unknown as Hooks).__games__.addPoints(41))
+  await advance(page, 100)
+  await expect(chase).toHaveText('New record!')
+  await expect(chase).toHaveClass(/is-won/)
+  await page.evaluate(() => { const k = (window as unknown as Hooks).__games__; k.addPoints(19); k.finishActivity() })
   await advance(page, 300)
   const res = ((await state(page)).games as { lastResult: Res }).lastResult
   expect(res.rank).toBe(1)
@@ -46,9 +49,11 @@ test('family boards: start card names the record holder, a run takes 1st, K open
   await expect(card).toContainText(/New farm record on Normal/)
   await expect(card.locator('.minigame-place.is-you')).toContainText(res.player)
   await expect(card.locator('.minigame-place').nth(1)).toContainText('Roland')
+  await expect(card.locator('.minigame-unlock').first()).toContainText(/Unlocked!/)
+  await expect(page.locator('.minigame-confetti i').first()).toBeAttached()
   await page.waitForTimeout(900)
   await page.screenshot({ path: 'test-results/records-result.png' })
-  await advance(page, 9500) // the card leaves on its own
+  await advance(page, 11500) // the card leaves on its own (11 s with an unlock)
   await expect(card).toHaveCount(0)
 
   // K: the Records room opens on the game just played, on Normal.
@@ -70,6 +75,7 @@ test('family boards: start card names the record holder, a run takes 1st, K open
   await advance(page, 100)
   await expect(room.locator('.records-game.is-on')).not.toContainText('Flip challenge')
   // Esc closes it and the game carries on.
+  await expect(room.locator('.records-unlock.is-got').first()).toBeVisible()
   await page.keyboard.press('Escape')
   await advance(page, 100)
   await expect(room).toHaveCount(0)

@@ -7,6 +7,7 @@ import type { ActivitySpec, GameControl } from '../activities'
 import { ringOf } from '../../world/swings'
 import { standUp, swingRider } from './rider'
 import { SWING_DIFFICULTY } from './level'
+import { juice } from '../fx'
 
 /** What the scene shows besides the swing itself. */
 export const swingScene = {
@@ -50,4 +51,5 @@ export function endSwing() {
   swingScene.bootsOnTop = 0
   swingScene.pegs = []
   swingScene.bestTrail = null
+  juice.clear()
 }

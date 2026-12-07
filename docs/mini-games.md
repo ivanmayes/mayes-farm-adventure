@@ -73,7 +73,11 @@ players by name (the character you play as, `src/games/players.ts`), one row eac
 results card shows your place with a medal ("New farm record on Pro!"), and the Records room (K, or D-pad
 right on the map) lists every game with a score. A board of your own for something the framework doesn't
 score (the rock pond's free-throw skips) should key rows by `playerName()` and keep one board per level.
-`window.__games__` (`?test` only) has `addPoints` and `finishActivity` for e2e tests: see `tests/e2e/records.spec.ts`.
+While a run goes, the panel shows a chase line ("12 pts to beat Cora", then "New record!" when you pass,
+with `celebrate('pass')`). A finished personal best, podium place or farm record calls `celebrate()`
+(`src/games/celebrate.ts`: chime, gold ring and sparkles from the juice kit, paper confetti) and may unlock
+outfits, scarves or capes (`src/games/unlocks.ts`, drawn by the skins code); the results card says "Unlocked!".
+Don't add your own new-best fanfare on top. `window.__games__` (`?test` only) has `addPoints` and `finishActivity` for e2e tests: see `tests/e2e/records.spec.ts`.
 - Aim and throw, projectiles, targets, courses, events, effects and player clips: see the
   table in README "Mini games".
 - **Playing as an animal** (`src/games/animals/` are the examples): call `becomeAnimal(id)` in

@@ -15,10 +15,13 @@ import { freezePlayer, playerRequests } from './playerApi'
 import { useWorld } from '../world/store'
 import { initProjectiles, liveProjectiles, tickProjectiles } from './projectiles'
 import { Shots } from './ShotView'
+import { ScopeView, scopeState } from './ScopeView'
+import { WorldText } from './WorldText'
 import { listTargets, targetsVersion, tickTargets, type Target } from './targets'
 import { liveFx, tickFx } from './fx'
 import { aimState } from './aim'
 import { shownCourse, travelDir } from './course'
+import { useCourseParts } from './courseModel'
 import { registerCatalog } from './catalog'
 import { allProps, propsVersion, type Prop } from './props'
 import { castAt, fishing, fishingState, tickFishing } from './fishing/fishing'
@@ -26,6 +29,8 @@ import { FishingView } from './fishing/FishingView'
 import { pilot } from './drone/pilot'
 import { RaceView } from './race/RaceView'
 import { JuiceView } from './JuiceView'
+import { setCelebrationAnchor } from './celebrate'
+import { HayingView } from './haying/HayingView'
 
 function hudOnScreen() {
   const h = useActivityHud.getState()
@@ -47,6 +52,11 @@ export function Games({ hm }: { hm: Heightmap }) {
     initProjectiles(rapier, world, hm, () => (pilot.active && pilot.sim ? pilot.sim.collider : player.motor?.collider))
   }, [rapier, world, hm])
   useEffect(() => registerCatalog(hm), [hm])
+  // Board celebrations go off where you are (or your vehicle / drone).
+  useEffect(() => setCelebrationAnchor(() => {
+    const p = (pilot.active && pilot.sim ? pilot.sim.pos : null) ?? garage.driving?.pos ?? player.motor?.pos
+    return p ? { x: p.x, y: p.y, z: p.z } : null
+  }), [])
   // ?test only: let a browser test score and finish a run without playing it (tests/e2e/records.spec.ts).
   useEffect(() => {
     if (!TEST_MODE) return
@@ -59,6 +69,7 @@ export function Games({ hm }: { hm: Heightmap }) {
     targetsUp: listTargets().filter((t) => t.up).length,
     tool: aimState.tool?.id ?? null,
     aiming: aimState.aiming,
+    scope: scopeState.on ? { zoom: Math.round(scopeState.zoom * 100) / 100, range: scopeState.range === null ? null : Math.round(scopeState.range * 10) / 10, lit: scopeState.lit, breath: Math.round(scopeState.breath * 100) / 100, sway: [scopeState.swayYaw, scopeState.swayPitch].map((v) => Math.round(v * 10000) / 10000), marks: aimState.marks.filter((m) => m.at).map((m) => m.d) } : null,
     shots: aimState.shots,
     course: shownCourse.run ? { id: shownCourse.run.course.id, passed: shownCourse.run.passed, total: shownCourse.run.total } : null,
     // What the player can read on screen, for bots that play like one (tests/dogfood/).
@@ -135,6 +146,8 @@ export function Games({ hm }: { hm: Heightmap }) {
         <Targets />
       </Suspense>
       <Shots />
+      <ScopeView />
+      <WorldText />
       <Effects />
       <JuiceView />
       <AimArc />
@@ -145,6 +158,7 @@ export function Games({ hm }: { hm: Heightmap }) {
         <FishingView hm={hm} />
       </Suspense>
       <RaceView hm={hm} />
+      <HayingView hm={hm} />
     </>
   )
 }
@@ -372,7 +386,7 @@ function Effects() {
     pool.forEach((p, i) => {
       const it = items[i]
       p.ring.visible = p.ball.visible = p.cone.visible = p.mark.visible = p.puff.visible = false
-      if (!it) return
+      if (!it || it.kind === 'text') return // text is drawn by <WorldText/>
       const k = it.age / it.life
       if (it.kind === 'mark') {
         // Pops in, stays, fades over the last third.
@@ -460,17 +474,19 @@ const nextMat = new THREE.MeshStandardMaterial({ color: '#f0c86a', emissive: '#7
  */
 const nextRingGhostMat = new THREE.MeshBasicMaterial({ color: '#f0c86a', transparent: true, opacity: 0.4, depthTest: false, depthWrite: false })
 
-/** The shown course's gates and rings, the next one in gold. */
+/** The shown course's gates and rings, the next one in gold (Blender pieces once loaded, courseModel.ts). */
 function CourseView({ hm }: { hm: Heightmap }) {
   const group = useRef<THREE.Group>(null)
   const built = useRef<unknown>(null)
   const parts = useRef<THREE.Mesh[][]>([])
+  const model = useCourseParts()
   useFrame(() => {
     const g = group.current
     const run = shownCourse.run
     if (!g) return
-    if (built.current !== run) {
-      built.current = run
+    const key = run ? [run, model] : null
+    if (!sameKey(built.current, key)) {
+      built.current = key
       g.clear()
       parts.current = []
       if (run) {
@@ -481,22 +497,43 @@ function CourseView({ hm }: { hm: Heightmap }) {
           holder.position.copy(c)
           holder.rotation.y = Math.atan2(dir.x, dir.z)
           const meshes: THREE.Mesh[] = []
+          // `base`: the piece's own look when it isn't the next gate; `keep`: never turns gold.
+          const piece = (geo: THREE.BufferGeometry, mat: THREE.Material, keep = false) => {
+            const m = new THREE.Mesh(geo, mat)
+            m.userData.base = mat
+            m.userData.keep = keep
+            m.castShadow = true
+            meshes.push(m)
+            return m
+          }
           if (gate.kind === 'ring') {
-            const geo = new THREE.TorusGeometry(gate.width / 2, 0.16, 8, 40)
+            const geo = model ? model.ring.geometry : new THREE.TorusGeometry(gate.width / 2, 0.16, 8, 40)
+            const ring = piece(geo, model ? model.ring.material : gateMat)
             const ghost = new THREE.Mesh(geo, nextRingGhostMat)
             ghost.userData.ghost = true
             ghost.renderOrder = 20
-            meshes.push(new THREE.Mesh(geo, gateMat), ghost)
+            if (model) { ring.scale.setScalar(gate.width / 2); ghost.scale.setScalar(gate.width / 2) }
+            meshes.push(ghost)
           } else {
             const h = gate.height ?? 4
             for (const s of [-1, 1]) {
-              const post = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, h, 8), gateMat)
-              post.position.set((s * gate.width) / 2, h / 2 - 0.5, 0)
-              meshes.push(post)
+              const x = (s * gate.width) / 2
+              if (model) {
+                piece(model.post.geometry, model.post.material).position.set(x, -0.5, 0)
+                meshes[meshes.length - 1].scale.y = h
+                piece(model.cap.geometry, model.cap.material, true).position.set(x, h - 0.5, 0)
+                piece(model.foot.geometry, model.foot.material, true).position.set(x, -0.08, 0)
+              } else {
+                piece(new THREE.CylinderGeometry(0.12, 0.12, h, 8), gateMat).position.set(x, h / 2 - 0.5, 0)
+              }
             }
-            const banner = new THREE.Mesh(new THREE.BoxGeometry(gate.width, 0.5, 0.05), gateMat)
-            banner.position.y = h - 0.6
-            meshes.push(banner)
+            if (model) {
+              const banner = piece(model.banner.geometry, model.banner.material)
+              banner.scale.x = gate.width
+              banner.position.y = h - 0.95
+            } else {
+              piece(new THREE.BoxGeometry(gate.width, 0.5, 0.05), gateMat).position.y = h - 0.6
+            }
           }
           holder.add(...meshes)
           g.add(holder)
@@ -509,7 +546,7 @@ function CourseView({ hm }: { hm: Heightmap }) {
       const isNext = i === run.next && !run.done
       for (const m of meshes) {
         if (m.userData.ghost) { m.visible = isNext; continue }
-        m.material = isNext ? nextMat : gateMat
+        if (!m.userData.keep) m.material = isNext ? nextMat : m.userData.base
         m.visible = !run.done && (isNext || i > run.next || (run.course.laps ?? 1) > 1)
       }
     })
@@ -517,6 +554,9 @@ function CourseView({ hm }: { hm: Heightmap }) {
   void hm
   return <group ref={group} />
 }
+
+const sameKey = (a: unknown, b: unknown[] | null) =>
+  a === b || (Array.isArray(a) && !!b && a.length === b.length && a.every((x, i) => x === b[i]))
 
 const propMat = (color: string) => new THREE.MeshStandardMaterial({ color, roughness: 0.85, flatShading: true })
 const PROP_MATS = {
@@ -599,6 +639,7 @@ function Props() {
     }
     for (const { p, o } of meshes.current) {
       o.position.set(p.x, p.y, p.z)
+      o.rotation.y = p.rot ?? 0
       o.visible = !p.hidden
     }
   })

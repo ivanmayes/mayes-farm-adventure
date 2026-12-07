@@ -45,13 +45,34 @@ export function fieldLocalToWorld(l: Vec2, f: Field): Vec2 {
   return [f.center[0] + l[0] * c - l[1] * s, f.center[1] + l[0] * s + l[1] * c]
 }
 
-/** Signed distance outside a field rectangle (negative inside). */
+/** Signed distance outside a field (negative inside): its traced outline if it has one, else its rectangle. */
 export function fieldDistance(p: Vec2, f: Field): number {
+  if (f.outline) {
+    const d = distToPolyline(p, [...f.outline, f.outline[0]])
+    return pointInPolygon(p, f.outline) ? -d : d
+  }
   const [lx, lz] = toFieldLocal(p, f)
   const qx = Math.abs(lx) - f.size[0] / 2
   const qz = Math.abs(lz) - f.size[1] / 2
   const outside = Math.hypot(Math.max(qx, 0), Math.max(qz, 0))
   return outside + Math.min(Math.max(qx, qz), 0)
+}
+
+/** World-space box around a field (its outline, or its rotated rectangle). */
+export function fieldBounds(f: Field): { minX: number; maxX: number; minZ: number; maxZ: number } {
+  if (f.outline) return polygonBounds(f.outline)
+  const hx = f.size[0] / 2, hz = f.size[1] / 2
+  return polygonBounds(([[-hx, -hz], [hx, -hz], [hx, hz], [-hx, hz]] as Vec2[]).map((c) => fieldLocalToWorld(c, f)))
+}
+
+/** A random point at least `margin` metres inside a field (its outline if it has one), or null after 200 tries. */
+export function randomInField(f: Field, rand: () => number, margin = 0): Vec2 | null {
+  const b = fieldBounds(f)
+  for (let i = 0; i < 200; i++) {
+    const p: Vec2 = [b.minX + rand() * (b.maxX - b.minX), b.minZ + rand() * (b.maxZ - b.minZ)]
+    if (fieldDistance(p, f) <= -margin) return p
+  }
+  return null
 }
 
 export function polygonBounds(poly: Vec2[]): { minX: number; maxX: number; minZ: number; maxZ: number } {

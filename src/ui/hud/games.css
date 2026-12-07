@@ -37,6 +37,12 @@
 .hud--dev:has(.minigame) .toasts {
   top: 208px;
 }
+.hud:has(.minigame :is(.minigame-meter, .minigame-mission)) .toasts {
+  top: 196px;
+}
+.hud--dev:has(.minigame :is(.minigame-meter, .minigame-mission)) .toasts {
+  top: 272px;
+}
 
 .minigame-name {
   font-size: 13px;
@@ -1082,3 +1088,86 @@ button.minigame-key:hover {
   color: var(--umber-deep);
   font: inherit;
 }
+
+/* The chase line in the game panel: "12 pts to beat Cora", lit gold once you pass. */
+.minigame-chase {
+  margin-top: 4px;
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--cream-soft);
+}
+.minigame-chase.is-won {
+  color: var(--gold-bright);
+  font-size: 15px;
+  font-weight: 900;
+  animation: rank-pop 520ms var(--ease-out) both;
+}
+
+/* Paper confetti over the results card. */
+.minigame-confetti {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.minigame-confetti i {
+  position: absolute;
+  top: -12px;
+  border-radius: 2px;
+  animation-name: confetti-fall;
+  animation-timing-function: cubic-bezier(0.25, 0.5, 0.5, 1);
+  animation-fill-mode: both;
+}
+@keyframes confetti-fall {
+  from { transform: translate(0, 0) rotate(0); opacity: 1; }
+  80% { opacity: 1; }
+  to { transform: translate(var(--drift), 70vh) rotate(var(--spin)); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .minigame-confetti { display: none; }
+  .minigame-chase.is-won { animation: none; }
+}
+
+/* "Unlocked! Gold scarf" on the results card. */
+.minigame-unlock {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 8px;
+  padding: 6px 12px;
+  border-radius: 12px;
+  background: linear-gradient(90deg, rgb(240 200 106 / 0.28), rgb(240 200 106 / 0.08));
+  font-size: 15px;
+  font-weight: 900;
+  color: var(--cream);
+  animation: rank-pop 620ms var(--ease-out) both;
+}
+.minigame-unlock-tag {
+  padding: 2px 8px;
+  border-radius: 8px;
+  background: var(--gold);
+  color: var(--umber);
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+.records-unlocks {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid rgb(246 241 228 / 0.15);
+}
+.records-unlocks-who { font-size: 13px; font-weight: 900; color: var(--gold-bright); margin-right: 4px; }
+.records-unlock {
+  padding: 3px 9px;
+  border-radius: 9px;
+  background: rgb(246 241 228 / 0.06);
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--cream-soft);
+}
+.records-unlock.is-got { background: var(--gold); color: var(--umber); }

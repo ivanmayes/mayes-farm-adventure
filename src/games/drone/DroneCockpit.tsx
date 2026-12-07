@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react'
-import { droneHud } from './droneHud'
+import { droneHud } from './hudState'
 import './drone-hud.css'
 
 /**

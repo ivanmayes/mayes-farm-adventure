@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test'
 import { openAt, advance, state } from './game'
 
 /** Garden Guard, the whack-a-mole bed on the north hay field (src/games/whack). */
-interface Whack { level: string; carrots: number; bonks: number; swings: number; swinging: boolean; rush: boolean; shown: { clods: number; popups: number; rings: number; tugs: number }; holes: { x: number; z: number; up: boolean; kind: string }[] }
+interface Whack { level: string; carrots: number; bonks: number; swings: number; swinging: boolean; rush: boolean; mission: { text: string; done: number; total: number } | null; ladder: number; shown: { clods: number; popups: number; rings: number; tugs: number }; holes: { x: number; z: number; up: boolean; kind: string }[] }
 interface Games { running: { id: string; phase: string; score: number; level: string | null } | null; lastResult: { value: number; level: string | null } | null }
 const read = async (page: import('@playwright/test').Page) => {
   const s = await state(page)
@@ -64,6 +64,13 @@ test('Garden Guard: card with a board per level, swing the mallet, bonk a mole, 
   await page.screenshot({ path: 'test-results/whack-bonk.png' })
   s = await read(page)
   expect(s.whack!.shown.popups).toBeGreaterThan(0)
+  // The bonk squeak climbed a note, the round has a mission, and the HUD shows it and the Frenzy meter.
+  expect(s.whack!.ladder).toBeGreaterThan(0)
+  expect(s.whack!.mission?.text).toBe('Bonk 10 moles')
+  expect(s.whack!.mission?.done).toBeGreaterThan(0)
+  await expect(page.locator('.minigame-mission')).toContainText('Bonk 10 moles')
+  await expect(page.locator('.minigame-meter')).toBeVisible()
+  await expect(page.locator('.juice-praise')).toHaveText(/bonk|in a row|saved|gold/i)
   expect(s.whack!.shown.rings).toBeGreaterThan(0)
   expect(s.whack!.shown.clods).toBeGreaterThan(0)
   expect(s.whack!.swings).toBeGreaterThan(0)
