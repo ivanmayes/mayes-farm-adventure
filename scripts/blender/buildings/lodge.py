@@ -667,19 +667,9 @@ def toilet(x, z, facing):
 
 
 def deer(at):
-    """A white-tail mount on a west-facing wall plaque (head looks +x)."""
-    x, y, z = at
-    wood((x, y - 0.3, z - 0.2), (x + 0.04, y + 0.15, z + 0.2), '#4a2e1c')
-    finish(new_obj('neck', uv_sphere((x + 0.15, y - 0.05, z), 1.0, 10, 8, (0.16, 0.2, 0.13))), 'in_fabric', '#8a6a4a', None, group='interior')
-    finish(new_obj('head', uv_sphere((x + 0.33, y + 0.08, z), 1.0, 10, 8, (0.2, 0.1, 0.09))), 'in_fabric', '#8a6a4a', None, group='interior')
-    for side in (-1, 1):
-        base = (x + 0.25, y + 0.17, z + side * 0.05)
-        tip = (x + 0.35, y + 0.55, z + side * 0.3)
-        finish(cyl(base, tip, 0.015, 5), 'in_fabric', '#d8ccb0', None, group='interior')
-        for k in range(3):
-            t = 0.3 + k * 0.25
-            p = tuple(base[i] + (tip[i] - base[i]) * t for i in range(3))
-            finish(cyl(p, (p[0] + 0.12, p[1] + 0.12, p[2]), 0.01, 5), 'in_fabric', '#d8ccb0', None, group='interior')
+    """The white-tail mount on the great room's west-facing wall (deer.py); the head looks +x."""
+    import deer as D
+    D.mount(at, 1)
 
 
 def tree():
