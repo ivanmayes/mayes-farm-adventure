@@ -7,6 +7,8 @@ import { mole } from './mole'
 import { CELL, COLS, ROWS, type DeepCell, type DeepDig } from './deepDig'
 import { animateMole, buildMole, useMoleModel } from './moleModel'
 import { juice } from '../fx'
+import { useModel } from '../../scene/useModel'
+import { modelPart } from '../../scene/modelPart'
 
 /** How far under the lowest ground nearby the slice is built, so nothing of the farm shows. */
 const BELOW = 30
@@ -64,6 +66,20 @@ export function DeepDigView({ hm }: { hm: Heightmap }) {
     parts.group.add(m)
     parts.mole = m
   }, [model, parts])
+  // The Blender root strand and worm (lying along x) once the mole kit is in.
+  const kit = useModel('/models/props/molekit.glb')
+  useEffect(() => {
+    const root = kit && modelPart(kit, 'root_strand')
+    if (root) (parts.roots as THREE.InstancedMesh).geometry = root.geometry
+    const w = kit && modelPart(kit, 'worm')
+    if (w) {
+      const g = w.geometry.clone()
+      g.translate(0, -0.115, 0)
+      g.rotateZ(Math.PI / 2)
+      g.deleteAttribute('color')
+      ;(parts.worms as THREE.InstancedMesh).geometry = g
+    }
+  }, [kit, parts])
   const st = useRef({ deep: null as DeepDig | null, x0: 0, y0: 0, z0: 0, t: 0, face: 1, last: { r: 0, c: 0 }, treasureAt: mole.treasureAt })
   const tmp = useMemo(() => ({ m: new THREE.Matrix4(), c: new THREE.Color(), p: new THREE.Vector3(), q: new THREE.Quaternion(), e: new THREE.Euler(), s: new THREE.Vector3(1, 1, 1) }), [])
 
