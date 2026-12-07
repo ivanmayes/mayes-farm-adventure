@@ -442,6 +442,75 @@ export const sfx = {
       tone(c, t + 0.3, 'triangle', 392, 392, 0.9, 0.09, 0.01)
     }
   },
+  /** Snake swallowing an egg: a soft wet gulp that drops away. */
+  gulp(k = 1, p = 1) {
+    // p: frequency ratio, a step up the pitch ladder for each egg in a row (fx.ts pitchLadder).
+    const c = audio('gulp')
+    if (!c) return
+    const t = c.currentTime
+    tone(c, t, 'sine', 320 * p, 110 * p, 0.22, 0.14 * k, 0.01)
+    tone(c, t + 0.12, 'sine', 180 * p, 70 * p, 0.25, 0.1 * k, 0.02)
+    burst(c, t, 'lowpass', 900, 250, 0.18, 0.04 * k, 2)
+    tone(c, t + 0.16, 'triangle', 880 * p, 880 * p, 0.12, 0.05 * k, 0.004)
+  },
+  /** Spotted! A short rising two-note sting. */
+  sting(k = 1) {
+    const c = audio('sting')
+    if (!c) return
+    const t = c.currentTime
+    tone(c, t, 'square', 660, 660, 0.08, 0.06 * k, 0.003)
+    tone(c, t + 0.08, 'square', 990, 990, 0.16, 0.07 * k, 0.003)
+  },
+  /** One bright chime at frequency ratio p (a banked egg; one per egg, climbing a pitch ladder). */
+  chime(p = 1, k = 1) {
+    const c = audio('chime')
+    if (!c) return
+    const f = 990 * p, t = c.currentTime
+    tone(c, t, 'sine', f, f, 0.35, 0.09 * k, 0.003)
+    tone(c, t, 'sine', f * 2, f * 2, 0.18, 0.03 * k, 0.003)
+  },
+  /** A hen muttering: two or three short clucks. */
+  cluck(k = 1) {
+    const c = audio('cluck')
+    if (!c) return
+    const t = c.currentTime
+    const n = 2 + Math.floor(Math.random() * 2)
+    for (let i = 0; i < n; i++) {
+      const f = 520 + Math.random() * 160
+      tone(c, t + i * 0.13, 'square', f * 1.3, f, 0.06, 0.03 * k, 0.003)
+      burst(c, t + i * 0.13, 'bandpass', 1400, 900, 0.05, 0.03 * k, 3)
+    }
+  },
+  /** A hen that's seen you: an alarmed, rising "buh-GAWK!". */
+  squawk(k = 1) {
+    const c = audio('squawk')
+    if (!c) return
+    const t = c.currentTime
+    tone(c, t, 'square', 600, 650, 0.08, 0.04 * k, 0.003)
+    tone(c, t + 0.12, 'sawtooth', 700, 1250, 0.18, 0.05 * k, 0.01)
+    tone(c, t + 0.3, 'sawtooth', 1250, 650, 0.25, 0.045 * k, 0.01)
+    burst(c, t + 0.12, 'bandpass', 2200, 1400, 0.35, 0.05 * k, 2)
+  },
+  /** A hen that's just laid: "bawk bawk bawk ba-GAWK". */
+  bawk(k = 1) {
+    const c = audio('bawk')
+    if (!c) return
+    const t = c.currentTime
+    ;[0, 0.16, 0.32].forEach((d) => tone(c, t + d, 'square', 560, 520, 0.08, 0.035 * k, 0.004))
+    tone(c, t + 0.5, 'square', 520, 560, 0.08, 0.035 * k, 0.004)
+    tone(c, t + 0.62, 'sawtooth', 640, 1150, 0.3, 0.045 * k, 0.01)
+  },
+  /** The rooster: cock-a-doodle-doo. */
+  crow(k = 1) {
+    const c = audio('crow')
+    if (!c) return
+    const t = c.currentTime
+    const notes: [number, number, number, number][] = [[0, 520, 600, 0.14], [0.17, 640, 700, 0.12], [0.32, 700, 760, 0.14], [0.5, 820, 640, 0.75]]
+    for (const [d, f0, f1, len] of notes) {
+      tone(c, t + d, 'sawtooth', f0, f1, len, 0.04 * k, 0.02)
+      burst(c, t + d, 'bandpass', f0 * 2.2, f1 * 2, len, 0.025 * k, 4)
+    }
+  },
 }
 
 /** Older name, kept for the trampoline. */

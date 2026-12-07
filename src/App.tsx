@@ -25,6 +25,7 @@ import { Buildings } from './scene/Buildings'
 import { Trampolines } from './scene/Trampoline'
 import { RangeScene } from './games/range/RangeScene'
 import { GardenScene } from './games/whack/GardenScene'
+import { EggScene } from './games/eggs/EggScene'
 import { RockPond } from './scene/RockPond'
 import { Games } from './games/Games'
 import { Drone } from './games/drone/Drone'
@@ -103,6 +104,7 @@ function World({ hm }: { hm: Heightmap }) {
       <Trampolines hm={hm} />
       <RangeScene hm={hm} />
       <GardenScene hm={hm} />
+      <EggScene hm={hm} />
       <RockPond hm={hm} />
       <InputPump />
       <Physics gravity={[0, -9.81, 0]}>
