@@ -147,6 +147,10 @@ def register_surfaces():
     straw = (S._noise(1.0, (0.05, 1.0), seed=193) > 0.8).astype(float)
     _reg('dirt', 2.0, a * 0.5 + b * 0.4 + straw * 0.3, 1.5, 0.75 + 0.2 * a + straw * 0.35, 0.95)
 
+    # Short hide hair (the deer mount): fine streaks along u with a soft clump pattern.
+    hair = S._noise(60, (1.0, 0.12), seed=201) * 0.6 + S._noise(18, (1.0, 0.3), seed=202) * 0.4
+    _reg('fur', 0.12, hair, 1.6, 0.82 + 0.18 * hair, 0.9)
+
     # Wood floor boards / furniture wood use surface.py's own 'wood'.
 
 
