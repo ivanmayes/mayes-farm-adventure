@@ -1,5 +1,7 @@
 import { test, expect, type Page } from '@playwright/test'
 import { openGame, openAt, advance, hold, playerState, state } from './game'
+import { readFileSync } from 'node:fs'
+import { HAY_BARN } from '../../src/world/bigBuildings'
 
 /**
  * The playable character: spawning, running, walls, bluffs, swimming and flight.
@@ -37,22 +39,27 @@ test('runs forward at jogging speed and sprints faster', async ({ page }) => {
 })
 
 test('a building wall stops you', async ({ page }) => {
-  // The big barn (layout 'barn', world/bigBuildings.ts HAY_BARN): centre (-165.9, -600.4), turned
-  // 0.798 rad, 15.6 m across (local x) by 14.6 m, open only on its southeast (+z) end. Start 20 m
-  // out from its closed northeast side wall and run straight at it.
-  const cx = -165.9, cz = -600.4, r = 0.798
-  const sx = cx + 20 * Math.cos(r), sz = cz - 20 * Math.sin(r)
-  // Facing back toward the barn: along local -x, i.e. world (-cos r, +sin r); yaw 0 = north, 90 = west.
-  const yaw = (Math.atan2(Math.cos(r), -Math.sin(r)) * 180) / Math.PI
+  // The big hay barn, from the layout and its real size: start 15 m out from its closed east
+  // side wall (local +x) and run straight at it.
+  // (layout.ts pulls in JSON the test runner can't load, so read the barn's entry from its text.)
+  const m = readFileSync('src/world/layout.ts', 'utf8').match(/id: 'barn',[^}]*position: \[([-\d.]+), ([-\d.]+)\], rotation: ([-\d.]+)/)!
+  const [bx, bz, t] = m.slice(1, 4).map(Number)
+  const wallOut = HAY_BARN.width / 2 + 0.12 // outer face of the wall collider (0.12 m half thickness)
+  const toWorld = (lx: number, lz: number) => [bx + lx * Math.cos(t) + lz * Math.sin(t), bz - lx * Math.sin(t) + lz * Math.cos(t)]
+  const toLocal = (x: number, z: number) => { const dx = x - bx, dz = z - bz; return [dx * Math.cos(t) - dz * Math.sin(t), dx * Math.sin(t) + dz * Math.cos(t)] }
+  const [sx, sz] = toWorld(wallOut + 15, 0)
+  // #at yaw: 0 faces north (-z), 90 faces west (-x); face the barn's local -x.
+  const [fx, fz] = toWorld(-1, 0).map((v, i) => v - [bx, bz][i])
+  const yaw = (Math.atan2(-fx, -fz) * 180) / Math.PI
   await openAt(page, sx, sz, yaw)
   await advance(page, 300)
-  await hold(page, 'KeyW', 8_000)
+  await hold(page, 'KeyW', 6000)
   const p = await playerState(page)
-  const dx = p.position[0] - cx, dz = p.position[2] - cz
-  const lx = dx * Math.cos(r) - dz * Math.sin(r), lz = dx * Math.sin(r) + dz * Math.cos(r)
-  expect(lx).toBeGreaterThan(7.8) // still outside the side wall, not through it
-  expect(lx).toBeLessThan(10) // stopped against it, not wandered off
-  expect(Math.abs(lz)).toBeLessThan(7.3) // along the wall, not slid round the open end
+  const [lx, lz] = toLocal(p.position[0], p.position[2])
+  // Stopped against the outside of the wall, where the capsule (0.3 m radius) touches it.
+  expect(lx).toBeGreaterThan(wallOut + 0.3 - 0.5)
+  expect(lx).toBeLessThan(wallOut + 0.3 + 0.5)
+  expect(Math.abs(lz)).toBeLessThan(HAY_BARN.length / 2) // ran into it head on, didn't slide off the end
   expect(p.grounded).toBe(true)
 })
 
