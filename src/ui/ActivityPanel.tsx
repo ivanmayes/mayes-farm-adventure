@@ -241,6 +241,7 @@ function ResultCard() {
   const units = useActivityHud((s) => s.units)
   const decimals = useActivityHud((s) => s.decimals)
   const spec = { scoring, units, decimals }
+  const pad = useWorld((s) => !!s.gamepad)
   useEffect(() => {
     return gameTimeout(dismissResult, r.rank ? 9000 : 7000)
   }, [r])
@@ -261,6 +262,7 @@ function ResultCard() {
         : r.best !== null && <div className="minigame-best">{lv ? `${lv}record` : 'Record'} {formatValue(spec, r.best)}</div>}
       {r.completed && r.board.length > 0 && <BoardRows rows={r.board.slice(0, 3)} start={1} spec={spec} you={r.player} />}
       <div className="minigame-result-hint">{r.blurb}</div>
+      {r.retry && <div className="minigame-result-retry"><kbd>{pad ? 'Y' : 'E'}</kbd> go again</div>}
     </section>
   )
 }

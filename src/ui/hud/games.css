@@ -857,6 +857,8 @@ button.minigame-key:hover {
 
 @media (prefers-reduced-motion: reduce) {
   .race-hud, .race-flash, .race-pip.is-next, .minigame-result-medal { animation: none; }
+}
+
 /* ---- Family boards: places with names (start card, results card, Records room) ---- */
 .minigame-board-holder {
   margin-left: 6px;
@@ -1061,3 +1063,22 @@ button.minigame-key:hover {
 .minigame-mission.is-done { background: #5aa335; color: #fff; animation: callout-pop 300ms var(--ease-out) both; }
 .minigame-mission.is-done .minigame-mission-mark { background: #fff; color: #3a6e22; }
 @media (prefers-reduced-motion: reduce) { .minigame-meter-fill, .minigame-meter.is-hot .minigame-meter-fill { animation: none; transition: none; } }
+
+/* One-press retry on the result card. */
+.minigame-result-retry {
+  margin-top: 10px;
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--cream);
+}
+
+.minigame-result-retry kbd {
+  display: inline-block;
+  min-width: 26px;
+  margin-right: 6px;
+  padding: 2px 7px;
+  border-radius: 7px;
+  background: var(--cream);
+  color: var(--umber-deep);
+  font: inherit;
+}

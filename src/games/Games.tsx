@@ -10,7 +10,7 @@ import { frameInput } from '../controls/frameInput'
 import { player } from '../player/motor'
 import { garage } from '../vehicles/garage'
 import { registerGameState, TEST_MODE } from '../debug/testHooks'
-import { activeRun, activityState, addPoints, finishActivity, closeBriefing, confirmBriefing, cycleBriefing, cycleCardOption, stepCardLevel, listActivities, onQuit, ownsRing, quitActivity, quitSpot, startOf, tickActivities, useActivityHud } from './activities'
+import { activeRun, activityState, addPoints, canRetry, retryActivity, finishActivity, closeBriefing, confirmBriefing, cycleBriefing, cycleCardOption, stepCardLevel, listActivities, onQuit, ownsRing, quitActivity, quitSpot, startOf, tickActivities, useActivityHud } from './activities'
 import { freezePlayer, playerRequests } from './playerApi'
 import { useWorld } from '../world/store'
 import { initProjectiles, liveProjectiles, tickProjectiles } from './projectiles'
@@ -110,7 +110,14 @@ export function Games({ hm }: { hm: Heightmap }) {
         else if (a.has('levelUp')) stepCardLevel(1)
         else if (a.has('levelDown')) stepCardLevel(-1)
       }
-    } else cardFrames.current = 0
+    } else {
+      cardFrames.current = 0
+      // One-press retry from a result card (games with spec.quickRetry): E / Y goes again.
+      if (a.has('interact') && canRetry() && retryActivity()) {
+        a.delete('interact')
+        a.delete('toggleFly')
+      }
+    }
     // R / Start during a game quits it (frameInput.ts skips the respawn then).
     if (a.has('reset') && activeRun()) quitActivity()
     const p = garage.driving?.pos ?? player.motor?.pos
