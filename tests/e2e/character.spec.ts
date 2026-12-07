@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test'
+import { test, expect, type Page } from '@playwright/test'
 import { openGame, openAt, advance, hold, playerState, state } from './game'
 
 /**
@@ -85,6 +85,8 @@ test('deep water makes you swim, and you can swim back out', async ({ page }) =>
   expect(inPond.swimming).toBe(true)
   expect(inPond.waterDepth).toBeGreaterThan(1)
   expect(inPond.animation).toMatch(/^Swim_/)
+  // Going in throws up a splash (characterJuice.ts).
+  expect(inPond.juice.splashes).toBeGreaterThanOrEqual(1)
 
   // Turn around (S moves toward the camera, back east) and climb out.
   await hold(page, 'KeyS', 7000)
@@ -113,9 +115,26 @@ test('double-tapping Space toggles flight too', async ({ page }) => {
   await advance(page, 500)
   // Two taps within 300 ms of real time: the double-tap window is wall-clock based.
   await page.keyboard.press('Space')
-  await page.keyboard.press('Space')
+  await page.keyboard.down('Space')
   await advance(page, 200)
   expect((await playerState(page)).flying).toBe(true)
+
+  // It's a toggle, not hold-to-fly: keep climbing while Space is held, then still be
+  // flying (hovering) 2 s after letting go.
+  await advance(page, 1000)
+  await page.keyboard.up('Space')
+  await advance(page, 2000)
+  const hovering = await playerState(page)
+  expect(hovering.flying).toBe(true)
+  expect(hovering.aboveGround).toBeGreaterThan(4)
+
+  // Another double-tap turns flight off, and you drop back to the ground.
+  await page.keyboard.press('Space')
+  await page.keyboard.press('Space')
+  await advance(page, 3000)
+  const down = await playerState(page)
+  expect(down.flying).toBe(false)
+  expect(down.grounded).toBe(true)
 })
 
 test('flying poses: Superman forward, banking sideways, upright climbing', async ({ page }) => {
@@ -146,4 +165,93 @@ test('flying poses: Superman forward, banking sideways, upright climbing', async
   expect(landed.flying).toBe(false)
   expect(Math.abs(landed.flyPose.pitch)).toBeLessThan(0.02)
   expect(Math.abs(landed.flyPose.roll)).toBeLessThan(0.02)
+})
+
+/** Moves the character straight up by `dy` metres (the motor keeps its clock and when it was last on the ground). */
+async function lift(page: Page, dy: number) {
+  await page.evaluate((d) => {
+    const m = (window as unknown as { __player: { motor: { pos: { x: number; y: number; z: number; clone(): { setY(y: number): unknown } }; teleport(p: unknown): void } } }).__player.motor
+    m.teleport(m.pos.clone().setY(m.pos.y + d))
+  }, dy)
+}
+const jumps = async (page: Page) => (await playerState(page)).juice.jumps
+
+test('coyote time: a jump just after leaving the ground still works, a late one does not', async ({ page }) => {
+  await openAt(page, -137, -534, 120)
+  await advance(page, 500)
+  const before = await jumps(page)
+  // Just off the edge: 60 ms later, still allowed.
+  await lift(page, 1.5)
+  await advance(page, 60)
+  await page.keyboard.press('Space')
+  await advance(page, 100)
+  expect(await jumps(page)).toBe(before + 1)
+  expect((await playerState(page)).velocity[1]).toBeGreaterThan(3)
+
+  await advance(page, 2000)
+  const grounded = await jumps(page)
+  // A quarter of a second off the edge: too late.
+  await lift(page, 3)
+  await advance(page, 250)
+  await page.keyboard.press('Space')
+  await advance(page, 100)
+  expect(await jumps(page)).toBe(grounded)
+})
+
+test('jump buffer: a press just before landing jumps on touchdown, an early one does not', async ({ page }) => {
+  await openAt(page, -137, -534, 120)
+  await advance(page, 500)
+  const before = await jumps(page)
+  // Falling from 1.5 m: press when the feet are about 0.3 m up (well under 0.14 s to go).
+  await lift(page, 1.5)
+  for (let i = 0; i < 40 && (await playerState(page)).aboveGround > 0.35; i++) await advance(page, 16)
+  await page.keyboard.press('Space')
+  await advance(page, 250)
+  expect(await jumps(page)).toBe(before + 1)
+  expect((await playerState(page)).aboveGround).toBeGreaterThan(0.3)
+
+  await advance(page, 2000)
+  const settled = await jumps(page)
+  // Falling from 3 m: a press 0.1 s into the fall is far too early, so landing doesn't jump.
+  await lift(page, 3)
+  await advance(page, 100)
+  await page.keyboard.press('Space')
+  await advance(page, 900)
+  expect(await jumps(page)).toBe(settled)
+})
+
+test('letting go of jump early makes a shorter hop', async ({ page }) => {
+  await openAt(page, -137, -534, 120)
+  await advance(page, 500)
+  // A lower peak lands slower, so compare landing speeds (a 66% hop lands at about sqrt(0.66) = 0.81).
+  const landSpeed = async () => (await playerState(page)).juice.lastLandSpeed
+  await page.keyboard.down('Space')
+  await advance(page, 1200)
+  await page.keyboard.up('Space')
+  const full = await landSpeed()
+  await advance(page, 500)
+  await page.keyboard.press('Space')
+  await advance(page, 1200)
+  const hop = await landSpeed()
+  expect(full).toBeGreaterThan(5)
+  expect(hop / full).toBeGreaterThan(0.72)
+  expect(hop / full).toBeLessThan(0.93)
+})
+
+test('game feel: footsteps and a squashing hard landing are counted', async ({ page }) => {
+  await openAt(page, -137, -534, 120)
+  await advance(page, 500)
+  const juiceOf = async () => (await playerState(page)).juice
+  const a = await juiceOf()
+  await hold(page, 'KeyW', 2000)
+  const b = await juiceOf()
+  expect(b.steps).toBeGreaterThan(a.steps + 3)
+
+  // A long fall: a hard landing squashes the body, then it springs back.
+  await lift(page, 14)
+  await advance(page, 3000)
+  const c = await juiceOf()
+  expect(c.hardLandings).toBe(b.hardLandings + 1)
+  expect(c.lastKick).toBeLessThan(0.9)
+  expect(Math.abs(c.squash - 1)).toBeLessThan(0.03)
 })
