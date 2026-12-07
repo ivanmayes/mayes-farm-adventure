@@ -461,14 +461,6 @@ export const sfx = {
     tone(c, t, 'square', 660, 660, 0.08, 0.06 * k, 0.003)
     tone(c, t + 0.08, 'square', 990, 990, 0.16, 0.07 * k, 0.003)
   },
-  /** One bright chime at frequency ratio p (a banked egg; one per egg, climbing a pitch ladder). */
-  chime(p = 1, k = 1) {
-    const c = audio('chime')
-    if (!c) return
-    const f = 990 * p, t = c.currentTime
-    tone(c, t, 'sine', f, f, 0.35, 0.09 * k, 0.003)
-    tone(c, t, 'sine', f * 2, f * 2, 0.18, 0.03 * k, 0.003)
-  },
   /** A hen muttering: two or three short clucks. */
   cluck(k = 1) {
     const c = audio('cluck')

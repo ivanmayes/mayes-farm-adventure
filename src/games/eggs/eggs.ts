@@ -162,7 +162,7 @@ function play(s: EggSession, snake: SnakeIn | null) {
       case 'sneaky': {
         if (!once('sneaky', 3)) break
         const y = groundY(e.x, e.z)
-        sfx.chime(1.5, 0.6)
+        sfx.chime(1.5)
         juice.sparkles(e.x, y + 0.5, e.z, 6, '#b9f0c0', 1.2)
         juice.praise('Sneaky!', 0.55, '#c9f5c4')
         break
