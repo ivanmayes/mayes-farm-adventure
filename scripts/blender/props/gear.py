@@ -77,7 +77,11 @@ _wood_mats = {}
 def wood_material(name, tint=(1, 1, 1), rough=0.85):
     """Grain texture times the vertex colour (weathering) times a tint."""
     if name in _wood_mats:
-        return _wood_mats[name]
+        try:
+            _wood_mats[name].name
+            return _wood_mats[name]
+        except ReferenceError:
+            del _wood_mats[name]
     m = bpy.data.materials.new(name)
     m.use_nodes = True
     nt = m.node_tree

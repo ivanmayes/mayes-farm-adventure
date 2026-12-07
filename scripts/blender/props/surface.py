@@ -169,6 +169,11 @@ def surface(kind):
     global _SURF
     if _SURF is None:
         _SURF = _surfaces()
+    if kind in _cache:
+        try:
+            _cache[kind][1].name
+        except ReferenceError:  # removed by a reset since: make them again
+            del _cache[kind]
     if kind not in _cache:
         tile, fn, metal = _SURF[kind]
         h, strength, alb, rough = fn()

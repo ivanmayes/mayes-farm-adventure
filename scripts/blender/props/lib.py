@@ -23,6 +23,7 @@ def P(x, y, z):
 def reset(name='props'):
     """Headless: start from an empty file. Inside a running Blender (the Blender MCP), build
     into a fresh scene of its own instead, so the open file is left alone."""
+    _mats.clear()
     if bpy.app.background:
         bpy.ops.wm.read_factory_settings(use_empty=True)
         return
@@ -88,7 +89,11 @@ def material(name, rough=0.5, metal=0.0, emissive=None, strength=1.0, alpha=None
     """A Principled material whose base colour is the 'Col' vertex colour (times `base`)."""
     key = (name, rough, metal, emissive, strength, alpha, base)
     if key in _mats:
-        return _mats[key]
+        try:
+            _mats[key].name  # still alive? (reset() in a running Blender removes old data)
+            return _mats[key]
+        except ReferenceError:
+            del _mats[key]
     m = bpy.data.materials.new(name)
     m.use_nodes = True
     nt = m.node_tree
