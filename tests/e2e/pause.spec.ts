@@ -45,7 +45,7 @@ test('pause menu: Esc opens it, settings apply, Back to the house respawns', asy
 
   // Settings: HUD size by click, compass off by keys.
   await page.getByRole('button', { name: 'Settings' }).click()
-  await page.getByRole('radio', { name: 'Big' }).click()
+  await page.getByRole('radiogroup', { name: 'HUD size' }).getByRole('radio', { name: 'Big' }).click()
   await expect(page.locator('.hud')).toHaveAttribute('style', /--hud-scale:\s*1\.15/)
   const compass = page.getByRole('radiogroup', { name: 'Compass' })
   await compass.focus()
