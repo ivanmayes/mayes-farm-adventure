@@ -78,4 +78,8 @@ Nothing here is baked into the GLBs. `src/player/characters/`:
 - `src/ui/Wardrobe.tsx`: the dressing room (O).
 
 Viewer: `?characters&only=roland&wear=cape-blue&run=7&clip=Sprint_Loop` (`run` = m/s, camera rides along).
-Outfit colour sets (`outfit-*` ids) are not drawn yet.
+
+
+### Outfit colour sets
+
+`KID_MASK=<png>` on `kid.py` also writes which texels are shirt (R), pants (G) and shoes (B), holding the cloth's shading (0.75 = plain colour). Saved as `public/models/characters/<id>-outfit.png` (cora, roland, amirah; rebuild it whenever that kid's `KID_CFG` changes which regions are clothes). `src/player/characters/outfit.ts` has the colour sets and `setOutfit(model, id, outfit)`; the recolouring itself is in `toonify()` (stylize.ts). Viewer: `&outfit=outfit-night`.

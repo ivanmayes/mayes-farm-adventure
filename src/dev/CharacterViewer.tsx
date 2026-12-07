@@ -8,6 +8,7 @@ import { stylize, toonify } from '../player/characters/stylize'
 import { clipsFor } from '../player/characters/retarget'
 import { createCharacterFx } from '../player/characters/fx'
 import { wearableById } from '../player/characters/cosmetics'
+import { outfitById, setOutfit } from '../player/characters/outfit'
 import { windClock } from '../player/characters/wind'
 
 /**
@@ -37,6 +38,9 @@ function Character({ def, x, clip, t }: { def: CharacterDef; x: number; clip: st
     fx.wear(wearableById(wear))
     return () => fx.dispose()
   }, [fx, wear])
+  // &outfit=outfit-night recolours the clothes
+  const outfit = q.get('outfit')
+  useEffect(() => setOutfit(model, def.id, outfitById(outfit)), [model, def.id, outfit])
   useEffect(() => {
     model.traverse((o) => {
       if ((o as THREE.Mesh).isMesh) {

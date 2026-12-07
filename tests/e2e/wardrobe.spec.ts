@@ -26,7 +26,7 @@ test('the dressing room (O) changes what you wear, keeps it, and locks what is n
   await page.keyboard.press('KeyO')
   const room = page.getByRole('dialog', { name: 'Dressing room' })
   await expect(room).toBeVisible()
-  await expect(room.getByText('Roland')).toBeVisible()
+  await expect(room.getByText('Roland', { exact: true })).toBeVisible()
   // Not earned yet: greyed out, and it says how to get it.
   const gold = room.getByRole('button', { name: /Gold cape/ })
   await expect(gold).toBeDisabled()
@@ -38,8 +38,10 @@ test('the dressing room (O) changes what you wear, keeps it, and locks what is n
   // Arrow down skips to the next thing that is unlocked.
   await page.keyboard.press('ArrowDown')
   expect(await wearing(page)).toBe('scarf-red')
+  // Outfit colours are earned too; with #wear=all (for trying on) they can be picked.
+  await expect(room.getByRole('button', { name: /Night outfit/ })).toBeDisabled()
   await page.keyboard.press('ArrowRight')
-  await expect(room.getByText('Amirah')).toBeVisible()
+  await expect(room.getByText('Amirah', { exact: true })).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(room).toBeHidden()
 
@@ -47,4 +49,15 @@ test('the dressing room (O) changes what you wear, keeps it, and locks what is n
   await expect(page.locator('canvas[data-ready="1"]')).toBeVisible({ timeout: 60_000 })
   await advance(page, 300)
   expect(await wearing(page)).toBe('scarf-red')
+})
+
+test('an unlocked outfit recolours the clothes', async ({ page }) => {
+  await open(page, '#char=cora&wear=all')
+  await advance(page, 300)
+  await page.keyboard.press('KeyO')
+  const room = page.getByRole('dialog', { name: 'Dressing room' })
+  await room.getByRole('button', { name: /Night outfit/ }).click()
+  expect(((await playerState(page)) as unknown as { outfit: string | null }).outfit).toBe('outfit-night')
+  await room.getByRole('button', { name: /own clothes/ }).click()
+  expect(((await playerState(page)) as unknown as { outfit: string | null }).outfit).toBe(null)
 })

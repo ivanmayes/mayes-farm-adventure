@@ -3,6 +3,7 @@ import { createHairSpring, createSkirtSway } from './hairSpring'
 import { createBlink } from './blink'
 import { createWearable, prepareWearables, type WearableFx } from './wearable'
 import type { Wearable } from './cosmetics'
+import { tickOutfits } from './outfit'
 
 /**
  * Everything on a character that moves by itself: swinging hair, blinking, the swaying skirt, and the cape
@@ -31,6 +32,7 @@ export function createCharacterFx(model: THREE.Object3D) {
       blink.update(dt)
       skirt.update(dt)
       wearable.update(dt)
+      tickOutfits(dt)
     },
     dispose() {
       wearable.dispose()

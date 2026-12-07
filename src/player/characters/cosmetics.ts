@@ -1,13 +1,14 @@
 import { create } from 'zustand'
 import { isUnlocked } from '../../games/unlocks'
 import { characterById } from './index'
+import { HAS_OUTFITS, outfitById, type Outfit } from './outfit'
 
 /**
  * Things a kid can wear on top of their character: a scarf or a cape (one at a time), each with a ribbon
  * trail in its colour when they run fast. The score boards decide who has earned which
  * (src/games/unlocks.ts, by the character's name); this file is what they are and who wears what.
  *
- *   farm.cosmetics.v1 = { "<character id>": "scarf-red" | "" }
+ *   farm.cosmetics.v1 = { "<character id>": "scarf-red" | "", "<character id>:outfit": "outfit-night" | "" }
  */
 export const COSMETIC_IDS = [
   'scarf-red', 'scarf-blue', 'scarf-gold',
@@ -51,10 +52,10 @@ function read(): Record<string, string> {
   }
 }
 
-export const useCosmetics = create<{ worn: Record<string, string>; wear: (character: string, id: CosmeticId | '') => void }>((set, get) => ({
+export const useCosmetics = create<{ worn: Record<string, string>; wear: (character: string, id: CosmeticId | '', slot?: 'item' | 'outfit') => void }>((set, get) => ({
   worn: read(),
-  wear(character, id) {
-    const worn = { ...get().worn, [character]: id }
+  wear(character, id, slot = 'item') {
+    const worn = { ...get().worn, [slot === 'outfit' ? `${character}:outfit` : character]: id }
     set({ worn })
     try {
       localStorage.setItem(KEY, JSON.stringify(worn))
@@ -73,4 +74,10 @@ export function wornBy(character: string, worn: Record<string, string>): Wearabl
   const id = character in worn ? worn[character] : (SIGNATURE[character] ?? '')
   const w = wearableById(id)
   return w && canWear(character, w.id) ? w : null
+}
+
+/** The outfit colours this character has on, or null for their own clothes. */
+export function outfitOf(character: string, worn: Record<string, string>): Outfit | null {
+  const o = outfitById(worn[`${character}:outfit`])
+  return o && HAS_OUTFITS.has(character) && canWear(character, o.id) ? o : null
 }
