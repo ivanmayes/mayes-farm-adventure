@@ -56,6 +56,12 @@ test('B opens the picker, 1 is the fox, F turns you back without flying', async 
   expect(p.speed).toBeGreaterThan(4)
   await page.screenshot({ path: 'test-results/animals-fox.png' })
 
+  // Q: listen. Every animal within earshot pings (a ring and a name), and the sense shows.
+  await page.keyboard.press('KeyQ')
+  await advance(page, 250)
+  expect((await player(page)).animal?.sensing).toBe(true)
+  await page.screenshot({ path: 'test-results/animals-fox-listen.png' })
+
   // A double jump is two pounces, not "turn back and fly".
   await page.keyboard.press('Space')
   await advance(page, 60)
@@ -158,6 +164,14 @@ test('E next to a horse rides it; E again gets off and the horse stays there', a
   let p = await player(page)
   expect(p.animal?.id).toBe('horse')
   expect(p.animal?.ride).toBe('Horse')
+  await advance(page, 500)
+  await page.screenshot({ path: 'test-results/animals-horse-rider.png' })
+  // Q: whinny. The horse rears up and the others in the field walk over.
+  await page.keyboard.press('KeyQ')
+  await advance(page, 350)
+  await page.screenshot({ path: 'test-results/animals-horse-whinny.png' })
+  await advance(page, 2500)
+  expect(((await state(page)).animals as { kind: string; state: string }[]).some((a) => a.kind !== 'Cow' && a.kind !== 'Bull' && a.state === 'walk')).toBe(true)
   await run(page, 'KeyW', 2000)
   await page.keyboard.down('ShiftLeft')
   await run(page, 'KeyW', 1500)

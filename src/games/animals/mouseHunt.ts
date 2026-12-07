@@ -7,9 +7,9 @@
  */
 import type { Heightmap } from '../../terrain/heightmap'
 import { sampleHeight } from '../../terrain/heightmap'
-import { registerActivity, addPoints, setStatus } from '../activities'
+import { registerActivity, addPoints, setStatus, setMission } from '../activities'
 import { onGameEvent } from '../events'
-import { fx } from '../fx'
+import { fx, juice, pitchLadder } from '../fx'
 import { sfx } from '../../audio/sfx'
 import { setProps, clearProps, type Prop } from '../props'
 import { placeById } from '../../world/places'
@@ -20,6 +20,8 @@ import { spotNear, roundRandom } from './common'
 import { easyPro, medalNote } from './levels'
 
 export const MOUSE_HUNT = {
+  /** Catches closer together than this (seconds) count as a streak. */
+  streakGap: 8,
   mice: 5,
   /** Land within this of a mouse to catch it, metres. */
   catchRadius: 2.0,
@@ -60,6 +62,10 @@ export function registerMouseHunt(hm: Heightmap): () => void {
     m.show = 0
     m.caught = false
   }
+  // Juice: catches in a row climb a note each, with a pop of gold and a word of praise.
+  const ladder = pitchLadder(10)
+  let clock = 0, lastCatch = -99, caughtN = 0
+  const gold = () => MOUSE_MEDALS[MOUSE_LEVEL.pro() ? 'pro' : 'easy'].gold
   const unregister = registerActivity({
     id: 'mouse-hunt',
     name: 'Mouse hunt',
@@ -84,6 +90,8 @@ export function registerMouseHunt(hm: Heightmap): () => void {
     onStart: () => {
       becomeAnimal('fox')
       rand = roundRandom()
+      clock = 0; lastCatch = -99; caughtN = 0; ladder.miss()
+      setMission({ text: 'Mice for gold', done: 0, total: gold() })
       mice = Array.from({ length: MOUSE_HUNT.mice }, (): Mouse => ({ prop: { kind: 'mouse', x: 0, y: 0, z: 0 }, rustle: 0, show: 0, vx: 0, vz: 0, caught: false }))
       mice.forEach(hide)
       setProps('mouse-hunt', mice.map((m) => m.prop))
@@ -96,6 +104,17 @@ export function registerMouseHunt(hm: Heightmap): () => void {
           fx.pop(hit.prop.x, hit.prop.y + 0.2, hit.prop.z, '#f0c86a')
           sfx.mouseSqueak()
           addPoints(1, 'Got one!')
+          if (clock - lastCatch > MOUSE_HUNT.streakGap) ladder.miss()
+          lastCatch = clock
+          sfx.chime(ladder.next())
+          const y = hit.prop.y
+          juice.sparkles(hit.prop.x, y + 0.3, hit.prop.z, 12, '#f0c86a', 1.8)
+          juice.ring(hit.prop.x, y + 0.05, hit.prop.z, 1.5, '#fff3c4')
+          juice.popup(hit.prop.x, y + 1.1, hit.prop.z, '+1', ladder.step >= 2 ? `${ladder.step} in a row!` : '')
+          if (ladder.step === 3) juice.praise('Pounce streak!', 0.6)
+          else if (ladder.step === 5) { juice.praise('Mouse master!', 1, '#ffd23f'); juice.punchFov(4) }
+          caughtN++
+          setMission({ text: 'Mice for gold', done: caughtN, total: gold() })
           // In sight for a moment, hopping up in front of the fox, then off to hide again.
           hit.caught = true
           hit.prop.x = e.x
@@ -107,6 +126,7 @@ export function registerMouseHunt(hm: Heightmap): () => void {
       ]
     },
     onTick: (_run, dt) => {
+      clock += dt
       const listening = animalState.senseT > 0
       const p = player.motor?.pos
       let nearest = Infinity

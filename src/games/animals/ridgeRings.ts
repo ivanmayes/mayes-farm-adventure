@@ -7,7 +7,8 @@
 import * as THREE from 'three'
 import type { Heightmap } from '../../terrain/heightmap'
 import { sampleHeight } from '../../terrain/heightmap'
-import { registerActivity, setStatus, shout, finishActivity } from '../activities'
+import { registerActivity, setStatus, setMission, shout, finishActivity } from '../activities'
+import { juice, pitchLadder } from '../fx'
 import { CourseRun, showCourse, type Course, type Gate } from '../course'
 import { placeById } from '../../world/places'
 import { becomeAnimal, becomeHuman } from '../../animals/state'
@@ -45,6 +46,7 @@ export function ridgeCourse(hm: Heightmap, width = RING_WIDTH.easy): Course {
 export function registerRidgeRings(hm: Heightmap): () => void {
   const nest = placeById('eagle-nest')!.at
   let cr: CourseRun | null = null
+  const ladder = pitchLadder(10)
   const prev = new THREE.Vector3()
   const unregister = registerActivity({
     id: 'ridge-rings',
@@ -71,6 +73,8 @@ export function registerRidgeRings(hm: Heightmap): () => void {
       cr = new CourseRun(ridgeCourse(hm, RIDGE_LEVEL.pro() ? RING_WIDTH.pro : RING_WIDTH.easy), hm)
       showCourse(cr)
       if (player.motor) prev.copy(player.motor.pos)
+      ladder.miss()
+      setMission({ text: 'Rings', done: 0, total: cr.total })
     },
     onTick: () => {
       const p = player.motor?.pos
@@ -81,6 +85,15 @@ export function registerRidgeRings(hm: Heightmap): () => void {
       if (e === 'gate') {
         shout(`Ring ${cr.passed} of ${cr.total}!`)
         sfx.ding(0.4 + cr.passed * 0.05)
+        // Juice: each ring a note higher, a burst of feathers and light where you went through.
+        sfx.chime(ladder.next())
+        const g = cr.centre(cr.next - 1)
+        juice.sparkles(g.x, g.y, g.z, 16, '#fff6d8', 2.4)
+        juice.ring(p.x, p.y, p.z, 2.2, '#fff3c4')
+        juice.punchFov(2.5)
+        setMission({ text: 'Rings', done: cr.passed, total: cr.total })
+        if (cr.passed === Math.ceil(cr.total / 2)) juice.praise('Halfway!', 0.5)
+        else if (cr.passed === cr.total - 1) juice.praise('Last ring!', 0.7)
       }
       const c = cr.centre(cr.next)
       setStatus(`Ring ${cr.passed + 1} of ${cr.total} · ${Math.round(Math.hypot(c.x - p.x, c.z - p.z))} m`)

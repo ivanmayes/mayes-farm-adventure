@@ -6,10 +6,10 @@
  */
 import type { Heightmap } from '../../terrain/heightmap'
 import { sampleHeight } from '../../terrain/heightmap'
-import { registerActivity, setScore, setStatus, shout, finishActivity, type GameControl, type Run } from '../activities'
+import { registerActivity, setScore, setStatus, setMission, setMeter, shout, finishActivity, type GameControl, type Run } from '../activities'
 import { setProps, clearProps, type Prop } from '../props'
 import { freezePlayer } from '../playerApi'
-import { fx } from '../fx'
+import { fx, juice, pitchLadder } from '../fx'
 import { frameInput } from '../../controls/frameInput'
 import { placeById } from '../../world/places'
 import { animalState, becomeAnimal, becomeHuman } from '../../animals/state'
@@ -65,6 +65,9 @@ export function registerRodeo(hm: Heightmap): () => void {
   setProps('rodeo-ring', bales)
   let balance = 0, drift = 0, nextBuck = 0
   let rand = Math.random
+  // Juice: seconds held climb a pitch ladder.
+  const ladder = pitchLadder(8)
+  let held = 0
   const throwOff = (side: number) => {
     const m = player.motor
     becomeHuman()
@@ -102,6 +105,9 @@ export function registerRodeo(hm: Heightmap): () => void {
       drift = 0
       nextBuck = 0.8
       rand = roundRandom(RODEO.seed || undefined)
+      held = 0
+      ladder.miss()
+      setMission({ text: 'Hold on', done: 0, total: RODEO.ride })
     },
     onTick: (run: Run, dt: number) => {
       freezePlayer(dt + 0.05) // the bull goes where it likes, not where you steer
@@ -118,21 +124,41 @@ export function registerRodeo(hm: Heightmap): () => void {
           // Twist: swing round a little each buck.
           animalState.facing += drift * 0.5
           fx.puff(m.pos.x, m.pos.y, m.pos.z, 0.8)
+          // The bull's signature: every buck kicks the camera and sprays dirt.
+          juice.clods(m.pos.x, m.pos.y + 0.1, m.pos.z, 10 + Math.round(t * 8), '#5a4326', 2.2 + t)
+          juice.shake(0.04 + t * 0.05)
         }
       }
       balance += (drift * push - frameInput.moveX * RODEO.lean) * dt
       balance *= 1 - dt * 0.3
       setScore(Math.round(run.elapsed * 10))
       setStatus(balanceBar(Math.max(-1, Math.min(1, balance))))
+      // Each whole second on: a note higher, and the mission chip ticks up.
+      const secs = Math.min(RODEO.ride, Math.floor(run.elapsed))
+      if (secs > held) {
+        held = secs
+        sfx.chime(ladder.next())
+        setMission({ text: 'Hold on', done: secs, total: RODEO.ride })
+        if (secs === RODEO.ride / 2) juice.praise('Halfway!', 0.5)
+        else if (secs === RODEO.ride - 2) juice.praise('Hang on!', 0.7)
+      }
+      const tip = Math.abs(balance)
+      setMeter({ fill: Math.min(1, tip), label: 'Wobble', hot: tip > 0.7 })
       if (Math.abs(balance) >= 1) {
         shout('Thrown off!')
         sfx.thunk(1)
+        juice.shake(0.15)
+        const m = player.motor
+        if (m) juice.clods(m.pos.x, m.pos.y + 0.1, m.pos.z, 16, '#5a4326', 2.6)
         throwOff(balance)
         finishActivity()
       } else if (run.elapsed >= RODEO.ride) {
         setScore(RODEO.ride * 10 + 20)
         shout('Eight seconds! Full ride!')
         sfx.fanfare()
+        juice.praise('Full ride!', 1, '#ffd23f')
+        juice.punchFov(6)
+        juice.flash(0.35, '#ffd23f')
         throwOff(0)
         finishActivity()
       }

@@ -6,6 +6,7 @@
 import { sfx } from '../audio/sfx'
 import { onGameEvent } from '../games/events'
 import { eagleFlight } from './eagle'
+import { footfallJuice } from './juice'
 import type { AvatarFrame } from './AnimalAvatar'
 
 let started = false
@@ -47,11 +48,12 @@ export function animalFootsteps(dt: number, f: AvatarFrame) {
     return
   }
   flaps = -1
-  if ((f.id !== 'horse' && f.id !== 'bull') || !f.grounded || f.swimming || f.speed < 0.4) return
+  if (f.id === 'snake' || !f.grounded || f.swimming || f.speed < 0.4) return
   // About one footfall per 0.9 m walking, a galloping beat every 1.6 m.
   stride += f.speed * dt / (f.speed > 6 ? 1.6 : 0.9)
   if (stride >= 1) {
     stride -= 1
-    sfx.clop(Math.min(1, 0.3 + f.speed / 14))
+    if (f.id === 'horse' || f.id === 'bull') sfx.clop(Math.min(1, 0.3 + f.speed / 14))
+    if (f.speed > 2.5) footfallJuice(f)
   }
 }

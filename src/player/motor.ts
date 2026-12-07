@@ -84,6 +84,9 @@ export interface MotorInput {
   analog: boolean
 }
 
+/** Seconds a jump press waits for the ground, and seconds after leaving the ground you can still jump. */
+const JUMP_BUFFER = 0.14, COYOTE_TIME = 0.11
+
 /** Most the stick can steer a swing jump in the air, m/s. */
 const BALLISTIC_STEER = 1.5
 
@@ -107,6 +110,8 @@ export class PlayerMotor {
   waterDepth = 0
   waterLevel = -Infinity
   airTime = 0
+  /** A jump pressed just before landing still counts (JUMP_BUFFER seconds). */
+  jumpBuffer = 0
   /** Seconds since the last landing, for the land animation. */
   sinceLanding = 10
   /** Standing on terrain too steep to walk (a bluff face): no jumping, you slide off. */
@@ -415,7 +420,12 @@ export class PlayerMotor {
       this.vel.y = THREE.MathUtils.clamp((targetY - this.pos.y) * 3, -3, 3)
       if (inp.jump) this.vel.y = 4.5
     } else {
-      if (inp.jump && !this.onSteep && (this.grounded || this.airTime < 0.12) && this.time - this.jumpedAt > 0.25) {
+      // Forgiving jumps: a press up to JUMP_BUFFER before you land still jumps, and
+      // you can still jump COYOTE_TIME after running off an edge.
+      if (inp.jump) this.jumpBuffer = JUMP_BUFFER
+      else this.jumpBuffer = Math.max(0, this.jumpBuffer - dt)
+      if (this.jumpBuffer > 0 && !this.onSteep && (this.grounded || this.airTime < COYOTE_TIME) && this.time - this.jumpedAt > 0.25) {
+        this.jumpBuffer = 0
         this.vel.y = M.jump * (this.crouching ? 0.7 : 1)
         if (M.jumpForward) {
           // Pounce / leap: push along the way you're going (or facing, standing still).

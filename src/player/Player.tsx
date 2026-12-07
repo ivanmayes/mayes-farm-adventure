@@ -35,6 +35,9 @@ import { skyStars } from '../games/trampoline/skyStars'
 import { ANIMALS, type AnimalId } from '../animals/animals'
 import { animalState, becomeAnimal, becomeHuman, closePicker, movePicker, openPicker, pickEntry, rideAnimalFor, rideKind, rideableNear } from '../animals/state'
 import { AnimalAvatar, animalView } from '../animals/AnimalAvatar'
+import { animalMotion } from '../animals/juice'
+import { rearPitch, tickSenses } from '../animals/senses'
+import { juiceSettings } from '../games/fx'
 import { eagleFlight } from '../animals/eagle'
 import { pilot } from '../games/drone/pilot'
 import { NO_CLIMB_INPUT, climber, climberSnapshot, dropClimber, tickClimber } from '../games/climbing/climber'
@@ -87,6 +90,29 @@ const NOMINAL: Partial<Record<string, number>> = {
 // x, z, camera yaw: on the grass ~7 m off the farmhouse's north-west corner, looking
 // west-southwest along the parked vehicles with the house wall at the left. Yaw 0 looks north (-z).
 const SPAWN: [number, number, number] = [-137, -534, (2 * Math.PI) / 3]
+const STRADDLE = { q: new THREE.Quaternion(), p: new THREE.Quaternion(), r: new THREE.Quaternion(), a: new THREE.Vector3(), b: new THREE.Vector3(), want: new THREE.Vector3() }
+/**
+ * Point each bone of a pair (left, right) along a direction given in the rider's own
+ * frame (x left, y up, z forward; x is mirrored for the right side), by turning it so
+ * its first child lands on that line. Works whatever way the bones' own axes point.
+ */
+function aimBones(g: THREE.Object3D, bones: readonly [THREE.Object3D | null, THREE.Object3D | null], dir: readonly [number, number, number]) {
+  const S = STRADDLE
+  g.getWorldQuaternion(S.q)
+  bones.forEach((bone, i) => {
+    const child = bone?.children[0]
+    if (!bone?.parent || !child) return
+    bone.updateWorldMatrix(true, true)
+    const from = child.getWorldPosition(S.b).sub(bone.getWorldPosition(S.a)).normalize()
+    const want = S.want.set(i === 0 ? dir[0] : -dir[0], dir[1], dir[2]).normalize().applyQuaternion(S.q)
+    S.r.setFromUnitVectors(from, want)
+    bone.parent.getWorldQuaternion(S.p)
+    // local = parent^-1 * world rotation * parent
+    const local = S.p.clone().invert().multiply(S.r).multiply(S.p)
+    bone.quaternion.premultiply(local)
+  })
+}
+
 /** Height of the hips: flips turn the body about this point. */
 const FLIP_PIVOT = 0.95
 
@@ -384,6 +410,8 @@ export function Player({ hm }: { hm: Heightmap }) {
   const tmp = useMemo(() => ({ fwd: new THREE.Vector3(), right: new THREE.Vector3(), dir: new THREE.Vector3(), q: new THREE.Quaternion(), e: new THREE.Euler(), up: new THREE.Vector3(), side: new THREE.Vector3() }), [])
   const pelvis = useMemo(() => model.getObjectByName('pelvis') ?? model.getObjectByName('Hips') ?? null, [model])
   const headBone = useMemo(() => model.getObjectByName('head') ?? model.getObjectByName('Head') ?? null, [model])
+  const thighs = useMemo(() => [model.getObjectByName('thigh_l') ?? null, model.getObjectByName('thigh_r') ?? null] as const, [model])
+  const calves = useMemo(() => [model.getObjectByName('calf_l') ?? null, model.getObjectByName('calf_r') ?? null] as const, [model])
   const handBone = useMemo(() => model.getObjectByName('hand_r') ?? model.getObjectByName('RightHand') ?? null, [model])
 
   /** Climb in: the character's collider goes away and the vehicle takes the controls. */
@@ -467,6 +495,7 @@ export function Player({ hm }: { hm: Heightmap }) {
     }
     if (id === 'eagle') eagleFlight.heading = motor.flying ? eagleFlight.heading : animalState.facing
     animalState.senseT = Math.max(0, animalState.senseT - dt)
+    tickSenses(dt)
 
     // The jump verb: tell the games where it left the ground and where it came down.
     const justJumped = motor.jumpedAt === motor.time
@@ -487,14 +516,14 @@ export function Player({ hm }: { hm: Heightmap }) {
     s.buckT = Math.max(0, s.buckT - dt)
     const buck = s.buckT > 0 ? -Math.sin((1 - s.buckT / 0.8) * Math.PI * 2) * 0.45 : 0
     animalState.buck = buck
-    const pitch = id === 'bull' ? buck : id === 'horse' && !motor.grounded ? THREE.MathUtils.clamp(motor.vel.y * 0.06, -0.3, 0.35) : 0
+    const pitch = id === 'bull' ? buck : id === 'horse' ? (!motor.grounded ? THREE.MathUtils.clamp(motor.vel.y * 0.06, -0.3, 0.35) : 0) + rearPitch() : 0
 
     const flying = id === 'eagle' && motor.flying
     const turn = flying ? THREE.MathUtils.clamp(-(hv > 1 ? 1 : 0) * Math.atan2(Math.sin(s.facing - animalState.facing), Math.cos(s.facing - animalState.facing)) * 2, -0.7, 0.7) : 0
     const pos = tmp.dir.copy(motor.pos)
     if (motor.swimming && id === 'snake') pos.y = motor.waterLevel - 0.04
     animalView.update?.(dt, {
-      id, rideKind: rideKind(), pos, facing: animalState.facing, speed: hv,
+      id, rideKind: rideKind(), pos, facing: animalState.facing, speed: hv, vy: motor.vel.y,
       grounded: motor.grounded, swimming: motor.swimming, low: motor.crouching, sensing: animalState.senseT > 0,
       sinceJump: motor.time - motor.jumpedAt,
       wings: !flying ? 'ground' : eagleFlight.diving ? 'dive' : eagleFlight.flapT > 0 ? 'flap' : 'glide',
@@ -508,8 +537,10 @@ export function Player({ hm }: { hm: Heightmap }) {
       if (spec.ride) {
         play(CLIP.drive, 0.3)
         mixer.update(dt)
-        const seat = tmp.right.set(0, spec.ride === 'bull' ? 1.32 : 1.25, 0).add(motor.pos)
-        seat.y += Math.max(0, -pitch) * 0.4
+        // Hips on the top of the animal's back (AnimalAvatar finds it from the model), a hand above it.
+        const seat = animalView.saddle ? tmp.right.copy(animalView.saddle) : tmp.right.set(0, spec.ride === 'bull' ? 1.32 : 1.25, 0).add(motor.pos)
+        if (animalView.saddle) seat.y += 0.04
+        else seat.y += Math.max(0, -pitch) * 0.4
         g.rotation.set(-pitch * 0.6, animalState.facing, 0)
         g.position.copy(seat)
         model.quaternion.identity()
@@ -519,6 +550,10 @@ export function Player({ hm }: { hm: Heightmap }) {
           g.position.add(seat.sub(pelvis.getWorldPosition(tmp.fwd)))
         }
         g.rotation.x = 0
+        // Astride, not in a car seat: thighs down the animal's sides instead of out in front.
+        g.updateMatrixWorld(true)
+        aimBones(g, thighs, [0.35, -0.75, 0.55])
+        aimBones(g, calves, [0.12, -1, -0.2])
         fx.update(dt)
       }
     }
@@ -884,7 +919,8 @@ export function Player({ hm }: { hm: Heightmap }) {
       wishX: frozen ? 0 : tmp.fwd.x * my + tmp.right.x * sideways,
       wishZ: frozen ? 0 : tmp.fwd.z * my + tmp.right.z * sideways,
       up: active && inp.up,
-      down: active && inp.down,
+      // As an animal, Q / pad B is the sense: only the low verb's keys mean down (B used to slow the eagle).
+      down: active && (animalState.id ? inp.low : inp.down),
       sprint: active && (inp.sprint || playerRequests.autoSprint),
       jump: !frozen && a.has('jump') && !swingRider.inFlight,
       toggleFly: a.has('toggleFly'),
@@ -1180,6 +1216,16 @@ export function Player({ hm }: { hm: Heightmap }) {
         playerRequests.shake = k * Math.exp(-dt * 16)
       } else playerRequests.shake = 0
       camera.lookAt(s.camTarget)
+      // As an animal: bank a little into turns and widen the view at a gallop (animals/juice.ts).
+      // Only our own share of the FOV is taken off again, like the juice kit's punch.
+      const am = animalMotion
+      if (Math.abs(am.roll) > 0.0005 && !juiceSettings.reducedMotion) camera.rotateZ(am.roll * juiceSettings.strength)
+      const fovAdd = juiceSettings.reducedMotion ? 0 : am.fov * juiceSettings.strength
+      if (camera instanceof THREE.PerspectiveCamera && Math.abs(fovAdd - am.fovAdded) > 0.01) {
+        camera.fov += fovAdd - am.fovAdded
+        am.fovAdded = fovAdd
+        camera.updateProjectionMatrix()
+      }
       s.snapCamera = false
     }
 

@@ -7,9 +7,9 @@
  */
 import type { Heightmap } from '../../terrain/heightmap'
 import { sampleHeight } from '../../terrain/heightmap'
-import { registerActivity, addPoints, setStatus, finishActivity, shout, type Run } from '../activities'
+import { registerActivity, addPoints, setStatus, setMission, finishActivity, shout, type Run } from '../activities'
 import { setProps, clearProps, type Prop } from '../props'
-import { fx } from '../fx'
+import { fx, juice, pitchLadder } from '../fx'
 import { placeById, bearingTo } from '../../world/places'
 import { animalState, becomeAnimal, becomeHuman } from '../../animals/state'
 import { animalGameControls } from '../../animals/controls'
@@ -50,6 +50,7 @@ export function registerHoneyHunt(hm: Heightmap): () => void {
   let found = 0, sparkle = 0
   /** Pro: the swarm chasing you, and when it gives up. */
   let bees: { x: number; y: number; z: number; t: number; buzz: number; sting: number } | null = null
+  const ladder = pitchLadder(8)
   const unregister = registerActivity({
     id: 'honey-hunt',
     name: 'Honey hunt',
@@ -80,6 +81,8 @@ export function registerHoneyHunt(hm: Heightmap): () => void {
       })
       found = 0
       sparkle = 0
+      ladder.miss()
+      setMission({ text: 'Honey', done: 0, total: hiveCount() })
       setProps('honey-hunt', hives)
     },
     onTick: (run: Run, dt) => {
@@ -102,7 +105,7 @@ export function registerHoneyHunt(hm: Heightmap): () => void {
         if (d < HONEY_HUNT.stingRadius) {
           run.elapsed += HONEY_HUNT.stingCost * dt
           bees.sting -= dt
-          if (bees.sting <= 0) { bees.sting = 1; shout('Stung! Run!') }
+          if (bees.sting <= 0) { bees.sting = 1; shout('Stung! Run!'); juice.flash(0.18, '#ff9040'); juice.shake(0.05) }
         }
         if (bees.t <= 0) bees = null
       }
@@ -114,8 +117,15 @@ export function registerHoneyHunt(hm: Heightmap): () => void {
           h.hidden = true
           found++
           fx.pop(h.x, h.y, h.z, '#f0b030')
-          sfx.slurp(true)
+          sfx.slurp(true, ladder.next())
           addPoints(1, found < hiveCount() ? `Honey! ${found} of ${hiveCount()}` : 'All the honey!')
+          // Juice: a gold splash, each hive a note higher.
+          juice.sparkles(h.x, h.y, h.z, 18, '#f0b030', 2.2)
+          juice.ring(h.x, h.y - 1.05, h.z, 1.6, '#ffe39a')
+          juice.popup(h.x, h.y + 0.9, h.z, '+1', `${found} of ${hiveCount()}`, '#ffe39a')
+          setMission({ text: 'Honey', done: found, total: hiveCount() })
+          if (found >= hiveCount()) { juice.praise('All the honey!', 1, '#ffd23f'); juice.punchFov(5) }
+          else if (found === hiveCount() - 1) juice.praise('One more!', 0.6)
           if (found >= hiveCount()) { finishActivity(); return }
           if (HONEY_LEVEL.pro()) {
             bees = { x: h.x, y: h.y, z: h.z, t: HONEY_HUNT.beeTime, buzz: 0, sting: 0 }

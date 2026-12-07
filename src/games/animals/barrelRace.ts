@@ -8,10 +8,10 @@
 import * as THREE from 'three'
 import type { Heightmap } from '../../terrain/heightmap'
 import { sampleHeight } from '../../terrain/heightmap'
-import { registerActivity, setStatus, shout, finishActivity, type Run } from '../activities'
+import { registerActivity, setStatus, setMission, shout, finishActivity, type Run } from '../activities'
 import { CourseRun, showCourse, type Course } from '../course'
 import { setProps, clearProps, type Prop } from '../props'
-import { fx } from '../fx'
+import { fx, juice, pitchLadder } from '../fx'
 import { placeById } from '../../world/places'
 import { becomeAnimal, becomeHuman } from '../../animals/state'
 import { animalGameControls } from '../../animals/controls'
@@ -52,6 +52,8 @@ export function registerBarrelRace(hm: Heightmap): () => void {
   // The start / finish line: ride back west over it to finish.
   const home: Course = { id: 'barrel-home', name: 'Barrel race', gates: [{ x: sx + 4, z: sz, heading: Math.PI / 2, width: 12, kind: 'gate' }] }
   let next = 0
+  // Juice: each clean barrel a note higher; a bump drops you back to the bottom.
+  const ladder = pitchLadder(6)
   let swept = 0
   let lastAngle: number | null = null
   let knocked = new Set<number>()
@@ -81,6 +83,8 @@ export function registerBarrelRace(hm: Heightmap): () => void {
       setHorseGrip(BARREL_LEVEL.pro() ? 'pro' : 'easy')
       becomeAnimal('horse')
       next = 0
+      ladder.miss()
+      setMission({ text: 'Barrels', done: 0, total: barrels.length })
       swept = 0
       lastAngle = null
       knocked = new Set()
@@ -99,6 +103,9 @@ export function registerBarrelRace(hm: Heightmap): () => void {
           fx.puff(b.x, b.y + 0.5, b.z, 0.7)
           sfx.thunk(0.8)
           shout(`Bumped it! +${r.penalty} s`)
+          ladder.miss()
+          juice.shake(0.08)
+          juice.clods(b.x, b.y + 0.4, b.z, 8, '#7a5232', 2)
         }
       })
       if (next < barrels.length) {
@@ -112,7 +119,15 @@ export function registerBarrelRace(hm: Heightmap): () => void {
           if (Math.abs(swept) >= BARREL_RACE.loopTurn) {
             fx.pop(b.x, b.y + 1.2, b.z, '#f0c86a')
             sfx.ding(0.5)
+            const clean = !knocked.has(next)
+            if (!clean) ladder.miss()
+            sfx.chime(ladder.next(), clean)
+            juice.sparkles(b.x, b.y + 1.2, b.z, 14, '#f0c86a', 2)
+            juice.ring(b.x, b.y + 0.05, b.z, r.loop * 0.6, '#fff3c4')
+            if (clean) juice.praise(next === barrels.length - 1 ? 'Clean round!' : 'Clean turn!', 0.4 + next * 0.2)
             next++
+            setMission({ text: 'Barrels', done: next, total: barrels.length })
+            if (next === barrels.length) juice.punchFov(4)
             swept = 0
             lastAngle = null
             shout(next < barrels.length ? `Barrel ${next}!` : 'Now home!')

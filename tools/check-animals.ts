@@ -29,6 +29,8 @@ const { eagleFlight } = await import('../src/animals/eagle.ts')
 const { registerCatalog } = await import('../src/games/catalog.ts')
 const { startActivity, tickActivities, activityState, cancelActivity } = await import('../src/games/activities.ts')
 const { emitGameEvent } = await import('../src/games/events.ts')
+const { startAnimalSenses, tickSenses, rearPitch } = await import('../src/animals/senses.ts')
+const { playerRequests } = await import('../src/games/playerApi.ts')
 const { allProps } = await import('../src/games/props.ts')
 const { frameInput } = await import('../src/controls/frameInput.ts')
 const { RODEO } = await import('../src/games/animals/rodeo.ts')
@@ -88,6 +90,19 @@ const jumpLength = (body: typeof HUMAN_BODY) => {
 }
 const humanJump = jumpLength(HUMAN_BODY), foxJump = jumpLength(ANIMALS.fox.body)
 check(foxJump > humanJump, `the fox pounce carries further (fox ${foxJump.toFixed(2)} vs you ${humanJump.toFixed(2)}, in jog-seconds)`)
+
+// Forgiving jumps: a press just before landing still jumps when you touch down.
+{
+  m.setBody(ANIMALS.horse.body); m.teleport(at(52, -478)); step(m, 0.5)
+  step(m, 1 / 60, {}, { jump: true })
+  let n = 0; while (!(m.vel.y < 0 && m.pos.y - sampleHeight(hm, m.pos.x, m.pos.z) < 0.25) && n++ < 200) step(m, 1 / 60)
+  const first = m.jumpedAt
+  step(m, 1 / 60, {}, { jump: true })
+  let again = false; n = 0
+  while (n++ < 30) { step(m, 1 / 60); if (m.jumpedAt !== first) { again = true; break } }
+  check(again, 'a jump pressed just before landing (0.14 s buffer) jumps again on touch-down')
+  m.setBody(HUMAN_BODY)
+}
 
 // Bear on steep woods: find long 35-38 degree slopes (no rock face) and walk straight up one.
 // Trees and rocks block either body, so use the first slope the bear gets a few metres up.
@@ -246,6 +261,23 @@ for (const g of course.gates) {
 check(activityState().lastResult?.name === 'Ridge rings' && activityState().lastResult?.completed === true, 'flying through the eight rings finishes')
 cancelActivity()
 offCatalog()
+
+// ---- Senses (Q / pad B) do something real ----
+{
+  const stop = startAnimalSenses()
+  becomeAnimal('horse')
+  emitGameEvent('animal:sense', { id: 'horse' })
+  tickSenses(0.3)
+  check(rearPitch() > 0.3, 'whinny: the horse rears up')
+  becomeAnimal('bull')
+  emitGameEvent('animal:sense', { id: 'bull' })
+  tickSenses(0.1)
+  check(playerRequests.autoSprint, 'snort: the bull charges')
+  tickSenses(3)
+  check(!playerRequests.autoSprint, '...and the charge stops after a moment')
+  becomeHuman()
+  stop()
+}
 
 console.log(failed ? `${failed} FAILED` : 'all animal checks passed')
 process.exit(failed ? 1 : 0)
