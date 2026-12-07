@@ -1,7 +1,7 @@
 import { test, expect, type Page } from '@playwright/test'
 import { openAt, advance, state } from './game'
 
-/** Bluff climbing on the west bluff (src/games/climbing): Phoebe Ledge, start card, climb, a fall, the top. */
+/** Bluff climbing on the bluff in the north woods (src/games/climbing): Phoebe Ledge, start card, climb, a fall, the top. */
 interface Climbing { on: boolean; phase: string; route: string | null; level: string | null; grip: number | null; falls: number; height: number | null; dyno: number | null; aim: { l: number; r: number; any: number } }
 interface ClimbGame { routes: { id: string; start: { x: number; z: number } }[] }
 interface Games { running: { id: string; phase: string; level: string | null } | null; lastResult: { name: string; value: number; completed: boolean; level: string | null } | null }
@@ -12,7 +12,7 @@ const read = async (page: Page) => {
 
 test('Phoebe Ledge: card, on the wall, climb with Space, let go and get lowered, climb again to the top', async ({ page }) => {
   test.setTimeout(600_000)
-  await openAt(page, -238, -6, 110)
+  await openAt(page, 506, 47, 290)
   await advance(page, 300)
   let s = await read(page)
   const start = s.game.routes.find((r) => r.id === 'phoebe')!.start
@@ -78,6 +78,6 @@ test('Phoebe Ledge: card, on the wall, climb with Space, let go and get lowered,
   // Stood on top of the bluff, well above the foot.
   expect(s.c.phase).toBe('topout')
   const top = (await state(page)).player as { position: [number, number, number] }
-  expect(top.position[1]).toBeGreaterThan(80)
+  expect(top.position[1]).toBeGreaterThan(95)
   await page.screenshot({ path: 'test-results/climbing-top.png' })
 })

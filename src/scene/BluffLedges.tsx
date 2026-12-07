@@ -3,7 +3,7 @@ import * as THREE from 'three'
 import { mulberry32 } from '../world/geometry'
 import { makeRockMaterial } from './rockMaterial'
 import { registerGameState } from '../debug/testHooks'
-import { WEST_FACE } from '../world/bluffStretch'
+import { CLIMB_FACE } from '../world/bluffStretch'
 
 /**
  * Bedded limestone on every bluff face: flat ledges stacked up the face, each one sticking out a
@@ -47,11 +47,11 @@ function buildChunks(runs: Run[]) {
       c.col.push(col.r * shade, col.g * shade, col.b * shade)
     }
   }
-  // The west bluff is stretched for the climbing game and has its own cliff mesh (games/climbing).
-  const onWestFace = (x: number, z: number) => WEST_FACE.some((s) => Math.hypot(x - s.x, z - s.z) < 16)
+  // The climbing bluff (north woods) is stretched for the climbing game and has its own cliff mesh (games/climbing).
+  const onClimbFace = (x: number, z: number) => CLIMB_FACE.some((s) => Math.hypot(x - s.x, z - s.z) < 16)
   for (const run of runs) {
     const n = run.p.length / 4
-    if (onWestFace(run.p[0], run.p[1]) || onWestFace(run.p[run.p.length - 4], run.p[run.p.length - 3])) continue
+    if (onClimbFace(run.p[0], run.p[1]) || onClimbFace(run.p[run.p.length - 4], run.p[run.p.length - 3])) continue
     if (n < 2) continue
     let i = 0
     while (i < n - 1) {
