@@ -5,6 +5,7 @@
  */
 import { world } from '../world/store'
 import { gameNow } from '../debug/clock'
+import { settings } from '../ui/hud/settings'
 
 export type Action =
   | 'jump' // also "fly up" tap; double-tap toggles flying
@@ -22,6 +23,7 @@ export type Action =
   | 'lights'
   | 'fire' // left click (pointer locked) / RT: throw, shoot, cast (src/games/aim.ts)
   | 'map' // full map on / off
+  | 'start' // pad Start: pause menu, or quit / recover / close where that's what Start does (src/controls/frameInput.ts)
   | 'seatDrop' // trampoline: land sitting (Q, pad B); an animal's sense
   | 'animalPicker' // open / close the animal picker (B, pad d-pad down)
   | 'tabPrev' // start card: previous tab (ArrowLeft, pad LB)
@@ -341,7 +343,7 @@ export function readInput(dt: number): InputFrame {
     if (pressed(PAD.X)) { f.actions.add('toggleCrouch'); f.actions.add('driveMode') }
     if (pressed(PAD.B)) { f.actions.add('lights'); f.actions.add('seatDrop') }
     if (pressed(PAD.R3)) f.actions.add('toggleWalk')
-    if (pressed(PAD.START)) f.actions.add('reset')
+    if (pressed(PAD.START)) f.actions.add('start')
     if (pressed(PAD.SELECT)) f.actions.add('map')
     // D-pad down: the animal picker, a harder level on a start card, or a race's last gate (the player sorts out which;
     // still "down" when flying).
@@ -353,6 +355,10 @@ export function readInput(dt: number): InputFrame {
   } else {
     prevButtons = []
   }
+  // Look speed and invert from the pause menu's settings.
+  const st = settings()
+  f.lookX *= st.lookSpeed
+  f.lookY *= st.lookSpeed * (st.invertY ? -1 : 1)
   return f
 }
 

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef } from 'react'
+import { settings, useSettings } from '../ui/hud/settings'
 import { useFrame } from '@react-three/fiber'
 import type { Heightmap } from '../terrain/heightmap'
 import * as THREE from 'three'
@@ -19,6 +20,8 @@ import { coverGrid } from '../scene/WoodsFloor'
  */
 
 const MUTE_KEY = 'farm-adventure:muted'
+/** Ambience loudness from the pause menu's settings. */
+const level = () => { const st = settings(); return st.volume * st.ambience }
 
 function noiseBuffer(ctx: AudioContext, seconds: number, pink: boolean) {
   const buf = ctx.createBuffer(1, ctx.sampleRate * seconds, ctx.sampleRate)
@@ -61,7 +64,7 @@ class Soundscape {
     rush.loop = true
     const rHi = ctx.createBiquadFilter()
     rHi.type = 'highpass'; rHi.frequency.value = 2200
-    const rHiGain = ctx.createGain(); rHiGain.gain.value = 0.35
+    const rHiGain = ctx.createGain(); rHiGain.gain.value = 0.15
     const rMid = ctx.createBiquadFilter()
     rMid.type = 'bandpass'; rMid.frequency.value = 900; rMid.Q.value = 1.4
     const chop = ctx.createOscillator(); chop.frequency.value = 3.3
@@ -174,7 +177,7 @@ export function Ambience({ hm }: { hm: Heightmap }) {
     const build = () => {
       if (sound.current) return
       try { sound.current = new Soundscape() } catch { return }
-      sound.current.master.gain.value = muted.current ? 0 : 1
+      sound.current.master.gain.value = muted.current ? 0 : level()
     }
     const idle = typeof requestIdleCallback === 'function'
       ? requestIdleCallback(build, { timeout: 3000 })
@@ -187,13 +190,18 @@ export function Ambience({ hm }: { hm: Heightmap }) {
       if (e.code === 'KeyM' && !e.repeat) {
         muted.current = !muted.current
         localStorage.setItem(MUTE_KEY, muted.current ? '1' : '0')
-        if (sound.current) sound.current.set(sound.current.master, muted.current ? 0 : 1)
+        if (sound.current) sound.current.set(sound.current.master, muted.current ? 0 : level())
       }
     }
     window.addEventListener('pointerdown', start)
     window.addEventListener('keydown', start)
     window.addEventListener('keydown', key)
+    // Volume sliders in the pause menu.
+    const unsub = useSettings.subscribe(() => {
+      if (sound.current && !muted.current) sound.current.set(sound.current.master, level())
+    })
     return () => {
+      unsub()
       if (typeof cancelIdleCallback === 'function') cancelIdleCallback(idle)
       else window.clearTimeout(idle)
       window.removeEventListener('pointerdown', start)
@@ -233,8 +241,8 @@ export function Ambience({ hm }: { hm: Heightmap }) {
     const L = lightingAt(hour)
     const day = 1 - L.night
     const woods = cover(x, z) >= 2 ? 1 : 0.4
-    s.set(s.creek, 0.35 * Math.max(0, 1 - Math.max(0, best) / 70) ** 2)
-    s.set(s.riffle, 0.4 * Math.max(0, 1 - Math.max(0, rBest) / 45) ** 2)
+    s.set(s.creek, 0.22 * Math.max(0, 1 - Math.max(0, best) / 70) ** 2)
+    s.set(s.riffle, 0.12 * Math.max(0, 1 - Math.max(0, rBest) / 30) ** 2)
     if (rBest < 60) {
       // Camera right vector in xz, from its forward direction.
       camera.getWorldDirection(fwd)

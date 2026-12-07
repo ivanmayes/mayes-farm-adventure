@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import { attachInput, gamepadName, readInput, type InputFrame } from './input'
 import { useWorld, world } from '../world/store'
-import { toggleMap } from '../ui/hud/hudStore'
+import { toggleMap, openPause } from '../ui/hud/hudStore'
 import { activeRun, useActivityHud } from '../games/activities'
 
 /** This frame's input, read once by InputPump and shared by the player and cameras. */
@@ -24,6 +24,12 @@ export function InputPump() {
     frameInput = readInput(Math.min(dt, 0.1))
     const a = frameInput.actions
     const s = world()
+    // Start: in a vehicle, a mini game or on a start card it does what it always did
+    // (recover, quit, close: the 'reset' action); anywhere else it opens the pause menu.
+    if (a.has('start')) {
+      if (s.driving || activeRun() || useActivityHud.getState().briefing) a.add('reset')
+      else openPause()
+    }
     // While driving, R / Start recovers the vehicle instead (src/vehicles/Vehicles.tsx);
     // in a mini game or on its start card it only quits / closes (src/games/Games.tsx), it doesn't respawn you.
     if (a.has('reset') && !s.driving && !activeRun() && !useActivityHud.getState().briefing) s.reset()

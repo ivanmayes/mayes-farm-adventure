@@ -15,10 +15,13 @@ import { placeTrees } from '../scene/Forest'
 import { bluffRocks } from '../scene/Bluffs'
 import { baleTransforms } from '../scene/Fields'
 import { propPlacements } from '../scene/Props'
+import { COOP, COOP_BOXES, coopBaseY } from '../world/chickens/coop'
+import { hayBarnBoxes, workshopBoxes } from '../world/bigBuildings'
 import { TRAMPOLINES, matTop } from '../world/trampolines'
 import { rangeSpots, BOARD_BALE_BACK } from '../games/range/spots'
 import { CRITTER, LAYOUT } from '../games/range/rules'
-import { eggShelfBoxes } from '../games/eggs/shelf'
+import { eggColliderBoxes } from '../games/eggs/shelf'
+import { creekFeatures } from '../world/creekFeatures'
 import { powerPoles, POLE, GRAVEL_PILE, gravelPileBase, CLUTTER, HAY_RING, STOCK_TANK, STOCK_TRAILER, WRAPPED_BALE } from '../world/farmDetails'
 
 type Rapier = typeof RAPIER
@@ -32,7 +35,7 @@ export const GROUP_DRONE = 0x0008
 export const groups = (member: number, filter: number) => (member << 16) | filter
 
 /** Simple boxes per building kind, in the building's local frame (before its scale): [cx, cy, cz, hx, hy, hz]. */
-const BUILDING_BOXES: Record<Exclude<BuildingKind, 'silo' | 'grainBin'>, [number, number, number, number, number, number][]> = {
+const BUILDING_BOXES: Record<Exclude<BuildingKind, 'silo' | 'grainBin' | 'hayBarn' | 'workshop'>, [number, number, number, number, number, number][]> = {
   barn: [
     [0, 3, 0, 7, 3, 13], // walls
     [0, 8.5, 0, 5.2, 2.5, 13.3], // gambrel roof, upper part
@@ -130,16 +133,27 @@ export function buildStaticColliders(R: Rapier, world: RAPIER.World, hm: Heightm
     q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), b.rotation)
     // Foundation skirt: top sits 0.1 m above the building's floor level.
     add('building', R.ColliderDesc.cuboid((footprint[b.kind] * 1.3 * sx) / 2, 1.1 * s, (footprint[b.kind] * 1.3 * sz) / 2)
-      .setTranslation(b.position[0], y - 1 * s, b.position[1]).setRotation(q))
+      .setTranslation(b.position[0], y - (b.kind === 'hayBarn' || b.kind === 'workshop' ? 1.12 : 1 * s), b.position[1]).setRotation(q))
     if (b.kind === 'silo' || b.kind === 'grainBin') {
       const [r, hh] = b.kind === 'silo' ? [3, 9] : [5.6, 4]
       add('building', R.ColliderDesc.cylinder(hh * s, r * s).setTranslation(b.position[0], y + hh * s, b.position[1]))
       continue
     }
-    for (const [cx, cy, cz, hx, hy, hz] of BUILDING_BOXES[b.kind]) {
+    const boxes = b.kind === 'hayBarn' ? hayBarnBoxes() : b.kind === 'workshop' ? workshopBoxes() : BUILDING_BOXES[b.kind]
+    for (const [cx, cy, cz, hx, hy, hz] of boxes) {
       v.set(cx * sx, cy * s, cz * sz).applyQuaternion(q)
       add('building', R.ColliderDesc.cuboid(hx * sx, hy * s, hz * sz)
         .setTranslation(b.position[0] + v.x, y + v.y, b.position[1] + v.z).setRotation(q))
+    }
+  }
+
+  // The chicken coop by the house (world/chickens/coop.ts): hen house, roof and nest row.
+  {
+    const y = coopBaseY(hm)
+    q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), COOP.rotation)
+    for (const [cx, cy, cz, hx, hy, hz] of COOP_BOXES) {
+      v.set(cx, cy, cz).applyQuaternion(q)
+      add('building', R.ColliderDesc.cuboid(hx, hy, hz).setTranslation(COOP.position[0] + v.x, y + v.y, COOP.position[1] + v.z).setRotation(q))
     }
   }
 
@@ -192,8 +206,12 @@ export function buildStaticColliders(R: Rapier, world: RAPIER.World, hm: Heightm
   add('range', R.ColliderDesc.cuboid(LAYOUT.plank.halfWidth, 0.025, 0.13).setTranslation(rs.plank.x, rs.plankTop - 0.025, rs.plank.z))
   // The critters' stumps.
   for (const c of rs.critters) add('range', R.ColliderDesc.cylinder(CRITTER.stump / 2, 0.22).setTranslation(c.x, c.ground + CRITTER.stump / 2, c.z))
-  // Egg Raid: the nest-box shelf on the little red barn and its ramp board, so the snake can climb up.
-  for (const b of eggShelfBoxes(hm)) add('eggs', R.ColliderDesc.cuboid(b.hx, b.hy, b.hz).setTranslation(b.x, b.y, b.z).setRotation(b.q))
+  // Egg Raid: the board leaning on the coop's nest boxes, so the snake can climb up to the eggs.
+  for (const b of eggColliderBoxes(hm)) add('eggs', R.ColliderDesc.cuboid(b.hx, b.hy, b.hz).setTranslation(b.x, b.y, b.z).setRotation(b.q))
+  // Stepping stones across the creek: flat-topped discs you can hop along without a swim.
+  for (const st of creekFeatures(hm).stones) {
+    add('stone', R.ColliderDesc.cylinder(0.25, st.r * 0.95).setTranslation(st.x, st.y + 0.05 - 0.25, st.z))
+  }
   // The entrance arch's two pipe posts.
   for (const [x, z] of entrancePosts()) add('prop', R.ColliderDesc.cylinder(3, 0.2).setTranslation(x, sampleHeight(hm, x, z) + 3, z))
 

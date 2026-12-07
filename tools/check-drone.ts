@@ -157,8 +157,33 @@ for (const c of DRONE_COURSES) for (const [x, z] of c.rings) worstGate = Math.mi
 check(worstGate >= 20, `every ring is at least 20 m inside the range (closest ${r1(worstGate)} m)`)
 for (const radius of [RING_RADIUS.easy, RING_RADIUS.pro]) {
   let low = Infinity
-  for (const c of DRONE_COURSES) for (const g of droneCourse(c, radius).gates) low = Math.min(low, (g.above ?? 0) - radius)
+  for (const c of DRONE_COURSES) for (const g of droneCourse(c, radius, hm).gates) low = Math.min(low, (g.above ?? 0) - radius)
   check(low >= 0.4, `rings clear the ground at radius ${radius} m (lowest edge ${r1(low)} m up)`)
+}
+// The rings follow whatever terrain is loaded (bluff stretch included): no part of a ring, or the 4 m
+// either side of it, is in the ground, and no leg dips into it.
+for (const radius of [RING_RADIUS.easy, RING_RADIUS.pro]) {
+  let worst = Infinity, where = ''
+  for (const c of DRONE_COURSES) droneCourse(c, radius, hm).gates.forEach((g, i) => {
+    const cc = gateCentre(hm, g), dir = travelDir(g.heading), side = new THREE.Vector3(-dir.z, 0, dir.x)
+    for (let k = 0; k < 24; k++) for (const f of [-4, 0, 4]) {
+      const an = (k / 24) * Math.PI * 2
+      const p = cc.clone().addScaledVector(side, Math.cos(an) * radius).addScaledVector(dir, f)
+      const gap = p.y + Math.sin(an) * radius - sampleHeight(hm, p.x, p.z)
+      if (gap < worst) { worst = gap; where = `${c.name} ring ${i + 1}` }
+    }
+  })
+  check(worst >= 0.4, `radius ${radius} m: every ring clears the terrain around it (closest ${r1(worst)} m, ${where})`)
+}
+{
+  let worst = Infinity, where = ''
+  for (const { c, legs } of legsByCourse) legs.forEach((l, i) => {
+    for (let t = 0; t <= 1; t += 0.02) {
+      const gap = legAboveGround(hm, l, t)
+      if (gap < worst) { worst = gap; where = `${c.name} leg ${i + 1}` }
+    }
+  })
+  check(worst >= 1, `every leg flies at least 1 m over the terrain (lowest ${r1(worst)} m, ${where})`)
 }
 let inCorridor = 0
 for (const { c, legs } of legsByCourse) {
@@ -188,7 +213,7 @@ for (const c of DRONE_COURSES.filter((c) => c.id !== 'hay')) {
     const a = new THREE.Vector3(l.ax, l.ay, l.az), e = new THREE.Vector3(l.bx, l.by, l.bz), n = Math.ceil(a.distanceTo(e) / 0.5)
     for (let k = 0; k <= n; k++) gap = Math.min(gap, rockGap(a.clone().lerp(e, k / n)))
   }
-  for (const g of droneCourse(c, RING_RADIUS.easy).gates) {
+  for (const g of droneCourse(c, RING_RADIUS.easy, hm).gates) {
     const cc = gateCentre(hm, g), dir = travelDir(g.heading), side = new THREE.Vector3(-dir.z, 0, dir.x)
     for (let k = 0; k < 24; k++) {
       const an = (k / 24) * Math.PI * 2
@@ -196,6 +221,37 @@ for (const c of DRONE_COURSES.filter((c) => c.id !== 'hay')) {
     }
   }
   check(gap >= 1, `${c.name}: the drawn bluff rocks stay 1 m clear of every leg and ring (closest ${r1(gap)} m)`)
+}
+
+// Limestone ledges on the bluff faces (BluffLedges.tsx, drawn only): legs and rings stay clear of them too.
+// Each ledge point is taken as a slab reaching 1.3 m out from its line and 1.6 m down from its top.
+const ledgeRuns = (JSON.parse(readFileSync('public/terrain/bluffs.json', 'utf8')).runs as { y: number; p: number[] }[])
+const ledgePts: number[][] = []
+for (const r of ledgeRuns) for (let i = 0; i < r.p.length; i += 4) ledgePts.push([r.p[i], r.y, r.p[i + 1]])
+const ledgeGap = (pt: THREE.Vector3) => {
+  let best = Infinity
+  for (const [x, y, z] of ledgePts) {
+    const dxz = Math.max(0, Math.hypot(pt.x - x, pt.z - z) - 1.3)
+    if (dxz > best) continue
+    const dy = pt.y > y + 0.2 ? pt.y - y - 0.2 : pt.y < y - 1.6 ? y - 1.6 - pt.y : 0
+    best = Math.min(best, Math.hypot(dxz, dy))
+  }
+  return best
+}
+for (const c of DRONE_COURSES.filter((c) => c.id !== 'hay')) {
+  let gap = Infinity
+  for (const l of courseLegs(hm, c)) {
+    const a = new THREE.Vector3(l.ax, l.ay, l.az), e = new THREE.Vector3(l.bx, l.by, l.bz), n = Math.ceil(a.distanceTo(e) / 0.5)
+    for (let k = 0; k <= n; k++) gap = Math.min(gap, ledgeGap(a.clone().lerp(e, k / n)))
+  }
+  for (const g of droneCourse(c, RING_RADIUS.easy, hm).gates) {
+    const cc = gateCentre(hm, g), dir = travelDir(g.heading), side = new THREE.Vector3(-dir.z, 0, dir.x)
+    for (let k = 0; k < 24; k++) {
+      const an = (k / 24) * Math.PI * 2
+      gap = Math.min(gap, ledgeGap(cc.clone().addScaledVector(side, Math.cos(an) * RING_RADIUS.easy).add(new THREE.Vector3(0, Math.sin(an) * RING_RADIUS.easy, 0))))
+    }
+  }
+  check(gap >= 0.5, `${c.name}: legs and rings stay 0.5 m clear of the bluff ledges (closest ${r1(gap)} m)`)
 }
 
 // The corridors only take a few trees out of the woods.

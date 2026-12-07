@@ -1,29 +1,34 @@
 /**
- * The nest-box shelf and its ramp as boxes in the world: the colliders the snake
- * climbs, and the shapes the scene draws its boards on. No React, so Node checks share it.
+ * The old board Egg Raid leans against the coop's nest boxes, as a box in the world:
+ * the collider the snake climbs to reach the eggs, and the shape the scene draws.
+ * No React, so Node checks share it.
  */
 import * as THREE from 'three'
 import type { Heightmap } from '../../terrain/heightmap'
-import { COOP, SHELF, SHELF_MID, coopToWorld } from './rules'
+import { sampleHeight } from '../../terrain/heightmap'
+import { COOP, PLANK, coopToWorld } from './rules'
 import { eggSpots } from './spots'
 
-export interface ShelfBox { x: number; y: number; z: number; hx: number; hy: number; hz: number; q: THREE.Quaternion; name: 'shelf' | 'ramp' }
+export interface PlankBox { x: number; y: number; z: number; hx: number; hy: number; hz: number; q: THREE.Quaternion; name: 'plank'; angle: number; length: number }
 
-/** Slope of the ramp board, radians. */
-export const RAMP_ANGLE = Math.atan2(SHELF.top, SHELF.rampLen)
-
-export function eggShelfBoxes(hm: Heightmap): ShelfBox[] {
+/** The plank: top end at the nest row's lip, foot on the ground PLANK.run further out (+x). */
+export function eggPlank(hm: Heightmap): PlankBox {
   const { floorY } = eggSpots(hm)
+  const [fx, fz] = coopToWorld(PLANK.topX + PLANK.run, PLANK.z)
+  const topY = floorY + PLANK.topY, footY = sampleHeight(hm, fx, fz)
+  const rise = topY - footY
+  const angle = Math.atan2(rise, PLANK.run)
+  const length = Math.hypot(rise, PLANK.run) + 0.06
+  const t = PLANK.thick
+  // Centre: half way along, dropped by half the board's thickness under the walking face.
+  const [cx, cz] = coopToWorld(PLANK.topX + PLANK.run / 2 - (t / 2) * Math.sin(angle), PLANK.z)
   const yaw = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), COOP.rot)
-  const t = SHELF.thick
-  const [sx, sz] = coopToWorld(SHELF_MID, (SHELF.z0 + SHELF.z1) / 2)
-  const shelf: ShelfBox = { name: 'shelf', x: sx, y: floorY + SHELF.top - t / 2, z: sz, hx: SHELF.depth / 2, hy: t / 2, hz: (SHELF.z1 - SHELF.z0) / 2, q: yaw.clone() }
-  // The ramp: top edge on the shelf's +z end, foot on the ground rampLen further on.
-  const a = RAMP_ANGLE
-  const hyp = Math.hypot(SHELF.rampLen, SHELF.top)
-  const lz = SHELF.z1 + SHELF.rampLen / 2 - (t / 2) * Math.sin(a)
-  const [rx, rz] = coopToWorld(SHELF_MID, lz)
-  const q = yaw.clone().multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), a))
-  const ramp: ShelfBox = { name: 'ramp', x: rx, y: floorY + SHELF.top / 2 - (t / 2) * Math.cos(a), z: rz, hx: SHELF.rampWidth / 2, hy: t / 2, hz: hyp / 2 + 0.06, q }
-  return [shelf, ramp]
+  // Local x runs down the board: tip it about local z so +x goes down toward the foot.
+  const q = yaw.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), -angle))
+  return { name: 'plank', x: cx, y: (topY + footY) / 2 - (t / 2) * Math.cos(angle), z: cz, hx: length / 2, hy: t / 2, hz: PLANK.width / 2, q, angle, length }
+}
+
+/** The colliders Egg Raid adds (physics/colliders.ts). */
+export function eggColliderBoxes(hm: Heightmap): PlankBox[] {
+  return [eggPlank(hm)]
 }

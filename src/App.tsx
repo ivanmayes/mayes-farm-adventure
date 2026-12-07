@@ -15,12 +15,16 @@ import { Props } from './scene/Props'
 import { FarmDetails } from './scene/FarmDetails'
 import { Fireflies } from './scene/Fireflies'
 import { Water } from './scene/Water'
+import { ChickenCoop } from './scene/ChickenCoop'
+import { Chickens } from './scene/Chickens'
 import { Fences } from './scene/Fences'
 import { CreekDetails } from './scene/CreekDetails'
 import { WoodsFloor } from './scene/WoodsFloor'
 import { FallingLeaves } from './scene/FallingLeaves'
+import { AmbientParticles } from './scene/AmbientParticles'
 import { Ambience } from './audio/Ambience'
 import { Bluffs, bluffRocks } from './scene/Bluffs'
+import { BluffLedges } from './scene/BluffLedges'
 import { Buildings } from './scene/Buildings'
 import { Trampolines } from './scene/Trampoline'
 import { RangeScene } from './games/range/RangeScene'
@@ -50,6 +54,9 @@ import { Hud, hudReadout } from './ui/Hud'
 import { NavProbe } from './ui/hud/nav'
 import { TestHooks, TEST_MODE, PERF_MODE, OFF } from './debug/testHooks'
 import { PerfOverlay } from './debug/PerfOverlay'
+import { installColorGrade } from './scene/colorGrade'
+
+installColorGrade()
 import { LoadingScreen, LoadProbe } from './ui/LoadingScreen'
 
 /** Writes position/altitude into the HUD a few times a second, without React re-renders. */
@@ -85,6 +92,7 @@ function World({ hm }: { hm: Heightmap }) {
       <Atmosphere />
       <Terrain hm={hm} />
       <Bluffs hm={hm} />
+      <BluffLedges />
       <Water hm={hm} />
       <Fences hm={hm} />
       <CreekDetails hm={hm} />
@@ -94,6 +102,7 @@ function World({ hm }: { hm: Heightmap }) {
       <Understory hm={hm} />
       <WoodsFloor hm={hm} />
       <FallingLeaves hm={hm} />
+      <AmbientParticles hm={hm} />
       <Ambience hm={hm} />
       {!OFF.has('animals') && <Animals hm={hm} />}
       {!OFF.has('wildlife') && <Wildlife hm={hm} />}
@@ -103,6 +112,8 @@ function World({ hm }: { hm: Heightmap }) {
       <Mist hm={hm} />
       <Fireflies hm={hm} />
       <Buildings hm={hm} />
+      <ChickenCoop hm={hm} />
+      {!OFF.has('chickens') && <Chickens hm={hm} />}
       <Trampolines hm={hm} />
       <RangeScene hm={hm} />
       <GardenScene hm={hm} />
@@ -127,8 +138,18 @@ function World({ hm }: { hm: Heightmap }) {
   )
 }
 
+/** The pause menu stops the loop; on resume, drop the paused time so nothing jumps a long step. */
+function ResumeClock() {
+  const clock = useThree((s) => s.clock)
+  useEffect(() => useWorld.subscribe((s, prev) => {
+    if (prev.paused && !s.paused) clock.getDelta()
+  }), [clock])
+  return null
+}
+
 export default function App() {
   const hm = useWorld((s) => s.heightmap)
+  const paused = useWorld((s) => s.paused)
   const setHeightmap = useWorld((s) => s.setHeightmap)
   const [error, setError] = useState<string | null>(null)
   // Test mode (?test) pins the pixel ratio and pauses the loop so screenshots repeat exactly.
@@ -156,9 +177,9 @@ export default function App() {
       <Canvas
         shadows
         dpr={dpr}
-        frameloop={TEST_MODE ? 'never' : 'always'}
+        frameloop={TEST_MODE || paused ? 'never' : 'always'}
         camera={{ fov: 60, near: 0.5, far: 4000 }}
-        gl={{ antialias: true, toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: 0.95 }}
+        gl={{ antialias: true, toneMapping: THREE.CustomToneMapping, toneMappingExposure: 0.95 }}
       >
         {!TEST_MODE && !PERF_MODE && <PerformanceMonitor onDecline={() => setDpr(1)} onIncline={() => setDpr(1.5)} />}
         {!TEST_MODE && !PERF_MODE && <AdaptiveDpr pixelated={false} />}
@@ -166,6 +187,7 @@ export default function App() {
           <World hm={hm} />
         </Suspense>
         {!TEST_MODE && <LoadProbe />}
+        <ResumeClock />
       </Canvas>
       <Hud />
       {loading}

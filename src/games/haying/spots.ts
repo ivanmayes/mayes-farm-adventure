@@ -61,6 +61,11 @@ export interface LevelRules {
   bales: number
   /** The spear's point must be this close to a bale's centre to pick it up, metres. */
   reach: number
+  /**
+   * Also picks a bale up when it is anywhere in a box behind the tractor (backed into it with the
+   * fenders, not dead on with the spear): half-width in metres and the most speed it allows.
+   */
+  rearBox: { side: number; maxSpeed: number } | null
   /** How far the spear may be off the bale's axis, degrees (180: any way at all). */
   aim: number
   /** A carried bale this close to a free slot goes into it, metres. */
@@ -78,9 +83,9 @@ export interface LevelRules {
 }
 
 export const RULES: Record<HayLevel, LevelRules> = {
-  helper: { bales: 3, reach: 1.9, aim: 180, snap: 7, autoDrop: true, rowAim: 180, speedCap: 5, shakeOff: null, dropAnywhere: false },
-  farmer: { bales: 5, reach: 1.35, aim: 35, snap: 3.2, autoDrop: false, rowAim: 180, speedCap: null, shakeOff: null, dropAnywhere: true },
-  pro: { bales: 7, reach: 1.05, aim: 18, snap: 1.8, autoDrop: false, rowAim: 25, speedCap: null, shakeOff: 7, dropAnywhere: true },
+  helper: { bales: 3, reach: 1.9, rearBox: { side: 2.6, maxSpeed: 6 }, aim: 180, snap: 7, autoDrop: true, rowAim: 180, speedCap: 5, shakeOff: null, dropAnywhere: false },
+  farmer: { bales: 5, reach: 1.35, rearBox: { side: 1.6, maxSpeed: 2.5 }, aim: 35, snap: 3.2, autoDrop: false, rowAim: 180, speedCap: null, shakeOff: null, dropAnywhere: true },
+  pro: { bales: 7, reach: 1.05, rearBox: null, aim: 18, snap: 1.8, autoDrop: false, rowAim: 25, speedCap: null, shakeOff: 7, dropAnywhere: true },
 }
 
 /** How far the bale axis (rot) is from a heading's line (either way along it), degrees 0..90. */

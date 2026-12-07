@@ -29,6 +29,7 @@ import { rumble } from '../../controls/rumble'
 import { MODES, MODE_ORDER, weightLb, type ModeId, type Species } from './species'
 import { JUMP_TIME, LEAP_TIME, LineSession, OUTCOME_TEXT, type LineState, type Outcome, type SessionEvent, type SessionInput } from './session'
 import { loadJournal, recordCatch, type Journal } from './journal'
+import { feelBite, feelCast, feelCatch, feelEnd, feelReel } from './feel'
 
 /** The rod's keys: the derby's controls strip, and the strip while you fish freely. */
 export const FISHING_CONTROLS: GameControl[] = [
@@ -121,7 +122,7 @@ export const fishing = {
   /** The pond whose rack the rod came from (its rack shows empty). */
   rackFrom: 'house-pond',
   /** The catch jingle, played once the fish is in your hands. */
-  jingle: null as { at: number; big: boolean } | null,
+  jingle: null as { at: number; big: boolean; species: Species; weight: number } | null,
   /** The camera framing while the line is out (reused each frame). */
   focus: { at: new THREE.Vector3(), pitch: -0.5, dist: 5.5 },
   /** Seconds into a jump during the fight, or -1 (FishingView draws the leap). */
@@ -151,6 +152,7 @@ function onSessionEvent(e: SessionEvent) {
   switch (e.type) {
     case 'plop':
       fx.ripple(b.x, b.y, b.z, 0.5)
+      feelCast(b, Math.hypot(b.x - fishing.castFrom.x, b.z - fishing.castFrom.z))
       break
     case 'nibble':
       fx.ripple(b.x, b.y, b.z, 0.25)
@@ -161,6 +163,7 @@ function onSessionEvent(e: SessionEvent) {
       fx.splash(b.x, b.y, b.z, 0.35)
       sfx.splash(0.4)
       rumble(0.7, 0.3, 220)
+      feelBite(b)
       break
     case 'hooked':
       sfx.whoosh(0.4)
@@ -187,7 +190,7 @@ function onSessionEvent(e: SessionEvent) {
       // It leaps out of the water into your hands (FishingView), then you hold it up for the card.
       fx.splash(b.x, b.y, b.z, 0.8)
       sfx.splash(0.9)
-      fishing.jingle = { at: LEAP_TIME, big: newBest }
+      fishing.jingle = { at: LEAP_TIME, big: newBest, species: e.species, weight }
       fishing.jump = -1
       rumble(0.6, 0.6, 300)
       useFishingHud.setState({ caught: { species: e.species, length: e.length, weight, newBest, scores: e.species.scores } })
@@ -198,6 +201,7 @@ function onSessionEvent(e: SessionEvent) {
       fishing.held = null
       fishing.jingle = null
       if (useFishingHud.getState().caught) useFishingHud.setState({ caught: null })
+      feelEnd(e.outcome)
       if (e.outcome === 'snapped') sfx.snap()
       else if (e.outcome !== 'reeledIn') sfx.fail()
       if (e.outcome !== 'reeledIn') message(OUTCOME_TEXT[e.outcome], 1.5)
@@ -361,6 +365,7 @@ export function tickFishing(dt: number, at?: { x: number; z: number }, input?: S
     fishing.reelClick -= dt
     if (fishing.reelClick <= 0) { fishing.reelClick = 0.09; sfx.reel(s.fight?.tension ?? 0.5) }
   }
+  if (s.state === 'fight') feelReel(dt, s.bobber, inp.reel, s.fight!.tension, s.fight!.runLeft > 0)
   if (s.state === 'fight' && fishing.rng() < dt * (s.fight!.runLeft > 0 ? 8 : 2)) fx.ripple(s.bobber.x, s.bobber.y, s.bobber.z, 0.3)
   if (s.state === 'floating' || s.state === 'bite' || s.state === 'fight') {
     // Frame the action: look out over the water toward the bobber from a bit higher up.
@@ -374,8 +379,11 @@ export function tickFishing(dt: number, at?: { x: number; z: number }, input?: S
     playerRequests.pose = HOLD_CLIP
     playerRequests.showcase = holdPoint(fishing.hold).setY(fishing.hold.y + 0.15)
     if (fishing.jingle && s.t >= fishing.jingle.at) {
-      if (fishing.jingle.big) sfx.fanfare()
-      else sfx.caught()
+      const j = fishing.jingle
+      const hold = holdPoint(new THREE.Vector3())
+      const pitch = feelCatch(hold, { x: fishing.at.x, y: hold.y - 1.3, z: fishing.at.z }, j.species, j.weight, j.big)
+      if (j.big) sfx.fanfare()
+      else sfx.caught(pitch)
       fishing.jingle = null
     }
   }

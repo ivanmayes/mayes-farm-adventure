@@ -60,10 +60,10 @@ const headingOf = (dx: number, dz: number) => Math.atan2(-dx, -dz)
 /** Centre height above the ground: never so low that the ring cuts the ground. */
 export const ringAbove = (above: number, radius: number) => Math.max(above, radius + 0.5)
 
-/** A course for the shared CourseRun: upright rings facing between the leg in and the leg out. */
-export function droneCourse(spec: DroneCourseSpec, radius: number): Course {
+/** How far each ring faces round (0 = north): between the leg in and the leg out. */
+function ringHeadings(spec: DroneCourseSpec): number[] {
   const pts: Point[] = [[PAD.x, PAD.z, 0], ...spec.rings]
-  const gates: Gate[] = spec.rings.map(([x, z, above], i) => {
+  return spec.rings.map(([x, z], i) => {
     const [px, pz] = pts[i]
     let dx = x - px, dz = z - pz
     const l0 = Math.hypot(dx, dz) || 1
@@ -73,7 +73,39 @@ export function droneCourse(spec: DroneCourseSpec, radius: number): Course {
       const ox = next[0] - x, oz = next[1] - z, l1 = Math.hypot(ox, oz) || 1
       dx += ox / l1; dz += oz / l1
     }
-    return { x, z, heading: headingOf(dx, dz), width: radius * 2, above: ringAbove(above, radius), kind: 'ring' }
+    return headingOf(dx, dz)
+  })
+}
+
+/** Ground clearance kept under every part of a ring and a few metres either side of it. */
+export const RING_CLEAR = 0.5
+const RING_DEPTH = [-4, -2, 0, 2, 4]
+
+/**
+ * Centre height above the ground at (x, z), lifted until the whole ring (and 4 m in front and
+ * behind it) clears the loaded terrain by RING_CLEAR. Follows whatever terrain the game has,
+ * so a ring is never buried in a slope or a bluff that grew under it.
+ */
+export function ringAboveOn(hm: Heightmap, x: number, z: number, heading: number, above: number, radius: number): number {
+  let need = ringAbove(above, radius)
+  const g0 = sampleHeight(hm, x, z)
+  const sx = Math.cos(heading), sz = -Math.sin(heading), fx = -Math.sin(heading), fz = -Math.cos(heading)
+  for (let a = 0; a < 24; a++) {
+    const ang = (a / 24) * Math.PI * 2, side = Math.cos(ang) * radius, up = Math.sin(ang) * radius
+    for (const f of RING_DEPTH) {
+      const ground = sampleHeight(hm, x + sx * side + fx * f, z + sz * side + fz * f) - g0
+      need = Math.max(need, ground - up + RING_CLEAR)
+    }
+  }
+  return need
+}
+
+/** A course for the shared CourseRun: upright rings facing between the leg in and the leg out. */
+export function droneCourse(spec: DroneCourseSpec, radius: number, hm?: Heightmap): Course {
+  const headings = ringHeadings(spec)
+  const gates: Gate[] = spec.rings.map(([x, z, above], i) => {
+    const heading = headings[i]
+    return { x, z, heading, width: radius * 2, above: hm ? ringAboveOn(hm, x, z, heading, above, radius) : ringAbove(above, radius), kind: 'ring' }
   })
   return { id: `drone-${spec.id}`, name: spec.name, gates }
 }
@@ -85,7 +117,8 @@ export interface Leg {
 
 /** The straight legs from ring to ring (absolute heights), starting at the pad. */
 export function courseLegs(hm: Heightmap, spec: DroneCourseSpec): Leg[] {
-  const pts: Point[] = [[PAD.x, PAD.z, 2], ...spec.rings.map(([x, z, a]): Point => [x, z, ringAbove(a, RING_RADIUS.easy)])]
+  const headings = ringHeadings(spec)
+  const pts: Point[] = [[PAD.x, PAD.z, 2], ...spec.rings.map(([x, z, a], i): Point => [x, z, ringAboveOn(hm, x, z, headings[i], a, RING_RADIUS.easy)])]
   const legs: Leg[] = []
   for (let i = 0; i < pts.length - 1; i++) {
     const [ax, az, aa] = pts[i], [bx, bz, ba] = pts[i + 1]
