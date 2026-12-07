@@ -113,3 +113,43 @@ export function createHairSpring(model: THREE.Object3D) {
   }
   return { update, reset: () => { ready = false } }
 }
+
+/**
+ * A dress skirt that swings like a bell. Characters whose GLB has the bone skirt_sway (under pelvis, carrying
+ * part of the hem; see scripts/blender/kids/amirah.mjs) get one lagging point below the hips: the bone hangs
+ * towards it, so the hem trails behind when she runs, swings on when she stops, and stays level when the
+ * hips tilt. Without the bone: update() is a no-op.
+ */
+export function createSkirtSway(model: THREE.Object3D) {
+  const bone = model.getObjectByName('skirt_sway')
+  if (!bone) return { update: (_dt: number) => {} }
+  const b: THREE.Object3D = bone
+  const LEN = 0.3, K = 70, C = 5, MAX = 0.5
+  const p = new THREE.Vector3(), v = new THREE.Vector3()
+  const a = new THREE.Vector3(), rq = new THREE.Quaternion(), s = new THREE.Vector3(), down = new THREE.Vector3(), dir = new THREE.Vector3()
+  const target = new THREE.Vector3(), qd = new THREE.Quaternion(), pq = new THREE.Quaternion(), tp = new THREE.Vector3()
+  let ready = false
+  return {
+    update(dtRaw: number) {
+      const dt = Math.min(dtRaw, MAX_DT)
+      b.parent!.updateWorldMatrix(true, false)
+      model.matrixWorld.decompose(tp, rq, s)
+      const len = LEN * s.x
+      a.copy(b.position).applyMatrix4(b.parent!.matrixWorld)
+      down.set(0, -1, 0).applyQuaternion(rq)
+      target.copy(a).addScaledVector(down, len)
+      if (!ready || p.distanceToSquared(target) > 1) { p.copy(target); v.set(0, 0, 0); ready = true }
+      if (dt > 0) {
+        v.addScaledVector(dir.copy(target).sub(p), K * dt).multiplyScalar(Math.exp(-C * dt))
+        p.addScaledVector(v, dt)
+      }
+      dir.copy(p).sub(a).normalize()
+      // not further than MAX radians from straight down
+      const ang = Math.acos(THREE.MathUtils.clamp(dir.dot(down), -1, 1))
+      if (ang > MAX) { dir.lerp(down, 1 - MAX / ang).normalize(); p.copy(a).addScaledVector(dir, len); v.multiplyScalar(0.5) }
+      qd.setFromUnitVectors(down, dir)
+      b.parent!.matrixWorld.decompose(tp, pq, s)
+      b.quaternion.copy(pq.invert()).multiply(qd).multiply(rq)
+    },
+  }
+}

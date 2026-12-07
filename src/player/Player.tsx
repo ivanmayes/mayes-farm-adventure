@@ -43,9 +43,10 @@ import { playClip } from '../games/playerApi'
 import { useActivityHud } from '../games/activities'
 
 import { CHARACTERS, MANNEQUIN_URL, characterById } from './characters'
-import { stylize } from './characters/stylize'
+import { stylize, toonify } from './characters/stylize'
 import { clipsFor } from './characters/retarget'
-import { createHairSpring } from './characters/hairSpring'
+import { createHairSpring, createSkirtSway } from './characters/hairSpring'
+import { createBlink } from './characters/blink'
 
 // Every character is small, so load them all up front: switching is then instant.
 for (const c of CHARACTERS) useGLTF.preload(c.url)
@@ -122,8 +123,9 @@ export function Player({ hm }: { hm: Heightmap }) {
       }
     })
     if (character.painted) stylize(m)
+    if (character.toon) toonify(m)
     return m
-  }, [gltf.scene, character.painted])
+  }, [gltf.scene, character.painted, character.toon])
 
   // Tint the grey mannequin so it reads against the pasture: denim body, tan joints.
   // Family characters bring their own colours.
@@ -149,6 +151,8 @@ export function Player({ hm }: { hm: Heightmap }) {
   const bouncePose = useMemo(() => createBouncePose(model), [model])
   const swingPose = useMemo(() => createSwingPose(model), [model])
   const hair = useMemo(() => createHairSpring(model), [model])
+  const blink = useMemo(() => createBlink(model), [model])
+  const skirt = useMemo(() => createSkirtSway(model), [model])
   const actions = useMemo(() => {
     const map = new Map<string, THREE.AnimationAction>()
     for (const clip of animations) map.set(clip.name, mixer.clipAction(clip))
@@ -490,6 +494,8 @@ export function Player({ hm }: { hm: Heightmap }) {
         }
         g.rotation.x = 0
         hair.update(dt)
+        blink.update(dt)
+        skirt.update(dt)
       }
     }
     if (flying) return 'flying'
@@ -702,6 +708,8 @@ export function Player({ hm }: { hm: Heightmap }) {
         motor.pos.copy(driving.toWorld([0, 0, 0]))
       }
       hair.update(dt)
+      blink.update(dt)
+      skirt.update(dt)
       s.hudTimer += dt
       if (s.hudTimer > 0.15) {
         s.hudTimer = 0
@@ -918,6 +926,8 @@ export function Player({ hm }: { hm: Heightmap }) {
         bouncePose.update(dt, { tuck: 0, open: 0, wobble: 0 })
         swingPose.update(dt, { seated: 1, kick: THREE.MathUtils.clamp(omega * 1.2, -1, 1) })
         hair.update(dt)
+        blink.update(dt)
+        skirt.update(dt)
       } else if (g) {
         // Face the direction of travel (or the camera direction while hovering/swimming in place).
         // Flying always faces where the camera looks, so strafing banks and backing up leans back.
@@ -953,6 +963,8 @@ export function Player({ hm }: { hm: Heightmap }) {
         const flipping = air.dir !== 0 && (motor.bouncing || swingRider.inFlight)
         bouncePose.update(dt, { tuck: flipping && air.tucked ? 1 : 0, open: flipping && !air.tucked ? 1 : 0, wobble: s.wobbleT > 0 ? 1 : 0 })
         hair.update(dt)
+        blink.update(dt)
+        skirt.update(dt)
         if (handBone) handBone.getWorldPosition(playerRequests.hand)
         else playerRequests.hand.set(motor.pos.x + Math.cos(g.rotation.y) * -0.25, motor.pos.y + 1.2, motor.pos.z + Math.sin(g.rotation.y) * 0.25)
       }

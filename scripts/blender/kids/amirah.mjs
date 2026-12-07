@@ -41,7 +41,7 @@ for (const sx of [-1,1]){ const dir=new THREE.Vector3(sx*0.42,0.86,0.12).normali
 console.log('curls', count, 'tris', idx.length/3)
 function addMesh(name, mat, pos, nor, col, idx, jointNames, weightFn){ const js=jointNames.map(n=>joints[jn(n)]); const sk=d.createSkin(name); const arr=new Float32Array(js.length*16)
   js.forEach((j,i)=>{ sk.addJoint(j); arr.set(M(j.getWorldMatrix()).invert().toArray(), i*16) }); sk.setInverseBindMatrices(d.createAccessor().setType('MAT4').setArray(arr).setBuffer(buf)); if(skin.getSkeleton()) sk.setSkeleton(skin.getSkeleton())
-  const n=pos.length/3; const jo=new Uint16Array(n*4), we=new Float32Array(n*4); for(let i=0;i<n;i++){ const w=weightFn(pos[i*3],pos[i*3+1],pos[i*3+2]); let s=w.reduce((a,b)=>a+b,0); w.slice(0,4).forEach((x,k)=>{ jo[i*4+k]=k; we[i*4+k]=x/s }) }
+  const n=pos.length/3; const jo=new Uint16Array(n*4), we=new Float32Array(n*4); for(let i=0;i<n;i++){ const w=weightFn(pos[i*3],pos[i*3+1],pos[i*3+2]); const top=w.map((x,k)=>[k,x]).sort((a,b)=>b[1]-a[1]).slice(0,4); const s=top.reduce((a,b)=>a+b[1],0); top.forEach(([k,x],q)=>{ jo[i*4+q]=k; we[i*4+q]=x/s }) }
   const pr=d.createPrimitive().setMaterial(mat).setAttribute('POSITION', d.createAccessor().setType('VEC3').setArray(new Float32Array(pos)).setBuffer(buf)).setAttribute('NORMAL', d.createAccessor().setType('VEC3').setArray(new Float32Array(nor)).setBuffer(buf))
     .setAttribute('JOINTS_0', d.createAccessor().setType('VEC4').setArray(jo).setBuffer(buf)).setAttribute('WEIGHTS_0', d.createAccessor().setType('VEC4').setArray(we).setBuffer(buf)).setIndices(d.createAccessor().setType('SCALAR').setArray(new Uint32Array(idx)).setBuffer(buf))
   if (col) pr.setAttribute('COLOR_0', d.createAccessor().setType('VEC4').setArray(new Float32Array(col)).setBuffer(buf))
@@ -55,11 +55,15 @@ const yTop=PV.y+0.14, yHem=PV.y-0.17; const w0=ringAt(yTop); console.log('waist'
 const SEG=20, RINGS=5; const sp=[], sn=[], sc=[], si=[]
 for (let r=0;r<=RINGS;r++){ const t=r/RINGS; const y=yTop+(yHem-yTop)*t; const flare=1.0+1.05*Math.pow(t,0.75)
   for (let s=0;s<SEG;s++){ const a=s/SEG*Math.PI*2; const ruff=1+0.035*t*Math.sin(a*7); const cz=(w0.zf+w0.zb)/2, rz=(w0.zf-w0.zb)/2+0.012
-    const x=Math.sin(a)*(w0.rx+0.012)*flare*ruff, z=cz+Math.cos(a)*rz*flare*ruff; sp.push(x,y,z); const n=new THREE.Vector3(Math.sin(a),0.45,Math.cos(a)).normalize(); sn.push(n.x,n.y,n.z); const k=1-0.12*t; sc.push(DRESS[0]*k,DRESS[1]*k,DRESS[2]*k,1) } }
+    const fx=1+(flare-1)*0.55 // less flare at the sides, where the hands hang
+    const x=Math.sin(a)*(w0.rx+0.012)*fx*ruff, z=cz+Math.cos(a)*rz*flare*ruff; sp.push(x,y,z); const n=new THREE.Vector3(Math.sin(a),0.45,Math.cos(a)).normalize(); sn.push(n.x,n.y,n.z); const k=1-0.12*t; sc.push(DRESS[0]*k,DRESS[1]*k,DRESS[2]*k,1) } }
 for (let r=0;r<RINGS;r++) for (let s=0;s<SEG;s++){ const a=r*SEG+s, b=r*SEG+(s+1)%SEG, e=a+SEG, f=b+SEG; si.push(a,e,b,b,e,f) }
 const skirtMat=d.createMaterial('Dress').setBaseColorFactor([1,1,1,1]).setRoughnessFactor(0.85).setMetallicFactor(0).setDoubleSided(true)
-addMesh('Skirt', skirtMat, sp, sn, sc, si, ['pelvis','spine_01','thigh_l','thigh_r'], (x,y,z)=>{ const t=(yTop-y)/(yTop-yHem); const leg=0.55*Math.pow(t,1.3); const l=Math.min(1,Math.max(0,0.5+x/0.08))
-  return [ (1-leg)*(1-0.5*(1-t)), (1-leg)*0.5*(1-t), leg*l, leg*(1-l) ] })
+// a bone the game swings like a bell (characters/hairSpring.ts createSkirtSway): it hangs from the hips and carries part of the hem
+{ const pj=joints[jn('pelvis')]; const world=new THREE.Matrix4().makeTranslation(PV.x,PV.y,PV.z); const local=M(pj.getWorldMatrix()).invert().multiply(world); const p=new THREE.Vector3(),q=new THREE.Quaternion(),sc2=new THREE.Vector3(); local.decompose(p,q,sc2)
+  const nd=d.createNode('skirt_sway').setTranslation(p.toArray()).setRotation(q.toArray()); pj.addChild(nd); joints.push(nd) }
+addMesh('Skirt', skirtMat, sp, sn, sc, si, ['pelvis','spine_01','thigh_l','thigh_r','skirt_sway'], (x,y,z)=>{ const t=(yTop-y)/(yTop-yHem); const leg=0.35*Math.pow(t,1.3); const sway=0.5*Math.pow(t,1.2); const l=Math.min(1,Math.max(0,0.5+x/0.08)); const rest=1-leg-sway
+  return [ rest*(1-0.5*(1-t)), rest*0.5*(1-t), leg*l, leg*(1-l), sway ] })
 // ---- a four-year-old's proportions: bigger head
 const hs=+(process.env.HEAD||1.14); joints[hi].setScale([hs,hs,hs])
 await io.write(out, d)

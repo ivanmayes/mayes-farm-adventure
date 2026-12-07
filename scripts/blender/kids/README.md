@@ -56,3 +56,13 @@ npx gltf-transform optimize /tmp/amirah-b.glb public/models/characters/amirah.gl
 ```
 
 The body is the 1.3 m one, so her registry entry has `scale: 0.77` (about 1 m tall). Env knobs: `HAIR`, `DRESS` (sRGB), `HEAD` (head scale, 1.14).
+
+## Phase 2: eyelids, skirt sway, cartoon shading
+
+- `lids.mjs in.glb out.glb` adds a skin-coloured cap over each eye on the bones `blink_l` / `blink_r`. The game
+  (`characters/blink.ts`) keeps them scaled to nothing and shows them for a blink. Knobs: `GROW`, `DROP`, `FWD`, `TURN`.
+  Look at it with `?characters&only=cora&blink=1`.
+- `amirah.mjs` adds the bone `skirt_sway`; `createSkirtSway()` in `characters/hairSpring.ts` swings it.
+- `toon: true` in the registry runs `toonify()` (`characters/stylize.ts`): matte, lifted shadows, rim light.
+- `kid.py`: the skin multiplier now only touches skin-hued pixels (socks stay white), and brows take the hair colour.
+- Order for a family member: kid.py colours -> hairbones.mjs or amirah.mjs -> swap-textures.mjs -> lids.mjs -> gltf-transform optimize.
