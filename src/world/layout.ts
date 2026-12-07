@@ -134,8 +134,9 @@ export const layout: FarmLayout = {
     // Workshop: an open, empty metal warehouse, about 16 x 17 m to the roof edges in the sharp aerial,
     // ridge east-west, big door in the west end (Ivan, 2026-12-07). Real size: world/bigBuildings.ts.
     { id: 'shop', kind: 'workshop', position: [-73, -537.9], rotation: -1.4, roof: '#76655f' },
-    // Little shed west of the house: rusty roof, partly under a tree.
-    { id: 'shed', kind: 'coop', position: [-191.7, -548.7], rotation: 2.29, size: [6.1, 7.7], roof: '#8a5c50' },
+    // West of the coop, where the little red shed stood: a copy of the open pole shed, open to the west
+    // (Ivan, 2026-12-07: "take this shed's model and place it in place of this red barn ... face it west").
+    { id: 'pole-shed-west', kind: 'poleShed', position: [-191.7, -548.7], rotation: -Math.PI / 2 },
     // Machine shed: long galvanised roof, about 30 x 10.5 m.
     { id: 'machine-shed', kind: 'shed', position: [145.3, -581.1], rotation: 1.97, size: [10.5, 29.9], roof: '#c9c5ba' },
     // (The "hay shed" read from the old USGS photo at (207,-626) is just trees in the sharp tiles.)
