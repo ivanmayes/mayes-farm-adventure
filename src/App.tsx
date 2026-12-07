@@ -21,6 +21,7 @@ import { WoodsFloor } from './scene/WoodsFloor'
 import { FallingLeaves } from './scene/FallingLeaves'
 import { Ambience } from './audio/Ambience'
 import { Bluffs, bluffRocks } from './scene/Bluffs'
+import { BluffLedges } from './scene/BluffLedges'
 import { Buildings } from './scene/Buildings'
 import { Trampolines } from './scene/Trampoline'
 import { RangeScene } from './games/range/RangeScene'
@@ -85,6 +86,7 @@ function World({ hm }: { hm: Heightmap }) {
       <Atmosphere />
       <Terrain hm={hm} />
       <Bluffs hm={hm} />
+      <BluffLedges />
       <Water hm={hm} />
       <Fences hm={hm} />
       <CreekDetails hm={hm} />
