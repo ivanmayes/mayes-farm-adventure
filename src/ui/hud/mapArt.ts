@@ -1,4 +1,5 @@
 import type { Heightmap } from '../../terrain/heightmap'
+import { COOP } from '../../world/chickens/coop'
 import { sampleCreekBed, sampleGround } from '../../terrain/heightmap'
 import { layout, CREEK_WATER_FLOW, type Vec2 } from '../../world/layout'
 import { fieldDistance } from '../../world/geometry'
@@ -319,6 +320,21 @@ function paint(hm: Heightmap): MapArt {
     ctx.translate(cx, cy)
     ctx.rotate(-b.rotation)
     ctx.fillStyle = b.roof ?? (b.kind === 'farmhouse' || b.kind === 'coop' ? `rgb(${C.roof})` : `rgb(${C.roofGrey})`)
+    ctx.fillRect((-w * s) / 2, (-h * s) / 2, w * s, h * s)
+    ctx.strokeStyle = 'rgba(40, 24, 14, 0.8)'
+    ctx.lineWidth = 1
+    ctx.strokeRect((-w * s) / 2, (-h * s) / 2, w * s, h * s)
+    ctx.restore()
+  }
+
+  // The chicken coop (world/chickens/coop.ts): a small red box.
+  {
+    const [cx, cy] = toPx(...COOP.position)
+    ctx.save()
+    ctx.translate(cx, cy)
+    ctx.rotate(-COOP.rotation)
+    ctx.fillStyle = 'rgb(155, 52, 38)'
+    const [w, h] = [COOP.size[0] + 0.5, COOP.size[1]]
     ctx.fillRect((-w * s) / 2, (-h * s) / 2, w * s, h * s)
     ctx.strokeStyle = 'rgba(40, 24, 14, 0.8)'
     ctx.lineWidth = 1

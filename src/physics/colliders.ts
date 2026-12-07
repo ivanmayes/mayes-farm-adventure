@@ -15,6 +15,7 @@ import { placeTrees } from '../scene/Forest'
 import { bluffRocks } from '../scene/Bluffs'
 import { baleTransforms } from '../scene/Fields'
 import { propPlacements } from '../scene/Props'
+import { COOP, COOP_BOXES, coopBaseY } from '../world/chickens/coop'
 import { TRAMPOLINES, matTop } from '../world/trampolines'
 import { rangeSpots, BOARD_BALE_BACK } from '../games/range/spots'
 import { CRITTER, LAYOUT } from '../games/range/rules'
@@ -141,6 +142,16 @@ export function buildStaticColliders(R: Rapier, world: RAPIER.World, hm: Heightm
       v.set(cx * sx, cy * s, cz * sz).applyQuaternion(q)
       add('building', R.ColliderDesc.cuboid(hx * sx, hy * s, hz * sz)
         .setTranslation(b.position[0] + v.x, y + v.y, b.position[1] + v.z).setRotation(q))
+    }
+  }
+
+  // The chicken coop by the house (world/chickens/coop.ts): hen house, roof and nest row.
+  {
+    const y = coopBaseY(hm)
+    q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), COOP.rotation)
+    for (const [cx, cy, cz, hx, hy, hz] of COOP_BOXES) {
+      v.set(cx, cy, cz).applyQuaternion(q)
+      add('building', R.ColliderDesc.cuboid(hx, hy, hz).setTranslation(COOP.position[0] + v.x, y + v.y, COOP.position[1] + v.z).setRotation(q))
     }
   }
 
