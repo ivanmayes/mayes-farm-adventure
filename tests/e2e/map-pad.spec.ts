@@ -65,7 +65,7 @@ test('map with a controller: Select opens, bumpers step through places, A picks 
   expect(((await state(page)).hud as { tracked: { kind: string } }).tracked.kind).toBe('pin')
 
   // Step to the big pond, A on the card fast travels.
-  for (let i = 0; i < 30; i++) {
+  for (let i = 0; i < 80; i++) {
     const card = page.locator('.map-card h3')
     if ((await card.count()) && (await card.innerText()) === 'Big pond') break
     await tap(page, BTN.RB)

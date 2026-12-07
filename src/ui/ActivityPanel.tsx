@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { useActivityHud, formatValue, dismissResult, quitActivity, briefingSpec, bestFor, bestsByLevel, boardFor, setCardLevel, confirmBriefing, closeBriefing, cycleCardOption, groupMembers, openBriefing, QUIT_CONTROL, type GameControl } from '../games/activities'
+import { useActivityHud, formatValue, dismissResult, playAgain, quitActivity, briefingSpec, bestFor, bestsByLevel, boardFor, setCardLevel, confirmBriefing, closeBriefing, cycleCardOption, groupMembers, openBriefing, QUIT_CONTROL, type GameControl } from '../games/activities'
 import { BOUNCE_CONTROLS } from '../games/trampoline/controls'
 import { FISHING_CONTROLS, useFishingHud } from '../games/fishing/fishing'
 import { FishingPanel, FishingStage } from './FishingPanel'
@@ -14,6 +14,8 @@ import { useWorld } from '../world/store'
 import { animalControls, ANIMALS_BUTTON, BACK_TO_YOU, GET_OFF } from '../animals/controls'
 import { becomeHuman, openPicker } from '../animals/state'
 import { isAnimalId } from '../animals/animals'
+import { PadGlyph } from './hud/MapScreen'
+import { player } from '../player/motor'
 import './hud/games.css'
 
 /**
@@ -269,8 +271,23 @@ function ResultCard() {
           <span className="minigame-unlock-tag">Unlocked!</span>{u.name}
         </div>
       ))}
+      {r.stats.length > 0 && (
+        <dl className="minigame-stats">
+          {r.stats.map((t, i) => (
+            <div key={t.label} className="minigame-stat" style={{ animationDelay: `${300 + i * 110}ms` }}>
+              <dt>{t.label}</dt>
+              <dd>{t.value}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+      <div className="minigame-result-actions">
+        <button className="minigame-again" onClick={(e) => { e.stopPropagation(); const p = player.motor?.pos; playAgain(p ? { x: p.x, z: p.z } : undefined) }}>
+          {r.retry && (pad ? <PadGlyph b="Y" /> : <kbd className="keycap">E</kbd>)} Go again
+        </button>
+        <button className="minigame-done" onClick={(e) => { e.stopPropagation(); dismissResult() }}>Done</button>
+      </div>
       <div className="minigame-result-hint">{r.blurb}</div>
-      {r.retry && <div className="minigame-result-retry"><kbd>{pad ? 'Y' : 'E'}</kbd> go again</div>}
     </section>
   )
 }
