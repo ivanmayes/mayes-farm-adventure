@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
-import { useGLTF } from '@react-three/drei'
+import { useGLTF, useTexture } from '@react-three/drei'
 import * as THREE from 'three'
 import type { Heightmap } from '../terrain/heightmap'
 import { treeSpots, type TreeSpot } from './Trees'
@@ -8,19 +8,20 @@ import { NATURE_URL, applySeasonToPlants, extractModels, type ModelLods, type Mo
 import { useTime, type Season } from '../world/time'
 import { sky } from '../world/sky'
 import { registerGameState } from '../debug/testHooks'
+import { STRESS } from '../debug/stress'
 import { useStretch } from '../world/bluffStretch'
 import { patchSeeThrough } from './seeThrough'
 import { tickWind } from '../world/wind'
 import { fadeGeometry, patchDistanceFade, type FadeBands } from './distanceFade'
+import baked from './treeImpostors.json'
 
 /**
  * Stylized forest from the Quaternius models, in three detail levels:
  *
  *   near (< NEAR m)  full models with every leaf card, casting shadows
- *   mid  (< MID m)   reduced models (_LOD1), casting shadows too so a tree's
- *                    shadow doesn't vanish when it changes level
- *   far              one camera-facing card per tree, painted at load time
- *                    from the model itself, so the far forest matches up close
+ *   mid  (< MID m)   reduced models (_LOD1)
+ *   far              one card per tree showing the model from the viewer's side
+ *                    (multi-angle impostors, baked from the model itself)
  *
  * Near and mid instances are re-sorted from a coarse grid whenever the camera
  * has moved a few meters; the far cards are static. Each level dissolves into
@@ -28,10 +29,14 @@ import { fadeGeometry, patchDistanceFade, type FadeBands } from './distanceFade'
  * one level to the next as you drive up to the woods.
  */
 
-/** Near models dissolve into mid ones between these distances (m). */
-const NEAR_BAND: [number, number] = [42, 58]
-/** Mid models dissolve into the far cards between these distances (m). */
-const MID_BAND: [number, number] = [160, 200]
+/** Near models dissolve into mid ones between these distances (m). ?near=N moves the band's end. */
+const NEAR_BAND: [number, number] = STRESS.near ? [STRESS.near - 16, STRESS.near] : [42, 58]
+/**
+ * Mid models dissolve into the far impostors between these distances (m). The impostors hold
+ * up much closer than the old flat cards did, so this sits at 100-125 m (was 160-200).
+ * ?mid=N moves the band's end.
+ */
+const MID_BAND: [number, number] = STRESS.mid ? [STRESS.mid - 25, STRESS.mid] : [100, 125]
 const REBUILD_MOVE = 8
 /** Bucket reach: a tree belongs to a level wherever the camera may be before the next rebuild. */
 const NEAR = NEAR_BAND[1] + REBUILD_MOVE
@@ -110,6 +115,19 @@ function inSeason(t: PlacedTree, season: Season) {
   return { model: TREE_MODELS.indexOf(bare), scale: t.spot.scale * familyScale(bare) * (TREE_MODELS[t.model] === SYCAMORE ? 1.2 : 1), spread: 1, tint: WHITE }
 }
 
+/** Stress testing (?trees=N): N trees per real one, the copies a few metres off. Rendering only. */
+function densify(trees: PlacedTree[], n: number): PlacedTree[] {
+  if (n <= 1) return trees
+  const out = [...trees]
+  for (let k = 1; k < n; k++) {
+    for (const t of trees) {
+      const a = hash(t.spot.x, t.spot.z, 10 + k) * Math.PI * 2, r = 2.5 + hash(t.spot.x, t.spot.z, 20 + k) * 2
+      out.push({ ...t, spot: { ...t.spot, x: t.spot.x + Math.cos(a) * r, z: t.spot.z + Math.sin(a) * r }, rot: t.rot + k })
+    }
+  }
+  return out
+}
+
 /** Which model, size and tint each tree spot gets. Deterministic. */
 export function placeTrees(spots: TreeSpot[]): PlacedTree[] {
   return spots.map((spot) => {
@@ -146,94 +164,254 @@ export function placeTrees(spots: TreeSpot[]): PlacedTree[] {
 
 // ---------------------------------------------------------------------------
 // Far impostors
+//
+// Each tree model is painted from 8×8 directions over the upper hemisphere (a hemi-octahedral
+// grid), so a far tree shows the side you are actually looking at, from the ground or from the
+// air, instead of one flat card that turns with you. Between views it dithers from one to the
+// next, so walking around a tree or flying over it fades instead of popping.
 
-const CELL = 256
+/** Views per side of the hemi-octahedral grid, and pixels per view. */
+const VIEWS = 8
+const FRAME = 128
 const ATLAS_COLS = 4
 
+/**
+ * The atlases are baked ahead of time by `npm run models:impostors` (public/textures/
+ * tree-impostors.webp + tree-impostors-normal.webp, and treeImpostors.json), since painting the
+ * views at start-up is slow on weak GPUs. If the models or view settings change and the files
+ * are stale, they are baked at start-up instead. ?bakeimpostors forces that and leaves the result
+ * in window.impostorBake for the script.
+ *
+ * Two atlases: unlit colour (with the cut-out alpha) and model-space normals, so the cards are
+ * lit in the shader by the same sun and sky as the real trees, at any time of day.
+ */
+export const IMPOSTOR_URL = '/textures/tree-impostors.webp'
+export const IMPOSTOR_NORMAL_URL = '/textures/tree-impostors-normal.webp'
+const impostorVersion = () => ['lit', VIEWS, FRAME, ATLAS_COLS, ...TREE_MODELS].join(',')
+const BAKE_NOW = typeof location !== 'undefined' && new URLSearchParams(location.search).has('bakeimpostors')
+
 interface Atlas {
-  texture: THREE.Texture
+  color: THREE.Texture
+  normal: THREE.Texture
   rows: number
-  /** Per model: card width, height and the model-space y of the card's bottom edge. */
-  frames: { w: number; h: number; y0: number }[]
+  /** Per model: model-space y of the bounding sphere's centre, and its radius. */
+  frames: { cy: number; r: number }[]
 }
 
-/** Paints a side view of each tree's mid model into one texture. */
-function bakeAtlas(gl: THREE.WebGLRenderer, models: ModelLods[]): Atlas {
-  const rows = Math.ceil(models.length / ATLAS_COLS)
-  const target = new THREE.WebGLRenderTarget(CELL * ATLAS_COLS, CELL * rows, {
-    colorSpace: THREE.SRGBColorSpace,
-    samples: 4,
+function useAtlas(gl: THREE.WebGLRenderer, models: ModelLods[]): Atlas {
+  const fresh = !BAKE_NOW && baked.version === impostorVersion()
+  const none = '/textures/tree-impostors-none.png'
+  const [color, normal] = useTexture(fresh ? [IMPOSTOR_URL, IMPOSTOR_NORMAL_URL] : [none, none], (t) => {
+    const [c, n] = t as THREE.Texture[]
+    c.colorSpace = THREE.SRGBColorSpace
+    n.colorSpace = THREE.NoColorSpace
+    for (const x of [c, n]) x.anisotropy = 4
+  }) as THREE.Texture[]
+  const atlas = useMemo(() => {
+    if (fresh) return { color, normal, rows: Math.ceil(models.length / ATLAS_COLS), frames: baked.frames }
+    if (!BAKE_NOW) console.warn('tree impostor atlases are stale (run npm run models:impostors); baking at start-up')
+    return bakeAtlas(gl, models)
+  }, [fresh, color, normal, gl, models])
+  useEffect(() => () => {
+    if (atlas.color !== color) { atlas.color.dispose(); atlas.normal.dispose() }
+  }, [atlas, color])
+  return atlas
+}
+
+/** Reads a baked atlas back into a WebP data URL (for the bake script). */
+function exportAtlas(gl: THREE.WebGLRenderer, target: THREE.WebGLRenderTarget) {
+  const { width, height } = target
+  const px = new Uint8Array(width * height * 4)
+  gl.readRenderTargetPixels(target, 0, 0, width, height, px)
+  const canvas = document.createElement('canvas')
+  canvas.width = width
+  canvas.height = height
+  const ctx = canvas.getContext('2d')!
+  const img = ctx.createImageData(width, height)
+  // Render-target rows run bottom-up; image rows top-down.
+  for (let y = 0; y < height; y++) img.data.set(px.subarray((height - 1 - y) * width * 4, (height - y) * width * 4), y * width * 4)
+  ctx.putImageData(img, 0, 0)
+  return canvas.toDataURL('image/webp', 0.92)
+}
+
+/** Unit direction (y ≥ 0) for a point of the hemi-octahedral square, u, v in 0..1. */
+function hemiOctDecode(u: number, v: number, out: THREE.Vector3) {
+  const x = u * 2 - 1, y = v * 2 - 1
+  const px = (x + y) / 2, pz = (x - y) / 2
+  return out.set(px, 1 - Math.abs(px) - Math.abs(pz), pz).normalize()
+}
+
+const normalVertex = /* glsl */ `
+  varying vec3 vN;
+  varying vec2 vUv;
+  void main() {
+    vN = normal; // the model sits at the origin unrotated, so this is model space
+    vUv = uv;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  }
+`
+const normalFragment = /* glsl */ `
+  uniform sampler2D map;
+  uniform float useMap;
+  uniform float cutoff;
+  varying vec3 vN;
+  varying vec2 vUv;
+  void main() {
+    if (useMap > 0.5 && texture2D(map, vUv).a < cutoff) discard;
+    vec3 n = normalize(vN) * (gl_FrontFacing ? 1.0 : -1.0);
+    gl_FragColor = vec4(n * 0.5 + 0.5, 1.0);
+  }
+`
+
+/** Unlit-colour and normal versions of a tree part's material, for baking. */
+function bakeMaterials(m: THREE.Material) {
+  const s = m as THREE.MeshStandardMaterial
+  const cutoff = s.alphaTest || (s.map ? 0.45 : 0)
+  const color = new THREE.MeshBasicMaterial({ color: s.color, map: s.map, alphaTest: cutoff, side: THREE.DoubleSide, vertexColors: s.vertexColors })
+  const normal = new THREE.ShaderMaterial({
+    vertexShader: normalVertex,
+    fragmentShader: normalFragment,
+    side: THREE.DoubleSide,
+    uniforms: { map: { value: s.map }, useMap: { value: s.map && cutoff > 0 ? 1 : 0 }, cutoff: { value: cutoff } },
   })
+  return { color, normal }
+}
+
+/** Paints every tree model from VIEWS×VIEWS directions: unlit colour and normals. */
+function bakeAtlas(gl: THREE.WebGLRenderer, models: ModelLods[]): Atlas {
+  const t0 = performance.now()
+  const rows = Math.ceil(models.length / ATLAS_COLS)
+  const cell = VIEWS * FRAME
+  // Views render one at a time into a small antialiased target and are copied into the atlas,
+  // whose mipmaps are then made once at the end.
+  const atlasTarget = (colorSpace: THREE.ColorSpace) =>
+    new THREE.WebGLRenderTarget(cell * ATLAS_COLS, cell * rows, { colorSpace, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter })
+  const targets = { color: atlasTarget(THREE.SRGBColorSpace), normal: atlasTarget(THREE.NoColorSpace) }
+  const frameTargets = {
+    color: new THREE.WebGLRenderTarget(FRAME, FRAME, { colorSpace: THREE.SRGBColorSpace, samples: 4 }),
+    normal: new THREE.WebGLRenderTarget(FRAME, FRAME, { colorSpace: THREE.NoColorSpace }),
+  }
   const scene = new THREE.Scene()
-  scene.add(new THREE.HemisphereLight('#dfe9f2', '#6b5d45', 1.6))
-  const sun = new THREE.DirectionalLight('#fff4e0', 2.2)
-  sun.position.set(0.4, 1, 0.8)
-  scene.add(sun)
-  const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, -100, 100)
+  const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 1000)
   const frames: Atlas['frames'] = []
   const prevTarget = gl.getRenderTarget()
   const prevClear = gl.getClearColor(new THREE.Color())
   const prevAlpha = gl.getClearAlpha()
   const prevTone = gl.toneMapping
-  gl.setRenderTarget(target)
-  gl.setClearColor('#4a5a3a', 0)
-  gl.clear()
+  const prevShadows = gl.shadowMap.enabled
+  gl.shadowMap.enabled = false
   gl.toneMapping = THREE.NoToneMapping
-  models.forEach((m, i) => {
-    const group = new THREE.Group()
-    for (const p of m.mid) group.add(new THREE.Mesh(p.geometry, p.material))
-    scene.add(group)
-    const size = m.box.getSize(new THREE.Vector3())
-    const w = Math.max(size.x, size.z) * 1.05
-    const h = size.y * 1.02
-    const y0 = m.box.min.y
-    frames.push({ w, h, y0 })
-    cam.left = -w / 2
-    cam.right = w / 2
-    cam.bottom = y0
-    cam.top = y0 + h
-    cam.position.set(0, 0, 50)
-    cam.lookAt(0, 0, 0)
-    cam.updateProjectionMatrix()
-    const col = i % ATLAS_COLS, row = Math.floor(i / ATLAS_COLS)
-    target.viewport.set(col * CELL, row * CELL, CELL, CELL)
-    target.scissor.set(col * CELL, row * CELL, CELL, CELL)
-    target.scissorTest = true
-    gl.setRenderTarget(target)
-    gl.render(scene, cam)
-    scene.remove(group)
-  })
+  const dir = new THREE.Vector3(), c = new THREE.Vector3(), at = new THREE.Vector2()
+  const made: THREE.Material[] = []
+  for (const kind of ['color', 'normal'] as const) {
+    // Colour clears to a dark leaf green so filtered edges don't halo; normals to "up".
+    gl.setClearColor(kind === 'color' ? '#2f3a22' : '#80ff80', 0)
+    gl.setRenderTarget(targets[kind])
+    gl.clear()
+    models.forEach((m, i) => {
+      const group = new THREE.Group()
+      for (const p of m.near) {
+        const mats = bakeMaterials(p.material)
+        made.push(mats.color, mats.normal)
+        group.add(new THREE.Mesh(p.geometry, mats[kind]))
+      }
+      scene.add(group)
+      m.box.getCenter(c)
+      c.x = 0
+      c.z = 0 // trees stand on their origin; keep the card centred on the trunk
+      const r = m.box.getSize(new THREE.Vector3()).length() / 2
+      if (kind === 'color') frames.push({ cy: c.y, r })
+      cam.left = -r
+      cam.right = r
+      cam.bottom = -r
+      cam.top = r
+      cam.near = 0.1
+      cam.far = r * 4
+      cam.updateProjectionMatrix()
+      const col = i % ATLAS_COLS, row = Math.floor(i / ATLAS_COLS)
+      for (let fy = 0; fy < VIEWS; fy++) {
+        for (let fx = 0; fx < VIEWS; fx++) {
+          hemiOctDecode(fx / (VIEWS - 1), fy / (VIEWS - 1), dir)
+          cam.up.set(0, 1, 0)
+          if (dir.y > 0.999) cam.up.set(0, 0, -1)
+          cam.position.copy(c).addScaledVector(dir, r * 2)
+          cam.lookAt(c)
+          gl.setRenderTarget(frameTargets[kind])
+          gl.clear()
+          gl.render(scene, cam)
+          gl.copyTextureToTexture(frameTargets[kind].texture, targets[kind].texture, null, at.set(col * cell + fx * FRAME, row * cell + fy * FRAME))
+        }
+      }
+      scene.remove(group)
+    })
+    // Rendering nothing into the atlas makes three.js build its mipmaps.
+    const autoClear = gl.autoClear
+    gl.autoClear = false
+    gl.setRenderTarget(targets[kind])
+    gl.render(new THREE.Scene(), cam)
+    gl.autoClear = autoClear
+  }
+  made.forEach((x) => x.dispose())
+  frameTargets.color.dispose()
+  frameTargets.normal.dispose()
   gl.toneMapping = prevTone
+  gl.shadowMap.enabled = prevShadows
   gl.setRenderTarget(prevTarget)
   gl.setClearColor(prevClear, prevAlpha)
-  target.texture.generateMipmaps = true
-  target.texture.minFilter = THREE.LinearMipmapLinearFilter
-  return { texture: target.texture, rows, frames }
+  ;(window as unknown as { impostorBakeMs: number }).impostorBakeMs = performance.now() - t0
+  if (BAKE_NOW) {
+    ;(window as unknown as { impostorBake: unknown }).impostorBake = {
+      color: exportAtlas(gl, targets.color),
+      normal: exportAtlas(gl, targets.normal),
+      json: { version: impostorVersion(), frames },
+    }
+  }
+  return { color: targets.color.texture, normal: targets.normal.texture, rows, frames }
 }
 
 const cardVertex = /* glsl */ `
   attribute vec3 iPos;
-  attribute vec3 iSize; // width, height, bottom offset (world)
+  attribute vec2 iScale; // horizontal (scale × spread), vertical
   attribute vec3 iTint;
   attribute float iCell;
+  attribute float iRot;
   uniform vec2 uFadeBand;
   varying float vFade;
-  uniform vec2 uGrid;
-  varying vec2 vUv;
+  uniform vec2 uFrames[${'${MODEL_SLOTS}'}]; // per model: sphere centre y, radius
+  uniform float uBoost[${'${MODEL_SLOTS}'}]; // per model: distant-mip alpha boost (none for bare trees)
+  varying float vBoost;
+  varying vec2 vQuad;
+  varying vec2 vGrid;
+  varying float vCell;
   varying vec3 vTint;
+  varying vec2 vRot;
   #include <fog_pars_vertex>
+  vec2 hemiOctEncode(vec3 d) {
+    vec2 p = d.xz / (abs(d.x) + abs(d.y) + abs(d.z));
+    return vec2(p.x + p.y, p.x - p.y) * 0.5 + 0.5;
+  }
   void main() {
-    vec3 toCam = cameraPosition - iPos;
     // Dissolve in as the mid models dissolve out (same band, complementary dither).
     float fd = length(iPos - cameraPosition);
     if (fd < uFadeBand.x) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
     vFade = smoothstep(uFadeBand.x, uFadeBand.y, fd);
-    vec2 d = normalize(toCam.xz + 1e-4);
-    vec3 right = vec3(d.y, 0.0, -d.x);
-    vec3 wp = iPos + right * position.x * iSize.x + vec3(0.0, iSize.z + position.y * iSize.y, 0.0);
-    float col = mod(iCell, uGrid.x), row = floor(iCell / uGrid.x);
-    vUv = (vec2(col, row) + vec2(position.x + 0.5, position.y)) / uGrid;
+    vec2 f = uFrames[int(iCell)];
+    vec3 c = iPos + vec3(0.0, f.x * iScale.y, 0.0);
+    float r = f.y * max(iScale.x, iScale.y);
+    vec3 v = normalize(cameraPosition - c);
+    vec3 up0 = v.y > 0.999 ? vec3(0.0, 0.0, -1.0) : vec3(0.0, 1.0, 0.0);
+    vec3 right = normalize(cross(up0, v));
+    vec3 up = cross(v, right);
+    vec3 wp = c + (right * position.x + up * position.y) * r;
+    // The view direction in the model's own frame (trees are turned about y), above the horizon.
+    float s = sin(-iRot), co = cos(-iRot);
+    vec3 vm = vec3(co * v.x + s * v.z, max(v.y, 0.0), -s * v.x + co * v.z);
+    vGrid = hemiOctEncode(normalize(vm + vec3(0.0, 1e-4, 0.0))) * ${'${VIEWS - 1}'}.0;
+    vQuad = position.xy * 0.5 + 0.5;
+    vCell = iCell;
+    vBoost = uBoost[int(iCell)];
     vTint = iTint;
+    vRot = vec2(cos(iRot), sin(iRot));
     vec4 mvPosition = viewMatrix * vec4(wp, 1.0);
     gl_Position = projectionMatrix * mvPosition;
     #include <fog_vertex>
@@ -242,66 +420,121 @@ const cardVertex = /* glsl */ `
 
 const cardFragment = /* glsl */ `
   uniform sampler2D uAtlas;
-  uniform vec3 uLight;
-  varying vec2 vUv;
+  uniform sampler2D uNormals;
+  uniform vec2 uGrid;
+  uniform vec3 uSunDir;
+  uniform vec3 uSun;
+  uniform vec3 uSky;
+  uniform vec3 uGround;
+  uniform vec3 uAmbient;
+  varying vec2 vQuad;
+  varying vec2 vGrid;
+  varying float vCell;
+  varying float vBoost;
   varying vec3 vTint;
+  varying vec2 vRot;
   varying float vFade;
   #include <fog_pars_fragment>
+  vec2 viewUv(vec2 cellOrigin, vec2 frame) {
+    frame = clamp(frame, 0.0, ${'${VIEWS - 1}'}.0);
+    return (cellOrigin + (frame + clamp(vQuad, 0.004, 0.996)) / ${'${VIEWS}'}.0) / uGrid;
+  }
   void main() {
-    if (vFade < 0.999) {
-      float fn = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
-      if (vFade <= 1.0 - fn) discard;
-    }
-    vec4 c = texture2D(uAtlas, vUv);
-    // Same mip-level alpha boost as the leaf materials, so distant crowns stay full.
-    vec2 texel = vUv * vec2(textureSize(uAtlas, 0));
+    vec2 cellOrigin = vec2(mod(vCell, uGrid.x), floor(vCell / uGrid.x));
+    // Between views, each pixel takes one of the two nearest on each axis, picked by a fixed
+    // per-pixel threshold: a dithered crossfade that keeps every view's crown solid (averaging
+    // views would leave holes where their outlines differ).
+    vec2 g0 = floor(vGrid), t = vGrid - g0;
+    float n = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+    if (vFade <= 1.0 - n) discard;
+    vec2 uv = viewUv(cellOrigin, g0 + step(vec2(n, fract(n + 0.5)), t));
+    // Gradients from the smooth card coordinates: neighbouring pixels may read different views,
+    // and the jump between them would otherwise pick the blurriest mip.
+    vec2 k = 1.0 / (${'${VIEWS}'}.0 * uGrid);
+    vec2 gx = dFdx(vQuad) * k, gy = dFdy(vQuad) * k;
+    vec4 c = textureGrad(uAtlas, uv, gx, gy);
+    // Same mip-level alpha boost as the leaf materials, so distant crowns stay full. Bare trees
+    // have no leaves and get none: boosted, their thin branches turn into grey blobs from above.
+    vec2 texel = vQuad * ${'${FRAME}'}.0;
     vec2 ddx = dFdx(texel), ddy = dFdy(texel);
     float mip = max(0.0, 0.5 * log2(max(dot(ddx, ddx), dot(ddy, ddy))));
-    if (c.a * (1.0 + mip * 0.3) < 0.5) discard;
-    gl_FragColor = vec4(c.rgb / max(c.a, 0.05) * vTint * uLight * 0.92, 1.0);
+    if (c.a * (1.0 + mip * vBoost) < 0.5) discard;
+    vec3 albedo = c.rgb / max(c.a, 0.05) * vTint;
+    // Model-space normal, turned with the tree, lit like MeshStandardMaterial's diffuse part.
+    vec3 nm = normalize(textureGrad(uNormals, uv, gx, gy).xyz * 2.0 - 1.0);
+    vec3 nw = vec3(vRot.x * nm.x + vRot.y * nm.z, nm.y, -vRot.y * nm.x + vRot.x * nm.z);
+    vec3 light = uSun * max(dot(nw, uSunDir), 0.0) + mix(uGround, uSky, nw.y * 0.5 + 0.5) + uAmbient;
+    // 1/π as in three.js Lambert; the 1.22 makes up for the specular sheen the card leaves out
+    // (matched by eye and by mean colour against the real trees at the 110 m hand-over).
+    gl_FragColor = vec4(albedo * light * 0.3183099 * 1.22, 1.0);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
     #include <fog_fragment>
   }
 `
 
+const MODEL_SLOTS = 16
+const shaderText = (src: string) => src.replace(/\$\{MODEL_SLOTS\}/g, String(MODEL_SLOTS)).replace(/\$\{VIEWS - 1\}/g, String(VIEWS - 1)).replace(/\$\{VIEWS\}/g, String(VIEWS)).replace(/\$\{FRAME\}/g, String(FRAME))
+
 function FarCards({ trees, atlas, center, season }: { trees: PlacedTree[]; atlas: Atlas; center: THREE.Vector3; season: Season }) {
   const { geometry, material } = useMemo(() => {
     const geo = new THREE.InstancedBufferGeometry()
-    geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-0.5, 0, 0, 0.5, 0, 0, 0.5, 1, 0, -0.5, 1, 0]), 3))
+    geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3))
     geo.setIndex([0, 1, 2, 0, 2, 3])
     const n = trees.length
-    const pos = new Float32Array(n * 3), size = new Float32Array(n * 3), tint = new Float32Array(n * 3), cell = new Float32Array(n)
+    const pos = new Float32Array(n * 3), scale = new Float32Array(n * 2), tint = new Float32Array(n * 3), cell = new Float32Array(n), rot = new Float32Array(n)
     trees.forEach((t, i) => {
       const v = inSeason(t, season)
-      const f = atlas.frames[v.model]
       pos.set([t.spot.x, t.spot.y, t.spot.z], i * 3)
-      size.set([f.w * v.scale * v.spread, f.h * v.scale, f.y0 * v.scale], i * 3)
+      scale.set([v.scale * v.spread, v.scale], i * 2)
       tint.set([v.tint.r, v.tint.g, v.tint.b], i * 3)
       cell[i] = v.model
+      rot[i] = t.rot
     })
     geo.setAttribute('iPos', new THREE.InstancedBufferAttribute(pos, 3))
-    geo.setAttribute('iSize', new THREE.InstancedBufferAttribute(size, 3))
+    geo.setAttribute('iScale', new THREE.InstancedBufferAttribute(scale, 2))
     geo.setAttribute('iTint', new THREE.InstancedBufferAttribute(tint, 3))
     geo.setAttribute('iCell', new THREE.InstancedBufferAttribute(cell, 1))
+    geo.setAttribute('iRot', new THREE.InstancedBufferAttribute(rot, 1))
     geo.instanceCount = n
+    const frames = Array.from({ length: MODEL_SLOTS }, (_, i) => new THREE.Vector2(atlas.frames[i]?.cy ?? 0, atlas.frames[i]?.r ?? 1))
+    const boost = Array.from({ length: MODEL_SLOTS }, (_, i) => (TREE_KINDS.bare.has(i) ? 0 : 0.3))
     const mat = new THREE.ShaderMaterial({
-      vertexShader: cardVertex,
-      fragmentShader: cardFragment,
+      vertexShader: shaderText(cardVertex),
+      fragmentShader: shaderText(cardFragment),
       fog: true,
       uniforms: THREE.UniformsUtils.merge([
         THREE.UniformsLib.fog,
-        { uFadeBand: { value: new THREE.Vector2(...MID_BAND) }, uGrid: { value: new THREE.Vector2(ATLAS_COLS, atlas.rows) }, uAtlas: { value: null }, uLight: { value: new THREE.Color(1, 1, 1) } },
+        {
+          uFadeBand: { value: new THREE.Vector2(...MID_BAND) },
+          uGrid: { value: new THREE.Vector2(ATLAS_COLS, atlas.rows) },
+          uAtlas: { value: null },
+          uNormals: { value: null },
+          uFrames: { value: frames },
+          uBoost: { value: boost },
+          uSunDir: { value: new THREE.Vector3(0, 1, 0) },
+          uSun: { value: new THREE.Color() },
+          uSky: { value: new THREE.Color() },
+          uGround: { value: new THREE.Color() },
+          uAmbient: { value: new THREE.Color() },
+        },
       ]),
     })
-    mat.uniforms.uAtlas.value = atlas.texture
+    mat.uniforms.uAtlas.value = atlas.color
+    mat.uniforms.uNormals.value = atlas.normal
+    mat.uniforms.uFrames.value = frames
+    mat.uniforms.uBoost.value = boost
     return { geometry: geo, material: mat }
   }, [trees, atlas, center, season])
-  // The cards were painted in daylight; dim and tint them with the time of day.
+  // The same sun, sky and ambient light the scene has (Atmosphere.tsx: clock and weather).
   useFrame(() => {
     const L = sky()
-    const k = (L.sunIntensity / 2.4) * 0.6 + (L.hemiIntensity / 0.9) * 0.4
-    ;(material.uniforms.uLight.value as THREE.Color).setRGB(1, 1, 1).lerp(L.sunColor, 0.5).multiplyScalar(k)
+    const u = material.uniforms
+    u.uSunDir.value.copy(L.dir)
+    u.uSun.value.copy(L.sunColor).multiplyScalar(L.sunIntensity)
+    u.uSky.value.copy(L.skyColor).multiplyScalar(L.hemiIntensity)
+    u.uGround.value.copy(L.groundColor).multiplyScalar(L.hemiIntensity)
+    u.uAmbient.value.setScalar(0.15 * (1 - L.night * 0.5))
   })
   useEffect(() => () => { geometry.dispose(); material.dispose() }, [geometry, material])
   return <mesh geometry={geometry} material={material} frustumCulled={false} />
@@ -365,10 +598,9 @@ export function Forest({ hm }: { hm: Heightmap }) {
   useMemo(() => {
     for (const m of models) for (const p of [...m.near, ...m.mid]) patchSeeThrough(p.material)
   }, [models])
-  const trees = useMemo(() => placeTrees(treeSpots(hm)), [hm])
+  const trees = useMemo(() => densify(placeTrees(treeSpots(hm)), STRESS.trees), [hm])
   const season = useTime((s) => s.season)
-  const atlas = useMemo(() => bakeAtlas(gl, models), [gl, models])
-  useEffect(() => () => atlas.texture.dispose(), [atlas])
+  const atlas = useAtlas(gl, models)
   const center = useMemo(() => new THREE.Vector3(1e9, 0, 1e9), [])
 
   const { grid, near, mid } = useMemo(() => {

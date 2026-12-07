@@ -24,7 +24,7 @@ import { rangeSpots, BOARD_BALE_BACK } from '../games/range/spots'
 import { CRITTER, LAYOUT } from '../games/range/rules'
 import { eggColliderBoxes } from '../games/eggs/shelf'
 import { creekFeatures } from '../world/creekFeatures'
-import { powerPoles, POLE, GRAVEL_PILE, gravelPileBase, CLUTTER, HAY_RING, STOCK_TANK, STOCK_TRAILER, WRAPPED_BALE } from '../world/farmDetails'
+import { powerPoles, POLE, CLUTTER, HAY_RING, STOCK_TANK, STOCK_TRAILER, WRAPPED_BALE } from '../world/farmDetails'
 
 type Rapier = typeof RAPIER
 
@@ -68,6 +68,14 @@ export interface StaticWorld {
  */
 export const STREAM = { cell: 64, radius: 160, cellsPerFrame: 2 }
 
+/**
+ * What you'd hear stepping on a collider, by its handle: building floors, porches and decks
+ * are wood, creek stepping stones are stone, bales are hay. The terrain and anything not
+ * listed fall back to the ground's own surface (src/audio/steps.ts).
+ */
+export const colliderSurface = new Map<number, 'wood' | 'stone' | 'hay'>()
+const SURFACE_OF: Record<string, 'wood' | 'stone' | 'hay'> = { building: 'wood', eggs: 'wood', stone: 'stone', bale: 'hay', range: 'hay' }
+
 export function buildStaticColliders(R: Rapier, world: RAPIER.World, hm: Heightmap, opts: { stream?: boolean } = {}): StaticWorld {
   const body = world.createRigidBody(R.RigidBodyDesc.fixed())
   const counts: Record<string, number> = {}
@@ -76,7 +84,8 @@ export function buildStaticColliders(R: Rapier, world: RAPIER.World, hm: Heightm
   // that cost ~9 ms a physics step, most of the frame (tools/perf.mjs, 2026-12-06).
   const g = groups(GROUP_WORLD, 0xffff & ~GROUP_WORLD)
   const add = (kind: string, desc: RAPIER.ColliderDesc) => {
-    world.createCollider(desc.setCollisionGroups(g).setFriction(0.8), body)
+    const col = world.createCollider(desc.setCollisionGroups(g).setFriction(0.8), body)
+    if (SURFACE_OF[kind]) colliderSurface.set(col.handle, SURFACE_OF[kind])
     counts[kind] = (counts[kind] ?? 0) + 1
   }
   // Trees and rocks: straight in, or into grid cells that streamAround fills and empties.
@@ -212,14 +221,9 @@ export function buildStaticColliders(R: Rapier, world: RAPIER.World, hm: Heightm
   // The entrance arch's two pipe posts.
   for (const [x, z] of entrancePosts()) add('prop', R.ColliderDesc.cylinder(3, 0.2).setTranslation(x, sampleHeight(hm, x, z) + 3, z))
 
-  // Power poles along the drive and the white gravel pile by the shop.
+  // Power poles along the drive.
   for (const p of powerPoles(hm)) {
     add('prop', R.ColliderDesc.cylinder(POLE.height / 2, 0.16).setTranslation(p.x, p.y + POLE.height / 2, p.z))
-  }
-  {
-    const [gx, gz] = GRAVEL_PILE.at
-    const gy = gravelPileBase(hm)
-    add('prop', R.ColliderDesc.cone(GRAVEL_PILE.height / 2, GRAVEL_PILE.radius).setTranslation(gx, gy + GRAVEL_PILE.height / 2, gz))
   }
 
   // Farm clutter placed from the aerial: ring feeders, the stock tank, the trailer, wrapped bales.

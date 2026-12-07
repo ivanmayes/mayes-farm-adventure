@@ -16,6 +16,7 @@ import { bluffRocks } from '../src/scene/Bluffs.tsx'
 import { VehicleSim, NO_CONTROLS, type DriveControls } from '../src/vehicles/sim.ts'
 import { SPECS, PARKED, type VehicleKind } from '../src/vehicles/specs.ts'
 import { layout } from '../src/world/layout.ts'
+import { COURSES, startPose } from '../src/games/race/courses.ts'
 
 await R.init()
 const meta = JSON.parse(readFileSync('public/terrain/meta.json', 'utf8'))
@@ -61,6 +62,25 @@ for (const v of Object.values(sims)) {
   check(d > 18 && v!.speed > 6, `${v!.spec.kind} has a clear run from where it's parked`)
   const park = PARKED.find((p) => p.kind === v!.spec.kind)!
   v!.place(park.x, park.z, park.heading) // back, so the next one has a clear run too
+}
+
+// Race starts: every ride lines up on the start point facing the first leg; nothing built may be there
+// (the Farm Tour started inside the new lodge's corner once).
+console.log('\n== race starts clear ==')
+for (const c of COURSES) {
+  const s0 = startPose(c)
+  const hits: string[] = []
+  for (const kind of ['atv', 'utv', 'pickup', 'truck', 'flatbed', 'tractor'] as VehicleKind[]) {
+    const b = SPECS[kind].boxes
+    const hx = Math.max(...b.map(([cx, , , x]) => Math.abs(cx) + x)), hz = Math.max(...b.map(([, , cz, , , z]) => Math.abs(cz) + z))
+    const gy = sampleHeight(hm, s0.x, s0.z)
+    const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), s0.heading + Math.PI)
+    const hit = world.intersectionWithShape({ x: s0.x, y: gy + 1.4, z: s0.z }, q, new R.Cuboid(hx, 1, hz), undefined, undefined, undefined, undefined,
+      (col) => col.shapeType() !== R.ShapeType.HeightField && !col.parent()?.isDynamic())
+    if (hit) { const t = hit.translation(); hits.push(`${kind} hits something at ${t.x.toFixed(1)},${t.z.toFixed(1)}`) }
+  }
+  console.log(`  ${c.id} start ${s0.x},${s0.z}`, hits.join('; ') || 'clear')
+  check(!hits.length, `${c.name} start is clear for every ride`)
 }
 
 const summary = () => {

@@ -4,16 +4,16 @@
  * on gravel / dirt / grass / mud, water washing past, wind, the starter, the
  * horn and landing thumps. Web Audio, no sound files; shares the M mute setting
  * and is silent in ?test mode, like src/audio/sfx.ts.
+ * Plays on the mixer's engines bus (the Engines slider).
  *
  *   vehicleAudio.frame(state)   every frame while you're in a vehicle (null when you're not)
  *   vehicleAudio.thump(k)       a landing / bottoming-out, 0..1
  *   vehicleAudio.start(voice)   the starter when you get in
  */
-import { TEST_MODE } from '../debug/testHooks'
+import { audioCtx, bus, isMuted } from '../audio/mixer'
 import type { EngineVoice } from './drivetrain'
 import type { Surface } from './sim'
 
-const MUTE_KEY = 'farm-adventure:muted'
 
 export interface VehicleSound {
   voice: EngineVoice
@@ -39,30 +39,10 @@ export interface VehicleSound {
 export const vehicleAudioState = { engine: false, rpm: 0, horn: false, thumps: 0, starts: 0, crashes: 0 }
 let duckUntil = 0
 
-let ctx: AudioContext | null = null
 let rig: ReturnType<typeof build> | null = null
-let mutedCheck = 0
-let muted = false
 
-function isMuted() {
-  const now = performance.now()
-  if (now - mutedCheck > 500) {
-    mutedCheck = now
-    muted = typeof localStorage !== 'undefined' && localStorage.getItem(MUTE_KEY) === '1'
-  }
-  return muted
-}
-
-function context(): AudioContext | null {
-  if (TEST_MODE || typeof AudioContext === 'undefined') return null
-  try {
-    ctx ??= new AudioContext()
-  } catch {
-    return null
-  }
-  if (ctx.state === 'suspended') void ctx.resume()
-  return ctx
-}
+/** The shared context (mixer.ts); null in ?test mode. Vehicles play on the engines bus. */
+const context = (): AudioContext | null => audioCtx()
 
 function noise(c: AudioContext, seconds: number) {
   const b = c.createBuffer(1, c.sampleRate * seconds, c.sampleRate)
@@ -83,7 +63,7 @@ function softClip(amount: number) {
 function build(c: AudioContext) {
   const master = c.createGain()
   master.gain.value = 0
-  master.connect(c.destination)
+  master.connect(bus('engines'))
   const buf = noise(c, 2)
   const loop = () => { const s = c.createBufferSource(); s.buffer = buf; s.loop = true; s.start(0, Math.random() * 2); return s }
 
@@ -133,7 +113,12 @@ function build(c: AudioContext) {
   const crunch = band('bandpass', 1800, 0.8) // gravel popping under the tyres
   const scrub = band('bandpass', 1100, 2.5)
   const wash = band('bandpass', 650, 0.7)
-  const wind = band('highpass', 900, 0.5)
+  // Wind: a soft band of noise that breathes in slow gusts (Ivan 2026-12-07: the old bright
+  // high-passed hiss sounded like static and drowned the engine in races).
+  const wind = band('bandpass', 420, 0.8)
+  const gust = c.createOscillator(); gust.frequency.value = 0.23
+  const gustG = c.createGain(); gustG.gain.value = 140
+  gust.connect(gustG).connect(wind.f.frequency); gust.start()
   // Gravel crunch is grainy: chop it with a fast random-ish LFO.
   const grain = c.createOscillator(); grain.type = 'square'; grain.frequency.value = 23
   const grainG = c.createGain(); grainG.gain.value = 0.4
@@ -172,7 +157,7 @@ export const vehicleAudio = {
     vehicleAudioState.rpm = s ? Math.round(s.rpm) : 0
     vehicleAudioState.horn = !!s?.horn
     if (!s || isMuted()) {
-      if (rig && ctx) set(rig.master.gain, 0, ctx.currentTime, 0.15)
+      if (rig) set(rig.master.gain, 0, rig.master.context.currentTime, 0.15)
       return
     }
     const c = context()
@@ -202,9 +187,10 @@ export const vehicleAudio = {
     const grounded = s.wheelsOnGround > 0 ? 1 : 0
     const sr = SURFACE_ROLL[s.surface] ?? SURFACE_ROLL.grass
     const k = Math.min(1, sp / 15)
-    set(r.roll.g.gain, grounded * sr.roll * 0.18 * k, t, 0.08)
-    set(r.roll.f.frequency, sr.f + sp * 25, t, 0.1)
-    set(r.crunch.g.gain, grounded * sr.crunch * 0.12 * Math.min(1, sp / 6), t, 0.08)
+    // Tyre rumble stays low and dark at speed so the engine leads (it used to open up into a hiss).
+    set(r.roll.g.gain, grounded * sr.roll * 0.1 * k, t, 0.08)
+    set(r.roll.f.frequency, Math.min(sr.f * 0.6 + sp * 10, 650), t, 0.1)
+    set(r.crunch.g.gain, grounded * sr.crunch * 0.055 * Math.min(1, sp / 6), t, 0.08)
     // Scrubbing: sliding sideways or spinning the wheels (hard ground squeals a bit, mud squelches low).
     const slide = Math.min(1, Math.max(0, Math.abs(s.sideSlip) - 1) / 5 + Math.max(0, s.wheelSlip - 1.5) / 8)
     set(r.scrub.g.gain, grounded * slide * (s.surface === 'mud' ? 0.12 : 0.09), t, 0.04)
@@ -212,7 +198,8 @@ export const vehicleAudio = {
     // Water: a wash that grows with speed and depth.
     const wet = Math.min(1, s.waterDepth / 0.4)
     set(r.wash.g.gain, wet * (0.05 + 0.25 * Math.min(1, sp / 6)), t, 0.08)
-    set(r.wind.g.gain, 0.05 * Math.min(1, (sp / 25) ** 2), t, 0.2)
+    set(r.wind.g.gain, 0.022 * Math.min(1, (sp / 25) ** 2), t, 0.3)
+    set(r.wind.f.frequency, 320 + 18 * Math.min(sp, 30), t, 0.4)
 
     // Horn: each vehicle has its own note.
     const hz = v.pulses <= 1.5 ? (v.diesel > 0.5 ? 300 : 420) : v.diesel > 0.5 ? 260 : 330
@@ -232,7 +219,7 @@ export const vehicleAudio = {
     g.gain.setValueAtTime(0.0001, t)
     g.gain.exponentialRampToValueAtTime(0.25 + 0.45 * k, t + 0.008)
     g.gain.exponentialRampToValueAtTime(0.0001, t + 0.35)
-    g.connect(c.destination)
+    g.connect(bus('engines'))
     const o = c.createOscillator()
     o.type = 'sine'
     o.frequency.setValueAtTime(95, t)
@@ -245,7 +232,7 @@ export const vehicleAudio = {
     const ng = c.createGain()
     ng.gain.setValueAtTime(0.06 * k, t)
     ng.gain.exponentialRampToValueAtTime(0.0001, t + 0.25)
-    n.connect(f).connect(ng).connect(c.destination)
+    n.connect(f).connect(ng).connect(bus('engines'))
     n.start(t)
   },
 
@@ -270,7 +257,7 @@ export const vehicleAudio = {
     g.gain.setValueAtTime(0.0001, t)
     g.gain.exponentialRampToValueAtTime(0.35 + 0.35 * k, t + 0.006)
     g.gain.exponentialRampToValueAtTime(0.0001, t + 0.45)
-    n.connect(f).connect(g).connect(c.destination)
+    n.connect(f).connect(g).connect(bus('engines'))
     n.start(t)
     // Metal: a couple of clangy partials.
     for (const hz of [310, 520 + 200 * k]) {
@@ -279,7 +266,7 @@ export const vehicleAudio = {
       og.gain.setValueAtTime(0.0001, t)
       og.gain.exponentialRampToValueAtTime(0.05 * (0.5 + k), t + 0.005)
       og.gain.exponentialRampToValueAtTime(0.0001, t + 0.3)
-      o.connect(og).connect(c.destination); o.start(t); o.stop(t + 0.32)
+      o.connect(og).connect(bus('engines')); o.start(t); o.stop(t + 0.32)
     }
   },
 
@@ -297,7 +284,7 @@ export const vehicleAudio = {
     g.gain.setValueAtTime(0.08, t + len - 0.1)
     g.gain.exponentialRampToValueAtTime(0.0001, t + len)
     const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 1400
-    f.connect(g).connect(c.destination)
+    f.connect(g).connect(bus('engines'))
     const o = c.createOscillator(); o.type = 'sawtooth'; o.frequency.value = 210
     // The starter labours against each compression stroke.
     const wob = c.createOscillator(); wob.frequency.value = voice.diesel > 0.5 ? 7 : 9

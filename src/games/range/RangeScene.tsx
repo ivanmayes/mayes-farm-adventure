@@ -85,7 +85,13 @@ function signTexture(lines: string[]) {
   ctx.strokeStyle = '#f4efe2'; ctx.lineWidth = 10; ctx.strokeRect(14, 14, 484, 228)
   ctx.fillStyle = '#f4efe2'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
   lines.forEach((t, i) => {
-    ctx.font = `900 ${i === 0 ? 64 : 46}px Nunito, sans-serif`
+    // Shrink a line until it fits inside the painted border, so no letters get cut off.
+    let size = i === 0 ? 64 : 46
+    ctx.font = `900 ${size}px Nunito, sans-serif`
+    while (size > 20 && ctx.measureText(t).width > 440) {
+      size -= 2
+      ctx.font = `900 ${size}px Nunito, sans-serif`
+    }
     ctx.fillText(t, 256, lines.length === 1 ? 128 : 84 + i * 92)
   })
   const tex = new THREE.CanvasTexture(c)

@@ -281,17 +281,25 @@ export function Vehicles({ hm }: { hm: Heightmap }) {
 const tmpQ = new THREE.Quaternion()
 const Y = new THREE.Vector3(0, 1, 0)
 
+function setIfMoved(p: THREE.Vector3, x: number, y: number, z: number) {
+  if (Math.abs(p.x - x) + Math.abs(p.y - y) + Math.abs(p.z - z) > 1e-3) p.set(x, y, z)
+}
+
 function placeModel(v: VehicleSim, m: VehicleModel) {
   const t = v.body.translation(), r = v.body.rotation()
-  m.root.position.set(t.x, t.y, t.z)
-  m.root.quaternion.set(r.x, r.y, r.z, r.w)
+  // Only write real changes: a parked car's physics jiggles by tiny amounts every frame, which
+  // would keep it out of the shadow cache and the static merge (src/render).
+  setIfMoved(m.root.position, t.x, t.y, t.z)
+  if (Math.abs(m.root.quaternion.x - r.x) + Math.abs(m.root.quaternion.y - r.y) + Math.abs(m.root.quaternion.z - r.z) + Math.abs(m.root.quaternion.w - r.w) > 1e-4) m.root.quaternion.set(r.x, r.y, r.z, r.w)
   const c = v.controller
   for (let i = 0; i < m.wheels.length; i++) {
     const w = v.spec.wheels[i]
     const len = c.wheelSuspensionLength(i) ?? v.spec.suspension.rest
     const g = m.wheels[i]
-    g.position.set(w.x, w.y - len, w.z)
-    g.quaternion.copy(tmpQ.setFromAxisAngle(Y, c.wheelSteering(i) ?? 0))
-    g.children[0].rotation.x = c.wheelRotation(i) ?? 0
+    setIfMoved(g.position, w.x, w.y - len, w.z)
+    tmpQ.setFromAxisAngle(Y, c.wheelSteering(i) ?? 0)
+    if (Math.abs(g.quaternion.y - tmpQ.y) + Math.abs(g.quaternion.w - tmpQ.w) > 1e-4) g.quaternion.copy(tmpQ)
+    const spin = c.wheelRotation(i) ?? 0
+    if (Math.abs(g.children[0].rotation.x - spin) > 1e-3) g.children[0].rotation.x = spin
   }
 }

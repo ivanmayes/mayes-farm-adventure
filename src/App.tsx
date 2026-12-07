@@ -23,6 +23,7 @@ import { WoodsFloor } from './scene/WoodsFloor'
 import { FallingLeaves } from './scene/FallingLeaves'
 import { AmbientParticles } from './scene/AmbientParticles'
 import { Ambience } from './audio/Ambience'
+import { Soundtrack } from './audio/Soundtrack'
 import { Bluffs, bluffRocks } from './scene/Bluffs'
 import { BluffLedges } from './scene/BluffLedges'
 import { Buildings } from './scene/Buildings'
@@ -54,6 +55,10 @@ import { Hud, hudReadout } from './ui/Hud'
 import { NavProbe } from './ui/hud/nav'
 import { TestHooks, TEST_MODE, PERF_MODE, OFF } from './debug/testHooks'
 import { PerfOverlay } from './debug/PerfOverlay'
+import { ShadowCache, DynamicShadows } from './render/ShadowCache'
+import { StaticBatch } from './render/StaticBatch'
+import { PerfHooks, PERF_MODE as PERF_GPU } from './debug/perfHooks'
+import { STRESS } from './debug/stress'
 import { installColorGrade } from './scene/colorGrade'
 
 installColorGrade()
@@ -94,46 +99,84 @@ function World({ hm }: { hm: Heightmap }) {
       <Bluffs hm={hm} />
       <BluffLedges />
       <Water hm={hm} />
-      <Fences hm={hm} />
-      <CreekDetails hm={hm} />
-      <Fields hm={hm} />
+      <StaticBatch>
+        <Fences hm={hm} />
+      </StaticBatch>
+      <StaticBatch>
+        <CreekDetails hm={hm} />
+      </StaticBatch>
+      <StaticBatch>
+        <Fields hm={hm} />
+      </StaticBatch>
       {!OFF.has('grass') && <Grass hm={hm} />}
       <Forest hm={hm} />
       <Understory hm={hm} />
-      <WoodsFloor hm={hm} />
-      <FallingLeaves hm={hm} />
+      <StaticBatch>
+        <WoodsFloor hm={hm} />
+      </StaticBatch>
       <AmbientParticles hm={hm} />
       <Ambience hm={hm} />
-      {!OFF.has('animals') && <Animals hm={hm} />}
-      {!OFF.has('wildlife') && <Wildlife hm={hm} />}
-      <Props hm={hm} />
-      <Entrance hm={hm} />
-      <FarmDetails hm={hm} />
+      <Soundtrack hm={hm} />
+      {/* Always moving: keep them out of the shadow cache instead of letting them flip in and out. */}
+      <DynamicShadows>
+        <FallingLeaves hm={hm} />
+        {!OFF.has('animals') && <Animals hm={hm} />}
+        {!OFF.has('wildlife') && <Wildlife hm={hm} />}
+        {!OFF.has('chickens') && <Chickens hm={hm} />}
+      </DynamicShadows>
+      <StaticBatch>
+        <Props hm={hm} />
+      </StaticBatch>
+      <StaticBatch>
+        <Entrance hm={hm} />
+      </StaticBatch>
+      <StaticBatch>
+        <FarmDetails hm={hm} />
+      </StaticBatch>
       <Mist hm={hm} />
       <Fireflies hm={hm} />
-      <Buildings hm={hm} />
-      <ChickenCoop hm={hm} />
-      {!OFF.has('chickens') && <Chickens hm={hm} />}
-      <Trampolines hm={hm} />
-      <RangeScene hm={hm} />
-      <GardenScene hm={hm} />
-      <EggScene hm={hm} />
-      <RockPond hm={hm} />
+      <StaticBatch>
+        <Buildings hm={hm} />
+      </StaticBatch>
+      <StaticBatch>
+        <ChickenCoop hm={hm} />
+      </StaticBatch>
+      <StaticBatch>
+        <Trampolines hm={hm} />
+      </StaticBatch>
+      <StaticBatch>
+        <RangeScene hm={hm} />
+      </StaticBatch>
+      <StaticBatch>
+        <GardenScene hm={hm} />
+      </StaticBatch>
+      <StaticBatch>
+        <EggScene hm={hm} />
+      </StaticBatch>
+      <StaticBatch>
+        <RockPond hm={hm} />
+      </StaticBatch>
       <InputPump />
-      <Physics gravity={[0, -9.81, 0]}>
+      <Physics gravity={[0, -9.81, 0]} paused={!STRESS.physics}>
         <Player hm={hm} />
-        <Vehicles hm={hm} />
-        <Games hm={hm} />
+        <StaticBatch>
+          <Vehicles hm={hm} />
+        </StaticBatch>
+        <StaticBatch>
+          <Games hm={hm} />
+        </StaticBatch>
         <Drone hm={hm} />
         <Swing hm={hm} />
         <MoleView hm={hm} />
       </Physics>
       <VehicleEffects hm={hm} />
+      <ShadowCache />
       <CameraRig hm={hm} />
       <Readout hm={hm} />
       <NavProbe />
       <TestHooks hm={hm} />
       <PerfOverlay />
+      <PerfHooks />
     </>
   )
 }
@@ -177,7 +220,7 @@ export default function App() {
       <Canvas
         shadows
         dpr={dpr}
-        frameloop={TEST_MODE || paused ? 'never' : 'always'}
+        frameloop={TEST_MODE || PERF_GPU || paused ? 'never' : 'always'}
         camera={{ fov: 60, near: 0.5, far: 4000 }}
         gl={{ antialias: true, toneMapping: THREE.CustomToneMapping, toneMappingExposure: 0.95 }}
       >

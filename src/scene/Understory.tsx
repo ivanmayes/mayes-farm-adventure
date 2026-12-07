@@ -12,6 +12,29 @@ import { NATURE_URL, extractModels } from './natureModels'
 import { marksAt } from '../world/groundMarks'
 import { fadeGeometry, patchDistanceFade } from './distanceFade'
 import { ringFade } from './NearInstances'
+import { PLANT_CLEAR_GLSL, plantClear, updatePlantClear } from './plantClear'
+
+/** Plants shrink near you and between you and the camera (plantClear.ts). Patched in place, chained like distanceFade. */
+const clearing = new WeakSet<THREE.Material>()
+function patchPlantClear(mat: THREE.Material) {
+  if (clearing.has(mat)) return
+  clearing.add(mat)
+  const before = mat.onBeforeCompile.bind(mat)
+  const key = mat.customProgramCacheKey.bind(mat)
+  mat.onBeforeCompile = (shader, renderer) => {
+    before(shader, renderer)
+    Object.assign(shader.uniforms, plantClear)
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', `#include <common>\n${PLANT_CLEAR_GLSL}`)
+      .replace('#include <begin_vertex>', /* glsl */ `#include <begin_vertex>
+        #ifdef USE_INSTANCING
+        vec2 plantAway;
+        float plantKeep = plantClear((modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xz, plantAway);
+        transformed *= vec3(mix(1.0, plantKeep, 0.5), plantKeep, mix(1.0, plantKeep, 0.5));
+        #endif`)
+  }
+  mat.customProgramCacheKey = () => `${key()}|plant-clear`
+}
 
 /**
  * Small plants around the camera only: ferns and bushes under the trees,
@@ -68,6 +91,7 @@ export function Understory({ hm }: { hm: Heightmap }) {
       // Grass and ferns are cheap enough at full detail; the bush uses its lighter copy.
       const parts = k.model.startsWith('Bush') ? m.mid : m.near
       return parts.map((p) => {
+        patchPlantClear(p.material)
         patchDistanceFade(p.material)
         const mesh = new THREE.InstancedMesh(fadeGeometry(p.geometry, CAP, { far: ringFade(RADIUS) }), p.material, CAP)
         mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
@@ -122,7 +146,8 @@ export function Understory({ hm }: { hm: Heightmap }) {
     return { kind, m: new THREE.Matrix4().copy(tmp.m) }
   }
 
-  useFrame(({ camera }) => {
+  useFrame(({ camera, clock }) => {
+    updatePlantClear(clock.elapsedTime)
     if (camera.position.distanceTo(last) < REBUILD_MOVE) return
     last.copy(camera.position)
     const counts = KINDS.map(() => 0)

@@ -1,4 +1,5 @@
 import { useEffect, useMemo } from 'react'
+import { PLANT_CLEAR_GLSL, plantClear, updatePlantClear } from './plantClear'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { bareTracks } from '../games/race/courses'
@@ -22,6 +23,9 @@ import { registerGameState } from '../debug/testHooks'
  * world cell for jitter, size and turn, and sways the tips in the wind. Spots
  * with no grass (woods, rock, roads, water, yards) collapse to nothing.
  *
+ * Mid layer: the same, coarser and sparser, from where the near ring fades out to about 90 m,
+ * so open pasture reads as grass well past the near ring.
+ *
  * Hay layer: taller seed-headed tufts placed once over the hay fields, drawn
  * out to HAY_FAR so the fields read as standing hay from across the valley.
  *
@@ -32,6 +36,10 @@ import { registerGameState } from '../debug/testHooks'
 const NEAR_CELL = 0.42
 const NEAR_N = 168 // tufts per side: radius ≈ NEAR_N * NEAR_CELL / 2 ≈ 35 m
 const NEAR_R = (NEAR_N * NEAR_CELL) / 2
+/** Mid ring: coarser, sparser tufts from where the near ring fades out to about 90 m. */
+const MID_CELL = 1.1
+const MID_N = 170
+const MID_R = (MID_N * MID_CELL) / 2
 const HAY_SPACING = 0.85
 const HAY_FAR = 260
 const HAY_CHUNK = 40
@@ -39,7 +47,7 @@ const HAY_CHUNK = 40
 const MAX_VIEW_HEIGHT = 90
 
 /** A tuft of `blades` tapered blades, each `segs` segments tall, in a unit box (y 0..1). */
-function tuftGeometry(blades: number, segs: number, spread: number, seed: number, head = false) {
+function tuftGeometry(blades: number, segs: number, spread: number, seed: number, head = false, wide = 1) {
   const rand = mulberry32(seed)
   const pos: number[] = [], shade: number[] = [], idx: number[] = []
   for (let b = 0; b < blades; b++) {
@@ -51,7 +59,7 @@ function tuftGeometry(blades: number, segs: number, spread: number, seed: number
     const lean = 0.15 + rand() * 0.35
     const lx = Math.cos(a) * lean, lz = Math.sin(a) * lean
     const h = 0.7 + rand() * 0.3
-    const w = 0.035 + rand() * 0.02
+    const w = (0.035 + rand() * 0.02) * wide
     const base = pos.length / 3
     for (let s = 0; s <= segs; s++) {
       const t = s / segs
@@ -270,9 +278,9 @@ function grassMaterial(placement: string, uniforms: Record<string, THREE.IUnifor
   // Both layers share this onBeforeCompile source, so key the program on the placement code too.
   mat.customProgramCacheKey = () => `grass:${placement}`
   mat.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, uniforms, WIND_UNIFORMS, { uSnowCover: WEATHER_UNIFORMS.uSnowCover, uWet: WEATHER_UNIFORMS.uWet })
+    Object.assign(shader.uniforms, uniforms, WIND_UNIFORMS, plantClear, { uSnowCover: WEATHER_UNIFORMS.uSnowCover, uWet: WEATHER_UNIFORMS.uWet })
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', `#include <common>\n${SHARED_GLSL}\n${WIND_GLSL}\nattribute vec2 aCell;`)
+      .replace('#include <common>', `#include <common>\n${SHARED_GLSL}\n${WIND_GLSL}\n${PLANT_CLEAR_GLSL}\nattribute vec2 aCell;`)
       .replace(
         '#include <begin_vertex>',
         /* glsl */ `
@@ -288,8 +296,12 @@ function grassMaterial(placement: string, uniforms: Record<string, THREE.IUnifor
         float gust = windGust(wxz);
         float flutter = sin(uTime * 3.1 + wxz.x * 1.7 + wxz.y * 1.3);
         float bend = aShade * aShade * (0.12 + 0.22 * uWindStrength + 0.42 * gust + 0.06 * flutter);
+        // Pushed aside and flattened round you and on the camera's line (scene/plantClear.ts).
+        vec2 away;
+        float clearKeep = plantClear(wxz, away);
         vec3 transformed = vec3(wxz.x + p.x * size + bend * 0.62 * size * uWindDir.x, 0.0, wxz.y + p.z * size + bend * 0.62 * size * uWindDir.y);
-        transformed.y = gSample(uHeight, wxz).x - 0.04 + p.y * size * (1.0 - 0.25 * bend);
+        transformed.y = gSample(uHeight, wxz).x - 0.04 + p.y * size * (1.0 - 0.25 * bend) * clearKeep;
+        transformed.xz += away * aShade * size * 0.6;
         // Terrain colour (bytes hold sqrt of linear), tips lighter and a bit drier; hay goes straw-gold.
         vec3 g = gnd.rgb * gnd.rgb * uSeason;
         vec3 straw = vec3(0.42, 0.33, 0.12);
@@ -333,6 +345,23 @@ const NEAR_PLACEMENT = /* glsl */ `
   vec2 toward = wxz - cameraPosition.xz;
   if (d > 6.0 && dot(toward, uForward) < -0.35 * d) keep = 0.0;
   float tall = mix(0.38 + 0.26 * gHash(cell + 5.7), 0.0, hay);
+  size = tall * keep * fade * (0.35 + 0.65 * here.a);
+  turn = gHash(cell + 9.2) * 6.2832;
+`
+
+const MID_PLACEMENT = /* glsl */ `
+  vec2 cell = uOrigin + aCell;
+  vec2 jit = vec2(gHash(cell + 41.0), gHash(cell + 58.3));
+  wxz = (cell + jit) * ${MID_CELL.toFixed(3)};
+  vec4 here = gSample(uGround, wxz);
+  hay = gSample(uHeight, wxz).y;
+  float d = distance(wxz, cameraPosition.xz);
+  float keep = step(gHash(cell + 3.1), here.a * 1.2);
+  // Grows in where the near ring fades out, and fades away toward its own edge.
+  float fade = smoothstep(${(NEAR_R * 0.5).toFixed(1)}, ${(NEAR_R * 0.95).toFixed(1)}, d) * (1.0 - smoothstep(${(MID_R * 0.6).toFixed(1)}, ${(MID_R * 0.97).toFixed(1)}, d));
+  vec2 toward = wxz - cameraPosition.xz;
+  if (dot(toward, uForward) < -0.35 * d) keep = 0.0;
+  float tall = mix(0.5 + 0.3 * gHash(cell + 5.7), 0.0, hay);
   size = tall * keep * fade * (0.35 + 0.65 * here.a);
   turn = gHash(cell + 9.2) * 6.2832;
 `
@@ -398,6 +427,34 @@ export function Grass({ hm }: { hm: Heightmap }) {
     return mesh
   }, [uniforms])
 
+  // Mid ring: same shader with its own grid origin; cells inside the near ring are left out.
+  const midOrigin = useMemo(() => ({ value: new THREE.Vector2() }), [])
+  const mid = useMemo(() => {
+    // Far blades are drawn wide: a 4 cm blade is under a pixel at 60 m and would only shimmer.
+    const t = tuftGeometry(9, 2, 0.34, 31, false, 3.5)
+    const geo = new THREE.InstancedBufferGeometry()
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(t.pos, 3))
+    geo.setAttribute('aShade', new THREE.Float32BufferAttribute(t.shade, 1))
+    geo.setIndex(t.idx)
+    const cells = new Float32Array(MID_N * MID_N * 2)
+    const inner = (NEAR_R * 0.5) / MID_CELL - 1
+    let n = 0
+    for (let j = 0; j < MID_N; j++) for (let i = 0; i < MID_N; i++) {
+      const ox = i - MID_N / 2, oz = j - MID_N / 2
+      const r2 = ox * ox + oz * oz
+      if (r2 > (MID_N / 2) ** 2 || r2 < inner * inner) continue
+      cells[n * 2] = ox
+      cells[n * 2 + 1] = oz
+      n++
+    }
+    geo.setAttribute('aCell', new THREE.InstancedBufferAttribute(cells.slice(0, n * 2), 2))
+    geo.instanceCount = n
+    const mesh = new THREE.Mesh(geo, grassMaterial(MID_PLACEMENT, { ...uniforms, uOrigin: midOrigin }))
+    mesh.frustumCulled = false
+    mesh.receiveShadow = true
+    return mesh
+  }, [uniforms, midOrigin])
+
   // Hay: tufts bucketed into HAY_CHUNK squares, each its own mesh so it is frustum-culled, and
   // shuffled so drawing only the first part of a chunk thins it evenly with distance.
   const hay = useMemo(() => {
@@ -453,9 +510,10 @@ export function Grass({ hm }: { hm: Heightmap }) {
 
   useEffect(() => () => {
     near.geometry.dispose(); (near.material as THREE.Material).dispose()
+    mid.geometry.dispose(); (mid.material as THREE.Material).dispose()
     hay.children.forEach((m) => (m as THREE.Mesh).geometry.dispose())
     ;((hay.children[0] as THREE.Mesh | undefined)?.material as THREE.Material | undefined)?.dispose()
-  }, [near, hay])
+  }, [near, mid, hay])
 
   useEffect(
     () => registerGameState('grass', () => ({ nearTufts: (near.geometry as THREE.InstancedBufferGeometry).instanceCount, hayChunks: hay.children.length, visible: near.visible })),
@@ -463,13 +521,16 @@ export function Grass({ hm }: { hm: Heightmap }) {
   )
 
   const fwd = useMemo(() => new THREE.Vector3(), [])
-  useFrame(({ camera }, dt) => {
+  useFrame(({ camera, clock }, dt) => {
+    updatePlantClear(clock.elapsedTime)
     uniforms.uTime.value += Math.min(dt, 0.1)
     uniforms.uOrigin.value.set(Math.floor(camera.position.x / NEAR_CELL), Math.floor(camera.position.z / NEAR_CELL))
+    midOrigin.value.set(Math.floor(camera.position.x / MID_CELL), Math.floor(camera.position.z / MID_CELL))
     camera.getWorldDirection(fwd)
     uniforms.uForward.value.set(fwd.x, fwd.z)
     const ground = groundUnder(hm, camera.position.x, camera.position.z)
     near.visible = camera.position.y - ground < MAX_VIEW_HEIGHT * 0.5
+    mid.visible = camera.position.y - ground < MAX_VIEW_HEIGHT
     hay.visible = camera.position.y - ground < MAX_VIEW_HEIGHT * 2.5
     if (hay.visible) {
       for (const m of hay.children as THREE.Mesh[]) {
@@ -484,6 +545,7 @@ export function Grass({ hm }: { hm: Heightmap }) {
   return (
     <group>
       <primitive object={near} />
+      <primitive object={mid} />
       <primitive object={hay} />
     </group>
   )

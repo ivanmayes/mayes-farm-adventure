@@ -18,6 +18,14 @@ const SHADOW_MAP = 4096
 const SHADOW_HALF = 220
 /** World metres per shadow-map texel. */
 const SHADOW_TEXEL = (SHADOW_HALF * 2) / SHADOW_MAP
+/**
+ * The shadow camera moves in steps of this many texels (about 7 m). Every move redraws the
+ * cached static shadows (render/shadowCache.ts), so it moves rarely; whole texels keep the
+ * edges from shimmering when it does.
+ */
+const SNAP_TEXELS = 64
+/** Steps along the light's own axis (m): only the depth range moves, no texel shift. */
+const DEPTH_STEP = 10
 /** The shadow light turns in steps this big (radians), so shadows don't crawl and cached shadow maps stay valid between steps. */
 const SUN_STEP = THREE.MathUtils.degToRad(0.35)
 
@@ -72,16 +80,19 @@ export function Atmosphere() {
     light.intensity = L.sunIntensity
     light.color.copy(L.sunColor)
     if (lightDir.angleTo(L.dir) > SUN_STEP) lightDir.copy(L.dir)
-    // Follow the camera smoothly, but snapped to whole shadow-map texels in the light's own
-    // view, so shadow edges hold still as you move (no shimmer, and no jump every few metres).
+    // Follow the camera in steps of whole shadow-map texels in the light's own view, so shadow
+    // edges hold still as you move and the cached static shadows stay valid between steps.
     const p = snap.p.set(camera.position.x, camera.position.y - 40, camera.position.z)
     const z = snap.z.copy(lightDir).normalize()
     const x = snap.x.crossVectors(snap.up, z)
     if (x.lengthSq() < 1e-6) x.set(1, 0, 0)
     x.normalize()
     const y = snap.y.crossVectors(z, x)
-    const u = p.dot(x), v = p.dot(y)
-    p.addScaledVector(x, Math.round(u / SHADOW_TEXEL) * SHADOW_TEXEL - u).addScaledVector(y, Math.round(v / SHADOW_TEXEL) * SHADOW_TEXEL - v)
+    const u = p.dot(x), v = p.dot(y), w = p.dot(z)
+    const step = SHADOW_TEXEL * SNAP_TEXELS
+    p.addScaledVector(x, Math.round(u / step) * step - u)
+      .addScaledVector(y, Math.round(v / step) * step - v)
+      .addScaledVector(z, Math.round(w / DEPTH_STEP) * DEPTH_STEP - w)
     target.position.copy(p)
     light.position.copy(target.position).addScaledVector(lightDir, 400)
     target.updateMatrixWorld()

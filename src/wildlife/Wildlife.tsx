@@ -16,6 +16,7 @@ import { bakeHabitat } from './habitat'
 import { Population } from './spawner'
 import { FLYOVER, TreeIndex, type Agent, type Threat, type Verb } from './brain'
 import { collectThreats } from './threats'
+import { wildlifeLive } from './live'
 import { wildlifeTrees } from './trees'
 import { PROCEDURAL_MODELS, type Species } from './species'
 import { bakePose } from './pose'
@@ -150,6 +151,11 @@ function WildlifeScene({ hm, manifest }: { hm: Heightmap; manifest: Manifest }) 
     const wet = (x: number, z: number) => waterLevelAt(x, z) > sampleHeight(hm, x, z)
     return new Population(bakeHabitat(hm), { seed: SEED, available, trees, wet, forced: forcedFromHash() })
   }, [hm, available])
+
+  useEffect(() => {
+    wildlifeLive.agents = pop.agents
+    return () => { wildlifeLive.agents = [] }
+  }, [pop])
 
   // Only the models some species actually uses.
   const used = useMemo(() => {
