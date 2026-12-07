@@ -76,8 +76,8 @@ const edge = (h: Habitat, i: number) => (woods(h, i) && h.dOpen[i] < 24) || (ope
 const b = (v: boolean) => (v ? 1 : 0)
 const ground = (h: Habitat, i: number) => dry(h, i) && flat(h, i) && h.pad[i] === 0
 
-const ALL: Season[] = ['summer', 'fall', 'winter']
-const WARM: Season[] = ['summer', 'fall']
+const ALL: Season[] = ['spring', 'summer', 'fall', 'winter']
+const WARM: Season[] = ['spring', 'summer', 'fall']
 
 export const SPECIES: Species[] = [
   {
@@ -87,7 +87,7 @@ export const SPECIES: Species[] = [
     calls: { alert: 'snort' },
   },
   {
-    id: 'elk', name: 'Elk', pattern: 'crep', seasons: ALL, rare: { summer: 0.15, fall: 0.35, winter: 0.3 }, resident: true, groups: 1, groupSize: [7, 9], spread: 40,
+    id: 'elk', name: 'Elk', pattern: 'crep', seasons: ALL, rare: { spring: 0.15, summer: 0.15, fall: 0.35, winter: 0.3 }, resident: true, groups: 1, groupSize: [7, 9], spread: 40,
     score: (h, i) => b(ground(h, i) && open(h, i) && h.dWoods[i] > 25 && h.dBld[i] > 200),
     body: 'ground', special: 'stare', notice: 55, flee: 60, walk: 1.5, run: 6, models: ['elk'], length: 2.4,
     calls: { idle: { name: 'bugle', every: 40, range: 600, seasons: ['fall'] } },
@@ -119,11 +119,11 @@ export const SPECIES: Species[] = [
   },
   {
     // Only ever seen passing over in a V (they have no ground habitat here), honking.
-    id: 'goose', name: 'Canada goose', pattern: 'day', seasons: ['fall', 'winter'], resident: false, groups: 0, groupSize: [1, 1], spread: 0,
+    id: 'goose', name: 'Canada goose', pattern: 'day', seasons: ['spring', 'fall', 'winter'], resident: false, groups: 0, groupSize: [1, 1], spread: 0,
     score: () => 0,
     body: 'bird', notice: 0, flee: 0, walk: 0, run: 17, models: ['proc-bird'], length: 0.9,
     tints: ['#5a4e44'], calls: { idle: { name: 'honk', every: 2.5, range: 400 } },
-    flyover: { seasons: ['fall', 'winter'], size: [7, 13], height: [30, 45], v: true },
+    flyover: { seasons: ['spring', 'fall', 'winter'], size: [7, 13], height: [30, 45], v: true },
   },
   {
     id: 'vulture', name: 'Turkey vulture', pattern: 'day', seasons: ALL, resident: true, groups: 1, groupSize: [4, 6], spread: 60,
@@ -138,7 +138,7 @@ export const SPECIES: Species[] = [
     tints: ['#8a5a32'], perch: [9, 14], calls: { idle: { name: 'scream', every: 45, range: 300 } },
   },
   {
-    id: 'eagle', name: 'Bald eagle', pattern: 'day', seasons: ['winter'], rare: { summer: 0, fall: 0, winter: 0.5 }, resident: true, groups: 1, groupSize: [1, 2], spread: 20,
+    id: 'eagle', name: 'Bald eagle', pattern: 'day', seasons: ['winter'], rare: { spring: 0, summer: 0, fall: 0, winter: 0.5 }, resident: true, groups: 1, groupSize: [1, 2], spread: 20,
     score: (h, i) => b(h.dPond[i] < 30 && h.dPond[i] > 0 && h.dWoods[i] < 60) + 0.4 * b(h.dCreek[i] < 20),
     body: 'bird', special: 'perch', notice: 60, flee: 80, walk: 0, run: 10, models: ['eagle', 'bird', 'proc-bird'], length: 0.9,
     tints: ['#4a3423'], perch: [10, 16],
@@ -196,7 +196,7 @@ export const SPECIES: Species[] = [
     calls: { alert: 'bark' },
   },
   {
-    id: 'bear', name: 'Black bear', pattern: 'crep', seasons: WARM, rare: { summer: 0.17, fall: 0.17, winter: 0 }, resident: true, groups: 1, groupSize: [1, 1], spread: 0,
+    id: 'bear', name: 'Black bear', pattern: 'crep', seasons: WARM, rare: { spring: 0.2, summer: 0.17, fall: 0.17, winter: 0 }, resident: true, groups: 1, groupSize: [1, 1], spread: 0,
     score: (h, i) => b(dry(h, i) && woods(h, i) && h.cover[i] > 0.7 && h.dBld[i] > 400),
     body: 'ground', notice: 45, flee: 60, walk: 1, run: 2.5, models: ['bear'], length: 1.6,
     calls: { alert: 'huff' },

@@ -311,7 +311,7 @@ export class Population {
     for (const [key, t] of this.tiles) {
       if (Math.hypot((t.tx + 0.5) * TILE - px, (t.tz + 0.5) * TILE - pz) > DESPAWN) this.tiles.delete(key)
     }
-    const bucket = Math.floor(hour * 2) + (season === 'summer' ? 0 : season === 'fall' ? 100 : 200)
+    const bucket = Math.floor(hour * 2) + (season === 'summer' ? 0 : season === 'fall' ? 100 : season === 'winter' ? 200 : 300)
     const t0 = Math.floor((px - RING_MAX) / TILE), t1 = Math.floor((px + RING_MAX) / TILE)
     const u0 = Math.floor((pz - RING_MAX) / TILE), u1 = Math.floor((pz + RING_MAX) / TILE)
     // Nearest tiles first, so a full cap leaves the far edge empty rather than one side.

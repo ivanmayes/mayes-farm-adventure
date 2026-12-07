@@ -19,7 +19,15 @@ export interface Settings {
   volume: number
   ambience: number
   effects: number
+  /** Real minutes for one whole game day (night goes by faster); 0 stops the clock. */
+  dayMinutes: number
+  /** 'auto' lets the weather change by itself; otherwise it stays as chosen. */
+  weather: WeatherMode
+  /** Seasons move on by themselves every few game days, or stay put (Y still changes them). */
+  seasonsChange: boolean
 }
+
+export type WeatherMode = 'auto' | 'clear' | 'cloudy' | 'rain' | 'storm' | 'fog' | 'snow'
 
 export const DEFAULTS: Settings = {
   hudScale: 1,
@@ -31,6 +39,9 @@ export const DEFAULTS: Settings = {
   volume: 0.8,
   ambience: 1,
   effects: 1,
+  dayMinutes: 24,
+  weather: 'auto',
+  seasonsChange: false,
 }
 
 const TEST = typeof location !== 'undefined' && new URLSearchParams(location.search).has('test')
@@ -53,6 +64,7 @@ if (!TEST && typeof localStorage !== 'undefined') {
     const out: Settings = {
       hudScale: s.hudScale, minimapNorthUp: s.minimapNorthUp, compass: s.compass, routeLine: s.routeLine,
       lookSpeed: s.lookSpeed, invertY: s.invertY, volume: s.volume, ambience: s.ambience, effects: s.effects,
+      dayMinutes: s.dayMinutes, weather: s.weather, seasonsChange: s.seasonsChange,
     }
     try { localStorage.setItem(KEY, JSON.stringify(out)) } catch { /* private mode */ }
   })

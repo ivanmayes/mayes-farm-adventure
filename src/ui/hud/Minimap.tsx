@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { useWorld } from '../../world/store'
-import { useTime } from '../../world/time'
+import { isDaytime, useTime } from '../../world/time'
+import { WEATHER_LABEL, useWeather, type WeatherKind } from '../../world/sky'
 import { PLACES, GOALS } from '../../world/places'
 import { garage } from '../../vehicles/garage'
 import { getMapArt } from './mapArt'
@@ -8,6 +9,7 @@ import { nav, trackedTarget } from './nav'
 import { hud, useHud, toggleMap } from './hudStore'
 import { drawCourse, drawGoalPin, drawNextGate, drawPlacePin, drawPlayer, fitCanvas, fmtDist, INK } from './draw'
 import { Icon } from './Icon'
+import type { IconName } from './icons'
 import { distTo } from './nav'
 import { settings } from './settings'
 import { currentRoute, drawRoute } from './route'
@@ -171,19 +173,23 @@ function fmtHour(h: number) {
   return `${h12}:${String(mm % 60).padStart(2, '0')} ${am ? 'AM' : 'PM'}`
 }
 
-/** Time of day and season, under the minimap. */
+/** Time of day, weather and season, under the minimap. */
 export function Clock() {
   const hour = useTime((s) => s.hour)
   const season = useTime((s) => s.season)
-  const day = hour > 7.1 && hour < 17.1
+  const weather = useWeather((s) => s.kind)
+  const day = isDaytime(hour, season)
+  const icon: IconName = weather === 'clear' ? (day ? 'sun' : 'moon') : WEATHER_ICON[weather]
   return (
-    <div className="clock">
-      <Icon name={day ? 'sun' : 'moon'} size={15} />
+    <div className="clock" title={`${WEATHER_LABEL[weather]} · U changes the weather`}>
+      <Icon name={icon} size={15} />
       <span>{fmtHour(hour)}</span>
-      <span className="clock-season">{season}</span>
+      <span className="clock-season">{weather === 'clear' ? season : `${WEATHER_LABEL[weather]} · ${season}`}</span>
     </div>
   )
 }
+
+const WEATHER_ICON: Record<Exclude<WeatherKind, 'clear'>, IconName> = { cloudy: 'cloud', rain: 'cloud-rain', storm: 'cloud-lightning', fog: 'cloud-fog', snow: 'snowflake' }
 
 /** The current goal, under the minimap: title, step, distance. */
 export function GoalTracker() {

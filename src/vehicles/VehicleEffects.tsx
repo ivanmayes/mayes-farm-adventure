@@ -3,7 +3,7 @@ import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import type { Heightmap } from '../terrain/heightmap'
 import { sampleHeight } from '../terrain/heightmap'
-import { lightingAt, useTime } from '../world/time'
+import { sky } from '../world/sky'
 import { registerGameState } from '../debug/testHooks'
 import { gameNow } from '../debug/clock'
 import { garage } from './garage'
@@ -218,7 +218,7 @@ export function VehicleEffects({ hm }: { hm: Heightmap }) {
     const now = gameNow() / 1000
     const persp = camera as THREE.PerspectiveCamera
     fx.mat.uniforms.scale.value = size.height / (2 * Math.tan(THREE.MathUtils.degToRad(persp.fov ?? 60) / 2))
-    const L = lightingAt(useTime.getState().hour)
+    const L = sky()
     const light = THREE.MathUtils.clamp(0.22 + 0.8 * THREE.MathUtils.smoothstep(L.elevation, -8, 18), 0.2, 1)
     fx.mat.uniforms.light.value = light
     fx.tMat.uniforms.light.value = light

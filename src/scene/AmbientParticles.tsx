@@ -4,7 +4,8 @@ import * as THREE from 'three'
 import type { Heightmap } from '../terrain/heightmap'
 import { sampleHeight } from '../terrain/heightmap'
 import { mulberry32 } from '../world/geometry'
-import { lightingAt, useTime } from '../world/time'
+import { useTime } from '../world/time'
+import { W, sky } from '../world/sky'
 import { WIND_GLSL, WIND_UNIFORMS } from '../world/wind'
 import { coverGrid } from './WoodsFloor'
 
@@ -116,19 +117,19 @@ export function AmbientParticles({ hm }: { hm: Heightmap }) {
   )
   const woods = useRef(0)
   useFrame(({ camera }, dt) => {
-    const { hour, season } = useTime.getState()
-    const L = lightingAt(hour)
+    const { season } = useTime.getState()
+    const L = sky()
     const ground = sampleHeight(hm, camera.position.x, camera.position.z)
     const high = camera.position.y - ground > 40
     // Ease the woods / open mix as you walk in and out of the trees.
     const inWoods = cover(camera.position.x, camera.position.z) >= 2 ? 1 : 0
     woods.current += (inWoods - woods.current) * Math.min(1, dt * 0.8)
     const day = 1 - L.night
-    const pollenSeason = season === 'summer' ? 1 : season === 'fall' ? 0.45 : 0
-    const flySeason = season === 'summer' ? 1 : 0
+    const pollenSeason = season === 'summer' ? 1 : season === 'spring' ? 1.2 : season === 'fall' ? 0.45 : 0
+    const flySeason = season === 'summer' ? 1 : season === 'spring' ? 0.6 : 0
     for (const [l, opacity] of [
-      [layers.pollen, high ? 0 : day * pollenSeason * (0.75 - woods.current * 0.35)],
-      [layers.flies, high ? 0 : flySeason * Math.max(0, Math.min(1, (L.night - 0.25) * 2.5)) * (1 - woods.current * 0.4)],
+      [layers.pollen, high ? 0 : day * pollenSeason * (1 - W.rain) * (1 - W.snow) * (0.75 - woods.current * 0.35)],
+      [layers.flies, high ? 0 : (1 - W.rain) * flySeason * Math.max(0, Math.min(1, (L.night - 0.25) * 2.5)) * (1 - woods.current * 0.4)],
     ] as const) {
       const u = (l.material as THREE.ShaderMaterial).uniforms
       u.uCam.value.copy(camera.position)

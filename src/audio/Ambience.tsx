@@ -6,6 +6,7 @@ import * as THREE from 'three'
 import { getWater } from '../world/water'
 import { creekFeatures } from '../world/creekFeatures'
 import { lightingAt, useTime } from '../world/time'
+import { W, onThunder } from '../world/sky'
 import { TEST_MODE } from '../debug/testHooks'
 import { coverGrid } from '../scene/WoodsFloor'
 
@@ -14,7 +15,8 @@ import { coverGrid } from '../scene/WoodsFloor'
  *   creek   filtered noise that swells as you get near running water
  *   birds   short synthesized songs by day, more of them in the woods
  *   insects a cricket chorus on summer and fall nights
- *   wind    a low, slowly gusting rush
+ *   wind    a low, slowly gusting rush (louder in a storm)
+ *   rain    a soft hiss and patter that follows the weather (world/sky.ts); thunder after lightning
  * Built while the farm loads; plays from the first click or key press (browsers require a gesture).
  * M mutes and unmutes (remembered between visits).
  */
@@ -48,13 +50,34 @@ class Soundscape {
   /** White water at a riffle or ford: a brighter splashing rush, panned towards it. */
   riffle = this.ctx.createGain()
   rifflePan = this.ctx.createStereoPanner()
+  rain = this.ctx.createGain()
+  private noise: AudioBuffer
   private nextBird = 0
   birdRate = 0
 
   constructor() {
     const { ctx } = this
     this.master.connect(ctx.destination)
-    for (const g of [this.creek, this.wind, this.insects, this.birds]) { g.gain.value = 0; g.connect(this.master) }
+    for (const g of [this.creek, this.wind, this.insects, this.birds, this.rain]) { g.gain.value = 0; g.connect(this.master) }
+    this.noise = noiseBuffer(ctx, 4, true)
+    // Rain: a bright hiss over a soft pink-noise wash, with a slow swell.
+    const drops = ctx.createBufferSource()
+    drops.buffer = noiseBuffer(ctx, 5, false)
+    drops.loop = true
+    const dHi = ctx.createBiquadFilter()
+    dHi.type = 'bandpass'; dHi.frequency.value = 5200; dHi.Q.value = 0.6
+    const dHiGain = ctx.createGain(); dHiGain.gain.value = 0.35
+    const wash = ctx.createBufferSource()
+    wash.buffer = this.noise
+    wash.loop = true
+    const wLp = ctx.createBiquadFilter()
+    wLp.type = 'lowpass'; wLp.frequency.value = 1400
+    const swell = ctx.createOscillator(); swell.frequency.value = 0.11
+    const swellDepth = ctx.createGain(); swellDepth.gain.value = 350
+    swell.connect(swellDepth).connect(wLp.frequency)
+    drops.connect(dHi).connect(dHiGain).connect(this.rain)
+    wash.connect(wLp).connect(this.rain)
+    drops.start(); wash.start(); swell.start()
     this.birds.gain.value = 0.5
     this.riffle.gain.value = 0
     this.riffle.connect(this.rifflePan).connect(this.master)
@@ -160,6 +183,27 @@ class Soundscape {
     }
   }
 
+  /** A thunder roll: a crack (if close) then a long low rumble. */
+  thunder(delay: number, loud: number) {
+    const { ctx } = this
+    const t = ctx.currentTime + delay
+    const src = ctx.createBufferSource()
+    src.buffer = this.noise
+    src.loop = true
+    const lp = ctx.createBiquadFilter()
+    lp.type = 'lowpass'
+    lp.frequency.setValueAtTime(loud > 0.7 ? 1800 : 500, t)
+    lp.frequency.exponentialRampToValueAtTime(90, t + 1.5)
+    const g = ctx.createGain()
+    g.gain.setValueAtTime(0, t)
+    g.gain.linearRampToValueAtTime(0.9 * loud, t + 0.08 + (1 - loud) * 0.4)
+    g.gain.setTargetAtTime(0.5 * loud, t + 0.5, 0.4)
+    g.gain.setTargetAtTime(0, t + 1.6, 1.1)
+    src.connect(lp).connect(g).connect(this.master)
+    src.start(t, Math.random() * 3)
+    src.stop(t + 7)
+  }
+
   set(g: GainNode, v: number) {
     g.gain.setTargetAtTime(v, this.ctx.currentTime, 0.6)
   }
@@ -193,6 +237,7 @@ export function Ambience({ hm }: { hm: Heightmap }) {
         if (sound.current) sound.current.set(sound.current.master, muted.current ? 0 : level())
       }
     }
+    const offThunder = onThunder((delay, loud) => sound.current?.thunder(delay, loud))
     window.addEventListener('pointerdown', start)
     window.addEventListener('keydown', start)
     window.addEventListener('keydown', key)
@@ -202,6 +247,7 @@ export function Ambience({ hm }: { hm: Heightmap }) {
     })
     return () => {
       unsub()
+      offThunder()
       if (typeof cancelIdleCallback === 'function') cancelIdleCallback(idle)
       else window.clearTimeout(idle)
       window.removeEventListener('pointerdown', start)
@@ -250,9 +296,10 @@ export function Ambience({ hm }: { hm: Heightmap }) {
       const pan = ((-fwd.z) * ax + fwd.x * az) / (len * (Math.hypot(fwd.x, fwd.z) || 1))
       s.rifflePan.pan.setTargetAtTime(Math.max(-0.8, Math.min(0.8, pan * 0.8)), s.ctx.currentTime, 0.3)
     }
-    s.set(s.wind, 0.05 + 0.04 * (season === 'winter' ? 1 : 0))
-    s.set(s.insects, season === 'winter' ? 0 : L.night * (season === 'summer' ? 1 : 0.5))
-    s.birdRate = day * woods * (season === 'winter' ? 0.35 : 1)
+    s.set(s.wind, 0.05 + 0.04 * (season === 'winter' ? 1 : 0) + 0.12 * W.wind)
+    s.set(s.insects, season === 'winter' ? 0 : L.night * (season === 'summer' ? 1 : season === 'spring' ? 0.8 : 0.5) * (1 - W.rain))
+    s.set(s.rain, 0.3 * W.rain * (woods > 0.5 ? 1.15 : 1))
+    s.birdRate = day * woods * (season === 'winter' ? 0.35 : 1) * (1 - W.rain * 0.9)
   })
 
   return null
