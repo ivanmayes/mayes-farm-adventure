@@ -148,6 +148,17 @@ def _surfaces():
         rough = 0.9 + 0.08 * ridges
         return h, 3.0, alb, rough
     s['bark'] = (0.7, bark, 0.0)
+
+    def fur():
+        # strands lying along u, gathered into clumps: dark roots, light tips
+        strands = _noise(0.7, (0.025, 1.0), seed=101)
+        strands2 = _noise(1.1, (0.04, 1.0), seed=102)
+        clumps = _noise(10, (0.25, 1.0), seed=103)
+        h = strands * 0.55 + strands2 * 0.25 + clumps * 0.5
+        alb = 0.5 + 0.55 * (strands * 0.6 + clumps * 0.4)
+        rough = 0.85 + 0.12 * strands
+        return h, 3.2, alb, rough
+    s['fur'] = (0.12, fur, 0.0)
     return s
 
 

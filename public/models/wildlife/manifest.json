@@ -293,7 +293,7 @@
         "walk": "walk",
         "run": "run"
       },
-      "length": 0.388,
+      "length": 0.398,
       "source": "ours, modelled in Blender: scripts/blender/wildlife/rabbit.py"
     },
     "opossum": {
@@ -312,7 +312,7 @@
         "run": "run",
         "dead": "dead"
       },
-      "length": 0.812,
+      "length": 0.818,
       "source": "ours, modelled in Blender: scripts/blender/wildlife/opossum.py"
     },
     "raccoon": {
@@ -329,7 +329,7 @@
         "walk": "walk",
         "run": "run"
       },
-      "length": 0.793,
+      "length": 0.802,
       "source": "ours, modelled in Blender: scripts/blender/wildlife/raccoon.py"
     }
   }

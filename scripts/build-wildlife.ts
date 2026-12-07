@@ -21,7 +21,8 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 
 import { basename, extname, join, resolve } from 'node:path'
 import { NodeIO, type Animation, type Document } from '@gltf-transform/core'
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions'
-import { dedup, getBounds, metalRough, prune, resample } from '@gltf-transform/functions'
+import { dedup, getBounds, metalRough, prune, resample, textureCompress } from '@gltf-transform/functions'
+import sharp from 'sharp'
 import { MeshoptDecoder, MeshoptEncoder } from 'meshoptimizer'
 import { joinQuaternius } from './quaternius'
 
@@ -169,6 +170,8 @@ if (dlDir) {
     }
     // metalRough: the game's three.js no longer reads spec-gloss materials (they come out white).
     await doc.transform(metalRough(), resample(), prune(), dedup())
+    // our Blender fur maps come out as PNG (~1.3 MB a critter); webp keeps them ~10x smaller
+    if (OURS.has(id)) await doc.transform(textureCompress({ encoder: sharp, targetFormat: 'webp', quality: 85 }))
     await io.write(join(outDir, `${id}.glb`), doc)
     const m = describe(doc, `${id}.glb`, sourceOf(root.getAsset(), id, f))
     m.verbs = { ...m.verbs, ...over.verbs }

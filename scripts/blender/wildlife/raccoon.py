@@ -19,7 +19,8 @@ BROWN = hexc('#8c8070')
 
 S = Spec(body_len=0.32, hip_h=0.27, chest_h=0.21, body_r=(0.13, 0.125), leg_r=0.028, head_r=(0.08, 0.065, 0.07),
          snout=(0.065, 0.034), neck=0.07, head_up=0.03, ear=(0.045, 0.03, 0.012), ear_tilt=0.35,
-         tail=(0.26, 0.045, 0.035), tail_droop=0.35, gait='trot', walk_s=0.95, run_s=0.45, stride=0.45)
+         tail=(0.26, 0.055, 0.045), tail_droop=0.35, gait='trot', walk_s=0.95, run_s=0.45, stride=0.45,
+         chest_k=-0.12, fur=0.014, detail=2.2, cheek_ruff=0.05, belly_fringe=0.05, tufts=3500, tuft_len=0.04, paw_k=0.75)
 
 
 def fur(p, n):
@@ -56,5 +57,6 @@ COL = {'body': fur, 'head': head, 'snout': lambda p, n: mix(PALE, GREY, 0.2), 'n
 if __name__ == '__main__':
     reset('wild_raccoon')
     r = build(Rig('raccoon'), S, COL)
+    r.texture('fur', tile=0.09, strength=1.0)
     print('raccoon tris', r.tris())
     r.export(sys.argv[-1], clips(r, S))

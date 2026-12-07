@@ -5,6 +5,7 @@ tail_0..tail_2, and per leg upper_<leg> / lower_<leg> for legs fl, fr, bl, br.
 Clips: idle, eat, walk (four-beat), run (trot or gallop), and optionally dead (rolled on its side).
 """
 import math
+import bpy
 from mathutils import Vector
 from rig import Rig, ellipsoid, limb, cone, wave
 
@@ -27,11 +28,63 @@ class Spec:
         self.tail_droop = 0.4      # 0 straight back, 1 hanging down
         self.hunch = 0.0          # rump higher than shoulders
         self.chest_k = 0.12       # how much deeper/wider the chest is than the rump
+        self.fur = 0.0            # fur clump depth, metres (0 = smooth)
+        self.detail = 1.0         # mesh density multiplier
+        self.cheek_ruff = 0.0     # length of the fur ruff at the cheeks
+        self.belly_fringe = 0.0   # length of the shaggy fringe under the belly
+        self.tufts = 0            # fur blades per square metre of body (breaks up the smooth outline)
+        self.paw_k = 1.0          # paw size
+        self.tail_fur = True      # False for a naked tail (opossum)
+        self.tuft_len = 0.03      # their length on the back; the belly ones grow to belly_fringe
         self.gait = 'trot'        # trot | gallop
         self.walk_s = 0.9
         self.run_s = 0.45
         self.stride = 0.5         # leg swing, radians
         self.__dict__.update(kw)
+
+
+
+def tuft_shell(src, density, length, fringe, seed=1, lie=0.12, front=1.0):
+    """Flat fur blades scattered over a bmesh (density per square metre), combed back (-z glTF)
+    and lying close to the skin like shingles, so the outline breaks up into fur. Longer and
+    droopier on the underside, where fringe sets their length. Returns one bmesh."""
+    import random
+    import bmesh
+    rnd = random.Random(seed)
+    src.faces.ensure_lookup_table()
+    src.normal_update()
+    faces = [f for f in src.faces if -f.normal.y <= front]  # glTF +z = Blender -y; front < 1 skips the face
+    w = [f.calc_area() for f in faces]
+    n = int(sum(w) * density)
+    out = bmesh.new()
+    to_b = lambda g: Vector((g.x, -g.z, g.y))  # noqa: E731  glTF -> Blender
+    for _ in range(n):
+        f = rnd.choices(faces, w)[0]
+        a, b = rnd.random(), rnd.random()
+        if a + b > 1:
+            a, b = 1 - a, 1 - b
+        vs = f.verts
+        c = vs[0].co + (vs[1].co - vs[0].co) * a + (vs[-1].co - vs[0].co) * b
+        g = Vector((c.x, c.z, -c.y))
+        nn = Vector((f.normal.x, f.normal.z, -f.normal.y))
+        under = max(0.0, -nn.y)
+        ln = (length + (fringe - length) * under) * rnd.uniform(0.6, 1.3)
+        comb = Vector((rnd.uniform(-.25, .25), -0.6 * under, -1.0))
+        t = (comb - nn * comb.dot(nn))
+        if t.length < 1e-4:
+            t = Vector((0, -1, 0))
+        t.normalize()
+        d = (t + nn * (lie + 0.2 * under)).normalized()
+        side = nn.cross(d).normalized()
+        wd = ln * rnd.uniform(0.13, 0.22)
+        base = g - nn * 0.004
+        pts = [base - side * wd, base + side * wd,
+               base + d * ln * 0.55 - side * wd * 0.6 + nn * ln * 0.08, base + d * ln * 0.55 + side * wd * 0.6 + nn * ln * 0.08,
+               base + d * ln + nn * ln * 0.05]
+        bv = [out.verts.new(to_b(q)) for q in pts]
+        out.faces.new((bv[0], bv[2], bv[3], bv[1]))  # wound so the blade faces out (single-sided in game)
+        out.faces.new((bv[2], bv[4], bv[3]))
+    return out
 
 
 def build(r: Rig, s: Spec, col):
@@ -72,7 +125,9 @@ def build(r: Rig, s: Spec, col):
     def body_shape(g):
         # rounder chest, a little taper to the rump, back line from chest height to hip height
         return g
-    body_bm = ellipsoid((0, ymid, 0), (s.body_r[0], s.body_r[1], L / 2 + s.body_r[0] * 0.4), 18, 12)
+    D = s.detail
+    seg = lambda n: max(6, int(n * D))  # noqa: E731
+    body_bm = ellipsoid((0, ymid, 0), (s.body_r[0], s.body_r[1], L / 2 + s.body_r[0] * 0.4), seg(18), seg(12))
     from rig import P  # noqa
     for v in body_bm.verts:
         g = Vector((v.co.x, v.co.z, -v.co.y))
@@ -82,11 +137,18 @@ def build(r: Rig, s: Spec, col):
         g.x *= k
         g.y = ymid + (g.y - ymid) * k + (yr - yc) * (-u) * 0.0
         v.co = P(g.x, g.y, g.z)
-    r.part('root', body_bm, col['body'])
+    tufts = tuft_shell(body_bm, s.tufts, s.tuft_len, s.belly_fringe, seed=3) if s.tufts else None
+    r.part('root', body_bm, col['body'], fur=s.fur)
+    if tufts:
+        r.part('root', tufts, col['body'])
     # neck: a tube from the chest to the head
     r.part('head', limb([(0, yc + s.body_r[1] * 0.2, zc - 0.03), (0, (yc + hy) / 2 + 0.01, (zc + hz) / 2), (0, hy - 0.01, hz - s.head_r[2] * 0.4)],
-                        [s.body_r[0] * 0.65, s.head_r[0] * 0.8, s.head_r[0] * 0.75], 10), col['body'])
-    r.part('head', ellipsoid((0, hy, hz), s.head_r, 16, 12), col['head'])
+                        [s.body_r[0] * 0.65, s.head_r[0] * 0.8, s.head_r[0] * 0.75], seg(10)), col['body'], fur=s.fur * 0.8)
+    hb = ellipsoid((0, hy, hz), s.head_r, seg(16), seg(12))
+    ht = tuft_shell(hb, s.tufts * 1.2, s.tuft_len * 0.6, s.tuft_len * 0.9, seed=30, front=0.2) if s.tufts else None
+    r.part('head', hb, col['head'], fur=s.fur * 0.5)
+    if ht:
+        r.part('head', ht, col['head'])
     sl, sr = s.snout
     r.part('head', limb([(0, hy - s.head_r[1] * 0.25, hz + s.head_r[2] * 0.6), (0, hy - s.head_r[1] * 0.35, hz + s.head_r[2] * 0.6 + sl * 0.7),
                          (0, hy - s.head_r[1] * 0.4, hz + s.head_r[2] * 0.6 + sl)], [sr, sr * 0.7, sr * 0.45], 10), col['snout'])
@@ -99,13 +161,41 @@ def build(r: Rig, s: Spec, col):
     # tail
     rad = [t0, (t0 + t1) / 2 * 1.1, t1 * 1.1, t1 * 0.6]
     for k in range(3):
-        r.part(f'tail_{k}', limb([pts[k], pts[k + 1]], [rad[k], rad[k + 1]], 10), col['tail'])
+        # enough rings along the tail to carry banding (raccoon) in vertex colours
+        nk = 7 if s.tufts and s.tail_fur else 3
+        tp = [tuple(a + (b - a) * i / (nk - 1) for a, b in zip(pts[k], pts[k + 1])) for i in range(nk)]
+        tr = [rad[k] + (rad[k + 1] - rad[k]) * i / (nk - 1) + 0.08 * (rad[k] + rad[k + 1]) / 2 * math.sin(math.pi * i / (nk - 1)) for i in range(nk)]
+        tb = limb(tp, tr, seg(10))
+        tt = tuft_shell(tb, s.tufts, s.tuft_len * 0.45, s.tuft_len * 0.5, seed=10 + k, lie=0.15) if s.tufts and s.tail_fur else None
+        r.part(f'tail_{k}', tb, col['tail'], fur=s.fur * 1.2)
+        if tt:
+            r.part(f'tail_{k}', tt, col['tail'])
     # legs
     for leg, (x, top, z, knee, kz, back) in legs.items():
         up_r = s.leg_r * (1.5 if back else 1.25)
-        r.part(f'upper_{leg}', limb([(x, top - s.body_r[1] * 0.1, z), (x, knee, kz)], [up_r * 1.4, s.leg_r], 8), col['leg'])
-        r.part(f'lower_{leg}', limb([(x, knee, kz), (x, 0.025, z + 0.01)], [s.leg_r, s.leg_r * 0.8], 8), col['leg'])
-        r.part(f'lower_{leg}', ellipsoid((x, s.leg_r * 0.8, z + 0.02 + s.leg_r), (s.leg_r * 1.2, s.leg_r * 0.8, s.leg_r * 1.7), 8, 6), col['paw'])
+        ub = limb([(x, top - s.body_r[1] * 0.1, z), (x, (top + knee) / 2, (z + kz) / 2), (x, knee, kz)], [up_r * 1.4, up_r * 1.1, s.leg_r], seg(8))
+        ut = tuft_shell(ub, s.tufts * 0.7, s.tuft_len * 0.6, s.tuft_len * 0.6, seed=20 + len(leg)) if s.tufts else None
+        r.part(f'upper_{leg}', ub, col['leg'], fur=s.fur * 0.6)
+        if ut:
+            r.part(f'upper_{leg}', ut, col['leg'])
+        lb = limb([(x, knee, kz), (x, 0.025, z + 0.01)], [s.leg_r, s.leg_r * 0.8], 8)
+        lt = tuft_shell(lb, s.tufts * 0.8, s.tuft_len * 0.5, s.tuft_len * 0.5, seed=40 + len(leg) + int(x * 100)) if s.tufts else None
+        r.part(f'lower_{leg}', lb, col['leg'])
+        if lt:
+            r.part(f'lower_{leg}', lt, col['leg'])
+        pk = s.paw_k
+        r.part(f'lower_{leg}', ellipsoid((x, s.leg_r * 0.8 * pk, z + 0.02 + s.leg_r * pk), (s.leg_r * 1.2 * pk, s.leg_r * 0.8 * pk, s.leg_r * 1.7 * pk), 8, 6), col['paw'])
+    # fur ruffs: tufts sweeping back from the cheeks, a shaggy fringe under the belly
+    import random
+    rnd = random.Random(5)
+    if s.cheek_ruff > 0:
+        for sx in (1, -1):
+            for k in range(7):
+                a = -0.7 + k * 0.23
+                base = Vector((sx * s.head_r[0] * 0.85, hy - s.head_r[1] * 0.1 + math.sin(a) * s.head_r[1] * 0.5, hz - s.head_r[2] * 0.15 + math.cos(a) * 0.01))
+                d = Vector((sx * 0.8, math.sin(a) * 0.5 - 0.15, -0.6)).normalized()
+                ln = s.cheek_ruff * rnd.uniform(0.7, 1.15)
+                r.part('head', cone(tuple(base), tuple(base + d * ln), s.head_r[0] * 0.18, 5), col['head'])
     return r.build()
 
 

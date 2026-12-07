@@ -19,7 +19,8 @@ PINK = hexc('#e2a8a6')
 
 S = Spec(body_len=0.3, hip_h=0.2, chest_h=0.17, body_r=(0.1, 0.095), leg_r=0.02, head_r=(0.055, 0.05, 0.065),
          snout=(0.09, 0.03), neck=0.07, head_up=0.0, ear=(0.035, 0.026, 0.008), ear_tilt=0.3,
-         tail=(0.3, 0.025, 0.008), tail_droop=0.55, gait='trot', walk_s=1.0, run_s=0.5, stride=0.45)
+         tail=(0.3, 0.025, 0.008), tail_droop=0.55, gait='trot', walk_s=1.0, run_s=0.5, stride=0.45,
+         fur=0.01, detail=2.0, tufts=4000, tuft_len=0.035, belly_fringe=0.04, tail_fur=False, paw_k=0.8)
 
 
 def fur(p, n):
@@ -41,5 +42,6 @@ COL = {'body': fur, 'head': head, 'snout': lambda p, n: WHITE, 'nose': lambda p,
 if __name__ == '__main__':
     reset('wild_opossum')
     r = build(Rig('opossum'), S, COL)
+    r.texture('fur', tile=0.08, strength=1.0)
     print('opossum tris', r.tris())
     r.export(sys.argv[-1], clips(r, S, dead=True))

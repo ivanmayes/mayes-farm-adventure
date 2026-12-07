@@ -50,8 +50,17 @@ class Rig:
         self.bones[name] = (Vector(head), Vector(tail), parent)
         self.order.append(name)
 
-    def part(self, bone, bm, colour, smooth=True):
-        """A rigid piece skinned to `bone`; colour(p, n) -> rgb in glTF axes."""
+    def part(self, bone, bm, colour, smooth=True, fur=0.0, fur_freq=70.0):
+        """A rigid piece skinned to `bone`; colour(p, n) -> rgb in glTF axes. fur > 0 roughens the
+        surface into clumps up to that many metres proud, so the outline reads as fur, not a balloon."""
+        if fur > 0:
+            from lib import fbm
+            bm.normal_update()
+            for v in bm.verts:
+                g = Vector((v.co.x, v.co.z, -v.co.y)) * fur_freq
+                k = fbm(g.x, g.y, g.z, 3)
+                k2 = fbm(g.x * 2.7 + 9, g.y * 2.7, g.z * 2.7, 2)
+                v.co += v.normal * fur * (max(0.0, k - 0.35) * 1.8 + 0.5 * k2 - 0.25)
         o = new_obj(f'{self.name}_{bone}_{len(self.parts)}', bm, self.mat, smooth=smooth)
         paint(o, colour)
         vg = o.vertex_groups.new(name=bone)
@@ -98,6 +107,14 @@ class Rig:
         for pb in arm.pose.bones:
             pb.rotation_mode = 'QUATERNION'
         return self
+
+    def texture(self, kind='fur', tile=0.1, strength=0.9):
+        """Swap the skin for a textured one (surface.py), keeping one material."""
+        from surface import textured_material, box_uvs
+        m, t = textured_material(self.name + '_fur', kind, tile=tile, strength=strength)
+        box_uvs(self.mesh, t)
+        self.mesh.data.materials[0] = m
+        self.mat = m
 
     def tris(self):
         return sum(len(p.vertices) - 2 for p in self.mesh.data.polygons)
