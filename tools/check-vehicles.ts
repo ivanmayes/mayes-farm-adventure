@@ -205,6 +205,7 @@ console.log('\n== fords ==')
   const fords: [string, [number, number][]][] = [
     ['west ford', along('west-ford', 2, 7)],
     ['hay-track ford', along('hay-track', 1, 6)],
+    ['east ford', along('east-ford', 0, 7)],
   ]
   for (const [name, route] of fords) {
     for (const kind of ['atv', 'truck', 'tractor'] as VehicleKind[]) {

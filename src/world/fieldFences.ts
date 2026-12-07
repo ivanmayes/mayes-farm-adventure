@@ -25,5 +25,8 @@ export const FIELD_FENCES: { id: string; points: Vec2[] }[] = [
   {"id":"field-21","points":[[58,95.9],[50,97.1],[14,64.2]]},
   {"id":"field-22","points":[[458,316.9],[438,319.6],[441.1,334],[462,354.5],[478,353.7],[483.7,346],[482,330],[458,316.9]]},
   {"id":"field-23","points":[[434,381.8],[459.5,410],[470,413.5],[446,381.3],[434,381.8]]},
+  // Hand-placed (Ivan, 2026-12-07): the hay field's east fence down the west bank of the creek,
+  // from the field corner to the county road fence, so the east ford has a gate on both banks.
+  {"id":"hay-east-bank","points":[[250,-528],[249,-540],[249,-550],[253,-559],[254.5,-570],[255.5,-579],[258,-589],[261,-601]]},
   {"id":"field-24","points":[[-290,536.8],[-294,548.1],[-278,547.2],[-266,567.8],[-250,566.6],[-252.1,554],[-273.9,546],[-274.7,530]]},
 ]
