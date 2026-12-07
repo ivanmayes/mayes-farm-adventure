@@ -20,7 +20,8 @@ useGLTF.preload(LODGE_URL)
 const FILL = 0.3
 const GLOW: Record<string, number> = { in_lights: 2.4, in_fire: 3, in_lamp: 1.8, in_screen: 0.9, in_gblock: 0.7, in_mirror: 0.5 }
 
-function withGlow(src: THREE.MeshStandardMaterial, k: number) {
+/** A copy of `src` that glows at k times its own lit colour (texture x vertex colour). */
+export function withGlow(src: THREE.MeshStandardMaterial, k: number) {
   const m = src.clone()
   m.emissive.setScalar(k)
   m.onBeforeCompile = (sh) => {

@@ -9,8 +9,9 @@ import type RAPIER from '@dimforge/rapier3d-compat'
 import type { Heightmap } from '../terrain/heightmap'
 import { sampleHeight } from '../terrain/heightmap'
 import { layout, type BuildingKind } from '../world/layout'
-import { buildingScale, footprint, groundRadius, groundUnder } from '../scene/Buildings'
+import { buildingScale, groundRadius, groundUnder, padSize } from '../scene/Buildings'
 import lodge from '../world/lodgeColliders.json'
+import sheds from '../world/shedsColliders.json'
 import { treeSpots } from '../scene/Trees'
 import { placeTrees } from '../scene/Forest'
 import { bluffRocks } from '../scene/Bluffs'
@@ -36,23 +37,12 @@ export const GROUP_DRONE = 0x0008
 export const groups = (member: number, filter: number) => (member << 16) | filter
 
 /** Simple boxes per building kind, in the building's local frame (before its scale): [cx, cy, cz, hx, hy, hz]. */
-const BUILDING_BOXES: Record<Exclude<BuildingKind, 'silo' | 'grainBin' | 'hayBarn' | 'workshop' | 'farmhouse'>, [number, number, number, number, number, number][]> = {
+const BUILDING_BOXES: Record<Exclude<BuildingKind, 'silo' | 'grainBin' | 'hayBarn' | 'workshop' | 'farmhouse' | 'shed' | 'poleShed'>, [number, number, number, number, number, number][]> = {
   barn: [
     [0, 3, 0, 7, 3, 13], // walls
     [0, 8.5, 0, 5.2, 2.5, 13.3], // gambrel roof, upper part
   ],
-  shed: [
-    [0, 2.75, 0, 8, 2.75, 15],
-    [0, 6.2, 0, 5, 0.8, 15.5],
-  ],
   coop: [[0, 1.1, 0, 1.5, 1.1, 2]],
-  // Open to the south: back and side walls plus the roof.
-  poleShed: [
-    [0, 1.8, -2.92, 5, 1.8, 0.08],
-    [-4.92, 1.8, 0, 0.08, 1.8, 3],
-    [4.92, 1.8, 0, 0.08, 1.8, 3],
-    [0, 3.95, 0.1, 5.3, 0.1, 3.45],
-  ],
 }
 
 export interface StaticWorld {
@@ -114,14 +104,16 @@ export function buildStaticColliders(R: Rapier, world: RAPIER.World, hm: Heightm
     const [sx, s, sz] = buildingScale(b)
     const y = groundUnder(hm, b, groundRadius(b))
     q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), b.rotation)
-    const real = b.kind === 'hayBarn' || b.kind === 'workshop' || b.kind === 'farmhouse'
+    const real = b.kind === 'hayBarn' || b.kind === 'workshop' || b.kind === 'farmhouse' || b.kind === 'shed' || b.kind === 'poleShed'
     // Foundation skirt: top sits 0.1 m above the building's floor level (just under it for the real-size ones).
-    add('building', R.ColliderDesc.cuboid((footprint[b.kind] * 1.3 * sx) / 2, 1.1 * s, (footprint[b.kind] * 1.3 * sz) / 2)
+    const [pw, pl] = padSize(b)
+    add('building', R.ColliderDesc.cuboid(pw / 2, 1.1 * (real ? 1 : s), pl / 2)
       .setTranslation(b.position[0], y - (real ? 1.12 : 1 * s), b.position[1]).setRotation(q))
-    if (b.kind === 'farmhouse') {
-      // The lodge: boxes written by its Blender script, some tilted (roof slopes).
+    if (b.kind === 'farmhouse' || b.kind === 'shed' || b.kind === 'poleShed') {
+      // The lodge and sheds: boxes written by their Blender scripts, some tilted (roof slopes).
       const e = new THREE.Euler(), bq = new THREE.Quaternion()
-      for (const box of lodge.boxes) {
+      const list = b.kind === 'farmhouse' ? lodge.boxes : b.kind === 'shed' ? sheds.machine_shed : sheds.pole_shed
+      for (const box of list as number[][]) {
         const [cx, cy, cz, hx, hy, hz, rx = 0, ry = 0, rz = 0] = box
         v.set(cx, cy, cz).applyQuaternion(q)
         bq.setFromEuler(e.set(rx, ry, rz)).premultiply(q)

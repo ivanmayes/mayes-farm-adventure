@@ -1,7 +1,9 @@
-import { useEffect, useMemo } from 'react'
+import { Suspense, useEffect, useMemo } from 'react'
+import { useGLTF } from '@react-three/drei'
 import * as THREE from 'three'
 import { makeCorrugatedTexture } from '../world/textures'
 import { HAY_BARN, WORKSHOP, hayStack } from '../world/bigBuildings'
+import { withGlow } from './LodgeHouse'
 
 /**
  * The open hay barn and the workshop at their real size (world/bigBuildings.ts). Drawn by
@@ -55,16 +57,14 @@ function metal(color: string, repeat: [number, number]) {
 }
 
 /** Big open hay barn: steel-sided pole barn, open southeast gable end, round bales stacked at the back. */
-export function HayBarn({ roof }: { roof: THREE.Material }) {
-  const { width: W, length: L, eave: H, ridge: R, overhang, bale } = HAY_BARN
+function HayBarnCode({ roof }: { roof: THREE.Material }) {
+  const { width: W, length: L, eave: H, ridge: R, overhang } = HAY_BARN
   const mats = useMemo(() => ({
     wall: metal('#8f7a6c', [10, 1]),
     end: metal('#8f7a6c', [8, 1]),
     post: new THREE.MeshStandardMaterial({ color: '#6f5a44', roughness: 0.9 }),
     truss: new THREE.MeshStandardMaterial({ color: '#7b6650', roughness: 0.9 }),
     floor: new THREE.MeshStandardMaterial({ color: '#6b5a44', roughness: 1 }),
-    hay: new THREE.MeshStandardMaterial({ color: '#c6a65a', roughness: 1, flatShading: true }),
-    hayEnd: new THREE.MeshStandardMaterial({ color: '#b58f45', roughness: 1, flatShading: true }),
   }), [])
   const geo = useMemo(() => ({
     roof: roofShell(W, R - H, L, overhang),
@@ -78,24 +78,7 @@ export function HayBarn({ roof }: { roof: THREE.Material }) {
       s.closePath()
       return new THREE.ExtrudeGeometry(s, { depth: 0.12, bevelEnabled: false }).translate(0, 0, -0.06)
     })(),
-    bale: new THREE.CylinderGeometry(bale.d / 2, bale.d / 2, bale.l, 14, 1).rotateZ(Math.PI / 2),
-  }), [W, L, H, R, overhang, bale])
-  const bales = useMemo(() => {
-    const spots = hayStack()
-    const m = new THREE.InstancedMesh(geo.bale, [mats.hay, mats.hayEnd, mats.hayEnd], spots.length)
-    const o = new THREE.Object3D()
-    spots.forEach(([x, y, z], i) => {
-      // A little jiggle so the stack doesn't look machine-placed.
-      o.position.set(x + Math.sin(i * 12.9) * 0.05, y, z + Math.sin(i * 7.3) * 0.06)
-      o.rotation.set(Math.sin(i * 3.1) * 0.6, Math.sin(i * 5.7) * 0.03, 0)
-      o.updateMatrix()
-      m.setMatrixAt(i, o.matrix)
-    })
-    m.castShadow = true
-    m.receiveShadow = true
-    return m
-  }, [geo.bale, mats])
-  useEffect(() => () => bales.dispose(), [bales])
+  }), [W, L, H, R, overhang])
   // Poles down both sides and along the open end's header.
   const bays = 4
   const postZ = Array.from({ length: bays + 1 }, (_, i) => -L / 2 + (i * L) / bays)
@@ -132,13 +115,51 @@ export function HayBarn({ roof }: { roof: THREE.Material }) {
       <mesh position={[0, 0.04, 0]} rotation-x={-Math.PI / 2} material={mats.floor} receiveShadow>
         <planeGeometry args={[W - 0.2, L - 0.2]} />
       </mesh>
-      <primitive object={bales} />
+    </group>
+  )
+}
+
+/** The round bales stacked across the back of the hay barn (bigBuildings.ts hayStack: games climb them). */
+function HayStack() {
+  const { bale } = HAY_BARN
+  const mats = useMemo(() => ({
+    hay: new THREE.MeshStandardMaterial({ color: '#c6a65a', roughness: 1, flatShading: true }),
+    hayEnd: new THREE.MeshStandardMaterial({ color: '#b58f45', roughness: 1, flatShading: true }),
+  }), [])
+  const geo = useMemo(() => ({ bale: new THREE.CylinderGeometry(bale.d / 2, bale.d / 2, bale.l, 14, 1).rotateZ(Math.PI / 2) }), [bale])
+  const bales = useMemo(() => {
+    const spots = hayStack()
+    const m = new THREE.InstancedMesh(geo.bale, [mats.hay, mats.hayEnd, mats.hayEnd], spots.length)
+    const o = new THREE.Object3D()
+    spots.forEach(([x, y, z], i) => {
+      // A little jiggle so the stack doesn't look machine-placed.
+      o.position.set(x + Math.sin(i * 12.9) * 0.05, y, z + Math.sin(i * 7.3) * 0.06)
+      o.rotation.set(Math.sin(i * 3.1) * 0.6, Math.sin(i * 5.7) * 0.03, 0)
+      o.updateMatrix()
+      m.setMatrixAt(i, o.matrix)
+    })
+    m.castShadow = true
+    m.receiveShadow = true
+    return m
+  }, [geo.bale, mats])
+  useEffect(() => () => bales.dispose(), [bales])
+  return <primitive object={bales} />
+}
+
+/** Big open hay barn: the Blender model (code shapes until it loads) and its bale stack. */
+export function HayBarn({ roof }: { roof: THREE.Material }) {
+  return (
+    <group>
+      <Suspense fallback={<HayBarnCode roof={roof} />}>
+        <BuildingModel url={BARNS_URL} name="hay_barn" roof={roof} />
+      </Suspense>
+      <HayStack />
     </group>
   )
 }
 
 /** The workshop: an empty metal warehouse, concrete floor, roll-up door open in the west end. */
-export function Workshop({ roof }: { roof: THREE.Material }) {
+function WorkshopCode({ roof }: { roof: THREE.Material }) {
   const { width: W, length: L, eave: H, ridge: R, overhang, door } = WORKSHOP
   const mats = useMemo(() => ({
     wall: metal('#b7b2a6', [10, 1]),
@@ -186,4 +207,57 @@ export function Workshop({ roof }: { roof: THREE.Material }) {
       )))}
     </group>
   )
+}
+
+export function Workshop({ roof }: { roof: THREE.Material }) {
+  return (
+    <Suspense fallback={<WorkshopCode roof={roof} />}>
+      <BuildingModel url={BARNS_URL} name="workshop" roof={roof} />
+    </Suspense>
+  )
+}
+
+/**
+ * The hay barn and workshop modelled in Blender (scripts/blender/buildings/barns.py, sizes read
+ * from world/bigBuildings.ts). Roof sheets take the building's aerial roof colour; the shop lights
+ * glow and the rest gets a little fill so the insides aren't black.
+ */
+export const BARNS_URL = `${import.meta.env.BASE_URL}models/buildings/barns.glb`
+useGLTF.preload(BARNS_URL)
+
+export const SHEDS_URL = `${import.meta.env.BASE_URL}models/buildings/sheds.glb`
+useGLTF.preload(SHEDS_URL)
+
+/** One building root from a Blender buildings GLB: roof_metal takes the building's roof colour, in_* glow a little. */
+export function BuildingModel({ url, name, roof }: { url: string; name: string; roof: THREE.Material }) {
+  const { scene } = useGLTF(url)
+  const model = useMemo(() => {
+    const root = scene.getObjectByName(name)!.clone(true)
+    root.position.set(0, 0, 0)
+    const made = new Map<THREE.Material, THREE.Material>()
+    root.traverse((o) => {
+      const mesh = o as THREE.Mesh
+      if (!mesh.isMesh) return
+      const src = mesh.material as THREE.MeshStandardMaterial
+      if (!made.has(src)) {
+        let m: THREE.MeshStandardMaterial
+        if (src.name === 'roof_metal') {
+          m = src.clone()
+          m.color.copy((roof as THREE.MeshStandardMaterial).color)
+        } else if (src.name === 'glass') {
+          m = src.clone()
+          m.transparent = true
+          m.depthWrite = false
+        } else {
+          m = withGlow(src, src.name === 'in_lamp' ? 1.6 : 0.12)
+        }
+        made.set(src, m)
+      }
+      mesh.material = made.get(src)!
+      mesh.castShadow = src.name !== 'glass'
+      mesh.receiveShadow = true
+    })
+    return root
+  }, [scene, name, roof])
+  return <primitive object={model} />
 }

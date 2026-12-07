@@ -4,7 +4,7 @@ import type { Heightmap } from '../terrain/heightmap'
 import { sampleHeight } from '../terrain/heightmap'
 import { layout, type Building } from '../world/layout'
 import { makeBoardTexture, makeCorrugatedTexture } from '../world/textures'
-import { HayBarn, Workshop } from './BigBuildings'
+import { BuildingModel, HayBarn, SHEDS_URL, Workshop } from './BigBuildings'
 import { LodgeHouse } from './LodgeHouse'
 
 /**
@@ -242,10 +242,12 @@ function Coop({ m }: { m: Mats }) {
 }
 
 /**
- * How far out groundUnder looks. The lodge's footprint is wide, but its pad (world/pads.ts) is
- * square and level, so sampling the middle of the pad finds the pad and not the slope beyond it.
+ * How far out groundUnder looks. The real-size buildings (lodge, hay barn, workshop, sheds) sit on level
+ * pads (world/pads.ts), so sampling inside the pad finds the pad and not the lower slope beyond it,
+ * which would sink their floors under the ground.
  */
-export const groundRadius = (b: Building) => (b.kind === 'farmhouse' ? 8 : footprint[b.kind])
+const GROUND_RADIUS: Partial<Record<Building['kind'], number>> = { farmhouse: 8, hayBarn: 6, workshop: 6, shed: 5, poleShed: 3 }
+export const groundRadius = (b: Building) => GROUND_RADIUS[b.kind] ?? footprint[b.kind]
 
 /** Lowest ground under the footprint, so buildings never float. */
 export function groundUnder(hm: Heightmap, b: Building, radius: number) {
@@ -261,6 +263,17 @@ export const footprint: Record<Building['kind'], number> = { barn: 12, farmhouse
 
 /** Wall size of each model, [width (local x), length (local z)]. */
 const MODEL_SIZE: Partial<Record<Building['kind'], [number, number]>> = { barn: [14, 26], shed: [16, 30], coop: [3, 4] }
+
+/** Real size [width, length] of the kinds modelled in Blender at their real size, where the pad differs from footprint. */
+const REAL_SIZE: Partial<Record<Building['kind'], [number, number]>> = { shed: [10.5, 29.9], poleShed: [10, 6] }
+
+/** Full size of a building's level pad and foundation skirt, [local x, local z]. */
+export function padSize(b: Building): [number, number] {
+  const real = REAL_SIZE[b.kind]
+  if (real) return b.size ?? real
+  const [sx, , sz] = buildingScale(b)
+  return [footprint[b.kind] * 1.3 * sx, footprint[b.kind] * 1.3 * sz]
+}
 
 /** Per-axis scale of a building: uniform `scale`, or stretched to its real `size` (height from the mean). */
 export function buildingScale(b: Building): [number, number, number] {
@@ -307,6 +320,20 @@ export function Buildings({ hm }: { hm: Heightmap }) {
                 <boxGeometry args={[footprint[b.kind] * 1.3, 2.2, footprint[b.kind] * 1.3]} />
               </mesh>
               <Big roof={bm.barnRoof} />
+            </group>
+          )
+        }
+        if (b.kind === 'shed' || b.kind === 'poleShed') {
+          // Blender models at real size (scripts/blender/buildings/sheds.py), the old box as the fallback.
+          const Old = b.kind === 'shed' ? MachineShed : PoleShed
+          return (
+            <group key={b.id} position={[b.position[0], y, b.position[1]]} rotation={[0, b.rotation, 0]}>
+              <mesh position={[0, -1.12, 0]} material={m.concrete}>
+                <boxGeometry args={[padSize(b)[0], 2.2, padSize(b)[1]]} />
+              </mesh>
+              <Suspense fallback={<group scale={buildingScale(b)}><Old m={bm} /></group>}>
+                <BuildingModel url={SHEDS_URL} name={b.kind === 'shed' ? 'machine_shed' : 'pole_shed'} roof={bm.barnRoof} />
+              </Suspense>
             </group>
           )
         }

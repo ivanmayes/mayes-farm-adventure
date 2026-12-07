@@ -135,6 +135,18 @@ def register_surfaces():
     wav = S._noise(3, seed=171)
     _reg('gblock', 0.4, wav * 0.4 - mort * 0.8, 1.5, 0.95 - mort * 0.25, 0.12 + mort * 0.6)
 
+    # Steel wall/roof panel (PBR profile): a tall trapezoid rib every 0.3 m across u, two minor ribs between.
+    q = _bands(3, 1)
+    major = np.clip(1 - np.abs(q - 0.5) * 9, 0, 1)
+    minor = np.clip(1 - np.minimum(np.abs(q - 0.17), np.abs(q - 0.83)) * 40, 0, 1) * 0.25
+    streak = S._noise(30, (1.0, 0.05), seed=181)
+    _reg('rib', 0.9, np.maximum(major, minor), 3.0, 0.9 + 0.1 * streak - major * 0.05, 0.45 + 0.15 * streak, 0.4)
+
+    # Dirt and old hay on a barn floor.
+    a, b = S._noise(6, seed=191), S._noise(1.5, seed=192)
+    straw = (S._noise(1.0, (0.05, 1.0), seed=193) > 0.8).astype(float)
+    _reg('dirt', 2.0, a * 0.5 + b * 0.4 + straw * 0.3, 1.5, 0.75 + 0.2 * a + straw * 0.35, 0.95)
+
     # Wood floor boards / furniture wood use surface.py's own 'wood'.
 
 
@@ -232,6 +244,15 @@ def bevel(o, width, segs=2):
     m.limit_method = 'NONE'
     lib.apply_mods(o)
     return o
+
+
+def strut(a, b, thick, t0, t1, plane='xy', name='strut'):
+    """A straight member from 2D point a to b (in the plane), `thick` across, extruded t0..t1."""
+    dx, dy = b[0] - a[0], b[1] - a[1]
+    L = math.hypot(dx, dy)
+    nx, ny = -dy / L * thick / 2, dx / L * thick / 2
+    poly = [(a[0] - nx, a[1] - ny), (b[0] - nx, b[1] - ny), (b[0] + nx, b[1] + ny), (a[0] + nx, a[1] + ny)]
+    return prism(poly, plane, t0, t1, name)
 
 
 def prism(poly, plane, t0, t1, name='prism'):
