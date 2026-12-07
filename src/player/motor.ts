@@ -78,6 +78,29 @@ export interface MotorInput {
   analog: boolean
 }
 
+/**
+ * Forgiving jumps. Coyote time: a jump still works this long after running off an edge.
+ * Jump buffer: a press this long before landing jumps as soon as you land.
+ * Short hop: letting go of jump on the way up cuts the jump to this share of its full height.
+ */
+export const JUMP_ASSIST = { coyote: 0.11, buffer: 0.14, shortHop: 0.66 }
+
+/**
+ * Moments the effects layer (characterJuice.ts) reacts to: each counter goes up once per
+ * event, with the numbers from the last one. Read-only outside the motor.
+ */
+export interface MotorEvents {
+  jumps: number
+  landings: number
+  /** Fall speed at the last landing, m/s, and seconds in the air before it. */
+  landSpeed: number
+  landAir: number
+  waterEntries: number
+  /** Speed going into the water at the last entry, m/s (all three axes). */
+  entrySpeed: number
+  waterExits: number
+}
+
 /** Most the stick can steer a swing jump in the air, m/s. */
 const BALLISTIC_STEER = 1.5
 
@@ -135,6 +158,13 @@ export class PlayerMotor {
   lastPumped = false
   /** Seconds before the last landing that its pump was pressed (-1: not pumped). Closer is better. */
   lastPumpLead = -1
+  /** Last time the feet were on walkable ground (coyote time counts from here). */
+  lastGroundedAt = -10
+  /** Last jump press that hasn't been used yet (the jump buffer). */
+  private bufferedJumpAt = -10
+  /** A normal jump on its way up: where it started and how high it would go if held. */
+  private hop: { y: number; full: number } | null = null
+  readonly events: MotorEvents = { jumps: 0, landings: 0, landSpeed: 0, landAir: 0, waterEntries: 0, entrySpeed: 0, waterExits: 0 }
 
   readonly hm: Heightmap
   /** What you are: the human or an animal. Change it with setBody(). */
@@ -193,6 +223,8 @@ export class PlayerMotor {
     this.swimming = false
     this.ballistic = false
     this.steer.x = this.steer.z = 0
+    this.hop = null
+    this.bufferedJumpAt = -10
     this.endBounce()
     this.syncCollider()
   }
@@ -212,6 +244,7 @@ export class PlayerMotor {
     const M = this.body.move
     if (inp.jump) {
       this.jumpPressedAt = this.time
+      this.bufferedJumpAt = this.time
       // A pump pressed a moment too late still pumps, once.
       if (this.bouncing && !this.lastPumped && this.vel.y > 0 && this.time - this.lastBounceAt < BOUNCE.late) {
         this.vel.y = this.bounceSpeed = Math.min(BOUNCE.max, this.vel.y + BOUNCE.kick)
@@ -236,9 +269,13 @@ export class PlayerMotor {
       if (!this.swimming && this.waterDepth > M.swimEnter) {
         this.swimming = true
         this.crouching = false
+        this.events.waterEntries++
+        this.events.entrySpeed = this.vel.length()
         this.vel.y *= 0.2 // splash: water soaks up the fall
+        this.hop = null
       } else if (this.swimming && this.waterDepth < M.swimExit) {
         this.swimming = false
+        this.events.waterExits++
       }
     }
 
@@ -330,6 +367,13 @@ export class PlayerMotor {
 
     if (this.grounded) {
       if (!wasGrounded && this.airTime > 0.35) this.sinceLanding = 0
+      if (!wasGrounded && this.airTime > 0.15) {
+        this.events.landings++
+        this.events.landSpeed = Math.max(0, -this.vel.y)
+        this.events.landAir = this.airTime
+      }
+      this.lastGroundedAt = this.time
+      this.hop = null
       this.airTime = 0
       if (this.vel.y < 0) this.vel.y = 0
     } else {
@@ -393,10 +437,17 @@ export class PlayerMotor {
         targetY = Math.max(targetY, ahead + 0.05)
       }
       this.vel.y = THREE.MathUtils.clamp((targetY - this.pos.y) * 3, -3, 3)
-      if (inp.jump) this.vel.y = 4.5
+      if (inp.jump) { this.vel.y = 4.5; this.bufferedJumpAt = -10 }
     } else {
-      if (inp.jump && !this.onSteep && (this.grounded || this.airTime < 0.12) && this.time - this.jumpedAt > 0.25) {
+      // A press now, or one buffered just before landing; on the ground, or just off an edge
+      // (coyote time, and not if this airtime came from a jump). Never on a bluff face.
+      const wantJump = this.time - this.bufferedJumpAt < JUMP_ASSIST.buffer
+      const canJump = this.grounded || (this.time - this.lastGroundedAt < JUMP_ASSIST.coyote && this.jumpedAt < this.lastGroundedAt)
+      if (wantJump && canJump && !this.onSteep && !this.bouncing && this.time - this.jumpedAt > 0.25) {
+        this.bufferedJumpAt = -10
         this.vel.y = M.jump * (this.crouching ? 0.7 : 1)
+        this.hop = { y: this.pos.y, full: (this.vel.y * this.vel.y) / (2 * M.gravity) }
+        this.events.jumps++
         if (M.jumpForward) {
           // Pounce / leap: push along the way you're going (or facing, standing still).
           const h = Math.hypot(this.vel.x, this.vel.z)
@@ -406,6 +457,13 @@ export class PlayerMotor {
         this.grounded = false
       }
       this.vel.y -= M.gravity * dt
+      // Let go on the way up: keep only enough speed to reach the short-hop height.
+      if (this.hop && !inp.up && this.vel.y > 0 && !this.ballistic) {
+        const left = this.hop.full * JUMP_ASSIST.shortHop - (this.pos.y - this.hop.y)
+        this.vel.y = Math.min(this.vel.y, Math.sqrt(2 * M.gravity * Math.max(0, left)))
+        this.hop = null
+      }
+      if (this.vel.y <= 0) this.hop = null
       if (this.onSteep && this.pos.y - sampleHeight(this.hm, this.pos.x, this.pos.z) < 0.3) {
         // Slide down the face instead of hopping up it.
         const gx = sampleHeight(this.hm, this.pos.x + 1, this.pos.z) - sampleHeight(this.hm, this.pos.x - 1, this.pos.z)
