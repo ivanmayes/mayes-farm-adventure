@@ -7,17 +7,21 @@ import { onRockThrow, dropRocks, handOutOnGo, thrownInRun } from './rocks'
 import { recordBest } from './board'
 import { HEAVE_CONTROLS } from './controls'
 import type { RockPondLayout } from './layout'
-import { ROCK_DIFFICULTY } from './assist'
+import { rockSpec, missionPicker, missionTracker } from './shared'
+import { splashPoints } from './rockJuice'
 
+export { splashPoints }
 export const SPLASH_ROCKS = 5
 
-/** Points for one splash: up to 10 for size, up to 20 for landing by the buoy (nothing past 3.3 m). */
-export const splashPoints = (size: number, buoyDist: number) => Math.round(size * 10 + Math.max(0, 20 - buoyDist * 6))
+const nextMission = missionPicker([
+  { text: 'Land 2 bullseyes (under 1 m)', total: 2, bonus: 10 },
+  { text: 'Five big splashes (25+)', total: 5, bonus: 15 },
+])
 
 export function registerSplash(l: RockPondLayout): () => void {
   let off: (() => void) | null = null
   return registerActivity({
-    difficulty: ROCK_DIFFICULTY,
+    ...rockSpec(l, 'Big splash', 2),
     id: 'big-splash',
     name: 'Big splash',
     blurb: 'Five big rocks. Make the biggest splash by the buoy.',
@@ -27,15 +31,16 @@ export function registerSplash(l: RockPondLayout): () => void {
       'Landing near the red buoy scores up to 20 more.',
       'Every rock scores something. Have fun.',
     ],
-    place: 'rocks',
-    start: { x: l.starts.splash.x, z: l.starts.splash.z, radius: 1.4 },
-    leaveRadius: 30,
     scoring: 'points',
     units: 'pts',
     duration: 120,
     controls: HEAVE_CONTROLS,
     onStart: (run) => {
       run.data.done = 0
+      run.data.bulls = 0
+      const m = nextMission()
+      const mission = missionTracker(m)
+      let bulls = 0, big = 0
       dropRocks() // a fresh hand at "Go!" (onTick), whatever you picked up before
       setStatus(`Rocks left: ${SPLASH_ROCKS}`)
       off = onRockThrow({
@@ -44,7 +49,10 @@ export function registerSplash(l: RockPondLayout): () => void {
           const done = (run.data.done as number) + 1
           run.data.done = done
           const pts = r.splash ? splashPoints(r.splash.size, r.splash.buoyDist) : 0
-          addPoints(pts, pts >= 25 ? `Kersploosh! +${pts}` : pts ? `Splash! +${pts}` : 'Missed the water')
+          addPoints(pts, pts ? undefined : 'Missed the water')
+          if (r.splash && r.splash.buoyDist < 1) run.data.bulls = ++bulls
+          if (pts >= 25) big++
+          mission.progress(m.total === 2 ? bulls : big)
           setStatus(`Rocks left: ${SPLASH_ROCKS - done}`)
           if (done >= SPLASH_ROCKS) {
             finishActivity()
@@ -59,5 +67,6 @@ export function registerSplash(l: RockPondLayout): () => void {
       dropRocks()
       if (result) recordBest('splash', run.score) // finished, by the last throw or the clock
     },
+    resultNote: (run) => `${run.data.bulls ?? 0} bullseye${run.data.bulls === 1 ? '' : 's'}`,
   })
 }

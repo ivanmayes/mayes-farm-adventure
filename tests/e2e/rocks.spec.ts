@@ -3,7 +3,7 @@ import { openAt, advance, state, playerState } from './game'
 
 /** Rocks at the big pond (src/games/rocks): pick up, aim with the arc, throw, the skip board, a game's start card. */
 interface RocksState {
-  holding: 'flat' | 'big' | null; inHand: number; tilt: number; assist: string; arc: number; thrown: number
+  holding: 'flat' | 'big' | null; inHand: number; tilt: number; assist: string; arc: number; hops: number; thrown: number
   last: { skips: number; far: boolean; release: string } | null
   board: { name: string; throw?: number; skipIt?: number }[]
 }
@@ -13,7 +13,7 @@ const games = async (page: Page) => (await state(page)).games as GamesState
 
 // Layout (src/games/rocks/layout.ts): big pond water from x 349 to 389 at z 505.
 const FLAT_PILE: [number, number] = [338.5, 498]
-const SKIP_RING: [number, number] = [342, 500]
+const SKIP_RING: [number, number] = [342, 505] // one ring for all three games (card tabs)
 const EAST = 270 // yawDeg: 0 = north, 90 = west
 const LT = 6, RT = 7
 const trigger = (page: Page, i: number, v: number) => page.evaluate(([i, v]) => {
@@ -60,6 +60,7 @@ test('pick up flat stones, aim shows the arc, a throw skips and lands on the boa
   await advance(page, 100)
   r = await rocks(page)
   expect(r.arc).toBeGreaterThan(3)
+  expect(r.hops).toBeGreaterThan(0) // dots on the water where it will skip
   await page.screenshot({ path: 'test-results/rocks-aim.png' })
   await trigger(page, RT, 1)
   await advance(page, 850)
@@ -108,7 +109,7 @@ test('Skip it: E opens the card, E starts with five stones, R quits beside the r
   await openAt(page, ...SKIP_RING, EAST)
   await advance(page, 400)
   expect((await games(page)).registered).toEqual(expect.arrayContaining(['skip-it', 'knock-cans', 'big-splash']))
-  await expect(page.locator('.prompt')).toContainText(/skip it/i)
+  await expect(page.locator('.prompt')).toContainText(/rock throwing/i)
   await page.keyboard.press('KeyE')
   await advance(page, 200)
   const card = page.locator('.minigame-card')

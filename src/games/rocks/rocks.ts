@@ -22,7 +22,9 @@ import { playClip, freezePlayer } from '../playerApi'
 import { sfx } from '../../audio/sfx'
 import { player } from '../../player/motor'
 import { rockAssist, registerRockAssistSign } from './assist'
-import { MAX_SPIN, BEST_TILT, releaseWord, spinFromRelease } from '../skip'
+import { MAX_SPIN, BEST_TILT, releaseWord, spinFromRelease, skipModel } from '../skip'
+import { waterLevelAt } from '../../world/water'
+import { releaseFeel, skipFeel, ringFeel, farFeel, stoneDoneFeel, plunkHint, splashFeel, splashPoints } from './rockJuice'
 import { recordBest } from './board'
 import { rockPondLayout, type RockPondLayout } from './layout'
 
@@ -143,35 +145,55 @@ export function throwRock(kind: RockKind, origin: THREE.Vector3, velocity: THREE
   const release = a.autoSpin ? 'perfect flick' : releaseWord(overHold, power)
   const n = ++rockHand.thrown
   sfx.whoosh(0.3 + power * 0.5)
+  releaseFeel(pos, power, release === 'perfect flick')
+  let hint = ''
+  let lastPoint: THREE.Vector3 | null = null
   const finish = () => {
     if (state.done) return
     state.done = true
     const r: ThrowResult = { kind, n, skips: state.skips, rings: [...state.rings], far: state.far, splash: state.splash, release }
     rockHand.last = r
+    if (flat) stoneDoneFeel(lastPoint, r.skips, r.far)
     if (flat && r.skips > 0 && recordBest('throw', r.skips)) shout(`${r.skips} skips! New best`)
-    else if (flat && !activeRun()) shout(r.skips ? `${r.skips} skip${r.skips === 1 ? '' : 's'}${r.far ? ' · all the way across!' : ''}` : `Plunk · ${release}`)
+    else if (flat && !r.skips && hint) shout(hint)
+    else if (flat && !activeRun() && r.skips) shout(`${r.skips} skip${r.skips === 1 ? '' : 's'}${r.far ? ' · all the way across!' : ''}`)
     for (const l of listeners) l.onDone?.(r)
   }
   const onEvent = (e: ProjectileEvent, p: Projectile) => {
     const l = layout
     if (e.type === 'water') {
+      lastPoint = e.point.clone()
       if (e.skipped) {
         state.skips = e.skips
+        skipFeel(e.point, e.skips, e.speed)
         if (l) {
           l.rings.forEach((g, i) => {
-            if (Math.hypot(e.point.x - g.x, e.point.z - g.z) < g.r) { state.rings.add(i); rockHand.ringFlash[i] = rockHand.time }
+            if (!state.rings.has(i) && Math.hypot(e.point.x - g.x, e.point.z - g.z) < g.r) {
+              state.rings.add(i)
+              rockHand.ringFlash[i] = rockHand.time
+              ringFeel(e.point)
+            }
           })
-          if (e.point.x > l.farX) state.far = true
+          if (e.point.x > l.farX && !state.far) { state.far = true; farFeel(e.point) }
         }
         for (const li of listeners) li.onSkip?.(e.skips)
         return
       }
-      if (!flat && l) state.splash = { size: Math.min(1, p.radius * 5 + e.speed / 30), buoyDist: Math.hypot(e.point.x - l.buoy.x, e.point.z - l.buoy.z) }
+      if (flat && state.skips === 0) {
+        const hs = Math.hypot(p.vel.x, p.vel.z)
+        const entry = THREE.MathUtils.radToDeg(Math.atan2(-p.vel.y, hs))
+        hint = plunkHint({ steep: entry > a.window, tiltOff: Math.abs(tilt - BEST_TILT), spin, power })
+      }
+      if (!flat && l) {
+        state.splash = { size: Math.min(1, p.radius * 5 + e.speed / 30), buoyDist: Math.hypot(e.point.x - l.buoy.x, e.point.z - l.buoy.z) }
+        splashFeel(e.point, state.splash.size, state.splash.buoyDist, splashPoints(state.splash.size, state.splash.buoyDist))
+      }
       finish()
     } else if (e.type === 'target') {
       for (const li of listeners) li.onTarget?.(e.target.id, state.skips, n)
     } else if (e.type === 'rest' || e.type === 'gone') {
-      if (l && e.type === 'rest' && e.point.x > l.farX && state.skips > 0) state.far = true
+      if (l && e.type === 'rest' && e.point.x > l.farX && state.skips > 0 && !state.far) { state.far = true; farFeel(e.point) }
+      if (e.type === 'rest') lastPoint = e.point.clone()
       finish()
     }
   }
@@ -179,6 +201,45 @@ export function throwRock(kind: RockKind, origin: THREE.Vector3, velocity: THREE
     kind: 'stone', pos, vel: velocity, radius: ROCK_RADIUS[kind], bounce: flat ? 0.25 : 0.1, life: 12,
     skip: flat, skipper: flat ? { tilt, spin, window: a.window, shape: 1 } : undefined, onEvent,
   })
+}
+
+/**
+ * Teaching by layout: while you aim flat stones with the arc on, where the stone
+ * would touch the water, first touch and the next few hops (a calm, average throw:
+ * the real one wobbles a little). Fills `out` and returns how many points it holds.
+ */
+export function previewHops(out: THREE.Vector3[], max = 5): number {
+  const tool = heldTool()
+  const a = rockAssist()
+  if (!a.arc || !tool || tool.id !== 'rocks-flat' || !(aimState.aiming || aimState.charging)) return 0
+  // Before charging, show where a full flick would go (kids throw full).
+  const power = aimState.charging ? aimState.charge : 1
+  const speed = (tool.minSpeed ?? tool.speed) + (tool.speed - (tool.minSpeed ?? tool.speed)) * power
+  const p = aimState.origin.clone()
+  const v = aimState.dir.clone().multiplyScalar(speed)
+  const skipper = { tilt: a.lockTilt ? BEST_TILT : rockHand.tilt, spin: a.autoSpin ? MAX_SPIN : spinFromRelease(0, Math.max(power, 0.999)), window: a.window, shape: 1 }
+  const dt = 1 / 60
+  let n = 0
+  for (let i = 0; i < 60 * 6 && n < max; i++) {
+    const wl = waterLevelAt(p.x, p.z)
+    const prevY = p.y
+    v.y -= 9.81 * dt
+    p.addScaledVector(v, dt)
+    if (p.y < aimState.origin.y - 30) break
+    if (!Number.isFinite(wl)) continue
+    if (prevY >= wl && p.y < wl) {
+      if (!out[n]) out[n] = new THREE.Vector3()
+      out[n++].set(p.x, wl, p.z)
+      const r = skipModel(Math.hypot(v.x, v.z), v.y, skipper, () => 0.5)
+      if (!r.skip) break
+      v.y = r.vy
+      v.x *= r.keep
+      v.z *= r.keep
+      p.y = wl + 0.01
+      skipper.spin *= 0.9
+    }
+  }
+  return n
 }
 
 /** Puts rocks in your hand: more of the same kind add up, another kind swaps. `n` undefined = endless. */
