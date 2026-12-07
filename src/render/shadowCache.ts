@@ -86,7 +86,7 @@ export function installShadowCache(gl: THREE.WebGLRenderer) {
     for (let i = 0; i < list.length; i++) list[i].castShadow = v
   }
 
-  sm.render = function (lights: THREE.Light[], scene: THREE.Object3D, camera: THREE.Camera) {
+  sm.render = function (lights: THREE.Light[], scene: THREE.Scene, camera: THREE.Camera) {
     const light = lights.length === 1 ? (lights[0] as THREE.DirectionalLight) : null
     if (!SHADOW_CACHE || !sm.enabled || !light?.isDirectionalLight || !light.shadow) {
       lastSig = NaN
