@@ -185,6 +185,8 @@ export interface LandedTrick {
   seat: boolean
   /** Base points (0 for a plain bounce). */
   points: number
+  /** For a somersault: landed past upright ('over') or short of it ('under'). Drives the hint after a miss. */
+  rot: 'over' | 'under' | null
 }
 
 export function landTrick(air: TrickAir, level: AssistLevel): LandedTrick {
@@ -193,6 +195,7 @@ export function landTrick(air: TrickAir, level: AssistLevel): LandedTrick {
   return {
     name, grade: l.grade, dir: air.dir, flips: l.flips, halfTwists: l.halfTwists, seat: air.seat,
     points: name ? trickPoints(air.dir, l.flips, l.halfTwists, air.seat) : 0,
+    rot: air.dir === 0 || ASSIST[level].autoFlip ? null : air.spin / TAU > Math.round(air.spin / TAU) ? 'over' : 'under',
   }
 }
 
