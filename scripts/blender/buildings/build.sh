@@ -6,7 +6,7 @@ set -euo pipefail
 cd "$(dirname "$0")/../../.."
 PY=${PY:-python3}
 TMP=$(mktemp -d)
-for name in "${@:-lodge barns sheds}"; do
+for name in "${@:-lodge barns sheds coop}"; do
   for n in $name; do
     if [ "$n" = lodge ] || [ "$n" = sheds ]; then COLL="src/world/${n}Colliders.json"; else COLL=""; fi
     "$PY" "scripts/blender/buildings/$n.py" "$TMP/$n.glb" $COLL "$TMP/$n-preview.png"

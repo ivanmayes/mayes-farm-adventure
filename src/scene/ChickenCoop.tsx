@@ -1,4 +1,5 @@
-import { useMemo } from 'react'
+import { Suspense, useMemo } from 'react'
+import { BuildingModel } from './BigBuildings'
 import * as THREE from 'three'
 import type { Heightmap } from '../terrain/heightmap'
 import { sampleHeight } from '../terrain/heightmap'
@@ -7,9 +8,22 @@ import { COOP, NEST_ROW, coopBaseY, coopToWorld } from '../world/chickens/coop'
 /**
  * The hen house at Ivan's coop pin (world/chickens/coop.ts): a barn-red board-and-batten box on
  * four posts with a tin gable roof, a pop door and cleated ramp out front, a wired window, a row
- * of nest boxes on the east wall, and a feeder and waterer on the ground. Code-built; the Blender
- * thread can replace it with a model of the same size (COOP.size, floor, ridge).
+ * of nest boxes on the east wall, and a feeder and waterer on the ground. Modelled in Blender
+ * (scripts/blender/buildings/coop.py reads its sizes from coop.ts); this code version is the fallback
+ * while the model loads.
  */
+export const COOP_URL = `${import.meta.env.BASE_URL}models/buildings/coop.glb`
+
+export function ChickenCoop({ hm }: { hm: Heightmap }) {
+  const tin = useMemo(() => new THREE.MeshStandardMaterial({ color: '#a3a8aa' }), [])
+  return (
+    <Suspense fallback={<ChickenCoopCode hm={hm} />}>
+      <group position={[COOP.position[0], coopBaseY(hm), COOP.position[1]]} rotation-y={COOP.rotation}>
+        <BuildingModel url={COOP_URL} name="coop" roof={tin} />
+      </group>
+    </Suspense>
+  )
+}
 const RED = '#9b3426'
 const TRIM = '#efe9dc'
 
@@ -22,7 +36,7 @@ function gableTriangle(width: number, rise: number, thick: number) {
   return new THREE.ExtrudeGeometry(s, { depth: thick, bevelEnabled: false }).translate(0, 0, -thick / 2)
 }
 
-export function ChickenCoop({ hm }: { hm: Heightmap }) {
+function ChickenCoopCode({ hm }: { hm: Heightmap }) {
   const mats = useMemo(() => ({
     red: new THREE.MeshStandardMaterial({ color: RED, roughness: 0.9, flatShading: true }),
     trim: new THREE.MeshStandardMaterial({ color: TRIM, roughness: 0.8, flatShading: true }),
