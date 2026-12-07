@@ -47,7 +47,8 @@ import { CHARACTERS, MANNEQUIN_URL, characterById } from './characters'
 import { stylize, toonify } from './characters/stylize'
 import { clipsFor } from './characters/retarget'
 import { createCharacterFx } from './characters/fx'
-import { useCosmetics, wornBy } from './characters/cosmetics'
+import { outfitOf, useCosmetics, wornBy } from './characters/cosmetics'
+import { setOutfit } from './characters/outfit'
 
 // Every character is small, so load them all up front: switching is then instant.
 for (const c of CHARACTERS) useGLTF.preload(c.url)
@@ -157,6 +158,8 @@ export function Player({ hm }: { hm: Heightmap }) {
     fx.wear(worn)
     return () => fx.dispose()
   }, [fx, worn])
+  const outfit = useCosmetics((s) => outfitOf(character.id, s.worn))
+  useEffect(() => setOutfit(model, character.id, outfit), [model, character.id, outfit])
   const actions = useMemo(() => {
     const map = new Map<string, THREE.AnimationAction>()
     for (const clip of animations) map.set(clip.name, mixer.clipAction(clip))
@@ -198,6 +201,7 @@ export function Player({ hm }: { hm: Heightmap }) {
       animation: st.current.current,
       character: world().character,
       wearing: wornBy(world().character, useCosmetics.getState().worn)?.id ?? null,
+      outfit: outfitOf(world().character, useCosmetics.getState().worn)?.id ?? null,
       driving: garage.driving?.spec.kind ?? null,
       /** Driving: the top of the driver's head in the vehicle's chassis frame (x right, y up, z forward). */
       driverHead: garage.driving ? st.current.driverHead.map(r2) : null,

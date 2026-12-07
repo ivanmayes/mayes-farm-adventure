@@ -8,7 +8,8 @@ import { CHARACTERS, MANNEQUIN_URL, characterById, type CharacterDef } from '../
 import { stylize, toonify } from '../player/characters/stylize'
 import { clipsFor } from '../player/characters/retarget'
 import { createCharacterFx } from '../player/characters/fx'
-import { WEARABLES, canWear, useCosmetics, wornBy, type Wearable } from '../player/characters/cosmetics'
+import { WEARABLES, canWear, outfitOf, useCosmetics, wornBy, type CosmeticId, type Wearable } from '../player/characters/cosmetics'
+import { HAS_OUTFITS, OUTFITS, setOutfit, type Outfit } from '../player/characters/outfit'
 import { UNLOCKS } from '../games/unlocks'
 import { readPad, heldNow, BTN } from './hud/mapPad'
 import { useWorld } from '../world/store'
@@ -34,7 +35,7 @@ export function Wardrobe() {
   return open ? <Room /> : null
 }
 
-function Kid({ def, worn }: { def: CharacterDef; worn: Wearable | null }) {
+function Kid({ def, worn, outfit }: { def: CharacterDef; worn: Wearable | null; outfit: Outfit | null }) {
   const { scene } = useGLTF(def.url)
   const mannequin = useGLTF(MANNEQUIN_URL)
   const model = useMemo(() => {
@@ -55,11 +56,29 @@ function Kid({ def, worn }: { def: CharacterDef; worn: Wearable | null }) {
     fx.wear(worn)
     return () => fx.dispose()
   }, [fx, worn])
+  useEffect(() => setOutfit(model, def.id, outfit), [model, def.id, outfit])
   useFrame((_, dt) => {
     mixer.update(dt)
     fx.update(dt)
   })
   return <primitive object={model} scale={def.scale} />
+}
+
+/** One thing to put on: greyed out with how to earn it until the score boards unlock it. */
+function Choice({ name, color, ring, id, on, character, pick }: { name: string; color?: string; ring?: string; id?: string; on: boolean; character: string; pick: () => void }) {
+  const ok = !id || canWear(character, id)
+  return (
+    <li>
+      <button className={`${on ? 'is-on' : ''} ${ok ? '' : 'is-locked'}`} disabled={!ok} aria-pressed={on} onClick={(e) => { pick(); e.currentTarget.blur() }}>
+        <span className="wardrobe-swatch" style={{ background: color ?? 'transparent', borderColor: ring }} />
+        <span className="wardrobe-item">
+          <b>{name}</b>
+          {!ok && id && <small>{howTo(id)}</small>}
+        </span>
+        {!ok && <span className="wardrobe-lock" aria-label="Locked">🔒</span>}
+      </button>
+    </li>
+  )
 }
 
 const OPTIONS: (Wearable | null)[] = [null, ...WEARABLES]
@@ -72,6 +91,7 @@ function Room() {
   const wear = useCosmetics((s) => s.wear)
   const def = characterById(character)
   const worn = wornBy(character, wornMap)
+  const outfit = outfitOf(character, wornMap)
 
   const step = useRef({ kid: (_d: number) => {}, item: (_d: number) => {} })
   step.current.kid = (d) => {
@@ -139,7 +159,7 @@ function Room() {
                 <meshStandardMaterial color="#b9925a" />
               </mesh>
               <Suspense fallback={null}>
-                <Kid key={def.id} def={def} worn={worn} />
+                <Kid key={def.id} def={def} worn={worn} outfit={outfit} />
               </Suspense>
               <OrbitControls target={[0, height * 0.5, 0]} enablePan={false} enableZoom={false} minPolarAngle={1.0} maxPolarAngle={1.62} autoRotate autoRotateSpeed={1.2} />
             </Canvas>
@@ -149,24 +169,25 @@ function Room() {
               <button aria-label="Next character" onClick={() => step.current.kid(1)}>›</button>
             </div>
           </div>
-          <ul className="wardrobe-list" aria-label="Wear">
-            {OPTIONS.map((o) => {
-              const ok = !o || canWear(character, o.id)
-              const on = (o?.id ?? '') === (worn?.id ?? '')
-              return (
-                <li key={o?.id ?? 'none'}>
-                  <button className={`${on ? 'is-on' : ''} ${ok ? '' : 'is-locked'}`} disabled={!ok} aria-pressed={on} onClick={(e) => { wear(character, o?.id ?? ''); e.currentTarget.blur() }}>
-                    <span className="wardrobe-swatch" style={{ background: o ? o.color : 'transparent', borderColor: o ? o.accent : undefined }} />
-                    <span className="wardrobe-item">
-                      <b>{o ? o.name : 'Nothing extra'}</b>
-                      {!ok && o && <small>{howTo(o.id)}</small>}
-                    </span>
-                    {!ok && <span className="wardrobe-lock" aria-label="Locked">🔒</span>}
-                  </button>
-                </li>
-              )
-            })}
-          </ul>
+          <div className="wardrobe-lists">
+            <h3>Scarf or cape</h3>
+            <ul className="wardrobe-list" aria-label="Wear">
+              {OPTIONS.map((o) => (
+                <Choice key={o?.id ?? 'none'} name={o ? o.name : 'Nothing extra'} color={o?.color} ring={o?.accent} id={o?.id} on={(o?.id ?? '') === (worn?.id ?? '')} character={character} pick={() => wear(character, o?.id ?? '')} />
+              ))}
+            </ul>
+            {HAS_OUTFITS.has(character) && (
+              <>
+                <h3>Clothes</h3>
+                <ul className="wardrobe-list" aria-label="Clothes">
+                  <Choice name={`${def.name}'s own clothes`} on={!outfit} character={character} pick={() => wear(character, '', 'outfit')} />
+                  {OUTFITS.map((o) => (
+                    <Choice key={o.id} name={o.name} color={o.rainbow ? 'conic-gradient(#ff5d5d, #ffd34d, #5ddc7a, #4da3ff, #c66bff, #ff5d5d)' : `linear-gradient(135deg, ${o.shirt} 50%, ${o.pants} 50%)`} ring={o.shoes} id={o.id} on={outfit?.id === o.id} character={character} pick={() => wear(character, o.id as CosmeticId, 'outfit')} />
+                  ))}
+                </ul>
+              </>
+            )}
+          </div>
         </div>
       </div>
     </div>
