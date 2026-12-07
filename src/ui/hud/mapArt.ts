@@ -52,11 +52,37 @@ const C = {
 
 let cached: { hm: Heightmap; art: MapArt } | null = null
 
+let painting: { hm: Heightmap; steps: Generator<void, MapArt> } | null = null
+
+/** The painted map. Finishes any background paint on the spot if it isn't done yet. */
 export function getMapArt(hm: Heightmap): MapArt {
   if (cached?.hm === hm) return cached.art
-  const art = paint(hm)
-  cached = { hm, art }
-  return art
+  if (painting?.hm !== hm) painting = { hm, steps: paint(hm) }
+  let r = painting.steps.next()
+  while (!r.done) r = painting.steps.next()
+  cached = { hm, art: r.value }
+  painting = null
+  return r.value
+}
+
+/**
+ * Paints the map in small slices between frames (a few ms each), so it's ready before the
+ * HUD first needs it: the whole paint takes a second or more and used to land on the frame
+ * you pressed Play. Calls `done` when it's ready.
+ */
+export function prewarmMapArt(hm: Heightmap, done?: () => void) {
+  if (cached?.hm === hm) { done?.(); return }
+  if (painting?.hm !== hm) painting = { hm, steps: paint(hm) }
+  const slice = () => {
+    if (cached?.hm === hm) { done?.(); return }
+    if (!painting || painting.hm !== hm) return
+    const end = performance.now() + 8
+    let r = painting.steps.next()
+    while (!r.done && performance.now() < end) r = painting.steps.next()
+    if (r.done) { cached = { hm, art: r.value }; painting = null; done?.(); return }
+    setTimeout(slice, 0)
+  }
+  setTimeout(slice, 0)
 }
 
 function inPolygon(x: number, z: number, poly: Vec2[]) {
@@ -68,7 +94,7 @@ function inPolygon(x: number, z: number, poly: Vec2[]) {
   return inside
 }
 
-function paint(hm: Heightmap): MapArt {
+function* paint(hm: Heightmap): Generator<void, MapArt> {
   const N = MAP_PX
   const { width, depth, sizeX, sizeZ } = hm.meta
   const mpp = sizeX / N
@@ -79,6 +105,7 @@ function paint(hm: Heightmap): MapArt {
   const elev = new Float32Array(N * N)
   const H = hm.heights
   for (let py = 0; py < N; py++) {
+    if ((py & 127) === 127) yield
     const fz = ((py + 0.5) / N) * (depth - 1)
     const z0 = Math.min(Math.floor(fz), depth - 2), tz = fz - z0
     for (let px = 0; px < N; px++) {
@@ -101,7 +128,24 @@ function paint(hm: Heightmap): MapArt {
 
   // Hay fields: their traced outline, or their rotated rectangle.
   const hay = layout.fields.filter((f) => f.crop === 'hay')
-  const inHay = (x: number, z: number) => hay.some((f) => fieldDistance([x, z], f) < 0)
+  // Per-pixel distance to every field outline is the slowest part of the paint, so test a
+  // 2 m grid once and look it up (fields are tens of metres across).
+  const HAY = 1024
+  const hayMask = new Uint8Array(HAY * HAY)
+  if (hay.length) {
+    for (let my = 0; my < HAY; my++) {
+      if ((my & 31) === 31) yield
+      for (let mx = 0; mx < HAY; mx++) {
+      const [x, z] = toWorld(((mx + 0.5) / HAY) * N, ((my + 0.5) / HAY) * N)
+      // A traced outline only needs inside / outside, not the distance to every edge.
+      hayMask[my * HAY + mx] = hay.some((f) => (f.outline ? inPolygon(x, z, f.outline) : fieldDistance([x, z], f) < 0)) ? 1 : 0
+    }
+    }
+  }
+  const inHay = (x: number, z: number) => {
+    const [px, py] = toPx(x, z)
+    return hayMask[Math.min(HAY - 1, Math.max(0, Math.floor((py / N) * HAY))) * HAY + Math.min(HAY - 1, Math.max(0, Math.floor((px / N) * HAY)))] === 1
+  }
 
   // Tree cover, softened (the aerial grid is 4 m cells and reads as pixels on the map), sampled bilinearly.
   const g = hm.meta.treeGrid ?? 0
@@ -157,6 +201,7 @@ function paint(hm: Heightmap): MapArt {
   const CI = 5, INDEX = 25
 
   for (let py = 0; py < N; py++) {
+    if ((py & 15) === 15) yield
     for (let px = 0; px < N; px++) {
       const i = py * N + px
       const e = elev[i]
@@ -169,7 +214,8 @@ function paint(hm: Heightmap): MapArt {
       const slope = Math.atan(Math.hypot(ex, ez) / (2 * mpp)) * 57.3
 
       const [x, z] = toWorld(px + 0.5, py + 0.5)
-      const tree = smooth(0.32, 0.5, treeAt(x, z))
+      const cover = treeAt(x, z)
+      const tree = smooth(0.32, 0.5, cover)
       // Open ground: hay, or pasture that gets lighter and drier uphill.
       let r: number, g2: number, b: number
       if (inHay(x, z)) {
@@ -192,7 +238,7 @@ function paint(hm: Heightmap): MapArt {
       const bar = smooth(0.2, 0.5, cb.bar)
       if (bar > 0) { r += (C.gravelBar[0] - r) * bar; g2 += (C.gravelBar[1] - g2) * bar; b += (C.gravelBar[2] - b) * bar }
       if (tree > 0) {
-        const deep = smooth(0.5, 0.9, treeAt(x, z))
+        const deep = smooth(0.5, 0.9, cover)
         const wr = C.woods[0] + (C.woodsDeep[0] - C.woods[0]) * deep
         const wg = C.woods[1] + (C.woodsDeep[1] - C.woods[1]) * deep
         const wb = C.woods[2] + (C.woodsDeep[2] - C.woods[2]) * deep
