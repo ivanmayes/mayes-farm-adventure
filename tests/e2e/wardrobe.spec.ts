@@ -26,7 +26,7 @@ test('the dressing room (O) changes what you wear, keeps it, and locks what is n
   await page.keyboard.press('KeyO')
   const room = page.getByRole('dialog', { name: 'Dressing room' })
   await expect(room).toBeVisible()
-  await expect(room.getByText('Roland')).toBeVisible()
+  await expect(room.getByText('Roland', { exact: true })).toBeVisible()
   // Not earned yet: greyed out, and it says how to get it.
   const gold = room.getByRole('button', { name: /Gold cape/ })
   await expect(gold).toBeDisabled()
@@ -41,7 +41,7 @@ test('the dressing room (O) changes what you wear, keeps it, and locks what is n
   // Outfit colours are earned too; with #wear=all (for trying on) they can be picked.
   await expect(room.getByRole('button', { name: /Night outfit/ })).toBeDisabled()
   await page.keyboard.press('ArrowRight')
-  await expect(room.getByText('Amirah')).toBeVisible()
+  await expect(room.getByText('Amirah', { exact: true })).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(room).toBeHidden()
 
