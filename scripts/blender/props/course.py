@@ -286,6 +286,8 @@ def main():
     for r in roots:
         for c in r.children:
             print(r.name, c.name, tri_count(c))
+    from surface import texture_all
+    print('textured materials:', texture_all(keys=[('course_wood', 'wood'), ('course_paint', 'paint'), ('course_galv', 'metal'), ('course_gold', 'chrome')]))
     export(OUT)
     if PREVIEW:
         preview(PREVIEW, roots, cols=5)
