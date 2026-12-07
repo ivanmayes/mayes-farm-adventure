@@ -49,7 +49,8 @@
     "check:climbing": "node tools/run-in-vite.mjs tools/check-climbing.ts",
     "bluff:faces": "tsx scripts/bluff-faces.ts",
     "check:chickens": "node tools/run-in-vite.mjs tools/check-chickens.ts",
-    "check:lodge": "node tools/run-in-vite.mjs tools/check-lodge.ts"
+    "check:lodge": "node tools/run-in-vite.mjs tools/check-lodge.ts",
+    "check:sound": "node tools/run-in-vite.mjs tools/check-sound.ts"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "0.19.2",

@@ -25,6 +25,12 @@ export interface Settings {
   weather: WeatherMode
   /** Seasons move on by themselves every few game days, or stay put (Y still changes them). */
   seasonsChange: boolean
+  /** Music (src/audio/music.ts), 0..1. */
+  music: number
+  /** Vehicles and the drone. */
+  engines: number
+  /** Farm animals and wildlife calls. */
+  animals: number
 }
 
 export type WeatherMode = 'auto' | 'clear' | 'cloudy' | 'rain' | 'storm' | 'fog' | 'snow'
@@ -42,6 +48,9 @@ export const DEFAULTS: Settings = {
   dayMinutes: 24,
   weather: 'auto',
   seasonsChange: false,
+  music: 0.7,
+  engines: 0.8,
+  animals: 1,
 }
 
 const TEST = typeof location !== 'undefined' && new URLSearchParams(location.search).has('test')
@@ -65,6 +74,7 @@ if (!TEST && typeof localStorage !== 'undefined') {
       hudScale: s.hudScale, minimapNorthUp: s.minimapNorthUp, compass: s.compass, routeLine: s.routeLine,
       lookSpeed: s.lookSpeed, invertY: s.invertY, volume: s.volume, ambience: s.ambience, effects: s.effects,
       dayMinutes: s.dayMinutes, weather: s.weather, seasonsChange: s.seasonsChange,
+      music: s.music, engines: s.engines, animals: s.animals,
     }
     try { localStorage.setItem(KEY, JSON.stringify(out)) } catch { /* private mode */ }
   })

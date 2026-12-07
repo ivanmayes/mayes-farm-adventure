@@ -88,7 +88,7 @@ export const PLACES: Place[] = [
     blurb: 'Race down the valley track, through the creek ford and back.', game: { status: 'ready' } },
   { id: 'race-rally', name: 'Dirt Rally', kind: 'game', icon: 'timer', at: [143, 341], arrive: [139, 339, -116], discoverRadius: 40,
     blurb: 'Two laps of jumps, bumps and bales in the big south pasture.', game: { status: 'ready' } },
-  { id: 'race-tour', name: 'Farm Tour race', kind: 'game', icon: 'timer', at: [-134, -533], arrive: [-138, -534, -108], discoverRadius: 30,
+  { id: 'race-tour', name: 'Farm Tour race', kind: 'game', icon: 'timer', at: [-131, -545], arrive: [-135, -547, -108], discoverRadius: 30,
     blurb: 'Race the whole farm, from the house to the south tip.', game: { status: 'ready' } },
   { id: 'drone', name: "Haw's drone pad", kind: 'game', icon: 'drone', at: [95, -455], arrive: [95, -443, 0], discoverRadius: 40,
     blurb: 'Fly the drone through the rings, down the creek and along the bluff, or pop balloons with foam darts.', game: { status: 'ready' } },

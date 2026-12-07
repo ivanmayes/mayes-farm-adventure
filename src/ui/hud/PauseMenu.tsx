@@ -232,8 +232,11 @@ function SettingsPage() {
         choices={[{ label: 'Stay put', value: false }, { label: 'Every 2 days', value: true }]} />
       <h3>Sound</h3>
       <Level label="Volume" value={s.volume} onChange={(v) => set({ volume: v })} />
+      <Level label="Music" value={s.music} onChange={(v) => set({ music: v })} />
       <Level label="Outdoors" value={s.ambience} onChange={(v) => set({ ambience: v })} />
       <Level label="Game sounds" value={s.effects} onChange={(v) => set({ effects: v })} />
+      <Level label="Engines" value={s.engines} onChange={(v) => set({ engines: v })} />
+      <Level label="Animals" value={s.animals} onChange={(v) => set({ animals: v })} />
       <button data-nav className="link pause-reset" onClick={() => { s.set(DEFAULTS); setStrength(1); setCalm(false) }}>Put everything back</button>
     </section>
   )

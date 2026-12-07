@@ -23,6 +23,7 @@ import { WoodsFloor } from './scene/WoodsFloor'
 import { FallingLeaves } from './scene/FallingLeaves'
 import { AmbientParticles } from './scene/AmbientParticles'
 import { Ambience } from './audio/Ambience'
+import { Soundtrack } from './audio/Soundtrack'
 import { Bluffs, bluffRocks } from './scene/Bluffs'
 import { BluffLedges } from './scene/BluffLedges'
 import { Buildings } from './scene/Buildings'
@@ -104,6 +105,7 @@ function World({ hm }: { hm: Heightmap }) {
       <FallingLeaves hm={hm} />
       <AmbientParticles hm={hm} />
       <Ambience hm={hm} />
+      <Soundtrack hm={hm} />
       {!OFF.has('animals') && <Animals hm={hm} />}
       {!OFF.has('wildlife') && <Wildlife hm={hm} />}
       <Props hm={hm} />
