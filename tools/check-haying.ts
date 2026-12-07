@@ -30,7 +30,7 @@ const { SPECS } = await import('../src/vehicles/specs.ts')
 const { layout } = await import('../src/world/layout.ts')
 const { fieldDistance } = await import('../src/world/geometry.ts')
 const { BALES, SLOTS, RING, TRACTOR_START, RULES, SPEAR_TIP, BALE_R, axisOff } = await import('../src/games/haying/spots.ts')
-const { registerBaleDash, hay, tickBaleDash, HAY_DIFFICULTY, hayRestart } = await import('../src/games/haying/baleDash.ts')
+const { registerBaleDash, hay, tickBaleDash, HAY_DIFFICULTY, hayRestart, tickHayFree, tickHayReturn } = await import('../src/games/haying/baleDash.ts')
 const { juiceState } = await import('../src/games/fx.ts')
 const { baleColliders } = await import('../src/games/haying/baleColliders.ts')
 const act = await import('../src/games/activities.ts')
@@ -95,6 +95,7 @@ const stepWorld = (ctl: typeof NO_CONTROLS, drop = false) => {
   tractor.step(1 / 60, c)
   world.step()
   if (hay.running) tickBaleDash(hm, tractor, drop)
+  else { hay.testDrop = drop; tickHayFree(hm) }
 }
 const settle = () => { for (let i = 0; i < 40; i++) stepWorld({ ...NO_CONTROLS, handbrake: true }) }
 
@@ -196,6 +197,25 @@ if (!part || part === 'spear' || part === 'stack') {
   while (t < 12 && hay.bales[0].carried) { stepWorld({ ...NO_CONTROLS, throttle: 1 }); t += 1 / 60 }
   check(!hay.bales[0].carried, `pro: the bale shakes off at speed (${r1(tractor.speed)} m/s after ${r1(t)} s)`)
   act.cancelActivity()
+
+  // Free play: no game on, the spear still takes a bale (any way in) and Q drops it anywhere.
+  console.log('\n== free play ==')
+  garage.driving = null
+  tickHayReturn(hm)
+  garage.driving = tractor
+  const f = BALES[1]
+  stageOn(f.x, f.z, f.rot + (60 * Math.PI) / 180, 10, sideFor(f))
+  backInto(f, () => hay.bales[1].carried)
+  check(!hay.running && hay.bales[1].carried, 'free play: backing in 60 deg off spears the bale')
+  for (let i = 0; i < 60; i++) stepWorld({ ...NO_CONTROLS, throttle: 0.6 })
+  stepWorld({ ...NO_CONTROLS, handbrake: true }, true)
+  check(!hay.bales[1].carried && Math.hypot(hay.bales[1].x - f.x, hay.bales[1].z - f.z) > 1, 'free play: Q drops it where you are')
+  stageOn(f.x, f.z, f.rot, 10, sideFor(f))
+  backInto(hay.bales[1], () => hay.bales[1].carried)
+  garage.driving = null
+  tickHayFree(hm)
+  check(!hay.bales[1].carried, 'free play: getting out drops a carried bale')
+  garage.driving = tractor
   off()
 }
 
