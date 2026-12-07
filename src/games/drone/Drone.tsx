@@ -7,6 +7,7 @@ import { sampleHeight } from '../../terrain/heightmap'
 import { frameInput } from '../../controls/frameInput'
 import { registerGameState, TEST_MODE } from '../../debug/testHooks'
 import { seeThrough } from '../../scene/seeThrough'
+import { useModel } from '../../scene/useModel'
 import { sfx } from '../../audio/sfx'
 import { activeRun, cancelActivity, dismissResult, shout, startActivity, useActivityHud } from '../activities'
 import { fx, juice, juiceSettings } from '../fx'
@@ -16,7 +17,7 @@ import { world as worldStore } from '../../world/store'
 import { DroneSim, aimDir, NO_CONTROLS, type DroneControls } from './sim'
 import { pilot } from './pilot'
 import { PAD, DRONE_COURSES } from './courses'
-import { droneAssist } from './assist'
+import { droneAssist, useDroneAssist, ASSIST_SIGN } from './assist'
 import { droneEvents, droneRun, droneShooting, guideTarget, DART } from './droneGames'
 import { gateCentre, travelDir } from '../course'
 import { BoostOrbs, DepthAids, DroneModel, DroneParticles, GhostDrone, ringAim, type RingAim } from './DroneVisuals'
@@ -271,6 +272,7 @@ export function Drone({ hm }: { hm: Heightmap }) {
   return (
     <>
       <Pad hm={hm} />
+      <AssistSignView hm={hm} />
       <DroneModel sim={sim} flash={st} />
       <GhostDrone />
       <BoostOrbs />
@@ -283,8 +285,21 @@ export function Drone({ hm }: { hm: Heightmap }) {
 }
 
 /** The orange launch mat with a white H. */
+/** Blender field kit (scripts/blender/props/dronekit.py): pad, Easy/Pro sign, boost orb parts. */
+export const DRONE_KIT_URL = '/models/props/dronekit.glb'
+
 function Pad({ hm }: { hm: Heightmap }) {
   const y = useMemo(() => sampleHeight(hm, PAD.x, PAD.z), [hm])
+  const kit = useModel(DRONE_KIT_URL)
+  const pad = useMemo(() => {
+    const src = kit?.getObjectByName('pad')
+    if (!src) return null
+    const o = src.clone(true)
+    o.position.set(0, 0, 0)
+    o.traverse((c) => { if ((c as THREE.Mesh).isMesh) c.receiveShadow = true })
+    return o
+  }, [kit])
+  if (pad) return <primitive object={pad} position={[PAD.x, y + 0.005, PAD.z]} />
   return (
     <group position={[PAD.x, y + 0.03, PAD.z]}>
       <mesh rotation-x={-Math.PI / 2} receiveShadow>
@@ -299,6 +314,42 @@ function Pad({ hm }: { hm: Heightmap }) {
       ))}
     </group>
   )
+}
+
+/** The Easy/Pro sign by the pad (E / Y there switches): the plate for the level that's on glows. */
+function AssistSignView({ hm }: { hm: Heightmap }) {
+  const kit = useModel(DRONE_KIT_URL)
+  const level = useDroneAssist((s) => s.level)
+  const sign = useMemo(() => {
+    const src = kit?.getObjectByName('assist_sign')
+    if (!src) return null
+    const o = src.clone(true)
+    o.position.set(ASSIST_SIGN.x, sampleHeight(hm, ASSIST_SIGN.x, ASSIST_SIGN.z), ASSIST_SIGN.z)
+    // Face the pad.
+    o.rotation.set(0, Math.atan2(PAD.x - ASSIST_SIGN.x, PAD.z - ASSIST_SIGN.z), 0)
+    const plates: Record<string, THREE.MeshStandardMaterial> = {}
+    o.traverse((c) => {
+      const m = c as THREE.Mesh
+      if (!m.isMesh) return
+      m.castShadow = true
+      if (m.name === 'sign_easy' || m.name === 'sign_pro') {
+        const mat = (m.material as THREE.MeshStandardMaterial).clone()
+        m.material = mat
+        plates[m.name] = mat
+      }
+    })
+    return { o, plates }
+  }, [kit, hm])
+  useEffect(() => {
+    if (!sign) return
+    for (const [name, mat] of Object.entries(sign.plates)) {
+      const on = name === `sign_${level}`
+      mat.emissive.set(on ? '#ffffff' : '#000000')
+      mat.emissiveIntensity = on ? 0.35 : 0
+      mat.color.setScalar(on ? 1 : 0.55)
+    }
+  }, [sign, level])
+  return sign ? <primitive object={sign.o} /> : null
 }
 
 /** A dashed line from the drone to the next ring (or the pad when it's time to land), drawn over everything. */
