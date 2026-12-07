@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useWorld } from '../../world/store'
 import { GOALS, PLACES, placeById, type Place } from '../../world/places'
+import { useSpotted } from '../../wildlife/spotted'
 import { garage } from '../../vehicles/garage'
 import { getMapArt } from './mapArt'
 import { nav, trackedTarget, distTo } from './nav'
@@ -476,6 +477,7 @@ export function MapScreen() {
             </ul>
           </section>
         ))}
+        <SpottedList />
         {dev && <button className="link" onClick={unlockAll}>Builder: unlock every place</button>}
       </aside>
 
@@ -531,5 +533,31 @@ export function MapScreen() {
         </footer>
       )}
     </div>
+  )
+}
+
+/** The animals the player has spotted so far, and the ones still to find. */
+function SpottedList() {
+  const seen = useSpotted((s) => s.seen)
+  const all = useSpotted((s) => s.all)
+  if (all.length === 0) return null
+  const n = all.filter((a) => seen.includes(a.id)).length
+  return (
+    <section className="map-list" aria-label="Animals spotted">
+      <h3>Animals spotted <span className="map-list-count">{n} of {all.length}</span></h3>
+      <ul>
+        {all.map((a) => {
+          const f = seen.includes(a.id)
+          return (
+            <li key={a.id}>
+              <div className={`map-row spotted ${f ? '' : 'locked'}`}>
+                <span className="map-row-icon"><Icon name={f ? 'paw-print' : 'lock'} size={16} /></span>
+                <span className="map-row-name">{f ? a.name : '???'}</span>
+              </div>
+            </li>
+          )
+        })}
+      </ul>
+    </section>
   )
 }

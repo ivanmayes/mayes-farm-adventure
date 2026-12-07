@@ -156,9 +156,12 @@ export function step(a: Agent, dt: number, env: Env, threats: readonly Threat[])
   move(a, dt, env)
 }
 
+/** Ambient tile key of birds passing high overhead: they ignore you and leave once across. */
+export const FLYOVER = 'flyover'
+
 function sense(a: Agent, dt: number, threats: readonly Threat[]) {
   const sp = a.sp
-  if (sp.notice <= 0) return
+  if (sp.notice <= 0 || a.tile === FLYOVER) return
   let fill = 0
   for (const t of threats) {
     const d = Math.hypot(t.x - a.x, t.z - a.z)
@@ -242,6 +245,26 @@ function startFlee(a: Agent, env: Env) {
     a.tLift = t && sp.perch ? Math.min(t.top, sp.perch[0] + env.rand() * (sp.perch[1] - sp.perch[0])) : 0
     a.verb = 'fly'
   } else a.verb = 'run'
+}
+
+/**
+ * One flees, its group goes too: birds flush together towards the same trees,
+ * herd mates bolt on their next think. Call when `a.event === 'flee'`.
+ */
+export function spreadAlarm(a: Agent, agents: readonly Agent[], env: Env) {
+  const root = a.leader ?? a
+  const reach = Math.max(25, a.sp.spread * 2)
+  for (const b of agents) {
+    if (b === a || b.sp !== a.sp || (b.leader ?? b) !== root || !b.present || b.hidden) continue
+    if (b.state === 'flee' || b.state === 'special' || Math.hypot(b.x - a.x, b.z - a.z) > reach) continue
+    b.thx = a.thx; b.thz = a.thz
+    if (flies(b.sp)) {
+      startFlee(b, env)
+      b.event = null // one call for the flock
+      b.tx = a.tx + (env.rand() - 0.5) * 8; b.tz = a.tz + (env.rand() - 0.5) * 8
+      b.tLift = a.tLift * (0.75 + env.rand() * 0.25)
+    } else b.meter = Math.max(b.meter, 1.2)
+  }
 }
 
 /** Back to everyday life: forage, wander or travel by the clock. */

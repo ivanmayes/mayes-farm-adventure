@@ -17,7 +17,7 @@ import type { Season } from '../world/time'
 import { mulberry32 } from '../world/geometry'
 import { CELL, cellAt, cellCentre, type Habitat } from './habitat'
 import { activity, pickModel, SPECIES, type Species } from './species'
-import { canStand, step, type Agent, type Env, type Threat, type TreeIndex } from './brain'
+import { canStand, FLYOVER, spreadAlarm, step, type Agent, type Env, type Threat, type TreeIndex } from './brain'
 
 export const TILE = 32
 export const RING_MIN = 40
@@ -99,10 +99,12 @@ export class Population {
     this.env = { h, trees: opts.trees, hour: 12, season: 'summer', wet: opts.wet, rand: mulberry32(opts.seed ^ 0x5eed) }
     for (const sp of this.species) this.maxScore.set(sp, this.scanMax(sp))
     this.seedResidents()
+    // #wildlife=goose: a flock of them over you in a few seconds.
+    if (this.species.some((sp) => sp.flyover && this.forced.has(sp.id))) this.flyoverIn = 3
   }
 
   get ambientCount() {
-    return this.agents.length - this.residents.length
+    return this.agents.length - this.residents.length - this.flyoverCount
   }
 
   private scanMax(sp: Species) {
@@ -304,7 +306,7 @@ export class Population {
     // Drop critters and tiles that are far behind.
     for (let k = this.agents.length - 1; k >= 0; k--) {
       const a = this.agents[k]
-      if (!a.resident && Math.hypot(a.x - px, a.z - pz) > DESPAWN) this.agents.splice(k, 1)
+      if (!a.resident && a.tile !== FLYOVER && Math.hypot(a.x - px, a.z - pz) > DESPAWN) this.agents.splice(k, 1)
     }
     for (const [key, t] of this.tiles) {
       if (Math.hypot((t.tx + 0.5) * TILE - px, (t.tz + 0.5) * TILE - pz) > DESPAWN) this.tiles.delete(key)
@@ -383,6 +385,7 @@ export class Population {
 
   /** Think: near animals every frame, far ones (past `farDist`) about twice a second. */
   tick(dt: number, px: number, pz: number, threats: readonly Threat[], farDist = 150) {
+    this.flyovers(dt, px, pz)
     for (const a of this.agents) {
       if (!a.present) continue
       a.owed += dt
@@ -392,6 +395,60 @@ export class Population {
       const dtStep = Math.min(a.owed, 1)
       a.owed = 0
       step(a, dtStep, this.env, threats)
+      if (a.event === 'flee') spreadAlarm(a, this.agents, this.env)
     }
+  }
+
+  /** Seconds until the next flock passes over. */
+  flyoverIn = 40
+  private flyoverCount = 0
+
+  /** Now and then a flock crosses high over you (crows; geese in a V in fall and winter), then is let go. */
+  private flyovers(dt: number, px: number, pz: number) {
+    let n = 0
+    for (let k = this.agents.length - 1; k >= 0; k--) {
+      const a = this.agents[k]
+      if (a.tile !== FLYOVER) continue
+      if (a.state === 'travel') n++
+      else this.agents.splice(k, 1)
+    }
+    this.flyoverCount = n
+    if (n > 0) return // the clock to the next one starts once this one is across
+    this.flyoverIn -= dt
+    if (this.flyoverIn > 0) return
+    const { rand, hour, season } = this.env
+    this.flyoverIn = 50 + rand() * 80
+    const forced = this.species.filter((sp) => sp.flyover && this.forced.has(sp.id))
+    const options = forced.length ? forced : this.species.filter((sp) => sp.flyover?.seasons.includes(season) && activity(sp, hour, season) > 0.5)
+    if (options.length === 0) return
+    const sp = options[Math.floor(rand() * options.length)]
+    const f = sp.flyover!
+    // From 260 m out on one side, across (up to 60 m to the side of you), to as far out the other side.
+    // A forced one (#wildlife=goose) comes from the north straight over you, so it is easy to watch.
+    const heading = forced.length ? 0 : rand() * Math.PI * 2
+    const dx = Math.sin(heading), dz = Math.cos(heading)
+    const side = forced.length ? 0 : (rand() - 0.5) * 120
+    const sx = px - dx * 260 + dz * side, sz = pz - dz * 260 - dx * side
+    const size = f.size[0] + Math.floor(rand() * (f.size[1] - f.size[0] + 1))
+    const height = f.height[0] + rand() * (f.height[1] - f.height[0])
+    let leader: Agent | null = null
+    for (let m = 0; m < size; m++) {
+      // A V: the leader at the tip, the rest alternating sides, each a step further back. Loose flocks straggle.
+      const row = Math.ceil(m / 2)
+      const back = f.v ? row * 2.6 : rand() * 12
+      const across = f.v ? (m % 2 ? 1 : -1) * row * 2.2 : (rand() - 0.5) * 14
+      const a = this.makeAgent(sp, sx - dx * back + dz * across, sz - dz * back - dx * across, rand, false)
+      a.tile = FLYOVER
+      a.heading = heading
+      a.state = 'travel'
+      a.verb = 'fly'
+      a.lift = a.tLift = height + (f.v ? 0 : rand() * 5)
+      a.tx = a.x + dx * 520; a.tz = a.z + dz * 520
+      a.timer = 520 / (sp.run * 0.6) + 10
+      if (leader) a.leader = leader
+      else leader = a
+      this.agents.push(a)
+    }
+    this.flyoverCount = size
   }
 }

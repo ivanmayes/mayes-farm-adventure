@@ -14,7 +14,7 @@ export interface Toast {
   id: number
   title: string
   detail?: string
-  tone: 'found' | 'goal' | 'info'
+  tone: 'found' | 'goal' | 'info' | 'spotted'
 }
 
 interface HudState {

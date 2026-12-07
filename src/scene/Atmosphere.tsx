@@ -8,20 +8,33 @@ import { SEASONS, lightingAt, useTime } from '../world/time'
  * Sky, haze and lights. The shadow camera follows the viewer so nearby trees
  * and buildings always get crisp shadows without a huge shadow map.
  */
+const SHADOW_MAP = 4096
+const SHADOW_HALF = 220
+/** World metres per shadow-map texel. */
+const SHADOW_TEXEL = (SHADOW_HALF * 2) / SHADOW_MAP
+
 export function Atmosphere() {
   const hour = useTime((s) => s.hour)
   const L = useMemo(() => lightingAt(hour), [hour])
   const sun = useRef<THREE.DirectionalLight>(null)
   const camera = useThree((s) => s.camera)
   const target = useMemo(() => new THREE.Object3D(), [])
+  const snap = useMemo(() => ({ p: new THREE.Vector3(), x: new THREE.Vector3(), y: new THREE.Vector3(), z: new THREE.Vector3(), up: new THREE.Vector3(0, 1, 0) }), [])
 
   useFrame(() => {
     const light = sun.current
     if (!light) return
-    // Snap to a 10 m grid so shadows don't shimmer while flying.
-    const cx = Math.round(camera.position.x / 10) * 10
-    const cz = Math.round(camera.position.z / 10) * 10
-    target.position.set(cx, camera.position.y - 40, cz)
+    // Follow the camera smoothly, but snapped to whole shadow-map texels in the light's own
+    // view, so shadow edges hold still as you move (no shimmer, and no jump every few metres).
+    const p = snap.p.set(camera.position.x, camera.position.y - 40, camera.position.z)
+    const z = snap.z.copy(L.dir).normalize()
+    const x = snap.x.crossVectors(snap.up, z)
+    if (x.lengthSq() < 1e-6) x.set(1, 0, 0)
+    x.normalize()
+    const y = snap.y.crossVectors(z, x)
+    const u = p.dot(x), v = p.dot(y)
+    p.addScaledVector(x, Math.round(u / SHADOW_TEXEL) * SHADOW_TEXEL - u).addScaledVector(y, Math.round(v / SHADOW_TEXEL) * SHADOW_TEXEL - v)
+    target.position.copy(p)
     light.position.copy(target.position).addScaledVector(L.dir, 400)
     target.updateMatrixWorld()
   })
@@ -41,11 +54,11 @@ export function Atmosphere() {
         intensity={L.sunIntensity}
         color={L.sunColor}
         castShadow
-        shadow-mapSize={[4096, 4096]}
-        shadow-camera-left={-220}
-        shadow-camera-right={220}
-        shadow-camera-top={220}
-        shadow-camera-bottom={-220}
+        shadow-mapSize={[SHADOW_MAP, SHADOW_MAP]}
+        shadow-camera-left={-SHADOW_HALF}
+        shadow-camera-right={SHADOW_HALF}
+        shadow-camera-top={SHADOW_HALF}
+        shadow-camera-bottom={-SHADOW_HALF}
         shadow-camera-near={10}
         shadow-camera-far={1000}
         shadow-bias={-0.0004}
