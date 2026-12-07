@@ -57,10 +57,11 @@ export function ScopeView() {
     const crossShade = el('path', shadow, svg)
     const cross = el('path', { stroke: INK, 'stroke-width': 1.75, 'stroke-linecap': 'round', fill: 'none' }, svg)
     const dot = el('circle', { r: 1.6, fill: INK, stroke: '#000', 'stroke-opacity': 0.35, 'stroke-width': 1 }, svg)
-    const stem = el('polyline', { stroke: INK, 'stroke-opacity': 0.35, 'stroke-width': 1, fill: 'none' }, svg)
+    const stem = el('polyline', { stroke: INK, 'stroke-opacity': 0.15, 'stroke-width': 1, fill: 'none' }, svg)
     const marks = Array.from({ length: MAX_MARKS }, () => {
       const g = el('g', {}, svg)
-      const line = el('line', { stroke: INK, 'stroke-width': 1.5, 'stroke-linecap': 'round', 'stroke-opacity': 0.85 }, g)
+      // Faint and unnumbered: a hint of where the shot drops, not a second reticle.
+      const line = el('line', { stroke: INK, 'stroke-width': 1.5, 'stroke-linecap': 'round', 'stroke-opacity': 0.35 }, g)
       const label = el('text', { fill: INK, 'font-size': 11, 'font-family': 'system-ui, sans-serif', 'font-weight': 600, 'dominant-baseline': 'middle', 'paint-order': 'stroke', stroke: '#000', 'stroke-width': 3, 'stroke-opacity': 0.6 }, g)
       return { g, line, label }
     })
@@ -69,7 +70,24 @@ export function ScopeView() {
     // Hit marker: four short strokes around the crosshair, flashed on a hit.
     const hit = el('path', { stroke: INK, 'stroke-width': 3, 'stroke-linecap': 'round', fill: 'none', opacity: 0 }, svg)
     const range = el('text', { fill: INK, 'font-size': 14, 'font-family': 'system-ui, sans-serif', 'font-weight': 700, 'text-anchor': 'start', 'paint-order': 'stroke', stroke: '#000', 'stroke-width': 4, 'stroke-opacity': 0.6 }, svg)
-    return { svg, crossShade, cross, dot, stem, marks, range, hit, breathBack, breathBar }
+    // Pull meter for tools you hold to charge (the slingshot): bottom centre, always there while
+    // it's in hand, so it's plain that you hold to pull and let go to shoot.
+    const meter = document.createElement('div')
+    meter.dataset.testid = 'pull-meter'
+    Object.assign(meter.style, {
+      position: 'absolute', left: '50%', bottom: '96px', transform: 'translateX(-50%)', width: '260px',
+      pointerEvents: 'none', display: 'none', zIndex: '4', textAlign: 'center',
+      font: '800 15px/1.2 Nunito, system-ui, sans-serif', color: INK, textShadow: '0 2px 0 rgba(0,0,0,.45)',
+    })
+    const meterLabel = document.createElement('div')
+    meterLabel.style.marginBottom = '6px'
+    const track = document.createElement('div')
+    Object.assign(track.style, { height: '12px', borderRadius: '7px', background: 'rgba(0,0,0,.45)', border: '2px solid rgba(255,247,224,.75)', overflow: 'hidden' })
+    const fill = document.createElement('div')
+    Object.assign(fill.style, { height: '100%', width: '0%', borderRadius: '5px', background: INK })
+    track.appendChild(fill)
+    meter.append(meterLabel, track)
+    return { meter, meterLabel, fill, svg, crossShade, cross, dot, stem, marks, range, hit, breathBack, breathBar }
   }, [])
 
   // ?test: the camera for scripts that line the reticle up on a target.
@@ -82,7 +100,8 @@ export function ScopeView() {
   useEffect(() => {
     const host = gl.domElement.parentElement ?? document.body
     host.appendChild(ui.svg)
-    return () => { ui.svg.remove() }
+    host.appendChild(ui.meter)
+    return () => { ui.svg.remove(); ui.meter.remove() }
   }, [gl, ui])
 
   const tmp = useMemo(() => ({ t: 0, hits: hitFeel.n, big: hitFeel.big, flash: 0, flashBig: false, shots: aimState.shots, kick: 0, v: new THREE.Vector3(), dir: new THREE.Vector3() }), [])
@@ -132,6 +151,19 @@ export function ScopeView() {
     const ease = 1 - Math.exp(-dt * 6)
     scopeState.swayYaw += (wantYaw - scopeState.swayYaw) * ease
     scopeState.swayPitch += (wantPitch - scopeState.swayPitch) * ease
+
+    // The pull meter.
+    const pulls = !!scope && (tool!.chargeTime ?? 0) > 0
+    ui.meter.style.display = pulls ? 'block' : 'none'
+    if (pulls) {
+      const c = aimState.charging ? aimState.charge : 0
+      const full = aimState.charging && c >= 1
+      ui.fill.style.width = `${Math.round(c * 100)}%`
+      ui.fill.style.background = full ? LIT : INK
+      ui.fill.style.boxShadow = full ? `0 0 10px ${LIT}` : 'none'
+      ui.meterLabel.textContent = full ? 'Let go to shoot!' : aimState.charging ? 'Pulling back…' : 'Hold click / RT to pull back'
+      ui.meterLabel.style.color = full ? LIT : INK
+    }
 
     ui.svg.style.display = on ? 'block' : 'none'
     if (!on) { scopeState.range = scopeState.lit = null; scopeState.slow = false; return }
@@ -197,9 +229,10 @@ export function ScopeView() {
       m.line.setAttribute('y1', `${y}`); m.line.setAttribute('y2', `${y}`)
       m.line.setAttribute('stroke', isLit ? LIT : INK)
       m.line.setAttribute('stroke-width', isLit ? '2.25' : '1.5')
+      m.line.setAttribute('stroke-opacity', isLit ? '0.8' : '0.35')
       m.label.setAttribute('x', `${x + half + 4}`); m.label.setAttribute('y', `${y}`)
       m.label.setAttribute('fill', isLit ? LIT : INK)
-      m.label.textContent = `${mk.d}`
+      m.label.textContent = ''
       pts.push(`${x},${y}`)
     })
     ui.stem.setAttribute('points', pts.join(' '))

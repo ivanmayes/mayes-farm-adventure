@@ -22,6 +22,8 @@ export const playerRequests = {
   /** Race rules while set: no flying (F, pad Y, double jump), and sprint without holding Shift. */
   noFly: false,
   autoSprint: false,
+  /** Stand still (a shooting line): no walking, jumping or flying, but you can still turn, aim and fire. */
+  planted: false,
   /** Put the player in this vehicle (out of any other) on the next frame; Player clears it. */
   enter: null as VehicleSim | null,
   /** Get out of whatever vehicle you're in on the next frame (a race's ride going home); Player clears it. */

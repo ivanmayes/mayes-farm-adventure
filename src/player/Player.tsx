@@ -748,13 +748,13 @@ export function Player({ hm }: { hm: Heightmap }) {
     // In the air on the mat, sideways on the stick twists instead of drifting.
     const sideways = inAir && !steerInAir ? 0 : mx
     if (!swingRider.seated) motor.step(dt, {
-      wishX: frozen ? 0 : tmp.fwd.x * my + tmp.right.x * sideways,
-      wishZ: frozen ? 0 : tmp.fwd.z * my + tmp.right.z * sideways,
+      wishX: frozen || playerRequests.planted ? 0 : tmp.fwd.x * my + tmp.right.x * sideways,
+      wishZ: frozen || playerRequests.planted ? 0 : tmp.fwd.z * my + tmp.right.z * sideways,
       up: active && inp.up,
       down: active && inp.down,
       sprint: active && (inp.sprint || playerRequests.autoSprint),
-      jump: !frozen && a.has('jump') && !swingRider.inFlight,
-      toggleFly: a.has('toggleFly'),
+      jump: !frozen && !playerRequests.planted && a.has('jump') && !swingRider.inFlight,
+      toggleFly: !playerRequests.planted && a.has('toggleFly'),
       analog: inp.gamepad,
     })
     if (motor.flying || (motor.grounded === false && motor.airTime > 0.2)) motor.crouching = false

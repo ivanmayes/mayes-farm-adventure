@@ -128,24 +128,36 @@ export function attachInput(canvas: HTMLCanvasElement) {
     if (digit) pending.add(`emote${Number(digit[1])}`)
   }
   const up = (e: KeyboardEvent) => keys.delete(e.code)
-  const blur = () => { keys.clear(); mouseFire = mouseAim = false }
+  const blur = () => { keys.clear(); mouseFire = mouseAim = false; held = 0 }
 
   // Mouse: click locks the pointer for mouse-look; dragging also works (touch, or no lock).
   let dragging = false
   let lastX = 0, lastY = 0
-  const onDown = (e: PointerEvent) => {
-    if (e.pointerType === 'mouse' && e.button === 0 && document.pointerLockElement !== canvas) {
-      canvas.requestPointerLock?.()
-    } else if (e.pointerType === 'mouse' && e.button === 0) {
-      pending.add('fire')
-      mouseFire = true
+  // Mouse buttons come from e.buttons on every pointer event: a second button pressed while
+  // one is held (left click while aiming with the right) arrives as a pointermove, not a
+  // pointerdown, so reading only pointerdown dropped shots while the view was moving.
+  let held = 0
+  const buttons = (e: PointerEvent) => {
+    if (e.pointerType !== 'mouse') return
+    const now = e.buttons
+    const pressed = now & ~held
+    if (pressed & 1) {
+      // The first click only locks the pointer for mouse-look (unless you're already aiming).
+      if (document.pointerLockElement !== canvas && !(now & 2)) canvas.requestPointerLock?.()
+      else { pending.add('fire'); mouseFire = true }
     }
-    if (e.pointerType === 'mouse' && e.button === 2) mouseAim = true
+    if (!(now & 1)) mouseFire = false
+    mouseAim = !!(now & 2)
+    held = now
+  }
+  const onDown = (e: PointerEvent) => {
+    buttons(e)
     dragging = true
     lastX = e.clientX
     lastY = e.clientY
   }
   const onMove = (e: PointerEvent) => {
+    if (e.buttons !== held) buttons(e)
     if (document.pointerLockElement === canvas) {
       lookDX += e.movementX * 0.0022
       lookDY += e.movementY * 0.0022
@@ -158,8 +170,7 @@ export function attachInput(canvas: HTMLCanvasElement) {
   }
   const onUp = (e: PointerEvent) => {
     dragging = false
-    if (e.button === 0) mouseFire = false
-    if (e.button === 2) mouseAim = false
+    buttons(e)
   }
   const noMenu = (e: Event) => e.preventDefault()
   const onWheel = (e: WheelEvent) => {

@@ -65,6 +65,7 @@ const mem = new Map<string, string>()
 
 const { startActivity, tickActivities, activityState, quitActivity, useActivityHud } = await import('../src/games/activities.ts')
 const { juiceState } = await import('../src/games/fx.ts')
+const { playerRequests } = await import('../src/games/playerApi.ts')
 const { initProjectiles, tickProjectiles, launch, liveProjectiles } = await import('../src/games/projectiles.ts')
 const { tickTargets, getTarget, listTargets } = await import('../src/games/targets.ts')
 const { aimState, updateAim } = await import('../src/games/aim.ts')
@@ -127,6 +128,7 @@ check(listTargets().filter((t) => t.id.startsWith('range:') && t.up).length === 
 tick(3.1)
 check(activityState().running?.phase === 'running', 'running after the countdown')
 check(aimState.tool?.id === 'slingshot' && (aimState.tool.chargeTime ?? 0) > 0 && !aimState.tool.arc && aimState.tool.scope?.rangefinder === true && aimState.tool.scope.nearest === false, 'at "Go!" you get a charging slingshot with a scope and rangefinder, no arc (Big kid)')
+check(playerRequests.planted === true, 'at "Go!" you stand at the line (no walking off)')
 
 // The bottom middle can takes the three above it with it.
 const c1 = spots.cans[1]
@@ -282,6 +284,7 @@ tick(ROUND_SECONDS + 0.5)
 check(rangeState()!.wind === 0, 'Little: no wind in round 2')
 quitActivity()
 check(activityState().running === null && aimState.tool === null && listTargets().every((t) => !t.id.startsWith('range:')), 'quitting takes the tool and the targets away')
+check(playerRequests.planted === false, '...and lets you walk again')
 offCatalog()
 
 if (failed) { console.log(`\n${failed} failed`); process.exitCode = 1 } else console.log('\nall passed')
