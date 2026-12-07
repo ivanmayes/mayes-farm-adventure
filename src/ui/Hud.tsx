@@ -12,6 +12,8 @@ import { pushAction } from '../controls/input'
 import { CHARACTERS } from '../player/characters'
 import { useHud, toggleMap, usePause, openPause, useTitle } from './hud/hudStore'
 import { StartScreen } from './hud/StartScreen'
+import { prewarmMapArt } from './hud/mapArt'
+import { prewarmRoutes } from './hud/route'
 import { useSettings } from './hud/settings'
 import { PauseMenu } from './hud/PauseMenu'
 import { MapScreen, PadGlyph } from './hud/MapScreen'
@@ -313,6 +315,10 @@ export function Hud() {
   const helpSeen = useHud((s) => s.helpSeen)
   const fade = useFade((s) => s.on)
   const paused = usePause((s) => s.open)
+  // Paint the map and build the route grid in the background while the farm loads and the start
+  // screen is up, so pressing Play (or the first Tab) doesn't stall on them.
+  const hmReady = useWorld((s) => s.heightmap)
+  useEffect(() => { if (hmReady) prewarmMapArt(hmReady, () => prewarmRoutes(hmReady)) }, [hmReady])
   const title = useTitle((s) => s.open)
   const hudScale = useSettings((s) => s.hudScale)
   const showCompass = useSettings((s) => s.compass)
