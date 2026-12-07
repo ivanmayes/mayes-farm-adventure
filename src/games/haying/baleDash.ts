@@ -159,6 +159,22 @@ function solidify(sim: VehicleSim) {
 const FREE = { ...RULES.helper, reach: 1.9, aim: 180, snap: 3.2, autoDrop: false, rowAim: 180, speedCap: null, shakeOff: null, dropAnywhere: true }
 const rulesNow = () => (hay.running ? RULES[hay.level] : FREE)
 
+/**
+ * The bale is right behind the tractor, between the fenders' reach and the spear's tip: backing
+ * into it a little off-centre stops you on a fender with the tip just past the bale, which still
+ * counts on Helper and Farmer.
+ */
+const o0 = new THREE.Vector3(), ox = new THREE.Vector3(), oz = new THREE.Vector3()
+function inRearBox(sim: VehicleSim, b: HayBale, box: { side: number; maxSpeed: number } | null) {
+  if (!box || Math.abs(sim.speed) > box.maxSpeed) return false
+  sim.toWorld([0, 0, 0], o0)
+  sim.toWorld([1, 0, 0], ox).sub(o0)
+  sim.toWorld([0, 0, 1], oz).sub(o0)
+  const dx = b.x - o0.x, dz = b.z - o0.z
+  const lx = dx * ox.x + dz * ox.z, lz = dx * oz.x + dz * oz.z
+  return lz < -1.2 && lz > SPEAR_TIP[2] - BALE_R - 0.4 && Math.abs(lx) < box.side
+}
+
 /** One step of the rules, given the tractor's pose. Exported for the headless check. */
 export function tickBaleDash(hm: Heightmap, sim: VehicleSim, drop: boolean) {
   const rules = rulesNow()
@@ -178,7 +194,7 @@ export function tickBaleDash(hm: Heightmap, sim: VehicleSim, drop: boolean) {
     }
     if (best) {
       hay.target = best.i
-      if (bestD < rules.reach && Math.abs(sim.speed) < 2.5) {
+      if ((bestD < rules.reach && Math.abs(sim.speed) < 2.5) || inRearBox(sim, best, rules.rearBox)) {
         best.carried = true
         hay.version++
         const gy = sampleHeight(hm, best.x, best.z)

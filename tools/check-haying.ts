@@ -180,6 +180,27 @@ if (!part || part === 'spear' || part === 'stack') {
   }
   check(act.bestsByLevel(act.listActivities().find((a) => a.id === 'bale-dash')!).every((row) => row.best !== null), 'score board has a best on every level')
 
+  console.log('\n== backing in off-centre and fast ==')
+  for (const lv of ['helper', 'farmer'] as const) {
+    HAY_DIFFICULTY.set(lv)
+    act.startActivity('bale-dash')
+    for (let i = 0; i < 200; i++) { act.tickActivities(1 / 60, tractor.pos); stepWorld(NO_CONTROLS) }
+    const off = lv === 'helper' ? 1.9 : 1.3
+    const sp = lv === 'helper' ? 4.5 : 2
+    let got = 0
+    for (const k of [0, 1, 2]) {
+      const b = BALES[k], side = sideFor(b)
+      // Aim at a point beside the bale (across the approach line), so the tip passes it by `off`.
+      const px = Math.sin(b.rot) * off, pz = Math.cos(b.rot) * off
+      stageOn(b.x + px, b.z + pz, b.rot, 12, side)
+      if (backInto({ x: b.x + px, z: b.z + pz }, () => hay.bales[k].carried, 10, sp) !== null) got++
+      hay.bales[k].carried = false
+      hay.version++
+    }
+    check(got === 3, `${lv}: backing in ${off} m off-centre at ${sp} m/s spears ${got} / 3`)
+    act.cancelActivity()
+  }
+
   console.log('\n== Pro is strict ==')
   HAY_DIFFICULTY.set('pro')
   act.startActivity('bale-dash')
