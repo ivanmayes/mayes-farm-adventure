@@ -72,7 +72,8 @@ export function TestHooks({ hm }: { hm: Heightmap }) {
       // Game logic runs every step, but only the last step is drawn: software
       // WebGL in headless Chromium takes a second or more per frame.
       const render = s.gl.render
-      s.gl.render = () => {}
+      // The stub carries the real render for passes that must run every step (water ripples).
+      s.gl.render = Object.assign(() => {}, { real: render })
       try {
         for (let i = 0; i < steps; i++) {
           if (i === steps - 1 && draw) s.gl.render = render

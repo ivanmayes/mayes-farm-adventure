@@ -6,6 +6,7 @@
  *   fx.hit(big)                            a hit marker on the scope's reticle (ScopeView.tsx)
  */
 import { playerRequests } from './playerApi'
+import { rippleDrop } from '../world/ripples'
 
 export type FxKind = 'splash' | 'ripple' | 'puff' | 'pop' | 'mark'
 
@@ -39,8 +40,12 @@ function add(kind: FxKind, x: number, y: number, z: number, size: number, life: 
 export const hitFeel = { n: 0, big: 0 }
 
 export const fx = {
-  splash: (x: number, y: number, z: number, size = 0.5) => { add('splash', x, y, z, size, 0.9, '#e8f2f4'); add('ripple', x, y, z, size * 1.5, 1.6, '#e8f2f4') },
-  ripple: (x: number, y: number, z: number, size = 0.4) => add('ripple', x, y, z, size, 1.2, '#e8f2f4'),
+  // Both also drop into the water's ripple simulation, so the surface itself rings.
+  splash: (x: number, y: number, z: number, size = 0.5) => {
+    add('splash', x, y, z, size, 0.9, '#e8f2f4'); add('ripple', x, y, z, size * 1.5, 1.6, '#e8f2f4')
+    rippleDrop(x, z, 0.5 + size, 0.25 + size * 0.6)
+  },
+  ripple: (x: number, y: number, z: number, size = 0.4) => { add('ripple', x, y, z, size, 1.2, '#e8f2f4'); rippleDrop(x, z, 0.25 + size * 0.6, 0.2 + size * 0.3) },
   puff: (x: number, y: number, z: number, size = 0.5, colour = '#b59a76', life = 0.7) => add('puff', x, y, z, size, life, colour),
   pop: (x: number, y: number, z: number, colour = '#f0c86a', size = 0.6) => add('pop', x, y, z, size, 0.8, colour),
   mark: (x: number, y: number, z: number, nx: number, ny: number, nz: number, colour = '#ffd23a', size = 0.25) =>
