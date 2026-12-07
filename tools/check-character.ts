@@ -15,6 +15,7 @@ import { PlayerMotor, type MotorInput } from '../src/player/motor.ts'
 import { layout } from '../src/world/layout.ts'
 import { treeSpots } from '../src/scene/Trees.tsx'
 import { bluffRocks } from '../src/scene/Bluffs.tsx'
+import { creekFeatures } from '../src/world/creekFeatures.ts'
 
 await R.init()
 const meta = JSON.parse(readFileSync('public/terrain/meta.json', 'utf8'))
@@ -92,4 +93,22 @@ run(m, 4, { wishX: -1 }); console.log('feed bin: stopped at', m.pos.x.toFixed(2)
   const live = sw2.streamed(), all = (sw.counts.tree ?? 0) + (sw.counts.rock ?? 0)
   console.log(`streamed: ${live} of ${all} trees and rocks live; forest walk moved ${moved.toFixed(1)} m (all colliders: ${full.toFixed(1)} m, open ground ~84)`)
   if (moved > 78 || Math.abs(moved - full) > 12 || live > all / 20) { console.log('FAIL streamed colliders do not hold you back like the full set'); process.exitCode = 1 }
+}
+
+// 9. stepping stones across the creek: walk the line of stones from bank to bank and stay dry.
+{
+  const st = creekFeatures(hm).stones
+  const a = st[0], z = st[st.length - 1]
+  const ux = (z.x - a.x), uz = (z.z - a.z), ul = Math.hypot(ux, uz)
+  const m3 = spawn(a.x - (ux / ul) * 1.5, a.z - (uz / ul) * 1.5)
+  run(m3, 0.5, {})
+  let deepest = 0, swam = false
+  const dt = 1 / 60
+  for (let i = 0; i < (ul + 3) / 2.5 * 60 && Math.hypot(m3.pos.x - a.x, m3.pos.z - a.z) < ul + 1.2; i++) {
+    m3.step(dt, { ...none, wishX: ux / ul, wishZ: uz / ul }); world.step()
+    deepest = Math.max(deepest, m3.waterDepth); swam ||= m3.swimming
+  }
+  const crossed = Math.hypot(m3.pos.x - a.x, m3.pos.z - a.z)
+  console.log(`stepping stones: ${st.length} stones over ${ul.toFixed(1)} m; walked ${crossed.toFixed(1)} m, deepest water ${deepest.toFixed(2)} m, swam=${swam}`, fmt(m3))
+  if (swam || deepest > 0.1 || crossed < ul) { console.log('FAIL stepping stones do not carry you across dry'); process.exitCode = 1 }
 }

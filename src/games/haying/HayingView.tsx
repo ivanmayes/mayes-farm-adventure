@@ -7,7 +7,7 @@ import type { Heightmap } from '../../terrain/heightmap'
 import { sampleHeight } from '../../terrain/heightmap'
 import { registerGameState, TEST_MODE } from '../../debug/testHooks'
 import { baleColliders } from './baleColliders'
-import { hay, hayRestart, tickHayFeel, tickHayReturn } from './baleDash'
+import { hay, hayRestart, tickHayFeel, tickHayFree, tickHayReturn } from './baleDash'
 import { frameInput } from '../../controls/frameInput'
 import { useActivityHud } from '../activities'
 import { juiceState } from '../fx'
@@ -70,6 +70,7 @@ export function HayingView({ hm }: { hm: Heightmap }) {
 
   useFrame((_, dt) => {
     tickHayReturn(hm)
+    tickHayFree(hm)
     tickHayFeel(hm, Math.min(dt, 0.1))
     // One press plays again while Bale Dash's results card is up.
     if (hay.canRestart && frameInput.actions.has('again')) {
@@ -86,7 +87,7 @@ export function HayingView({ hm }: { hm: Heightmap }) {
     const t = performance.now() / 1000
     const target = hay.target !== null ? hay.bales[hay.target] : null
     if (ring.current) {
-      ring.current.visible = hay.running && !!target
+      ring.current.visible = !!target
       if (target) {
         ring.current.position.set(target.x, sampleHeight(hm, target.x, target.z) + 0.08, target.z)
         ring.current.scale.setScalar(1 + 0.06 * Math.sin(t * 5))
@@ -95,7 +96,7 @@ export function HayingView({ hm }: { hm: Heightmap }) {
     const carrying = hay.bales.some((x) => x.carried)
     const s = hay.nextSlot !== null ? SLOTS[hay.nextSlot] : null
     if (slot.current) {
-      slot.current.visible = hay.running && carrying && !!s
+      slot.current.visible = carrying && !!s
       if (s) {
         slot.current.position.set(s.x, sampleHeight(hm, s.x, s.z) + 0.08, s.z)
         slot.current.rotation.y = s.rot
