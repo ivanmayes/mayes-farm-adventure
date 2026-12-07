@@ -113,6 +113,21 @@ let closest = Infinity
 fly(3, ctl({ moveY: 0.8 }), 'easy', () => { closest = Math.min(closest, Math.hypot(sim.pos.x - trunk.spot.x, sim.pos.z - trunk.spot.z)) })
 check(closest > 0.5 && sim.bumps > b1, `flying at a trunk: stops short of it (${r1(closest)} m from its centre) and bumps (${sim.bumps - b1})`)
 
+// Close shaves: whizz past that trunk just clear of it and it counts; well clear doesn't.
+{
+  let counted = -1, offset = 0
+  for (let off = 0.5; off <= 2.2 && counted < 0; off += 0.1) {
+    sim.place(trunk.spot.x + off, trunk.spot.z + 12, 0, 1.5)
+    const b0 = sim.bumps, c0s = sim.closeShaves
+    fly(2.5, ctl({ moveY: 1 }))
+    if (sim.bumps === b0) { counted = sim.closeShaves - c0s; offset = off }
+  }
+  sim.place(trunk.spot.x + 5, trunk.spot.z + 12, 0, 1.5)
+  const c1s = sim.closeShaves
+  fly(2.5, ctl({ moveY: 1 }))
+  check(counted === 1 && sim.closeShaves === c1s, `close shave: past a trunk ${r1(offset)} m off its centre without a bump counts once; 5 m off doesn't`)
+}
+
 // A parked vehicle: the drone hits vehicles too.
 const box = world.createRigidBody(R.RigidBodyDesc.fixed().setTranslation(openSpot.x, sampleHeight(hm, openSpot.x, openSpot.z) + 1, openSpot.z - 15))
 world.createCollider(R.ColliderDesc.cuboid(2, 1, 1).setCollisionGroups(VEHICLE_GROUPS), box) // the real vehicle filter

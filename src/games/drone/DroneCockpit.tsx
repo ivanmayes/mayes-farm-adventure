@@ -32,8 +32,8 @@ export function DroneHud() {
       if (speed.current) speed.current.textContent = String(Math.round(h.speed))
       if (height.current) height.current.textContent = h.height < 10 ? h.height.toFixed(1) : String(Math.round(h.height))
       if (fill.current) {
-        fill.current.style.width = `${Math.round((h.turbo > 0 ? 1 : h.battery) * 100)}%`
-        fill.current.className = `drone-hud__fill${h.turbo > 0 ? ' is-turbo' : h.boosting ? ' is-on' : h.battery < 0.15 ? ' is-low' : ''}`
+        fill.current.style.width = `${Math.round((h.turbo > 0 || h.gold ? 1 : h.battery) * 100)}%`
+        fill.current.className = `drone-hud__fill${h.gold ? ' is-gold' : h.turbo > 0 ? ' is-turbo' : h.boosting ? ' is-on' : h.battery < 0.15 ? ' is-low' : ''}`
       }
       if (streak.current) {
         streak.current.hidden = h.streak < 2

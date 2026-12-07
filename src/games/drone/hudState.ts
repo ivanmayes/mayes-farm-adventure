@@ -10,6 +10,8 @@ export const droneHud = {
   /** Seconds of orb boost left. */
   turbo: 0,
   boosting: false,
+  /** A Perfect streak's Turbo: boost is free (the bar goes gold). */
+  gold: false,
   /** Clean rings in a row. */
   streak: 0,
   /** The next ring (or the pad) is off screen: which way (radians, 0 = right, PI/2 = up) and how far. */

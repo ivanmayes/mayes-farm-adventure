@@ -152,6 +152,12 @@ check(nearestInteractable(1e4, 1e4) === null, 'no stray rings') // (the test gam
   check(['scarf-red', 'cape-blue', 'scarf-blue', 'cape-red', 'scarf-gold'].every((id) => unlockedBy(who.name).includes(id)), `records unlock rewards (${unlockedBy(who.name).join(', ')})`)
   lvl = 'pro'; startActivity('test-levels'); addPoints(60); run(6)
   check(useActivityHud.getState().result!.unlocked.length === 0, 'an unlock is only announced once')
+  // Every unlock is something the skins code can draw (src/player/characters/cosmetics.ts).
+  const { COSMETIC_IDS } = await import('../src/player/characters/cosmetics.ts')
+  const { UNLOCKS, FREE_UNLOCKS } = await import('../src/games/unlocks.ts')
+  const unknown = [...FREE_UNLOCKS, ...UNLOCKS.map((u) => u.id)].filter((id) => !(COSMETIC_IDS as readonly string[]).includes(id))
+  const unearnable = COSMETIC_IDS.filter((id) => !FREE_UNLOCKS.includes(id) && !UNLOCKS.some((u) => u.id === id))
+  check(!unknown.length && !unearnable.length, `unlock ids match the cosmetics list (unknown: ${unknown.join(',') || '-'}; no way to earn: ${unearnable.join(',') || '-'})`)
 
   // The chase line: what it takes to pass the leader on this level, then "New record!".
   mem.set(SCORES_KEY('test-chase', null), JSON.stringify([{ name: 'Cora', value: 20, at: 1 }]))

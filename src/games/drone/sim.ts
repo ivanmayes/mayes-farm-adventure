@@ -45,6 +45,9 @@ export const DRONE = {
   bumpSpeed: 4,
   bumpTime: 0.6,
   ceiling: 120,
+  /** A close shave: this close (m, from the drone's edge) to something solid, faster than `shaveSpeed`, without a bump. */
+  closeShave: 1,
+  shaveSpeed: 6,
   range: 650,
   homeSpeed: 9,
 }
@@ -99,6 +102,8 @@ export class DroneSim {
   atCeiling = false
   /** Seconds of pickup boost left. */
   turboT = 0
+  /** Seconds of free boost left (a Perfect streak's Turbo): Shift costs no battery. */
+  freeBoostT = 0
   /** Boost battery, 0..1. */
   battery = 1
   /** Ran the battery flat: no Shift boost until it's a quarter full again. */
@@ -108,15 +113,24 @@ export class DroneSim {
   boosting = false
   /** How fast it's turning (rad/s, smoothed), for banking the model. */
   turnRate = 0
+  /** Close shaves so far: passed within DRONE.closeShave of a trunk, rock or post at speed without bumping it. */
+  closeShaves = 0
+  private shaveHandle = -1
+  private shaveBumps = 0
   /** Stick input this step, for leaning the model. */
   readonly stick = new THREE.Vector2()
   readonly home = new THREE.Vector2()
   private readonly hm: Heightmap
   private readonly crowns: CrownIndex
   private readonly notSelf: (c: RAPIER.Collider) => boolean
+  private readonly R: Rapier
+  private readonly world: RAPIER.World
+  private nearShape: RAPIER.Ball | null = null
 
   constructor(R: Rapier, world: RAPIER.World, hm: Heightmap, home: { x: number; z: number }) {
     this.hm = hm
+    this.R = R
+    this.world = world
     this.home.set(home.x, home.z)
     this.collider = world.createCollider(R.ColliderDesc.ball(DRONE.radius).setCollisionGroups(DRONE_GROUPS))
     const self = this.collider
@@ -139,7 +153,7 @@ export class DroneSim {
     this.yaw = yaw
     this.pitch = this.roll = 0
     this.bumpT = 0
-    this.turboT = this.turnRate = 0
+    this.turboT = this.turnRate = this.freeBoostT = 0
     this.boosting = false
     this.battery = 1
     this.spent = false
@@ -163,6 +177,33 @@ export class DroneSim {
     this.collider.setTranslation(this.pos)
   }
 
+  /** Something solid within `reach` of the drone's edge (not the ground, not the drone itself): its collider handle, or -1. */
+  private notGround?: (c: RAPIER.Collider) => boolean
+  nearSolid(reach: number): number {
+    this.nearShape ??= new this.R.Ball(DRONE.radius + reach)
+    let found = -1
+    // Skip the ground before the shape test: testing a ball against the terrain heightfield is slow.
+    this.notGround ??= (c) => c.shapeType() !== this.R.ShapeType.HeightField
+    this.world.intersectionsWithShape(this.pos, { x: 0, y: 0, z: 0, w: 1 }, this.nearShape, (c) => {
+      found = c.handle
+      return false
+    }, undefined, DRONE_GROUPS, this.collider, undefined, this.notGround)
+    return found
+  }
+
+  /** Counts a close shave when the drone leaves something it flew past at speed without bumping it. */
+  private checkCloseShave() {
+    // Slowed right down or landed by it: that's not a shave.
+    if (this.speed <= DRONE.shaveSpeed || this.grounded) { this.shaveHandle = -1; return }
+    const near = this.nearSolid(DRONE.closeShave)
+    if (near >= 0) {
+      if (near !== this.shaveHandle) { this.shaveHandle = near; this.shaveBumps = this.bumps }
+    } else if (this.shaveHandle >= 0) {
+      if (this.bumps === this.shaveBumps && this.bumpT === 0) this.closeShaves++
+      this.shaveHandle = -1
+    }
+  }
+
   step(dt: number, input: DroneControls, assist: Assist) {
     this.prev.copy(this.pos)
     let c = input
@@ -175,17 +216,18 @@ export class DroneSim {
       c = NO_CONTROLS
     }
     this.turboT = Math.max(0, this.turboT - dt)
+    this.freeBoostT = Math.max(0, this.freeBoostT - dt)
     const turbo = this.turboT > 0 && !this.homing && this.bumpT === 0
     // A pickup boost flies forward on its own; the stick still steers (stiffly).
     // Shift boosts only while the battery lasts; a pickup's boost is free.
     // Run it flat and it's spent until a quarter has come back.
     if (this.battery <= 0) this.spent = true
     else if (this.battery >= 0.25) this.spent = false
-    if (c.boost && !turbo && this.spent) c = { ...c, boost: false }
+    if (c.boost && !turbo && this.spent && this.freeBoostT === 0) c = { ...c, boost: false }
     if (turbo) c = { ...c, moveY: Math.max(c.moveY, 1), boost: true }
     this.boosting = c.boost && (c.moveX !== 0 || c.moveY !== 0 || c.vertical !== 0)
     const B = DRONE.battery
-    if (this.boosting && !turbo) { this.battery = Math.max(0, this.battery - dt / B.drain); this.sinceBoost = 0 }
+    if (this.boosting && !turbo && this.freeBoostT === 0) { this.battery = Math.max(0, this.battery - dt / B.drain); this.sinceBoost = 0 }
     else if ((this.sinceBoost += dt) > B.delay) this.battery = Math.min(1, this.battery + dt / B.refill)
     const turn = c.turn * (this.boosting ? DRONE.boostTurn : 1)
     this.yaw += turn
@@ -279,6 +321,8 @@ export class DroneSim {
     }
     this.grounded = touchingGround && Math.abs(this.vel.y) < 0.5 && Math.hypot(this.vel.x, this.vel.z) < 1
     if (touchingGround && this.vel.y < 0) this.vel.y = 0
+
+    this.checkCloseShave()
 
     // Leaves.
     const wasIn = this.inLeaves
