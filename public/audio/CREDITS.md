@@ -44,3 +44,11 @@ Re-encoded to Opus and loudness-matched (-18 LUFS); otherwise unchanged.
 
 Everything else in the game is synthesized in the browser (src/audio/sfx.ts, Ambience.tsx,
 vehicles/vehicleAudio.ts, games/drone/droneSound.ts).
+
+## Outdoors (public/audio/sfx/amb-*)
+
+Looped field recordings that replaced the synthesized creek, riffle and wind (seamless
+loops made with a 2 s crossfade, levelled to -22 LUFS):
+- amb-creek: "water_stream_loop" from github.com/sily-ui/grand-view-garden-vr-interactive.
+- amb-riffle: "babbling_brook" from the SuperTux 3D assets (github.com/edstoner/supertux_3d).
+- amb-wind: "wind_loop" from github.com/2Retr0/GodotGrass.

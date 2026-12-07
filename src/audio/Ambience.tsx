@@ -47,6 +47,8 @@ class Soundscape {
   riffle = this.ctx.createGain()
   rifflePan = this.ctx.createStereoPanner()
   rain = this.ctx.createGain()
+  /** The synthesized creek, riffle and wind, until the recordings below have loaded. */
+  private synth = { creek: this.ctx.createGain(), riffle: this.ctx.createGain(), wind: this.ctx.createGain() }
   private noise: AudioBuffer
   private nextBird = 0
   birdRate = 0
@@ -92,8 +94,9 @@ class Soundscape {
     const chop2 = ctx.createOscillator(); chop2.frequency.value = 5.1
     const chop2Depth = ctx.createGain(); chop2Depth.gain.value = 220
     chop2.connect(chop2Depth).connect(rMid.frequency)
-    rush.connect(rHi).connect(rHiGain).connect(this.riffle)
-    rush.connect(rMid).connect(this.riffle)
+    this.synth.riffle.connect(this.riffle)
+    rush.connect(rHi).connect(rHiGain).connect(this.synth.riffle)
+    rush.connect(rMid).connect(this.synth.riffle)
     rush.start(); chop.start(); chop2.start()
     // Creek: two bands of noise, the higher one wobbling like water over gravel.
     const water = ctx.createBufferSource()
@@ -109,8 +112,9 @@ class Soundscape {
     babbleDepth.gain.value = 500
     babble.connect(babbleDepth).connect(hi.frequency)
     const loGain = ctx.createGain(); loGain.gain.value = 0.6
-    water.connect(hi).connect(this.creek)
-    water.connect(lo).connect(loGain).connect(this.creek)
+    this.synth.creek.connect(this.creek)
+    water.connect(hi).connect(this.synth.creek)
+    water.connect(lo).connect(loGain).connect(this.synth.creek)
     water.start(); babble.start()
     // Wind: pink noise, low-passed, with a slow gust swell.
     const air = ctx.createBufferSource()
@@ -121,7 +125,8 @@ class Soundscape {
     const gust = ctx.createOscillator(); gust.frequency.value = 0.07
     const gustDepth = ctx.createGain(); gustDepth.gain.value = 250
     gust.connect(gustDepth).connect(airLp.frequency)
-    air.connect(airLp).connect(this.wind)
+    this.synth.wind.connect(this.wind)
+    air.connect(airLp).connect(this.synth.wind)
     air.start(); gust.start()
     // Crickets: a 4.6 kHz tone, gated on and off by a fast trill, inside slower pulses.
     const chirp = ctx.createOscillator(); chirp.frequency.value = 4600
@@ -168,6 +173,34 @@ class Soundscape {
       o.stop(t + dur + 0.02)
       t += dur + (kind < 0.4 ? 0.04 + Math.random() * 0.06 : 0.12)
     }
+  }
+
+  /**
+   * Swaps the synthesized creek, riffle and wind for looped field recordings (Ivan 2026-12-07:
+   * the synth water and wind weren't pleasant). Each is trimmed to sit where the synth did;
+   * if a file fails to load, its synth stays.
+   */
+  async useRecordings() {
+    const { ctx } = this
+    const base = (import.meta.env?.BASE_URL ?? '/') + 'audio/sfx/'
+    const parts: [keyof Soundscape['synth'], string, number][] = [['creek', 'amb-creek', 0.55], ['riffle', 'amb-riffle', 0.5], ['wind', 'amb-wind', 1.2]]
+    await Promise.all(parts.map(async ([name, file, trim]) => {
+      try {
+        const res = await fetch(base + file + '.webm')
+        if (!res.ok) return
+        const buf = await ctx.decodeAudioData(await res.arrayBuffer())
+        const src = ctx.createBufferSource()
+        src.buffer = buf
+        src.loop = true
+        const g = ctx.createGain()
+        g.gain.setValueAtTime(0, ctx.currentTime)
+        g.gain.linearRampToValueAtTime(trim, ctx.currentTime + 2)
+        // Start somewhere in the loop so it doesn't always begin the same way.
+        src.connect(g).connect(this[name])
+        src.start(0, Math.random() * buf.duration)
+        this.synth[name].gain.setTargetAtTime(0, ctx.currentTime, 0.6)
+      } catch { /* keep the synth */ }
+    }))
   }
 
   tick() {
@@ -217,6 +250,7 @@ export function Ambience({ hm }: { hm: Heightmap }) {
       if (sound.current) return
       if (!audioCtx()) return
       try { sound.current = new Soundscape() } catch { return }
+      void sound.current.useRecordings()
     }
     const idle = typeof requestIdleCallback === 'function'
       ? requestIdleCallback(build, { timeout: 3000 })
