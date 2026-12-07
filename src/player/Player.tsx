@@ -27,6 +27,7 @@ import { scopeState } from '../games/ScopeView'
 import { aimState, heldTool, updateAim } from '../games/aim'
 import { playerRequests } from '../games/playerApi'
 import { activeRun } from '../games/activities'
+import { airTrail } from '../games/trampoline/juice'
 import { ASSIST, canStartFlip, gradeLanding, landTrick, landingBounce, newAir, startFlip, startSeatDrop, stepTrick } from '../games/trampoline/tricks'
 import { assistLevel } from '../games/trampoline/assist'
 import { skyStars } from '../games/trampoline/skyStars'
@@ -809,8 +810,9 @@ export function Player({ hm }: { hm: Heightmap }) {
       } else if (landed.grade === 'wobbly') s.wobbleT = 0.7
       s.air = newAir()
       boing(trampolineFx.impact)
-      emitGameEvent('trampoline:bounce', { id, speed: motor.bounceSpeed })
+      emitGameEvent('trampoline:bounce', { id, speed: motor.bounceSpeed, impact: trampolineFx.impact, pumpLead: motor.lastPumpLead })
     }
+    if (motor.bouncing && s.air.dir !== 0) airTrail(motor.pos.x, motor.pos.y + 0.9, motor.pos.z, s.air.tucked, dt)
     if (!motor.bouncing && (s.air.dir !== 0 || s.air.seat || s.air.twist > 0)) s.air = newAir()
     s.flopT = Math.max(0, s.flopT - dt)
     s.wobbleT = Math.max(0, s.wobbleT - dt)

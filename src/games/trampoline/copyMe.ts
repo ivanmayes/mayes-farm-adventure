@@ -5,7 +5,10 @@
  * you win, with 2 bonus points for every letter you didn't get. Score: rounds
  * plus that bonus. (Playtest 2026-12-06: with no finish line a good player never ended.)
  */
-import { registerActivity, addPoints, finishActivity, shout, setStatus, activityState } from '../activities'
+import { registerActivity, addPoints, finishActivity, shout, setStatus, activityState, setMission } from '../activities'
+import { juice, pitchLadder } from '../fx'
+import { sfx } from '../../audio/sfx'
+import { GOLD, headAt } from './juice'
 import { onGameEvent } from '../events'
 import { TRAMPOLINES } from '../../world/trampolines'
 import { assistLevel } from './assist'
@@ -24,6 +27,7 @@ export const COPY_POOL: Record<AssistLevel, string[]> = {
   pro: ['Front flip', 'Back flip', 'Seat drop', 'Full turn', 'Twisty flip (Barani)', 'Full', 'Double front', 'Double back'],
 }
 
+const copyLadder = pitchLadder(14)
 /** The current game (read by tools/check-games.ts). */
 export const copyMe = { seq: [] as string[], next: 0, letters: 0, round: 0 }
 
@@ -62,11 +66,17 @@ export function registerCopyMe(pick: (pool: string[]) => string = (p) => p[Math.
       const pool = COPY_POOL[assistLevel()]
       // Start with one of the easy ones (front flip, back flip, seat drop); harder tricks join later rounds.
       Object.assign(copyMe, { seq: [pick(pool.slice(0, 3))], next: 0, letters: 0, round: 0 })
+      copyLadder.miss()
+      const mission = () => setMission({ text: `Win: ${WIN_ROUNDS} rounds`, done: copyMe.round, total: WIN_ROUNDS })
+      mission()
       off = onGameEvent('trampoline:trick', (e) => {
         if (e.id !== t.id || activityState().running?.phase !== 'running') return // nothing counts in the countdown
         if (!e.name && e.grade === 'clean') return // plain bounces don't count
+        const h = headAt()
         if (e.name === copyMe.seq[copyMe.next] && e.grade !== 'flop') {
           copyMe.next++
+          sfx.chime(copyLadder.next(), copyMe.next === copyMe.seq.length)
+          juice.sparkles(h.x, h.y - 0.6, h.z, 8, GOLD, 1.8)
           if (copyMe.next < copyMe.seq.length) {
             showStatus()
             return shout(`${e.name}! Now: ${copyMe.seq[copyMe.next]}`)
@@ -80,12 +90,20 @@ export function registerCopyMe(pick: (pool: string[]) => string = (p) => p[Math.
           }
           copyMe.seq.push(pick(pool))
           copyMe.next = 0
+          mission()
+          juice.praise(`Round ${copyMe.round}!`, 0.4 + copyMe.round * 0.05, GOLD)
+          juice.ring(h.x, h.y - 1.95, h.z, 1.6, GOLD)
           addPoints(1, `Round ${copyMe.round}! Next: ${copyMe.seq.join(', then ')}`)
           showStatus()
           return
         }
         copyMe.letters++
         copyMe.next = 0
+        copyLadder.miss()
+        sfx.fail()
+        juice.shake(0.05)
+        juice.flash(0.2, '#c0392b')
+        juice.praise(WORD.slice(0, copyMe.letters).split('').join('-'), 0.6, '#ffb3a7')
         if (copyMe.letters >= WORD.length) {
           shout('T-R-A-M-P!')
           finishActivity()
