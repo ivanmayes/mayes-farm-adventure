@@ -18,11 +18,12 @@ import { aimState, equipTool, type Tool } from '../aim'
 import { slingshot, blaster } from '../tools'
 import { liveProjectiles, removeProjectile, type Projectile, type ProjectileEvent } from '../projectiles'
 import { fx, juice, pitchLadder } from '../fx'
+import { playerRequests } from '../playerApi'
 import { sfx } from '../../audio/sfx'
 import { RANGE_DIFFICULTY, helperLevel, registerHelperSign } from './helper'
 import { rangeSpots, type RangeSpots } from './spots'
 import {
-  BALLOON, BLASTER, BOARD, BOARD_REST, CAN, CLAY, CRITTER, HELPERS, HOT, MISSION_BONUS, MISSIONS, RANGE, clayAt, LAYOUT, POINTS, PYRAMID, ROUND_SECONDS, SCOPE, TIN,
+  BALLOON, BLASTER, SHOT_SPEED, BOARD, BOARD_REST, CAN, CLAY, CRITTER, HELPERS, HOT, MISSION_BONUS, MISSIONS, RANGE, clayAt, LAYOUT, POINTS, PYRAMID, ROUND_SECONDS, SCOPE, TIN,
   type Mission,
   Streak, fallsWith, nextRibbon, ribbonFor, ringPoints, type HelperLevel,
 } from './rules'
@@ -296,8 +297,8 @@ function makeTool(s: RangeSession): Tool {
   const scope = { ...SCOPE, rangefinder, nearest, sway, assist }
   const onEvent = (e: ProjectileEvent, p: Projectile) => onShot(s, e, p)
   return s.tool === 'slingshot'
-    ? { ...slingshot(onEvent), minSpeed: 14, speed: 34, chargeTime: 0.8, arc: false, scope }
-    : { ...blaster(onEvent), arc: false, scope, ammo: s.darts }
+    ? { ...slingshot(onEvent), minSpeed: SHOT_SPEED.slingshot.min, speed: SHOT_SPEED.slingshot.max, chargeTime: 0.8, arc: false, scope }
+    : { ...blaster(onEvent), speed: SHOT_SPEED.blaster, arc: false, scope, ammo: s.darts }
 }
 
 /** Q / pad B at the line: swap slingshot and blaster. */
@@ -339,7 +340,8 @@ function onTick(run: Run, dt: number) {
   const s = run.data.session as RangeSession | undefined
   if (!s) return
   // The tool comes out at "Go!", so nothing can be knocked down during the countdown.
-  if (!s.armed) { s.armed = true; equipTool(makeTool(s)) }
+  // You shoot from the line: no wandering downrange (turning and aiming still work).
+  if (!s.armed) { s.armed = true; playerRequests.planted = true; equipTool(makeTool(s)) }
   // A bullseye or a clay freezes everything that moves for a blink (the shots keep flying).
   const mdt = s.hitStop > 0 ? 0 : dt
   s.hitStop = Math.max(0, s.hitStop - dt)
@@ -462,6 +464,7 @@ function onEnd(run: Run) {
   s.offs.forEach((off) => off())
   s.canOffs.forEach((off) => off())
   equipTool(null)
+  playerRequests.planted = false
   juice.clear()
 }
 
