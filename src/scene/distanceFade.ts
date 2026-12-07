@@ -75,7 +75,7 @@ export function patchDistanceFade(mat: THREE.Material) {
 export function fadeGeometry(base: THREE.BufferGeometry, count: number, bands: FadeBands): THREE.BufferGeometry {
   const g = new THREE.BufferGeometry()
   for (const [name, attr] of Object.entries(base.attributes)) g.setAttribute(name, attr)
-  for (const [name, list] of Object.entries(base.morphAttributes)) g.morphAttributes[name] = list
+  Object.assign(g.morphAttributes, base.morphAttributes)
   if (base.index) g.setIndex(base.index)
   for (const gr of base.groups) g.addGroup(gr.start, gr.count, gr.materialIndex)
   g.boundingBox = base.boundingBox
