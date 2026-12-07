@@ -1173,3 +1173,117 @@
   .pause,
   .pause-page { animation-duration: 1ms; }
 }
+
+/* ---- Player picker (pause menu, start screen) ---- */
+
+.player-picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px;
+  border-radius: 16px;
+}
+
+.player-picker:focus {
+  outline: none;
+  background: rgb(246 241 228 / 0.08);
+  box-shadow: inset 0 0 0 2px rgb(246 241 228 / 0.55);
+}
+
+.hud .player-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 14px 5px 5px;
+  background: rgb(246 241 228 / 0.1);
+  box-shadow: none;
+  color: var(--cream);
+  font-size: 15px;
+  font-weight: 800;
+}
+
+.hud .player-chip:hover {
+  background: rgb(246 241 228 / 0.2);
+}
+
+.hud .player-chip.on {
+  background: var(--cream);
+  color: var(--umber);
+}
+
+.player-disc {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  color: var(--umber);
+  font-size: 15px;
+  font-weight: 900;
+}
+
+/* ---- Start screen ---- */
+
+.start-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 46;
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  padding: clamp(24px, 6vh, 72px) clamp(20px, 6vw, 96px);
+  background: linear-gradient(90deg, rgb(34 29 20 / 0.88) 0 min(500px, 50vw), rgb(34 29 20 / 0.15) min(820px, 80vw), transparent);
+  color: var(--cream);
+  text-shadow: none;
+  animation: pause-in 600ms var(--ease-out) both;
+}
+
+.start-panel {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 28px;
+  width: min(440px, 100%);
+}
+
+.start-name {
+  margin: 0;
+  font-size: clamp(40px, 6vw, 64px);
+  font-weight: 900;
+  line-height: 0.95;
+  letter-spacing: -0.01em;
+}
+
+.hud .start-play {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 34px 14px 26px;
+  background: var(--cream);
+  color: var(--umber);
+  font-size: 24px;
+  font-weight: 900;
+  box-shadow: 0 8px 24px rgb(20 12 4 / 0.35);
+}
+
+.hud .start-play:hover,
+.hud .start-play:focus {
+  outline: none;
+  background: #fff;
+  box-shadow: 0 0 0 4px rgb(246 241 228 / 0.35), 0 8px 24px rgb(20 12 4 / 0.35);
+}
+
+.start-players h2 {
+  margin: 0 0 6px 8px;
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--cream-soft);
+}
+
+@media (max-width: 760px) {
+  .start-screen { align-items: flex-end; background: linear-gradient(0deg, rgb(34 29 20 / 0.9) 0 60%, transparent); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .start-screen { animation-duration: 1ms; }
+}

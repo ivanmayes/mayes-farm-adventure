@@ -2,8 +2,9 @@ import { Fragment, useEffect, useRef, useState } from 'react'
 import { useWorld } from '../../world/store'
 import { usePause, closePause, toggleMap } from './hudStore'
 import { useSettings, DEFAULTS, type Settings } from './settings'
-import { BTN, heldNow, readPad } from './mapPad'
-import { lastInputWasPad } from '../../controls/input'
+import { useMenuNav } from './menuNav'
+import { TEST_MODE } from '../../debug/testHooks'
+import { PlayerPicker } from './PlayerPicker'
 import { PadGlyph } from './MapScreen'
 import { Icon } from './Icon'
 import { openRecords } from '../RecordsRoom'
@@ -18,14 +19,12 @@ import { WALK_KEYS, PAD_KEYS, DRIVE_KEYS, DRIVE_PAD_KEYS } from '../Hud'
 export function PauseMenu() {
   const page = usePause((s) => s.page)
   const root = useRef<HTMLDivElement>(null)
-  const [pad, setPad] = useState(() => lastInputWasPad())
-  const padRef = useRef(pad)
-  padRef.current = pad
 
   const back = () => {
     if (usePause.getState().page !== 'main') usePause.setState({ page: 'main' })
     else closePause()
   }
+  const pad = useMenuNav(root, { onBack: back, onStart: closePause })
 
   // Focus the first item whenever the page changes, so keys and the pad start somewhere.
   // On a sub page that's its first row; back on the menu it's the item you came from.
@@ -37,71 +36,18 @@ export function PauseMenu() {
       : r?.querySelector<HTMLElement>(`[data-page="${lastPage.current}"]`) ?? r?.querySelector<HTMLElement>('[data-nav]')
     el?.focus({ preventScroll: true })
     lastPage.current = page
+    // The world keeps drawing on the player page, so a new player shows up behind the menu.
+    if (!TEST_MODE) useWorld.setState({ paused: page !== 'player' })
   }, [page])
-
-  // Keyboard: Esc goes back; arrows move between items; left / right change a setting.
-  useEffect(() => {
-    const key = (e: KeyboardEvent) => {
-      setPad(false)
-      if (e.code === 'Escape') { e.preventDefault(); back(); return }
-      if (e.code === 'ArrowDown' || e.code === 'ArrowUp') { e.preventDefault(); move(e.code === 'ArrowDown' ? 1 : -1) }
-    }
-    window.addEventListener('keydown', key)
-    return () => window.removeEventListener('keydown', key)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
-
-  const move = (dir: 1 | -1) => {
-    const items = [...(root.current?.querySelectorAll<HTMLElement>('[data-nav]') ?? [])]
-    if (!items.length) return
-    const i = items.indexOf(document.activeElement as HTMLElement)
-    const next = items[(i + dir + items.length) % items.length] ?? items[0]
-    next.focus()
-    next.scrollIntoView({ block: 'nearest' })
-  }
-  const nudge = (dir: 1 | -1) => {
-    const el = document.activeElement as HTMLElement | null
-    el?.dispatchEvent(new CustomEvent('nudge', { detail: dir }))
-  }
-
-  // Pad: its own loop, since the game's input is paused.
-  useEffect(() => {
-    const prev = heldNow()
-    let raf = 0
-    let repeatAt = 0
-    let lastDir = 0
-    const loop = (now: number) => {
-      raf = requestAnimationFrame(loop)
-      const f = readPad(prev)
-      if (!f) return
-      if (f.active && !padRef.current) setPad(true)
-      const P = f.pressed
-      if (P.has(BTN.START)) { closePause(); return }
-      if (P.has(BTN.B)) { back(); return }
-      if (P.has(BTN.A)) (document.activeElement as HTMLElement | null)?.click()
-      // Up / down with the d-pad or the stick (repeats while held).
-      const v = P.has(BTN.DOWN) ? 1 : P.has(BTN.UP) ? -1 : 0
-      const sv = f.ly > 0.6 ? 1 : f.ly < -0.6 ? -1 : 0
-      if (v) move(v as 1 | -1)
-      else if (sv && (sv !== lastDir || now > repeatAt)) { move(sv as 1 | -1); repeatAt = now + (sv === lastDir ? 140 : 380) }
-      lastDir = sv
-      const h = P.has(BTN.RIGHT) ? 1 : P.has(BTN.LEFT) ? -1 : 0
-      if (h) nudge(h as 1 | -1)
-      const sh = f.lx > 0.7 ? 1 : f.lx < -0.7 ? -1 : 0
-      if (sh && !h && now > repeatAt) { nudge(sh as 1 | -1); repeatAt = now + 220 }
-    }
-    raf = requestAnimationFrame(loop)
-    return () => cancelAnimationFrame(raf)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
 
   const respawn = () => { closePause(); useWorld.getState().reset() }
 
   return (
-    <div className="pause" role="dialog" aria-modal="true" aria-label="Paused" ref={root} onPointerMove={() => pad && setPad(false)}>
+    <div className="pause" role="dialog" aria-modal="true" aria-label="Paused" ref={root}>
       <nav className="pause-menu" aria-label="Menu">
         <h2 className="pause-title">Paused</h2>
         <button data-nav className="pause-item" onClick={closePause}><Icon name="play" size={18} /> Keep playing</button>
+        <button data-nav data-page="player" className={`pause-item ${page === 'player' ? 'on' : ''}`} onClick={() => usePause.setState({ page: 'player' })}><Icon name="footprints" size={18} /> Change player</button>
         <button data-nav className="pause-item" onClick={() => { closePause(); toggleMap(true) }}><Icon name="map" size={18} /> Map</button>
         <button data-nav data-page="controls" className={`pause-item ${page === 'controls' ? 'on' : ''}`} onClick={() => usePause.setState({ page: 'controls' })}><Icon name="keyboard" size={18} /> Controls</button>
         <button data-nav data-page="settings" className={`pause-item ${page === 'settings' ? 'on' : ''}`} onClick={() => usePause.setState({ page: 'settings' })}><Icon name="settings" size={18} /> Settings</button>
@@ -109,6 +55,12 @@ export function PauseMenu() {
         <button data-nav className="pause-item" onClick={respawn}><Icon name="house" size={18} /> Back to the house</button>
       </nav>
 
+      {page === 'player' && (
+        <section className="pause-page" aria-label="Change player">
+          <h3>Who's playing?</h3>
+          <PlayerPicker />
+        </section>
+      )}
       {page === 'controls' && <ControlsPage />}
       {page === 'settings' && <SettingsPage />}
 
