@@ -303,20 +303,20 @@ export function WoodsFloor({ hm }: { hm: Heightmap }) {
 
   return (
     <group>
-      <NearInstances items={s.logs} parts={[{ geometry: geo.log.bark, material: mats.bark }, { geometry: geo.log.ends, material: mats.cut }]} radius={110} />
-      <NearInstances items={s.stumps} parts={[{ geometry: geo.stump.bark, material: mats.bark }, { geometry: geo.stump.ends, material: mats.cut }]} radius={110} />
-      <NearInstances items={s.fungus} parts={parts('Mushroom_Laetiporus')} radius={60} castShadow={false} />
-      <NearInstances items={s.mushrooms} parts={parts('Mushroom_Common')} radius={50} castShadow={false} visible={season !== 'winter'} />
-      <NearInstances items={s.clover} parts={parts('Clover_1')} radius={50} castShadow={false} visible={season !== 'winter'} />
-      <NearInstances items={s.plants} parts={parts('Plant_1')} radius={50} castShadow={false} />
+      <NearInstances items={s.logs} parts={[{ geometry: geo.log.bark, material: mats.bark }, { geometry: geo.log.ends, material: mats.cut }]} radius={150} />
+      <NearInstances items={s.stumps} parts={[{ geometry: geo.stump.bark, material: mats.bark }, { geometry: geo.stump.ends, material: mats.cut }]} radius={150} />
+      <NearInstances items={s.fungus} parts={parts('Mushroom_Laetiporus')} radius={85} castShadow={false} />
+      <NearInstances items={s.mushrooms} parts={parts('Mushroom_Common')} radius={75} castShadow={false} visible={season !== 'winter'} />
+      <NearInstances items={s.clover} parts={parts('Clover_1')} radius={75} castShadow={false} visible={season !== 'winter'} />
+      <NearInstances items={s.plants} parts={parts('Plant_1')} radius={85} castShadow={false} />
       {['Rock_Medium_1', 'Rock_Medium_2', 'Rock_Medium_3'].map((r, i) => (
-        <NearInstances key={r} items={s.rocks[i]} parts={rockParts(r)} radius={120} />
+        <NearInstances key={r} items={s.rocks[i]} parts={rockParts(r)} radius={160} />
       ))}
       {['Rock_Medium_1', 'Rock_Medium_2', 'Rock_Medium_3'].map((r, i) => (
         <NearInstances key={`wall-${r}`} items={s.wall[i]} parts={rockParts(r)} radius={140} />
       ))}
       {['Flower_3_Group', 'Flower_4_Group'].map((f, i) => (
-        <NearInstances key={f} items={s.flowers[i]} parts={parts(f)} radius={80} castShadow={false} visible={season !== 'winter'} />
+        <NearInstances key={f} items={s.flowers[i]} parts={parts(f)} radius={110} castShadow={false} visible={season !== 'winter'} />
       ))}
       <NearInstances items={s.vines} parts={[{ geometry: geo.card, material: mats.vine }]} radius={220} castShadow={false} />
     </group>

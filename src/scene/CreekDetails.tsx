@@ -1,4 +1,5 @@
 import { useEffect, useMemo } from 'react'
+import { useFrame } from '@react-three/fiber'
 import { useGLTF } from '@react-three/drei'
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
@@ -11,6 +12,7 @@ import { useTime } from '../world/time'
 import { registerGameState } from '../debug/testHooks'
 import { NATURE_URL, addWind, extractModels } from './natureModels'
 import { NearInstances, type Placed } from './NearInstances'
+import { makeRockMaterial } from './rockMaterial'
 
 /**
  * Creek and pond details: concrete low-water crossings where the roads ford
@@ -54,6 +56,137 @@ function cattailGeometry() {
   green.computeVertexNormals()
   brown.computeVertexNormals()
   return { green, heads: brown }
+}
+
+/**
+ * A broken plate of shale about 1 m across: a jagged outline, 2-3 thin stacked layers stepping back
+ * like bedding planes, edges chipped. Four variants. Flat-shaded so the layer edges catch the light.
+ */
+function shaleGeometry(seed: number) {
+  const rand = mulberry32(seed)
+  const layers: THREE.BufferGeometry[] = []
+  const n = 2 + Math.floor(rand() * 2)
+  let y = 0
+  for (let l = 0; l < n; l++) {
+    const sides = 6 + Math.floor(rand() * 4)
+    const shrink = 1 - l * (0.22 + rand() * 0.12)
+    const ox = (rand() - 0.5) * 0.18 * l, oz = (rand() - 0.5) * 0.18 * l
+    const shape = new THREE.Shape()
+    const a0 = rand() * Math.PI * 2
+    for (let i = 0; i < sides; i++) {
+      const a = a0 + (i / sides) * Math.PI * 2 + (rand() - 0.5) * 0.4
+      // Elongated, with the odd straight broken edge.
+      const r = 0.5 * shrink * (0.7 + rand() * 0.45)
+      const px = Math.cos(a) * r * 1.35 + ox, pz = Math.sin(a) * r * 0.85 + oz
+      if (i === 0) shape.moveTo(px, pz)
+      else shape.lineTo(px, pz)
+    }
+    const h = 0.035 + rand() * 0.045
+    const g = new THREE.ExtrudeGeometry(shape, { depth: h, bevelEnabled: true, bevelThickness: 0.012, bevelSize: 0.02, bevelSegments: 1, steps: 1 })
+    // Shape is drawn in XY and extruded along +Z: lay it flat, top up.
+    g.rotateX(-Math.PI / 2).translate(0, y - 0.012, 0)
+    for (const k of Object.keys(g.attributes)) if (k !== 'position') g.deleteAttribute(k)
+    layers.push(g.index ? g.toNonIndexed() : g)
+    y += h + 0.012
+  }
+  const geo = mergeGeometries(layers)!
+  // Sink the bottom layer a little so plates sit in the bed, not on it.
+  geo.translate(0, -0.03, 0)
+  geo.computeVertexNormals()
+  return geo
+}
+
+const RIFFLE_VERT = /* glsl */ `
+  #include <common>
+  #include <fog_pars_vertex>
+  attribute vec2 rUv;
+  attribute vec3 rInfo;
+  varying vec2 vR;
+  varying vec3 vInfo;
+  void main() {
+    vR = rUv;
+    vInfo = rInfo;
+    vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+    gl_Position = projectionMatrix * mvPosition;
+    #include <fog_vertex>
+  }
+`
+const RIFFLE_FRAG = /* glsl */ `
+  #include <common>
+  #include <fog_pars_fragment>
+  uniform float time;
+  uniform vec3 foamColor;
+  varying vec2 vR; // x: metres downstream from the band's head, y: metres across from its centre
+  varying vec3 vInfo; // band seed, half width, length (m)
+  float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+  float noise(vec2 p) {
+    vec2 i = floor(p), f = fract(p);
+    vec2 u = f * f * (3.0 - 2.0 * f);
+    return mix(mix(hash(i), hash(i + vec2(1, 0)), u.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), u.x), u.y);
+  }
+  void main() {
+    float vSeed = vInfo.x, halfW = vInfo.y, bandLen = vInfo.z;
+    // Long streaks stretched downstream, running with the current, with finer bubbles on top.
+    vec2 p = vec2(vR.x * 0.45 - time * 0.9, vR.y * 2.2) + vSeed * 17.0;
+    float n = noise(p) * 0.55 + noise(p * 2.7 + vec2(-time * 0.7, 3.1)) * 0.3 + noise(vR * vec2(5.0, 9.0) - vec2(time * 3.0, 0.0)) * 0.15;
+    // Standing waves: soft crests across the flow that hold still while the foam runs through them.
+    float crest = pow(0.5 + 0.5 * sin(vR.x * 2.2 + noise(vec2(vR.y * 0.5, vSeed)) * 5.0), 4.0);
+    float foam = smoothstep(0.5, 0.85, n + crest * 0.18);
+    // Fade at the banks, and in at the head / out at the tail of the riffle.
+    float edge = 1.0 - smoothstep(halfW - 1.6, halfW, abs(vR.y));
+    float tail = smoothstep(0.0, 0.25, vR.x / bandLen) * (1.0 - smoothstep(0.4, 1.0, vR.x / bandLen));
+    float a = foam * tail * edge * 0.7;
+    if (a < 0.02) discard;
+    gl_FragColor = vec4(foamColor, a);
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
+    #include <fog_fragment>
+  }
+`
+
+/** White water over the fords and down the steeper riffles: flat bands on the water, foam running downstream. */
+function Riffles({ hm }: { hm: Heightmap }) {
+  const list = useMemo(() => creekFeatures(hm).riffles, [hm])
+  const { geo, mat } = useMemo(() => {
+    const pos: number[] = [], ruv: number[] = [], info: number[] = [], idx: number[] = []
+    list.forEach((r, n) => {
+      const ca = Math.cos(r.dir), sa = Math.sin(r.dir)
+      const segA = Math.max(2, Math.round(r.length / 1)), segC = Math.max(2, Math.round(r.width / 1))
+      const base = pos.length / 3
+      for (let i = 0; i <= segA; i++) {
+        for (let j = 0; j <= segC; j++) {
+          const a = (i / segA - 0.5) * r.length, c = (j / segC - 0.5) * r.width
+          pos.push(r.x + ca * a - sa * c, r.y + 0.03, r.z + sa * a + ca * c)
+          ruv.push(a + r.length / 2, c)
+          info.push(n * 3.17, r.width / 2, r.length)
+        }
+      }
+      for (let i = 0; i < segA; i++) for (let j = 0; j < segC; j++) {
+        const q = base + i * (segC + 1) + j
+        idx.push(q, q + 1, q + segC + 1, q + 1, q + segC + 2, q + segC + 1)
+      }
+    })
+    const g = new THREE.BufferGeometry()
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
+    g.setAttribute('rUv', new THREE.Float32BufferAttribute(ruv, 2))
+    g.setAttribute('rInfo', new THREE.Float32BufferAttribute(info, 3))
+    g.setIndex(idx)
+    g.computeBoundingSphere()
+    const m = new THREE.ShaderMaterial({
+      vertexShader: RIFFLE_VERT,
+      fragmentShader: RIFFLE_FRAG,
+      uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { time: { value: 0 }, foamColor: { value: new THREE.Color('#eef3f0') } }]),
+      transparent: true,
+      depthWrite: false,
+      fog: true,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+    })
+    return { geo: g, mat: m }
+  }, [list])
+  useEffect(() => () => { geo.dispose(); mat.dispose() }, [geo, mat])
+  useFrame((_, dt) => { mat.uniforms.time.value += Math.min(dt, 0.1) })
+  return <mesh geometry={geo} material={mat} renderOrder={2} frustumCulled={false} />
 }
 
 function Crossings({ hm }: { hm: Heightmap }) {
@@ -112,6 +245,8 @@ export function CreekDetails({ hm }: { hm: Heightmap }) {
         stones: f.stones.slice(0, 1).map((s) => [Math.round(s.x), Math.round(s.z)]).concat([[f.stones.length, 0]]),
         gravel: f.gravel.length,
         cattails: f.cattails.length,
+        shale: f.shale.length,
+        riffles: f.riffles.map((r) => ({ at: [Math.round(r.x), Math.round(r.z)], ford: r.ford, width: +r.width.toFixed(1) })),
       })),
     [f],
   )
@@ -151,6 +286,22 @@ export function CreekDetails({ hm }: { hm: Heightmap }) {
     return f.cattails.map((c) => ({ x: c.x, z: c.z, matrix: new THREE.Matrix4().compose(new THREE.Vector3(c.x, c.y, c.z), q.setFromAxisAngle(up, c.rot), new THREE.Vector3(c.s, c.s, c.s)) }))
   }, [f])
 
+  const shaleParts = useMemo(() => {
+    // Wet shale is dark brown-grey; a little moss on the exposed ledges.
+    const mat = makeRockMaterial({ color: '#8c705a', moss: 0.04, scale: 1.4 })
+    return [11, 23, 37, 51].map((seed) => [{ geometry: shaleGeometry(seed), material: mat }])
+  }, [])
+  useEffect(() => () => { for (const p of shaleParts) p[0].geometry.dispose() }, [shaleParts])
+  const shale = useMemo(() => {
+    const byKind: Placed[][] = [[], [], [], []]
+    const q = new THREE.Quaternion(), e = new THREE.Euler()
+    for (const p of f.shale) {
+      q.setFromEuler(e.set(p.tiltX, p.rot, p.tiltZ, 'XYZ'))
+      byKind[p.k].push({ x: p.x, z: p.z, matrix: new THREE.Matrix4().compose(new THREE.Vector3(p.x, p.y, p.z), q, new THREE.Vector3(p.s, 0.8 + p.s * 0.25, p.s)) })
+    }
+    return byKind
+  }, [f])
+
   // The kit's path-rock texture is near white; creek gravel is a warmer, darker grey-tan.
   const pebbleParts = useMemo(() => {
     const tinted = new Map<THREE.Material, THREE.Material>()
@@ -169,8 +320,12 @@ export function CreekDetails({ hm }: { hm: Heightmap }) {
   return (
     <group>
       <Crossings hm={hm} />
+      <Riffles hm={hm} />
       {pebbleParts.map((parts, i) => (
         <NearInstances key={i} items={gravel[i]} parts={parts} radius={140} castShadow={false} />
+      ))}
+      {shaleParts.map((parts, i) => (
+        <NearInstances key={`sh${i}`} items={shale[i]} parts={parts} radius={150} castShadow={false} />
       ))}
       <NearInstances items={stones} parts={pebbleParts[1]} radius={250} />
       <NearInstances items={cattails} parts={[{ geometry: cattail.geo.green, material: cattail.leafMat }, { geometry: cattail.geo.heads, material: cattail.headMat }]} radius={180} />
