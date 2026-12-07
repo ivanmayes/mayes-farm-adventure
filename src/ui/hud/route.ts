@@ -25,14 +25,39 @@ interface Grid {
 }
 
 let grid: Grid | null = null
+let building: { hm: Heightmap; steps: Generator<void, Grid> } | null = null
 
-function buildGrid(hm: Heightmap): Grid {
+function finishGrid(hm: Heightmap): Grid {
+  if (building?.hm !== hm) building = { hm, steps: buildGrid(hm) }
+  let r = building.steps.next()
+  while (!r.done) r = building.steps.next()
+  building = null
+  return r.value
+}
+
+/** Builds the route grid in small slices between frames, so the first route doesn't hitch. */
+export function prewarmRoutes(hm: Heightmap) {
+  if (grid?.hm === hm) return
+  if (building?.hm !== hm) building = { hm, steps: buildGrid(hm) }
+  const slice = () => {
+    if (grid?.hm === hm || building?.hm !== hm) return
+    const end = performance.now() + 8
+    let r = building.steps.next()
+    while (!r.done && performance.now() < end) r = building.steps.next()
+    if (r.done) { grid = r.value; building = null; return }
+    setTimeout(slice, 0)
+  }
+  setTimeout(slice, 0)
+}
+
+function* buildGrid(hm: Heightmap): Generator<void, Grid> {
   const cols = Math.floor(hm.meta.sizeX / CELL), rows = Math.floor(hm.meta.sizeZ / CELL)
   const x0 = -hm.meta.sizeX / 2 + CELL / 2, z0 = -hm.meta.sizeZ / 2 + CELL / 2
   const cost = new Uint8Array(cols * rows)
   const rf = roadField(hm)
   const roadEdge = Math.round((EDGE_IN / (EDGE_IN + EDGE_OUT)) * 255) // signed distance 0 = the road's edge
   for (let r = 0; r < rows; r++) {
+    if ((r & 7) === 7) yield
     for (let c = 0; c < cols; c++) {
       const x = x0 + c * CELL, z = z0 + r * CELL
       let k = 10
@@ -109,7 +134,7 @@ function nearestOpen(g: Grid, c: number, r: number): number {
 
 /** A* from (ax, az) to (bx, bz); world points, start to end. */
 export function findPath(hm: Heightmap, ax: number, az: number, bx: number, bz: number): [number, number][] | null {
-  if (grid?.hm !== hm) grid = buildGrid(hm)
+  if (grid?.hm !== hm) grid = finishGrid(hm)
   const g = grid
   const cellOf = (x: number, z: number) => {
     const c = Math.min(g.cols - 1, Math.max(0, Math.round((x - g.x0) / CELL)))
