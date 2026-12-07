@@ -38,6 +38,10 @@ test('B opens the picker, 1 is the fox, F turns you back without flying', async 
   await run(page, 'KeyW', 400)
   const still = (await player(page)).position
   expect(Math.hypot(still[0] - before[0], still[2] - before[2])).toBeLessThan(0.2)
+  // The stick / A-D steps the bright highlight (one entry lit, easy to see from the couch).
+  await expect(page.locator('.animal-picker-item.is-on')).toHaveCount(1)
+  await run(page, 'KeyD', 150)
+  await expect(page.locator('.animal-picker-item').nth(1)).toHaveClass(/is-on/)
   await page.screenshot({ path: 'test-results/animals-picker.png' })
   await page.keyboard.press('Digit1')
   await advance(page, 300)
