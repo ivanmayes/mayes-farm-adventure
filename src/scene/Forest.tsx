@@ -8,6 +8,7 @@ import { NATURE_URL, WIND, applySeasonToPlants, extractModels, type ModelLods, t
 import { lightingAt, useTime, type Season } from '../world/time'
 import { registerGameState } from '../debug/testHooks'
 import { patchSeeThrough } from './seeThrough'
+import { tickWind } from '../world/wind'
 import { fadeGeometry, patchDistanceFade, type FadeBands } from './distanceFade'
 
 /**
@@ -411,7 +412,7 @@ export function Forest({ hm }: { hm: Heightmap }) {
   const tmp = useMemo(() => ({ m: new THREE.Matrix4(), q: new THREE.Quaternion(), p: new THREE.Vector3(), s: new THREE.Vector3(), up: new THREE.Vector3(0, 1, 0) }), [])
 
   useFrame(({ camera }, dt) => {
-    WIND.time.value += Math.min(dt, 0.1)
+    tickWind(dt)
     if (camera.position.distanceTo(center) < REBUILD_MOVE) return
     center.copy(camera.position)
     const season = useTime.getState().season

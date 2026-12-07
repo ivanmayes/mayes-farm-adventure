@@ -19,6 +19,7 @@ import { Fences } from './scene/Fences'
 import { CreekDetails } from './scene/CreekDetails'
 import { WoodsFloor } from './scene/WoodsFloor'
 import { FallingLeaves } from './scene/FallingLeaves'
+import { AmbientParticles } from './scene/AmbientParticles'
 import { Ambience } from './audio/Ambience'
 import { Bluffs, bluffRocks } from './scene/Bluffs'
 import { BluffLedges } from './scene/BluffLedges'
@@ -99,6 +100,7 @@ function World({ hm }: { hm: Heightmap }) {
       <Understory hm={hm} />
       <WoodsFloor hm={hm} />
       <FallingLeaves hm={hm} />
+      <AmbientParticles hm={hm} />
       <Ambience hm={hm} />
       {!OFF.has('animals') && <Animals hm={hm} />}
       {!OFF.has('wildlife') && <Wildlife hm={hm} />}
