@@ -10,11 +10,13 @@ import { frameInput } from '../controls/frameInput'
 import { player } from '../player/motor'
 import { garage } from '../vehicles/garage'
 import { registerGameState, TEST_MODE } from '../debug/testHooks'
-import { activeRun, activityState, addPoints, finishActivity, closeBriefing, confirmBriefing, cycleBriefing, cycleCardOption, stepCardLevel, listActivities, onQuit, ownsRing, quitActivity, quitSpot, startOf, tickActivities, useActivityHud } from './activities'
+import { activeRun, activityState, addPoints, canRetry, retryActivity, finishActivity, closeBriefing, confirmBriefing, cycleBriefing, cycleCardOption, stepCardLevel, listActivities, onQuit, ownsRing, quitActivity, quitSpot, startOf, tickActivities, useActivityHud } from './activities'
 import { freezePlayer, playerRequests } from './playerApi'
 import { useWorld } from '../world/store'
 import { initProjectiles, liveProjectiles, tickProjectiles } from './projectiles'
 import { Shots } from './ShotView'
+import { ScopeView, scopeState } from './ScopeView'
+import { WorldText } from './WorldText'
 import { listTargets, targetsVersion, tickTargets, type Target } from './targets'
 import { liveFx, tickFx } from './fx'
 import { aimState } from './aim'
@@ -27,6 +29,8 @@ import { FishingView } from './fishing/FishingView'
 import { pilot } from './drone/pilot'
 import { RaceView } from './race/RaceView'
 import { JuiceView } from './JuiceView'
+import { setCelebrationAnchor } from './celebrate'
+import { HayingView } from './haying/HayingView'
 
 function hudOnScreen() {
   const h = useActivityHud.getState()
@@ -48,6 +52,11 @@ export function Games({ hm }: { hm: Heightmap }) {
     initProjectiles(rapier, world, hm, () => (pilot.active && pilot.sim ? pilot.sim.collider : player.motor?.collider))
   }, [rapier, world, hm])
   useEffect(() => registerCatalog(hm), [hm])
+  // Board celebrations go off where you are (or your vehicle / drone).
+  useEffect(() => setCelebrationAnchor(() => {
+    const p = (pilot.active && pilot.sim ? pilot.sim.pos : null) ?? garage.driving?.pos ?? player.motor?.pos
+    return p ? { x: p.x, y: p.y, z: p.z } : null
+  }), [])
   // ?test only: let a browser test score and finish a run without playing it (tests/e2e/records.spec.ts).
   useEffect(() => {
     if (!TEST_MODE) return
@@ -60,6 +69,7 @@ export function Games({ hm }: { hm: Heightmap }) {
     targetsUp: listTargets().filter((t) => t.up).length,
     tool: aimState.tool?.id ?? null,
     aiming: aimState.aiming,
+    scope: scopeState.on ? { zoom: Math.round(scopeState.zoom * 100) / 100, range: scopeState.range === null ? null : Math.round(scopeState.range * 10) / 10, lit: scopeState.lit, breath: Math.round(scopeState.breath * 100) / 100, sway: [scopeState.swayYaw, scopeState.swayPitch].map((v) => Math.round(v * 10000) / 10000), marks: aimState.marks.filter((m) => m.at).map((m) => m.d) } : null,
     shots: aimState.shots,
     course: shownCourse.run ? { id: shownCourse.run.course.id, passed: shownCourse.run.passed, total: shownCourse.run.total } : null,
     // What the player can read on screen, for bots that play like one (tests/dogfood/).
@@ -111,7 +121,14 @@ export function Games({ hm }: { hm: Heightmap }) {
         else if (a.has('levelUp')) stepCardLevel(1)
         else if (a.has('levelDown')) stepCardLevel(-1)
       }
-    } else cardFrames.current = 0
+    } else {
+      cardFrames.current = 0
+      // One-press retry from a result card (games with spec.quickRetry): E / Y goes again.
+      if (a.has('interact') && canRetry() && retryActivity()) {
+        a.delete('interact')
+        a.delete('toggleFly')
+      }
+    }
     // R / Start during a game quits it (frameInput.ts skips the respawn then).
     if (a.has('reset') && activeRun()) quitActivity()
     const p = garage.driving?.pos ?? player.motor?.pos
@@ -129,6 +146,8 @@ export function Games({ hm }: { hm: Heightmap }) {
         <Targets />
       </Suspense>
       <Shots />
+      <ScopeView />
+      <WorldText />
       <Effects />
       <JuiceView />
       <AimArc />
@@ -139,6 +158,7 @@ export function Games({ hm }: { hm: Heightmap }) {
         <FishingView hm={hm} />
       </Suspense>
       <RaceView hm={hm} />
+      <HayingView hm={hm} />
     </>
   )
 }
@@ -366,7 +386,7 @@ function Effects() {
     pool.forEach((p, i) => {
       const it = items[i]
       p.ring.visible = p.ball.visible = p.cone.visible = p.mark.visible = p.puff.visible = false
-      if (!it) return
+      if (!it || it.kind === 'text') return // text is drawn by <WorldText/>
       const k = it.age / it.life
       if (it.kind === 'mark') {
         // Pops in, stays, fades over the last third.
@@ -619,6 +639,7 @@ function Props() {
     }
     for (const { p, o } of meshes.current) {
       o.position.set(p.x, p.y, p.z)
+      o.rotation.y = p.rot ?? 0
       o.visible = !p.hidden
     }
   })

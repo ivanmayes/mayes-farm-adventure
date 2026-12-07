@@ -1,6 +1,7 @@
 import type { Heightmap } from '../../terrain/heightmap'
 import { sampleCreekBed, sampleGround } from '../../terrain/heightmap'
 import { layout, CREEK_WATER_FLOW, type Vec2 } from '../../world/layout'
+import { fieldDistance } from '../../world/geometry'
 
 /**
  * The farm map, painted once from the survey data like a hand-tinted topo sheet:
@@ -97,14 +98,9 @@ function paint(hm: Heightmap): MapArt {
     inside[my * MASK + mx] = inPolygon(x, z, layout.boundary) ? 1 : 0
   }
 
-  // Hay fields as rotated rectangles.
+  // Hay fields: their traced outline, or their rotated rectangle.
   const hay = layout.fields.filter((f) => f.crop === 'hay')
-  const inHay = (x: number, z: number) => hay.some((f) => {
-    const dx = x - f.center[0], dz = z - f.center[1]
-    const c = Math.cos(-f.rotation), s = Math.sin(-f.rotation)
-    const lx = dx * c - dz * s, lz = dx * s + dz * c
-    return Math.abs(lx) < f.size[0] / 2 && Math.abs(lz) < f.size[1] / 2
-  })
+  const inHay = (x: number, z: number) => hay.some((f) => fieldDistance([x, z], f) < 0)
 
   // Tree cover, softened (the aerial grid is 4 m cells and reads as pixels on the map), sampled bilinearly.
   const g = hm.meta.treeGrid ?? 0

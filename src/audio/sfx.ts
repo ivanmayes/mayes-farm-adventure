@@ -98,12 +98,12 @@ export const sfx = {
     if (c) tone(c, c.currentTime, 'square', 990, 990, 0.35, 0.1, 0.003)
   },
   /** A point scored / a gate passed. */
-  ding(k = 0.6) {
+  ding(k = 0.6, pitch = 1) {
     const c = audio('ding')
     if (!c) return
     const t = c.currentTime
-    tone(c, t, 'sine', 1320, 1320, 0.4, 0.12 * k + 0.04, 0.003)
-    tone(c, t, 'sine', 1980, 1980, 0.25, 0.05 * k, 0.003)
+    tone(c, t, 'sine', 1320 * pitch, 1320 * pitch, 0.4, 0.12 * k + 0.04, 0.003)
+    tone(c, t, 'sine', 1980 * pitch, 1980 * pitch, 0.25, 0.05 * k, 0.003)
   },
   /** New best: a little rising arpeggio. */
   fanfare() {
@@ -252,13 +252,15 @@ export const sfx = {
     if (!c) return
     burst(c, c.currentTime, 'bandpass', 700, 300, 0.16, 0.05 * k + 0.02, 1.2)
   },
-  /** Mole: a worm slurped up (golden worms ring higher). */
-  slurp(gold = false) {
+  /** Mole: a worm slurped up (golden worms ring higher); pitch climbs with a streak. */
+  slurp(gold = false, pitch = 1) {
     const c = audio('slurp')
     if (!c) return
     const t = c.currentTime
-    tone(c, t, 'sine', 300, gold ? 1400 : 900, 0.18, 0.09, 0.005)
-    if (gold) tone(c, t + 0.12, 'triangle', 1400, 1800, 0.2, 0.06, 0.005)
+    tone(c, t, 'sine', 300 * pitch, (gold ? 1400 : 900) * pitch, 0.18, 0.09, 0.005)
+    // A little chime on top that climbs with the streak.
+    tone(c, t + 0.08, 'triangle', 1046 * pitch, 1046 * pitch, 0.22, 0.05, 0.004)
+    if (gold) tone(c, t + 0.12, 'triangle', 1400 * pitch, 1800 * pitch, 0.2, 0.06, 0.005)
   },
   /** Mole: nose meets a stone. */
   clink() {
@@ -267,12 +269,21 @@ export const sfx = {
     tone(c, c.currentTime, 'triangle', 2200, 1900, 0.12, 0.06, 0.002)
   },
   /** The hawk calling, far off: a soft falling "kee-eer" (not scary). */
-  screech() {
+  screech(k = 1) {
     const c = audio('screech')
     if (!c) return
     const t = c.currentTime
-    tone(c, t, 'sine', 2400, 1600, 0.5, 0.035, 0.06)
-    tone(c, t, 'triangle', 2420, 1620, 0.5, 0.015, 0.06)
+    tone(c, t, 'sine', 2400, 1600, 0.5, 0.035 * k, 0.06)
+    tone(c, t, 'triangle', 2420, 1620, 0.5, 0.015 * k, 0.06)
+  },
+  /** Bale Dash: a bell for a bale in the row; pitch climbs one note per bale (pitchLadder). */
+  chime(pitch = 1, perfect = false) {
+    const c = audio('chime')
+    if (!c) return
+    const t = c.currentTime
+    tone(c, t, 'sine', 660 * pitch, 660 * pitch, 0.55, 0.1, 0.003)
+    tone(c, t, 'triangle', 1320 * pitch, 1320 * pitch, 0.3, 0.035, 0.003)
+    if (perfect) tone(c, t + 0.09, 'sine', 990 * pitch, 990 * pitch, 0.5, 0.07, 0.003)
   },
   /** Garden Guard: a cartoon squeak from a bonked mole; pitch climbs with the streak. */
   squeak(pitch = 1) {
@@ -411,7 +422,71 @@ export const sfx = {
     const c = audio('huff')
     if (c) burst(c, c.currentTime, 'lowpass', 500, 150, 0.4, 0.15 * k, 0.7)
   },
+  /**
+   * Score boards: a bright chime run with a shimmer. 0 = a new personal best, 1 = a podium place,
+   * 2 = a family record (longer, higher, with a low "ta-da" under it). `pitch` lifts it (a pitch ladder).
+   */
+  cheer(level: 0 | 1 | 2 = 0, pitch = 1) {
+    const c = audio('cheer')
+    if (!c) return
+    const t = c.currentTime
+    const notes = level === 2 ? [784, 988, 1175, 1568, 1976] : level === 1 ? [659, 880, 1109, 1319] : [784, 1047, 1319]
+    notes.forEach((f, i) => {
+      const last = i === notes.length - 1
+      tone(c, t + i * 0.08, 'sine', f * pitch, f * pitch, last ? 0.9 : 0.22, last ? 0.12 : 0.09, 0.004)
+      tone(c, t + i * 0.08, 'triangle', f * 2 * pitch, f * 2 * pitch, 0.15, 0.025, 0.003)
+    })
+    burst(c, t + notes.length * 0.08, 'highpass', 6000, 9000, 0.5 + 0.2 * level, 0.03 + 0.015 * level, 0.8)
+    if (level === 2) {
+      tone(c, t, 'triangle', 262, 262, 0.25, 0.08, 0.01)
+      tone(c, t + 0.3, 'triangle', 392, 392, 0.9, 0.09, 0.01)
+    }
+  },
 }
 
 /** Older name, kept for the trampoline. */
 export const boing = (impact: number) => sfx.boing(impact)
+
+/**
+ * Sounds that keep going (the mole's digging, the hum underground): call
+ * loop(name, level) every frame with a level 0..1; 0 fades it out. Built once,
+ * then only the volume (and tone) moves, so it costs nothing to hold.
+ */
+type LoopName = 'dig' | 'hum'
+const loops = new Map<LoopName, { gain: GainNode; filter: BiquadFilterNode }>()
+export function loop(name: LoopName, level: number) {
+  let l = loops.get(name)
+  if (!l) {
+    if (level <= 0) return
+    const c = audio(`loop:${name}`)
+    if (!c) return
+    const src = c.createBufferSource()
+    src.buffer = noiseBuffer(c)
+    src.loop = true
+    const filter = c.createBiquadFilter()
+    filter.type = name === 'dig' ? 'bandpass' : 'lowpass'
+    filter.frequency.value = name === 'dig' ? 500 : 140
+    filter.Q.value = name === 'dig' ? 0.9 : 0.7
+    const gain = c.createGain()
+    gain.gain.value = 0
+    src.connect(filter).connect(gain).connect(c.destination)
+    src.start()
+    if (name === 'hum') {
+      // A low steady note under the rumble, like being inside the earth.
+      const o = c.createOscillator()
+      o.frequency.value = 55
+      const og = c.createGain()
+      og.gain.value = 0.35
+      o.connect(og).connect(gain)
+      o.start()
+    }
+    l = { gain, filter }
+    loops.set(name, l)
+  }
+  const c = l.gain.context
+  const muted = typeof localStorage !== 'undefined' && localStorage.getItem(MUTE_KEY) === '1'
+  const k = muted ? 0 : Math.max(0, Math.min(1, level))
+  const peak = name === 'dig' ? 0.07 : 0.09
+  if (Math.abs(l.gain.gain.value - k * peak) > 0.001) l.gain.gain.setTargetAtTime(k * peak, c.currentTime, 0.08)
+  if (name === 'dig') l.filter.frequency.setTargetAtTime(320 + k * 520, c.currentTime, 0.1)
+}

@@ -30,6 +30,7 @@ export type Action =
   | 'levelDown' // start card: easier level (ArrowUp, pad D-pad up)
   | 'swingPump' // tree swing: pump (Space, pad RT)
   | 'swingRelease' // tree swing: let go / kick (Enter, pad A)
+  | 'again' // a results card: play again (Enter, pad A)
   | 'lastGate' // race: back to the last gate you passed (Backspace, pad D-pad down)
   | `emote${number}`
 
@@ -44,6 +45,8 @@ export interface InputFrame {
   up: boolean
   down: boolean
   sprint: boolean
+  /** Held: steady a scope (hold your breath): Shift, or L3 on a pad (LT is aim there). */
+  steady: boolean
   /** Scroll / bumpers: positive zooms out. */
   zoom: number
   actions: Set<Action>
@@ -101,7 +104,7 @@ export function attachInput(canvas: HTMLCanvasElement) {
     keys.add(e.code)
     switch (e.code) {
       case 'Space': tapJump(gameNow()); pending.add('swingPump'); break
-      case 'Enter': case 'NumpadEnter': pending.add('swingRelease'); break
+      case 'Enter': case 'NumpadEnter': pending.add('swingRelease'); pending.add('again'); break
       case 'ArrowLeft': pending.add('tabPrev'); break
       case 'ArrowRight': pending.add('tabNext'); break
       case 'ArrowUp': pending.add('levelDown'); break
@@ -229,6 +232,7 @@ export function readInput(dt: number): InputFrame {
     up: k.has('Space') || k.has('KeyE'),
     down: k.has('KeyQ') || k.has('KeyC') || k.has('ControlLeft'),
     sprint: k.has('ShiftLeft') || k.has('ShiftRight'),
+    steady: k.has('ShiftLeft') || k.has('ShiftRight'),
     zoom: wheel,
     actions: new Set(pending),
     gamepad: usingPad,
@@ -273,7 +277,7 @@ export function readInput(dt: number): InputFrame {
     const b = pad ? pad.buttons.map((x) => x.pressed) : []
     if (pad && b.some(Boolean)) usingPad = true
     prevButtons = b
-    return { ...f, moveX: 0, moveY: 0, lookX: 0, lookY: 0, up: false, down: false, sprint: false, zoom: 0, throttle: 0, brake: 0, steer: 0, handbrake: false }
+    return { ...f, moveX: 0, moveY: 0, lookX: 0, lookY: 0, up: false, down: false, sprint: false, steady: false, zoom: 0, throttle: 0, brake: 0, steer: 0, handbrake: false }
   }
   padName = pad ? pad.id.replace(/\(.*?\)/g, '').trim() || 'Controller' : ''
   if (pad) {
@@ -306,9 +310,10 @@ export function readInput(dt: number): InputFrame {
     if (b[PAD.A]) f.up = true
     if (b[PAD.B] || b[PAD.DOWN]) f.down = true
     if (b[PAD.L3] || b[PAD.LT] || (pad.buttons[PAD.LT]?.value ?? 0) > 0.4) f.sprint = true
+    if (b[PAD.L3]) f.steady = true
     if (b[PAD.LB]) f.zoom -= dt * 8
     if (b[PAD.RB]) f.zoom += dt * 8
-    if (pressed(PAD.A)) { tapJumpInto(f); f.actions.add('swingRelease') }
+    if (pressed(PAD.A)) { tapJumpInto(f); f.actions.add('swingRelease'); f.actions.add('again') }
     if (pressed(PAD.LB)) f.actions.add('tabPrev')
     if (pressed(PAD.RB)) f.actions.add('tabNext')
     // Y gets in and out of vehicles next to you, and toggles flying anywhere else.

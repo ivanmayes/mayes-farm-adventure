@@ -9,6 +9,7 @@ import { ROCK_CONTROLS, HEAVE_CONTROLS } from '../games/rocks/controls'
 import { gameTimeout } from '../debug/clock'
 import { ordinal, type ScoreRow } from '../games/scoreboard'
 import { playerName } from '../games/players'
+import { confettiPieces, useCelebration } from '../games/celebrate'
 import { useWorld } from '../world/store'
 import { animalControls, ANIMALS_BUTTON, BACK_TO_YOU, GET_OFF } from '../animals/controls'
 import { becomeHuman, openPicker } from '../animals/state'
@@ -56,6 +57,7 @@ export function ActivityPanel() {
               {h.mission.text} <strong>{Math.min(h.mission.done, h.mission.total)}/{h.mission.total}</strong>
             </div>
           )}
+          {h.chase && <div className={`minigame-chase${h.chaseWon ? ' is-won' : ''}`} key={h.chaseWon ? 'won' : 'chase'}>{h.chase}</div>}
           {!h.scoreless && (h.best !== null || h.levelName) && (
             <div className="minigame-best">
               {h.levelName ? `${h.levelName} best ` : 'Best '}{h.best !== null ? formatValue(spec, h.best) : '–'}
@@ -70,6 +72,7 @@ export function ActivityPanel() {
       <Callout text={h.callout} at={h.calloutAt} />
       <GameKeys controls={h.controls.length ? h.controls : moleMode === 'deep' ? DEEP_CONTROLS : moleMode ? MOLE_CONTROLS : bouncing ? BOUNCE_CONTROLS : rocks === 'flat' ? ROCK_CONTROLS : rocks === 'big' ? HEAVE_CONTROLS : isAnimalId(animal) ? animalControls(animal) : fishing ? FISHING_CONTROLS : []} />
       {h.result && <ResultCard />}
+      <Confetti />
       {h.briefing && <StartCard key={h.briefing} />}
     </>
   )
@@ -241,8 +244,9 @@ function ResultCard() {
   const units = useActivityHud((s) => s.units)
   const decimals = useActivityHud((s) => s.decimals)
   const spec = { scoring, units, decimals }
+  const pad = useWorld((s) => !!s.gamepad)
   useEffect(() => {
-    return gameTimeout(dismissResult, r.rank ? 9000 : 7000)
+    return gameTimeout(dismissResult, r.unlocked.length ? 11000 : r.rank ? 9000 : 7000)
   }, [r])
   const medal = r.rank && r.rank <= 3 ? ` is-medal-${r.rank}` : ''
   const lv = r.levelName ? `${r.levelName} ` : ''
@@ -260,7 +264,13 @@ function ResultCard() {
         : r.personalBest && r.completed ? <div className="minigame-result-best">New {lv}best for {r.player}!</div>
         : r.best !== null && <div className="minigame-best">{lv ? `${lv}record` : 'Record'} {formatValue(spec, r.best)}</div>}
       {r.completed && r.board.length > 0 && <BoardRows rows={r.board.slice(0, 3)} start={1} spec={spec} you={r.player} />}
+      {r.unlocked.map((u, i) => (
+        <div key={u.id} className="minigame-unlock" style={{ animationDelay: `${700 + i * 250}ms` }}>
+          <span className="minigame-unlock-tag">Unlocked!</span>{u.name}
+        </div>
+      ))}
       <div className="minigame-result-hint">{r.blurb}</div>
+      {r.retry && <div className="minigame-result-retry"><kbd>{pad ? 'Y' : 'E'}</kbd> go again</div>}
     </section>
   )
 }
@@ -278,5 +288,28 @@ export function BoardRows({ rows, start, spec, you = playerName() }: { rows: Sco
         </li>
       ))}
     </ol>
+  )
+}
+
+/** Paper confetti raining over the results card for a new best, a podium place or a farm record. */
+function Confetti() {
+  const c = useCelebration()
+  const [on, setOn] = useState(false)
+  useEffect(() => {
+    if (!c.kind || !c.n) return
+    setOn(true)
+    return gameTimeout(() => setOn(false), 3200)
+  }, [c.n, c.kind])
+  if (!on || !c.kind) return null
+  return (
+    <div className={`minigame-confetti is-${c.kind}`} aria-hidden="true" key={c.n}>
+      {confettiPieces(c.kind, c.n).map((p) => (
+        <i key={p.i} style={{
+          left: `${p.x}%`, width: p.w, height: p.w * 0.45, background: p.colour,
+          animationDuration: `${p.dur}s`, animationDelay: `${p.delay}s`,
+          ['--drift' as string]: `${p.drift}vw`, ['--spin' as string]: `${p.spin}deg`,
+        }} />
+      ))}
+    </div>
   )
 }

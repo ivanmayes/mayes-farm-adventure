@@ -21,6 +21,8 @@ import { placeById } from '../world/places'
 import { gameNow } from '../debug/clock'
 import { fileScore, noteLastPlayed, readBoard, type ScoreRow } from './scoreboard'
 import { playerName } from './players'
+import { celebrate } from './celebrate'
+import { checkUnlocks, standingOf, type Unlock } from './unlocks'
 
 export type Scoring = 'time' | 'points'
 export type Phase = 'countdown' | 'running' | 'done'
@@ -75,6 +77,8 @@ export interface ActivitySpec {
   resultNote?: (run: Run, result: Result) => string
   /** A medal for the result card (gold, silver or bronze), if the game gives them. */
   resultBadge?: (run: Run, result: Result) => 'gold' | 'silver' | 'bronze' | null
+  /** One-press retry: while the result card is up, E / Y starts the same game again, no start card. */
+  quickRetry?: boolean
   /** Always called when the run ends: finished, out of time, failed or cancelled. Clean up here. */
   onEnd?: (run: Run, result: Result | null) => void
 }
@@ -126,6 +130,8 @@ export interface Result {
   personalBest: boolean
   /** The board after this run, best first. */
   board: ScoreRow[]
+  /** Rewards this run unlocked for the player ("Gold scarf"). */
+  unlocked: Unlock[]
 }
 
 /** What the HUD shows; updated on every change, at most ~10 times a second for the clock. */
@@ -144,6 +150,10 @@ export interface ActivityHud {
   best: number | null
   /** The running game's level name ("Pro"), shown with its best; '' when it has none. */
   levelName: string
+  /** The chase line while a game runs: "12 pts to beat Cora", then "New record!" once passed; '' when there's nothing to chase. */
+  chase: string
+  /** The chase has been won this run (the panel lights up). */
+  chaseWon: boolean
   /** A short shout in the middle of the screen ("+10", "Gate 3/8"), cleared after a moment. */
   callout: string
   calloutAt: number
@@ -159,11 +169,11 @@ export interface ActivityHud {
   briefing: string | null
   /** Bumped when the card's option row changes, so the card redraws. */
   cardTick: number
-  result: (Result & { name: string; blurb: string; note?: string; badge?: 'gold' | 'silver' | 'bronze' | null }) | null
+  result: (Result & { name: string; blurb: string; note?: string; badge?: 'gold' | 'silver' | 'bronze' | null; retry?: boolean }) | null
 }
 
 export const useActivityHud = create<ActivityHud>(() => ({
-  id: null, name: '', units: '', scoring: 'points', decimals: 0, scoreless: false, phase: null, countdown: 0, clock: 0, timeLeft: null, score: 0, best: null, levelName: '',
+  id: null, name: '', units: '', scoring: 'points', decimals: 0, scoreless: false, phase: null, countdown: 0, clock: 0, timeLeft: null, score: 0, best: null, levelName: '', chase: '', chaseWon: false,
   callout: '', calloutAt: 0, status: '', mission: null, meter: null, controls: [], briefing: null, cardTick: 0, result: null,
 }))
 
@@ -444,6 +454,8 @@ export function startActivity(id: string) {
     clock: 0, timeLeft: spec.duration ?? null, score: 0, best: bestFor(id, level), levelName: levelName(spec, level), callout: '', status: '', mission: null, meter: null, result: null, briefing: null,
     controls: [...(spec.controls ?? []), QUIT_CONTROL],
   })
+  run.data.__chase = spec.scoreless ? null : boardFor(spec, level)[0] ?? null
+  updateChase(run)
   spec.onStart?.(run)
   emitGameEvent('activity:start', { id })
   if (cd > 0) sfx.tick()
@@ -454,6 +466,7 @@ export function addPoints(n: number, callout?: string) {
   if (!run || run.phase !== 'running') return
   run.score += n
   useActivityHud.setState({ score: run.score })
+  updateChase(run)
   if (callout !== undefined) shout(callout)
   else if (n > 0) shout(`+${n}`)
 }
@@ -462,6 +475,7 @@ export function setScore(n: number) {
   if (!run || run.score === n) return
   run.score = n
   useActivityHud.setState({ score: n })
+  updateChase(run)
 }
 
 /** The round's mission chip ("Bonk 2 gold moles 1/2"); null hides it. A chip turns green when done >= total. */
@@ -503,8 +517,22 @@ export function cancelActivity() {
   const r = run
   run = null
   r.spec.onEnd?.(r, null)
-  useActivityHud.setState({ id: null, phase: null, result: null, callout: '', status: '', mission: null, meter: null, controls: [] })
+  useActivityHud.setState({ id: null, phase: null, result: null, callout: '', status: '', mission: null, meter: null, controls: [], chase: '', chaseWon: false })
 }
+/** The game the result card can start again with one press (spec.quickRetry), if any. */
+let retryId: string | null = null
+export function canRetry() {
+  return !run && !!retryId && !!useActivityHud.getState().result
+}
+/** Starts the last game again straight away (E / Y on its result card). */
+export function retryActivity() {
+  if (!canRetry() || !retryId) return false
+  const id = retryId
+  dismissResult()
+  startActivity(id)
+  return true
+}
+
 export function dismissResult() {
   useActivityHud.setState({ result: null })
 }
@@ -524,17 +552,51 @@ function end(completed: boolean) {
     value, completed, best: newBest ? value : prev, newBest, level: r.level, levelName: levelName(r.spec, r.level) || null,
     player, rank: filed?.rank ?? null, record: !!filed?.record, personalBest: !!filed?.personalBest,
     board: filed?.rows ?? boardFor(r.spec, r.level),
+    unlocked: filed?.personalBest ? checkUnlocks(player, standingOf(player, scoredActivities(), boardFor)) : [],
   }
   run = null
+  retryId = r.spec.quickRetry ? r.spec.id : null
   r.spec.onEnd?.(r, result)
   useActivityHud.setState({
-    id: null, phase: null, score: r.score, best: result.best, status: '', mission: null, meter: null, controls: [],
-    result: { ...result, name: r.spec.name, blurb: r.spec.blurb, note: r.spec.resultNote?.(r, result), badge: r.spec.resultBadge?.(r, result) ?? null },
+    id: null, phase: null, score: r.score, best: result.best, status: '', mission: null, meter: null, controls: [], chase: '', chaseWon: false,
+    result: { ...result, name: r.spec.name, blurb: r.spec.blurb, note: r.spec.resultNote?.(r, result), badge: r.spec.resultBadge?.(r, result) ?? null, retry: !!r.spec.quickRetry },
   })
   emitGameEvent('activity:end', { id: r.spec.id, value, completed, newBest, level: r.level })
-  if (newBest || result.record) sfx.fanfare()
+  const party = !completed ? null : result.record ? 'record' : result.personalBest && result.rank !== null && result.rank <= 3 ? 'podium' : result.personalBest || newBest ? 'best' : null
+  if (party) celebrate(party)
   else if (completed) sfx.ding()
   else sfx.fail()
+}
+
+/**
+ * The chase line: who leads this level's board and what it takes to pass them.
+ * Points: "12 pts to beat Cora" until you pass, then "New record!" (once, with a celebration).
+ * Time: "0:21 left to beat Cora" while the record is still on, then "Keep going!".
+ */
+function updateChase(r: Run) {
+  const lead = r.data.__chase as ScoreRow | null | undefined
+  let chase = ''
+  let won = !!r.data.__chaseWon
+  if (lead && r.phase !== 'done') {
+    const me = playerName()
+    const who = lead.name === me ? 'your best' : lead.name
+    if (r.spec.scoring === 'points') {
+      if (!won && r.score > lead.value) {
+        won = true
+        r.data.__chaseWon = true
+        if (r.phase === 'running') celebrate('pass', { praise: lead.name === me ? 'New best!' : `Passed ${lead.name}!` })
+      }
+      const need = lead.value - r.score
+      chase = won ? (lead.name === me ? 'New best!' : 'New record!') : need === 0 ? `Tied with ${who}!` : `${formatValue(r.spec, need)} to beat ${who}`
+    } else {
+      const left = lead.value - r.elapsed
+      chase = left > 0 ? `${formatValue(r.spec, left)} left to beat ${who}` : 'Keep going!'
+    }
+  } else if (!lead && !r.spec.scoreless && r.phase !== 'done') {
+    chase = 'No record yet: set one!'
+  }
+  const h = useActivityHud.getState()
+  if (h.chase !== chase || h.chaseWon !== won) useActivityHud.setState({ chase, chaseWon: won })
 }
 
 /** Called once a frame by <Games/> (or a test), with where the player is. */
@@ -578,6 +640,7 @@ export function tickActivities(dt: number, player?: { x: number; z: number }) {
   if (hudClock >= 0.1) {
     hudClock = 0
     useActivityHud.setState({ clock: r.elapsed, timeLeft: d !== undefined ? Math.max(0, d - r.elapsed) : null })
+    if (r.spec.scoring === 'time') updateChase(r)
   }
 }
 
@@ -586,7 +649,7 @@ export function activityState() {
   const h = useActivityHud.getState()
   return {
     running: run ? { id: run.spec.id, phase: run.phase, elapsed: Math.round(run.elapsed * 100) / 100, score: run.score, level: run.level } : null,
-    lastResult: h.result ? { name: h.result.name, value: h.result.value, completed: h.result.completed, newBest: h.result.newBest, level: h.result.level, player: h.result.player, rank: h.result.rank, record: h.result.record } : null,
+    lastResult: h.result ? { name: h.result.name, value: h.result.value, completed: h.result.completed, newBest: h.result.newBest, level: h.result.level, player: h.result.player, rank: h.result.rank, record: h.result.record, unlocked: h.result.unlocked.map((u) => u.id) } : null,
     registered: listActivities().map((a) => a.id),
   }
 }
