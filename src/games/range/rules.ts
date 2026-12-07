@@ -18,6 +18,8 @@ export const BOARD = { radius: 0.55, centreY: 0.95 }
 export const BOARD_REST = 3
 /** The foam blaster holds this many darts and reloads by itself when it runs dry (seconds). */
 export const BLASTER = { magazine: 6, reload: 1.5 }
+/** Shot speeds at the range, m/s: a slingshot's from a quick tug to a full pull, the blaster's darts. */
+export const SHOT_SPEED = { slingshot: { min: 20, max: 44 }, blaster: 40 }
 export const BALLOON = { radius: 0.22 }
 export const TIN = { radius: 0.25 }
 
