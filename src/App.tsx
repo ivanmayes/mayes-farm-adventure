@@ -39,6 +39,7 @@ import { CameraRig } from './controls/CameraRig'
 import { InputPump } from './controls/frameInput'
 import { Player } from './player/Player'
 import { Vehicles } from './vehicles/Vehicles'
+import { VehicleEffects } from './vehicles/VehicleEffects'
 import { player } from './player/motor'
 import { garage } from './vehicles/garage'
 import { prepareWater } from './world/water'
@@ -113,6 +114,7 @@ function World({ hm }: { hm: Heightmap }) {
         <Swing hm={hm} />
         <MoleView hm={hm} />
       </Physics>
+      <VehicleEffects hm={hm} />
       <CameraRig hm={hm} />
       <Readout hm={hm} />
       <NavProbe />

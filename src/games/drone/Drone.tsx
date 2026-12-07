@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import { useRapier } from '@react-three/rapier'
 import * as THREE from 'three'
+import { garage } from '../../vehicles/garage'
 import type { Heightmap } from '../../terrain/heightmap'
 import { sampleHeight } from '../../terrain/heightmap'
 import { frameInput } from '../../controls/frameInput'
@@ -193,7 +194,8 @@ export function Drone({ hm }: { hm: Heightmap }) {
     const cam = camera as THREE.PerspectiveCamera
     if (!s.baseFov) s.baseFov = cam.fov
     const wantFov = pilot.active && pilot.camera === 'chase' ? s.baseFov + Math.min(sim.speed, 30) * 0.15 + (sim.boosting ? 12 : 0) : s.baseFov
-    if (Math.abs(cam.fov - wantFov) > 0.05) {
+    // In a vehicle the vehicle camera owns the view's width (src/vehicles/Vehicles.tsx).
+    if (!garage.driving && Math.abs(cam.fov - wantFov) > 0.05) {
       cam.fov += (wantFov - cam.fov) * (1 - Math.exp(-5 * dt))
       cam.updateProjectionMatrix()
     }

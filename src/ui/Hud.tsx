@@ -134,6 +134,7 @@ const DRIVE_KEYS: [string, string][] = [
   ['X', '2WD / 4WD (truck, tractor)'],
   ['Z', 'low / high range (tractor)'],
   ['L', 'headlights'],
+  ['N', 'horn'],
   ['R', 'recover: flip back over, or tow out'],
   ['Mouse · scroll', 'look around · camera distance'],
   ['E', 'get out'],
@@ -147,6 +148,7 @@ const DRIVE_PAD_KEYS: [string, string][] = [
   ['X', '2WD / 4WD'],
   ['R3', 'low / high range (tractor)'],
   ['B', 'headlights'],
+  ['L3', 'horn'],
   ['Start', 'recover: flip back over, or tow out'],
   ['Y', 'get out'],
 ]
@@ -171,6 +173,10 @@ function Dashboard() {
   return (
     <>
       <div className="dash" aria-label="Dashboard">
+        <span className="dash-tach" aria-hidden="true">
+          <i className={dash.tach > 0.88 ? 'red' : ''} style={{ width: `${Math.round(dash.tach * 100)}%` }} />
+        </span>
+        <span className="dash-gear" aria-label="Gear">{dash.gear}</span>
         <span className="dash-speed">{dash.speed}</span>
         <span className="dash-unit">mph</span>
         <span className={`dash-tag ${dash.fourWD ? 'on' : ''}`}>{dash.fourWD ? '4WD' : '2WD'}</span>

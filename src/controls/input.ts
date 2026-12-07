@@ -57,6 +57,8 @@ export interface InputFrame {
   brake: number
   steer: number
   handbrake: boolean
+  /** Driving: the horn (N, pad L3). */
+  horn: boolean
   /** Held: aim (right mouse / LT) and fire (left mouse / RT), for tools (src/games/aim.ts). */
   aim: boolean
   fireHeld: boolean
@@ -240,6 +242,7 @@ export function readInput(dt: number): InputFrame {
     brake: 0,
     steer: 0,
     handbrake: k.has('Space'),
+    horn: k.has('KeyN'),
     aim: mouseAim,
     fireHeld: mouseFire,
   }
@@ -277,7 +280,7 @@ export function readInput(dt: number): InputFrame {
     const b = pad ? pad.buttons.map((x) => x.pressed) : []
     if (pad && b.some(Boolean)) usingPad = true
     prevButtons = b
-    return { ...f, moveX: 0, moveY: 0, lookX: 0, lookY: 0, up: false, down: false, sprint: false, steady: false, zoom: 0, throttle: 0, brake: 0, steer: 0, handbrake: false }
+    return { ...f, moveX: 0, moveY: 0, lookX: 0, lookY: 0, up: false, down: false, sprint: false, steady: false, zoom: 0, throttle: 0, brake: 0, steer: 0, handbrake: false, horn: false }
   }
   padName = pad ? pad.id.replace(/\(.*?\)/g, '').trim() || 'Controller' : ''
   if (pad) {
@@ -299,6 +302,7 @@ export function readInput(dt: number): InputFrame {
     if (rt > 0.05) f.throttle = Math.max(f.throttle, rt)
     if (lt > 0.05) f.brake = Math.max(f.brake, lt)
     if (b[PAD.A]) f.handbrake = true
+    if (b[PAD.L3]) f.horn = true
     // Tools: LT aims, RT fires (on foot; in a vehicle they're the pedals).
     if (lt > 0.4) f.aim = true
     if (rt > 0.4) f.fireHeld = true
@@ -334,6 +338,21 @@ export function readInput(dt: number): InputFrame {
     prevButtons = []
   }
   return f
+}
+
+/**
+ * Shake the controller (if it can): `strong` the big low motor, `weak` the small
+ * buzzy one, both 0..1, for `ms`. Quietly does nothing without a pad or support.
+ */
+export function rumble(strong: number, weak: number, ms = 120) {
+  if (!usingPad) return
+  const pad = firstPad() as (Gamepad & { vibrationActuator?: { playEffect?: (t: string, p: object) => Promise<unknown> } }) | null
+  const act = pad?.vibrationActuator
+  if (!act?.playEffect) return
+  void act.playEffect('dual-rumble', {
+    duration: ms, startDelay: 0,
+    strongMagnitude: Math.min(1, Math.max(0, strong)), weakMagnitude: Math.min(1, Math.max(0, weak)),
+  }).catch(() => {})
 }
 
 function tapJumpInto(f: InputFrame) {
