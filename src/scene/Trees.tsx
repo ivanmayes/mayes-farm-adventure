@@ -17,6 +17,8 @@ export interface TreeSpot {
   tint: number
   /** Along a creek inside the farm: some of these become white-barked sycamores. */
   creek?: boolean
+  /** Not drawn for now (in the climbing wall while the bluff is raised, world/bluffStretch.ts). */
+  hidden?: boolean
 }
 
 /** Grid spacing for forest scatter, meters. */

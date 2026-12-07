@@ -14,6 +14,8 @@ import { player } from '../../player/motor'
 import { sfx } from '../../audio/sfx'
 import { registerGameState } from '../../debug/testHooks'
 import { initFace } from './face'
+import { initRaise, raiseBluff } from './raise'
+import { setStretched, useStretch } from '../../world/bluffStretch'
 import { buildRoutes, routeById, routeNormal, routePoint, routeStart, GRADE_NAME, type Route } from './routes'
 import { climber, climberName, endClimb, initClimber, startClimb } from './climber'
 import { parTime, stars, type ClimbEvent, type ClimbLevel, type ClimbState } from './climb'
@@ -174,9 +176,14 @@ function resultNote(run: Run) {
 
 export function registerClimbing(hm: Heightmap): () => void {
   loadLog()
+  // The face and the routes are measured on the raised bluff; the open world then gets the real one back.
+  const wasOn = useStretch.getState().on
+  setStretched(hm, true)
   initFace(hm)
   initClimber(hm)
   const routes = buildRoutes()
+  if (!wasOn) setStretched(hm, false)
+  initRaise(hm)
   useClimbReady.setState((s) => ({ version: s.version + 1 }))
   const offs: (() => void)[] = []
   routes.forEach((route) => {
@@ -226,6 +233,7 @@ export function registerClimbing(hm: Heightmap): () => void {
         'No flying!',
       ],
       onStart: (run) => {
+        raiseBluff(true)
         run.data.climb = { route: phoebe, level: climbLevel(), topAt: null, statusT: 0, bluffRun: { stage: 'toWall' }, high: 0, mission: MISSIONS.run } satisfies ClimbRunData
         setStatus(climbStatus(run))
       },
@@ -242,6 +250,7 @@ export function registerClimbing(hm: Heightmap): () => void {
   })))
 
   function begin(run: Run, route: Route) {
+    raiseBluff(true)
     run.data.climb = { route, level: climbLevel(), topAt: null, statusT: 0, high: 0, mission: MISSIONS[route.id] ?? MISSIONS.notch } satisfies ClimbRunData
     startClimb(route, climbLevel())
     climber.locked = true
@@ -274,8 +283,8 @@ export function registerClimbing(hm: Heightmap): () => void {
       setStatus(climbStatus(run))
       const s = climber.state ?? climber.lastState
       if (s) setMission({ text: d.mission.text, done: d.mission.progress(s, d.route, d.level), total: d.mission.total })
-      // The grip bar: red and hot when it's nearly gone.
-      setMeter(climber.state && climber.on ? { fill: climber.state.grip / 100, label: climber.state.grip < 25 ? 'Grip! Rest or chalk up' : 'Grip', hot: climber.state.grip < 25 } : null)
+      // Grip shows on the ring beside the climber (src/ui/ClimbHud.tsx), not the panel's bar.
+      setMeter(null)
     }
   }
 

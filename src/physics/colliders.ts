@@ -83,6 +83,8 @@ export interface StaticWorld {
   streamAround(points: { x: number; z: number }[]): void
   /** Tree and rock colliders in the physics world right now. */
   streamed(): number
+  /** Rebuild the ground collider from the heightmap (after a change to hm.heights, e.g. the climbing bluff's raise). */
+  refreshTerrain(): void
 }
 
 /**
@@ -120,9 +122,17 @@ export function buildStaticColliders(R: Rapier, world: RAPIER.World, hm: Heightm
   // Terrain. Rapier wants heights column-major with rows along z:
   // index = xIndex * depth + zIndex. Ours is row-major (z rows), so transpose.
   const { width, depth, sizeX, sizeZ } = hm.meta
-  const h = new Float32Array(width * depth)
-  for (let r = 0; r < depth; r++) for (let c = 0; c < width; c++) h[c * depth + r] = hm.heights[r * width + c]
-  add('terrain', R.ColliderDesc.heightfield(depth - 1, width - 1, h, { x: sizeX, y: 1, z: sizeZ }))
+  const terrainDesc = () => {
+    const h = new Float32Array(width * depth)
+    for (let r = 0; r < depth; r++) for (let c = 0; c < width; c++) h[c * depth + r] = hm.heights[r * width + c]
+    return R.ColliderDesc.heightfield(depth - 1, width - 1, h, { x: sizeX, y: 1, z: sizeZ }).setCollisionGroups(g).setFriction(0.8)
+  }
+  let terrain = world.createCollider(terrainDesc(), body)
+  counts.terrain = 1
+  const refreshTerrain = () => {
+    world.removeCollider(terrain, false)
+    terrain = world.createCollider(terrainDesc(), body)
+  }
 
   // Buildings.
   const q = new THREE.Quaternion()
@@ -284,5 +294,5 @@ export function buildStaticColliders(R: Rapier, world: RAPIER.World, hm: Heightm
       streamed += c.live.length
     }
   }
-  return { body, counts, streamAround, streamed: () => (opts.stream ? streamed : (counts.tree ?? 0) + (counts.rock ?? 0)) }
+  return { body, counts, streamAround, refreshTerrain, streamed: () => (opts.stream ? streamed : (counts.tree ?? 0) + (counts.rock ?? 0)) }
 }

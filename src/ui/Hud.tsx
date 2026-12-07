@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useRef, useState } from 'react'
 import { ActivityPanel } from './ActivityPanel'
+import { ClimbHud } from './ClimbHud'
 import { RaceHud } from './RaceHud'
 import { DroneHud } from '../games/drone/DroneCockpit'
 import { RecordsRoom, openRecords, useRecords } from './RecordsRoom'
@@ -360,6 +361,7 @@ export function Hud() {
           <Toasts />
           <ActivityPanel />
           <RaceHud />
+          <ClimbHud />
           <DroneHud />
           {mode === 'walk' && <AnimalPicker />}
         </>
