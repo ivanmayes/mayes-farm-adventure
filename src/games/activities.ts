@@ -77,6 +77,8 @@ export interface ActivitySpec {
   resultNote?: (run: Run, result: Result) => string
   /** A medal for the result card (gold, silver or bronze), if the game gives them. */
   resultBadge?: (run: Run, result: Result) => 'gold' | 'silver' | 'bronze' | null
+  /** One-press retry: while the result card is up, E / Y starts the same game again, no start card. */
+  quickRetry?: boolean
   /** Always called when the run ends: finished, out of time, failed or cancelled. Clean up here. */
   onEnd?: (run: Run, result: Result | null) => void
 }
@@ -167,7 +169,7 @@ export interface ActivityHud {
   briefing: string | null
   /** Bumped when the card's option row changes, so the card redraws. */
   cardTick: number
-  result: (Result & { name: string; blurb: string; note?: string; badge?: 'gold' | 'silver' | 'bronze' | null }) | null
+  result: (Result & { name: string; blurb: string; note?: string; badge?: 'gold' | 'silver' | 'bronze' | null; retry?: boolean }) | null
 }
 
 export const useActivityHud = create<ActivityHud>(() => ({
@@ -517,6 +519,20 @@ export function cancelActivity() {
   r.spec.onEnd?.(r, null)
   useActivityHud.setState({ id: null, phase: null, result: null, callout: '', status: '', mission: null, meter: null, controls: [], chase: '', chaseWon: false })
 }
+/** The game the result card can start again with one press (spec.quickRetry), if any. */
+let retryId: string | null = null
+export function canRetry() {
+  return !run && !!retryId && !!useActivityHud.getState().result
+}
+/** Starts the last game again straight away (E / Y on its result card). */
+export function retryActivity() {
+  if (!canRetry() || !retryId) return false
+  const id = retryId
+  dismissResult()
+  startActivity(id)
+  return true
+}
+
 export function dismissResult() {
   useActivityHud.setState({ result: null })
 }
@@ -539,10 +555,11 @@ function end(completed: boolean) {
     unlocked: filed?.personalBest ? checkUnlocks(player, standingOf(player, scoredActivities(), boardFor)) : [],
   }
   run = null
+  retryId = r.spec.quickRetry ? r.spec.id : null
   r.spec.onEnd?.(r, result)
   useActivityHud.setState({
     id: null, phase: null, score: r.score, best: result.best, status: '', mission: null, meter: null, controls: [], chase: '', chaseWon: false,
-    result: { ...result, name: r.spec.name, blurb: r.spec.blurb, note: r.spec.resultNote?.(r, result), badge: r.spec.resultBadge?.(r, result) ?? null },
+    result: { ...result, name: r.spec.name, blurb: r.spec.blurb, note: r.spec.resultNote?.(r, result), badge: r.spec.resultBadge?.(r, result) ?? null, retry: !!r.spec.quickRetry },
   })
   emitGameEvent('activity:end', { id: r.spec.id, value, completed, newBest, level: r.level })
   const party = !completed ? null : result.record ? 'record' : result.personalBest && result.rank !== null && result.rank <= 3 ? 'podium' : result.personalBest || newBest ? 'best' : null

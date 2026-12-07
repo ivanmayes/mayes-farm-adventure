@@ -105,7 +105,8 @@ export function RaceView({ hm }: { hm: Heightmap }) {
     return {
       course: raceState.course?.id ?? null, ride: raceState.ride?.id ?? null, level: raceState.course ? raceState.level : null,
       passed: cr?.passed ?? 0, total: cr?.total ?? 0, nextGate: next ? [Math.round(next.x), Math.round(next.z)] : null,
-      ghost: !!raceState.ghost, rallyPieces: rallyCount, landings: raceFeel.landings, fovAdd: camFx.fov,
+      ghost: !!raceState.ghost, rallyPieces: rallyCount, landings: raceFeel.landings, perfect: raceFeel.perfect, fovAdd: camFx.fov,
+      bestAir: raceState.bestAir, clean: raceState.clean, mission: raceState.mission ? { id: raceState.mission.id, done: raceState.mission.done } : null,
       hud: (({ on, you, lap, next }) => ({ on, you, lap, next }))(useRaceHud.getState()),
     }
   }), [rallyCount])

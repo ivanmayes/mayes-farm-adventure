@@ -244,6 +244,7 @@ function ResultCard() {
   const units = useActivityHud((s) => s.units)
   const decimals = useActivityHud((s) => s.decimals)
   const spec = { scoring, units, decimals }
+  const pad = useWorld((s) => !!s.gamepad)
   useEffect(() => {
     return gameTimeout(dismissResult, r.unlocked.length ? 11000 : r.rank ? 9000 : 7000)
   }, [r])
@@ -269,6 +270,7 @@ function ResultCard() {
         </div>
       ))}
       <div className="minigame-result-hint">{r.blurb}</div>
+      {r.retry && <div className="minigame-result-retry"><kbd>{pad ? 'Y' : 'E'}</kbd> go again</div>}
     </section>
   )
 }

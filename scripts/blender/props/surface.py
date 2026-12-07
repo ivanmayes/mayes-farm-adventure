@@ -116,10 +116,10 @@ def _surfaces():
     def wood():
         grain = _noise(2, (0.04, 1.0), seed=61)
         rings = np.sin(_noise(40, (0.3, 1.0), seed=62) * 40) * 0.5 + 0.5
-        h = grain * 0.6 + rings * 0.2
-        alb = 0.75 + 0.25 * (grain * 0.6 + rings * 0.4)
+        h = grain * 0.6 + rings * 0.06
+        alb = 0.8 + 0.2 * (grain * 0.8 + rings * 0.2)
         rough = 0.75 + 0.2 * grain
-        return h, 2.5, alb, rough
+        return h, 1.2, alb, rough
     s['wood'] = (0.8, wood, 0.0)
 
     def hay():
@@ -139,6 +139,15 @@ def _surfaces():
         rough = 0.85 + 0.1 * r
         return h, 2.5, alb, rough
     s['rust'] = (0.6, rust, 0.1)
+
+    def bark():
+        ridges = _noise(6, (0.12, 1.0), seed=91)
+        cracks = np.clip(1 - _noise(3, (0.15, 1.0), seed=92) * 2.2, 0, 1)
+        h = ridges * 0.7 - cracks * 0.5
+        alb = 0.65 + 0.35 * ridges - cracks * 0.3
+        rough = 0.9 + 0.08 * ridges
+        return h, 3.0, alb, rough
+    s['bark'] = (0.7, bark, 0.0)
     return s
 
 
@@ -200,21 +209,23 @@ def textured_material(name, kind, alpha=None):
 
 
 def box_uvs(obj, tile):
-    """UVs by box projection in the object's own space (metres / tile), picked per face by its normal."""
+    """UVs by box projection in the object's own space (metres / tile), picked per face by its normal.
+    u runs along the object's longest side where the face allows, so grain and brushing follow posts
+    and rails lengthwise."""
     me = obj.data
     uv = me.uv_layers.new(name='UV') if not me.uv_layers else me.uv_layers[0]
+    lo = [min(v.co[i] for v in me.vertices) for i in range(3)] if me.vertices else [0, 0, 0]
+    hi = [max(v.co[i] for v in me.vertices) for i in range(3)] if me.vertices else [0, 0, 0]
+    longest = max(range(3), key=lambda i: hi[i] - lo[i])
     for poly in me.polygons:
         n = poly.normal
         ax = max(range(3), key=lambda i: abs(n[i]))
+        a, b = [i for i in range(3) if i != ax]
+        if b == longest:
+            a, b = b, a
         for li in poly.loop_indices:
             co = me.vertices[me.loops[li].vertex_index].co
-            if ax == 0:
-                u, v = co.y, co.z
-            elif ax == 1:
-                u, v = co.x, co.z
-            else:
-                u, v = co.x, co.y
-            uv.data[li].uv = (u / tile, v / tile)
+            uv.data[li].uv = (co[a] / tile, co[b] / tile)
 
 
 # material name keyword -> surface
@@ -223,16 +234,18 @@ _KEYS = [('_paint2', 'paint'), ('_paint', 'paint'), ('_rubber', 'rubber'), ('tyr
          ('_plastic', 'plastic'), ('_trim', 'trim'), ('_wood', 'wood'), ('_hay', 'hay'), ('_rust', 'rust')]
 
 
-def texture_all(objs=None):
-    """Swap every matching mesh's material for a textured one (same rough/metal look, plus maps)."""
+def texture_all(objs=None, keys=None):
+    """Swap every matching mesh's material for a textured one (same rough/metal look, plus maps).
+    keys: [(material name substring, surface)], checked before the default list."""
     done = {}
+    table = (keys or []) + _KEYS
     for o in (objs or bpy.data.objects):
         if o.type != 'MESH' or not o.data.materials:
             continue
         old = o.data.materials[0]
         if old is None:
             continue
-        kind = next((k for key, k in _KEYS if key in old.name), None)
+        kind = next((k for key, k in table if key in old.name), None)
         if not kind:
             continue
         if old.name not in done:

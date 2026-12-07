@@ -6,7 +6,9 @@
  * a slow one. The scene draws `skyStars.list` (src/scene/Trampoline.tsx).
  */
 import type { Heightmap } from '../../terrain/heightmap'
-import { registerActivity, addPoints, finishActivity, activeRun } from '../activities'
+import { registerActivity, addPoints, finishActivity, activeRun, setMeter, setMission } from '../activities'
+import { juice, pitchLadder } from '../fx'
+import { GOLD } from './juice'
 import { TRAMPOLINES, matTop } from '../../world/trampolines'
 import { player } from '../../player/motor'
 import { sfx } from '../../audio/sfx'
@@ -25,6 +27,9 @@ const REACH = { across: 0.7, up: 0.4 }
 export const STAR_RING = 1.5
 
 const DURATION = 60
+/** The mission: all ten in this many seconds. */
+export const FAST_STARS = 30
+const starLadder = pitchLadder(10)
 
 export interface Star { x: number; y: number; z: number; got: boolean }
 /** `next`: the index of the lit star, the only one that can be caught. */
@@ -65,6 +70,9 @@ export function registerSkyStars(hm: Heightmap): () => void {
     onStart: () => {
       const top = matTop(hm, t)
       skyStars.next = 0
+      starLadder.miss()
+      setMeter({ fill: 0, label: `0/${STAR_HEIGHTS.length} stars`, hot: false })
+      setMission({ text: `All ten in ${FAST_STARS} s`, done: 0, total: 1 })
       skyStars.list = STAR_HEIGHTS.map((h, i) => {
         // A spiral round the mat, just out of reach from the middle: steer under each one.
         const a = i * 2.4, r = i < 2 ? 0.5 : i < 4 ? 1 : STAR_RING
@@ -76,11 +84,23 @@ export function registerSkyStars(hm: Heightmap): () => void {
       if (!m) return
       const n = catchStars(m.pos.x, m.pos.y, m.pos.z)
       if (!n) return
+      const star = skyStars.list[skyStars.next - 1]
+      const got = skyStars.next
       sfx.pickup()
+      sfx.chime(starLadder.next(), got >= 8)
+      juice.sparkles(star.x, star.y, star.z, 10 + got, GOLD, 2.2)
+      juice.ring(star.x, star.y, star.z, 0.8, GOLD)
+      juice.popup(star.x, star.y + 0.6, star.z, `${got}`, got >= 8 ? 'high!' : '', GOLD)
+      if (got >= 8) juice.punchFov(2.5)
+      setMeter({ fill: got / STAR_HEIGHTS.length, label: `${got}/${STAR_HEIGHTS.length} stars`, hot: got >= 8 })
       const left = skyStars.list.filter((s) => !s.got).length
       addPoints(n, left ? `Star! ${left} to go` : 'All the stars!')
       if (left) return
-      const bonus = Math.max(0, Math.floor(DURATION - (activeRun()?.elapsed ?? DURATION)))
+      const elapsed = activeRun()?.elapsed ?? DURATION
+      const bonus = Math.max(0, Math.floor(DURATION - elapsed))
+      juice.praise('All the stars!', 0.9, GOLD)
+      juice.flash(0.35, GOLD)
+      if (elapsed <= FAST_STARS) setMission({ text: `All ten in ${FAST_STARS} s`, done: 1, total: 1 })
       if (bonus) addPoints(bonus, `All ten! +${bonus} time bonus`)
       finishActivity()
     },

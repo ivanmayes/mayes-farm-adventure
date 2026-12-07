@@ -11,7 +11,9 @@ Read README.md for controls, the data pipeline and the stack.
 - `src/world/layout.ts` holds hand-placed buildings, roads, ponds and fields.
 - `src/debug/testHooks.tsx` holds the test hooks (below).
 - `src/vehicles/` holds the rideable vehicles: `sim.ts` (physics, no React, runs in Node), `specs.ts`
-  (tuning and parking spots), `Vehicles.tsx` (models, chase camera, dashboard). Getting in and out is
+  (tuning and parking spots), `Vehicles.tsx` (models, chase camera, dashboard), `drivetrain.ts` +
+  `vehicleAudio.ts` (gears, revs, engine and tyre sound), `VehicleEffects.tsx` (dust, mud, spray, smoke,
+  tracks), `feel.ts` (landings, airtime, slides, splashes, crashes via src/games/fx.ts). Getting in and out is
   in `src/player/Player.tsx`. Run `npm run check:vehicles` after changing vehicle physics.
 
 - `src/wildlife/` holds the wild animals (habitat grid, species table, brain, spawner, renderer). They

@@ -5,7 +5,8 @@
  */
 import type { Grade, LandedTrick } from './trampoline/tricks'
 export interface GameEvents {
-  'trampoline:bounce': { id: string; speed: number }
+  /** Every mat landing: bounce speed out, impact speed in, and how early the pump was pressed (s, -1 none). */
+  'trampoline:bounce': { id: string; speed: number; impact: number; pumpLead: number }
   'trampoline:flip': { id: string; dir: 1 | -1 }
   /** Every landing on the mat after a trick (or a wobble/flop): name is '' for a plain bounce. */
   'trampoline:trick': LandedTrick & { id: string; height: number }

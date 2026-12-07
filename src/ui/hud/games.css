@@ -1070,6 +1070,25 @@ button.minigame-key:hover {
 .minigame-mission.is-done .minigame-mission-mark { background: #fff; color: #3a6e22; }
 @media (prefers-reduced-motion: reduce) { .minigame-meter-fill, .minigame-meter.is-hot .minigame-meter-fill { animation: none; transition: none; } }
 
+/* One-press retry on the result card. */
+.minigame-result-retry {
+  margin-top: 10px;
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--cream);
+}
+
+.minigame-result-retry kbd {
+  display: inline-block;
+  min-width: 26px;
+  margin-right: 6px;
+  padding: 2px 7px;
+  border-radius: 7px;
+  background: var(--cream);
+  color: var(--umber-deep);
+  font: inherit;
+}
+
 /* The chase line in the game panel: "12 pts to beat Cora", lit gold once you pass. */
 .minigame-chase {
   margin-top: 4px;
