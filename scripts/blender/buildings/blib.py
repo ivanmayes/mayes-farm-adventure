@@ -151,6 +151,13 @@ def register_surfaces():
     hair = S._noise(60, (1.0, 0.12), seed=201) * 0.6 + S._noise(18, (1.0, 0.3), seed=202) * 0.4
     _reg('fur', 0.12, hair, 1.6, 0.82 + 0.18 * hair, 0.9)
 
+    # Board-and-batten siding: 0.3 m vertical boards (4 per tile across u) with a raised batten on each joint.
+    q = _bands(4, 1)
+    bat = np.clip(1 - np.minimum(q, 1 - q) * 14, 0, 1)
+    grain = S._noise(24, (1.0, 0.06), seed=211)
+    tone = _band_index(4, 1).astype(float)
+    _reg('batten', 1.2, bat * 0.8 + grain * 0.15, 2.2, (0.84 + 0.1 * grain - bat * 0.08) * (0.94 + 0.03 * (tone % 3)), 0.8)
+
     # Wood floor boards / furniture wood use surface.py's own 'wood'.
 
 

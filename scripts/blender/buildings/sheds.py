@@ -1,8 +1,8 @@
 """The two open sheds: the dark board pole shed west of the coop and the long machine shed east
 of the barns. Both are open along one side so you can walk (or drive) in.
 
-  pole_shed     10 x 6 m, stained board walls on three sides, open to local +z, low single-slope
-                metal roof falling to the back, log posts along the open front, dirt floor.
+  pole_shed     the old west pole barn, 10.5 x 8 m: weathered board gable barn open along its +z
+                gable end, lean-to on its +x side, dark galvanised roof, pipe panels.
   machine_shed  10.5 x 29.9 m (layout.ts size), galvanised gable roof on poles, steel back and ends,
                 open along its +x long side, gravel floor, a few old things parked inside.
 
@@ -29,42 +29,93 @@ BOXES = {}
 
 
 def pole_shed():
-    W, D, H = 10.0, 6.0, 3.6       # width (x), depth (z), front eave
-    back = H - 0.75                 # the roof falls to the back
-    dark = '#5e4836'
-    # Board walls: back and both ends, battens every 0.6 m
-    finish(box((-W / 2, 0, -D / 2), (W / 2, back, -D / 2 + 0.05)), 'ext_boards', dark, 'wood')
-    collide((-W / 2, 0, -D / 2), (W / 2, back, -D / 2 + 0.16))
-    for sx in (-1, 1):
-        x0 = sx * W / 2
-        poly = [(-D / 2, 0), (D / 2 - 0.1, 0), (D / 2 - 0.1, H), (-D / 2, back)]
-        finish(prism(poly, 'zy', x0 - 0.025, x0 + 0.025), 'ext_boards', dark, 'wood')
-        collide((x0 - 0.08, 0, -D / 2), (x0 + 0.08, H, D / 2))
-    for x in [i * 0.6 - W / 2 + 0.3 for i in range(17)]:
-        finish(box((x - 0.04, 0, -D / 2 - 0.03), (x + 0.04, back, -D / 2)), 'ext_boards', '#4f3c2d', 'wood')
-    for sx in (-1, 1):
-        for z in [i * 0.6 - D / 2 + 0.3 for i in range(10)]:
-            top = back + (z + D / 2) / D * (H - back)
-            finish(box((sx * (W / 2 + 0.03) - 0.03, 0, z - 0.04), (sx * (W / 2 + 0.03) + 0.03, top, z + 0.04)), 'ext_boards', '#4f3c2d', 'wood')
-    # Log posts along the open front and the header beam
-    for x in (-W / 2 + 0.12, -W / 6, W / 6, W / 2 - 0.12):
-        finish(cyl((x, -0.2, D / 2 - 0.12), (x, H, D / 2 - 0.12), 0.11, 10), 'ext_logs', '#6b5640', 'logs')
-        collide((x - 0.11, 0, D / 2 - 0.23), (x + 0.11, H, D / 2 - 0.01))
-    finish(box((-W / 2, H - 0.3, D / 2 - 0.25), (W / 2, H, D / 2)), 'ext_boards', '#4f3c2d', 'wood')
-    # Rafters and the roof sheet
-    ang = math.atan2(H - back, D)
-    for x in [-W / 2 + 0.1 + i * (W - 0.2) / 6 for i in range(7)]:
-        finish(strut((-D / 2 - 0.1, back), (D / 2 + 0.2, H + 0.02), 0.18, x - 0.04, x + 0.04, plane='zy'), 'ext_boards', '#5a4532', 'wood')
-    roof = prism([(-D / 2 - 0.4, back - 0.4 * math.tan(ang) + 0.1), (D / 2 + 0.45, H + 0.45 * math.tan(ang) + 0.1),
-                  (D / 2 + 0.45, H + 0.45 * math.tan(ang) + 0.15), (-D / 2 - 0.4, back - 0.4 * math.tan(ang) + 0.15)], 'zy', -W / 2 - 0.3, W / 2 + 0.3)
-    finish(roof, 'roof_metal', '#ffffff', 'rib', roof='x')  # tinted in game (Buildings.tsx roof colour)
-    L = math.hypot(D + 0.85, H - back)
-    B.COLLIDERS.append([0, (H + back) / 2 + 0.15, 0.02, W / 2 + 0.3, 0.06, L / 2, -ang, 0, 0])
-    # Dirt floor, darker inside; an old tyre and a stack of fence posts
-    finish(box((-W / 2 + 0.1, -0.3, -D / 2 + 0.1), (W / 2 - 0.1, 0.04, D / 2 - 0.1)), 'in_dirt', '#5a4a3a', 'dirt')
-    for k in range(5):
-        finish(cyl((-4.2, 0.12 + (k % 2) * 0.1 + (k // 2) * 0.17, -2.2 + (k % 3) * 0.17), (-1.6, 0.12 + (k % 2) * 0.1 + (k // 2) * 0.17, -2.2 + (k % 3) * 0.17), 0.08, 7), 'ext_logs', '#7b6650', 'logs')
-    collide((-4.2, 0, -2.35), (-1.6, 0.55, -1.75))
+    """The old west pole barn (Ivan's photo #20): a gable barn of weathered dark boards, open along
+    its +z gable end between four posts, a lower lean-to on its +x side under the same roof line,
+    galvanised roof, pipe panels across part of the front, a doorway through the back wall."""
+    L = 8.0                          # along the ridge (z)
+    x0, xm, x1 = -5.25, 1.75, 5.25   # main section x0..xm, lean-to xm..x1
+    xr = (x0 + xm) / 2               # ridge line
+    H, R, HL = 3.2, 5.0, 2.4         # main eave, ridge, lean-to outer eave
+    board, batten, post = '#655c53', '#544c45', '#5e5044'
+    zb, zf = -L / 2, L / 2
+
+    def ry(x):                       # roof underside at x
+        if x <= xr:
+            return H + (x - x0) / (xr - x0) * (R - H)
+        if x <= xm:
+            return R - (x - xr) / (xm - xr) * (R - H)
+        return H - (x - xm) / (x1 - xm) * (H - HL)
+
+    def board_wall_x(z, xa, xb, holes=(), t=0.03):
+        """End wall across x at z, up to the roof line, boards vertical."""
+        pts = [(xa, 0), (xb, 0)] + [(x, ry(x)) for x in sorted({xb, xa, xr, xm}, reverse=True) if xa <= x <= xb]
+        o = prism(pts, 'xy', z - t, z + t)
+        if holes:
+            B.cut(o, [box((ha, h0, z - 1), (hb, h1, z + 1), 'cutter') for ha, hb, h0, h1 in holes])
+        finish(o, 'ext_boards', board, 'batten')
+
+    # Back end, with a doorway through it (light shows through in the photo); colliders either side
+    door = (-3.6, -2.4, 0, 2.2)
+    board_wall_x(zb, x0, x1, holes=[door])
+    collide((x0, 0, zb - 0.08), (door[0], H, zb + 0.08))
+    collide((door[1], 0, zb - 0.08), (x1, H, zb + 0.08))
+    # Long walls: the -x side and the lean-to's outer +x side
+    for x, top in ((x0, H), (x1, HL)):
+        finish(box((x - 0.03, 0, zb), (x + 0.03, top, zf)), 'ext_boards', board, 'batten')
+        collide((x - 0.08, 0, zb), (x + 0.08, top, zf))
+    # Front gable: open below the header, boards in the triangle above it
+    o = prism([(x0, H), (xm, H), (xr, R)], 'xy', zf - 0.03, zf + 0.03)
+    finish(o, 'ext_boards', board, 'batten')
+    # Battens on the outside of every board wall
+    for i in range(int((x1 - x0) / 0.55)):
+        x = x0 + 0.27 + i * 0.55
+        finish(box((x - 0.035, 0, zb - 0.05), (x + 0.035, ry(x) - 0.05, zb - 0.02)), 'ext_boards', batten, 'planks')
+        if x < xm - 0.1 and ry(x) > H + 0.1:
+            finish(box((x - 0.035, H, zf + 0.02), (x + 0.035, ry(x) - 0.05, zf + 0.05)), 'ext_boards', batten, 'planks')
+    for x, top, sx in ((x0, H, -1), (x1, HL, 1)):
+        for i in range(int(L / 0.55)):
+            z = zb + 0.27 + i * 0.55
+            finish(box((x + sx * 0.02 - 0.015, 0, z - 0.035), (x + sx * 0.05 + 0.015, top, z + 0.035)), 'ext_boards', batten, 'planks')
+    # Posts: four across the open front, the middle line under the main/lean-to valley, back corners
+    zs = [zb + 0.12, (zb + zf) / 2, zf - 0.12]
+    for x in (x0 + 0.12, -1.75, xm, x1 - 0.12):
+        finish(B.bevel(box((x - 0.1, -0.3, zf - 0.22), (x + 0.1, ry(x) - 0.05, zf - 0.02)), 0.015), 'ext_pole', post, 'planks')
+        collide((x - 0.1, 0, zf - 0.22), (x + 0.1, ry(x), zf - 0.02))
+    for z in zs[:-1]:
+        finish(B.bevel(box((xm - 0.1, -0.3, z - 0.1), (xm + 0.1, H - 0.05, z + 0.1)), 0.015), 'ext_pole', post, 'planks')
+        collide((xm - 0.1, 0, z - 0.1), (xm + 0.1, H, z + 0.1))
+    # Front header beams and the beam along the lean-to line
+    finish(box((x0, H - 0.3, zf - 0.24), (xm + 0.1, H, zf)), 'ext_pole', post, 'planks')
+    finish(box((xm, HL - 0.28, zf - 0.24), (x1, HL + 0.02, zf)), 'ext_pole', post, 'planks')
+    finish(box((xm - 0.12, H - 0.3, zb), (xm + 0.12, H, zf)), 'ext_pole', post, 'planks')
+    # Rafters and purlins
+    for i in range(7):
+        z = zb + 0.1 + i * (L - 0.2) / 6
+        for a, b in (((x0, H - 0.1), (xr, R - 0.1)), ((xr, R - 0.1), (xm, H - 0.1)), ((xm, H - 0.12), (x1, HL - 0.12))):
+            finish(strut(a, b, 0.16, z - 0.04, z + 0.04), 'ext_pole', '#5f5043', 'planks')
+        finish(strut((x0 + 0.2, H - 0.25), (xm - 0.2, H - 0.25), 0.12, z - 0.04, z + 0.04), 'ext_pole', '#5f5043', 'planks')
+    # Galvanised roof sheets (dark, old), not tinted: two main slopes and the lean-to
+    o, t = 0.35, 0.05
+    for (xa, ya), (xb, yb) in (((x0 - o, H - o * (R - H) / (xr - x0)), (xr, R)), ((xr, R), (xm, H)), ((xm, H), (x1 + o, HL - o * (H - HL) / (x1 - xm)))):
+        finish(prism([(xa, ya), (xb, yb), (xb, yb + t), (xa, ya + t)], 'xy', zb - o, zf + o), 'ext_galv', '#57554f', 'rib', roof='z', var=0.08)
+        ang = math.atan2(yb - ya, xb - xa)
+        ln = math.hypot(xb - xa, yb - ya)
+        B.COLLIDERS.append([round((xa + xb) / 2, 3), round((ya + yb) / 2 + 0.12, 3), 0, round(ln / 2, 3), 0.07, round(L / 2 + o, 3), 0, 0, round(ang, 4)])
+    finish(box((xr - 0.18, R + 0.02, zb - o - 0.02), (xr + 0.18, R + 0.1, zf + o + 0.02)), 'ext_galv', '#5d5c59', 'metal')
+    # Pipe panels across the front of the main bay, a gap left open to walk in
+    galv = '#b8bab6'
+    for a, b in ((x0 + 0.25, -2.0), (-0.9, xm - 0.15)):
+        zp = zf - 0.9
+        for y in (0.25, 0.55, 0.85, 1.15, 1.45):
+            finish(cyl((a, y, zp), (b, y, zp), 0.025, 6), 'ext_pipe', galv, 'metal')
+        for x in (a, (a + b) / 2, b):
+            finish(cyl((x, 0, zp), (x, 1.55, zp), 0.03, 6), 'ext_pipe', galv, 'metal')
+        collide((a, 0, zp - 0.05), (b, 1.55, zp + 0.05))
+    # A board leaning on the middle post, buckets, dirt floor
+    finish(strut((zf - 0.4, 0), (zf - 0.25, 2.6), 0.22, -1.2, -1.15, 'zy'), 'ext_boards', '#8a7a64', 'planks')
+    for x, z in ((-0.4, zf - 1.3), (-0.05, zf - 1.5)):
+        finish(cyl((x, 0, z), (x, 0.4, z), 0.16, 12), 'ext_bucket', '#e9e6dc', None)
+    finish(box((x0 + 0.05, -0.3, zb + 0.05), (x1 - 0.05, 0.03, zf)), 'in_dirt', '#5a4a3a', 'dirt')
 
 
 def machine_shed():

@@ -40,11 +40,11 @@ test('runs forward at jogging speed and sprints faster', async ({ page }) => {
 
 test('a building wall stops you', async ({ page }) => {
   // The big hay barn, from the layout and its real size: start 15 m out from its closed east
-  // side wall (local +x) and run straight at it.
+  // core wall (local +x), through the open lean-to between its posts, and run straight at it.
   // (layout.ts pulls in JSON the test runner can't load, so read the barn's entry from its text.)
   const m = readFileSync('src/world/layout.ts', 'utf8').match(/id: 'barn',[^}]*position: \[([-\d.]+), ([-\d.]+)\], rotation: ([-\d.]+)/)!
   const [bx, bz, t] = m.slice(1, 4).map(Number)
-  const wallOut = HAY_BARN.width / 2 + 0.12 // outer face of the wall collider (0.12 m half thickness)
+  const wallOut = HAY_BARN.core / 2 + 0.12 // outer face of the wall collider (0.12 m half thickness)
   const toWorld = (lx: number, lz: number) => [bx + lx * Math.cos(t) + lz * Math.sin(t), bz - lx * Math.sin(t) + lz * Math.cos(t)]
   const toLocal = (x: number, z: number) => { const dx = x - bx, dz = z - bz; return [dx * Math.cos(t) - dz * Math.sin(t), dx * Math.sin(t) + dz * Math.cos(t)] }
   const [sx, sz] = toWorld(wallOut + 15, 0)

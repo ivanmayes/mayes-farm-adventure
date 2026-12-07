@@ -1,8 +1,9 @@
 """The hen house at Ivan's coop pin, at the sizes in src/world/chickens/coop.ts (read from the source,
-so the model always matches the colliders, the flock and Egg Raid): a barn-red board-and-batten box
-on four posts, tin gable roof (ridge along x), pop door with a slide-up door and a cleated ramp,
-a hardware-cloth window, the row of three nest boxes on the east (+x) wall with a sloped tin lid,
-and a feeder and waterer out front. Local frame as coop.ts: x across the front, z out of the front,
+so the model always matches the colliders, the flock and Egg Raid). From Ivan's photo (2026-12-07):
+a grey weathered vertical-board shed with a single-slope galvanised roof (high at the front), a board
+door and a round emblem on the front, a roofed wire run on its west (-x) side. Kept from the game:
+raised on posts (Egg Raid's snake hides underneath), pop door with a cleated ramp, the row of three
+nest boxes on the east (+x) wall with a sloped tin lid, a feeder and waterer out front. Local frame as coop.ts: x across the front, z out of the front,
 y = 0 at the ground under the centre. Collisions stay in coop.ts (COOP_BOXES).
 usage: python scripts/blender/buildings/coop.py out.glb [preview.png]
 """
@@ -34,49 +35,105 @@ RAMP_FOOT = float(re.search(r'rampFoot: ([\d.]+)', SRC).group(1))
 nr = re.search(r'NEST_ROW = \{ x: COOP\.size\[0\] / 2, depth: ([\d.]+), length: ([\d.]+), height: ([\d.]+), floor: COOP\.floor \+ ([\d.]+) \}', SRC)
 N_DEPTH, N_LEN, N_H, N_UP = map(float, nr.groups())
 NX, NF = W / 2, F + N_UP
+RUN_L, RUN_H = map(float, re.search(r'RUN = \{ length: ([\d.]+), height: ([\d.]+) \}', SRC).groups())
 
-RED, RED_DK, TRIM = '#9b3426', '#84291e', '#efe9dc'
+RED, RED_DK, TRIM = '#8d8a84', '#77746f', '#6f6c67'   # weathered grey boards
 WOOD, POST, DARK = '#8a6d4c', '#6b5640', '#191512'
 
 
 def hen_house():
-    # Posts down into the ground (the yard slopes a little) and the floor deck
+    # Posts down into the ground (the yard slopes a little), skids, and the floor deck
     for sx in (-1, 1):
         for sz in (-1, 1):
             x, z = sx * (W / 2 - 0.1), sz * (D / 2 - 0.1)
-            finish(box((x - 0.05, -0.6, z - 0.05), (x + 0.05, F, z + 0.05)), 'ext_wood', POST, 'wood')
-    finish(box((-W / 2 - 0.03, F - 0.1, -D / 2 - 0.03), (W / 2 + 0.03, F, D / 2 + 0.03)), 'ext_wood', WOOD, 'planks')
-    # Walls: board body, battens every 0.3 m, white corner boards and a sill board
-    finish(box((-W / 2, F, -D / 2), (W / 2, F + H, D / 2)), 'ext_boards', RED, 'planks')
-    x = -W / 2 + 0.2
-    while x < W / 2 - 0.1:
-        for sz in (-1, 1):
-            finish(box((x - 0.02, F, sz * D / 2 - 0.013), (x + 0.02, F + H, sz * D / 2 + 0.013)), 'ext_boards', RED_DK, 'wood')
-        x += 0.3
-    z = -D / 2 + 0.2
-    while z < D / 2 - 0.1:
-        finish(box((-W / 2 - 0.013, F, z - 0.02), (-W / 2 + 0.013, F + H, z + 0.02)), 'ext_boards', RED_DK, 'wood')
-        z += 0.3
-    for sx in (-1, 1):
-        for sz in (-1, 1):
-            finish(box((sx * W / 2 - 0.04, F, sz * D / 2 - 0.04), (sx * W / 2 + 0.04, F + H + 0.01, sz * D / 2 + 0.04)), 'ext_trim', TRIM, 'wood')
-    finish(box((-W / 2 - 0.02, F + 0.005, D / 2), (W / 2 + 0.02, F + 0.075, D / 2 + 0.035)), 'ext_trim', TRIM, 'wood')
-    # Gable ends (ridge along x)
-    for sx in (-1, 1):
-        finish(prism([(-D / 2, F + H), (D / 2, F + H), (0, F + R)], 'zy', sx * W / 2 - 0.02, sx * W / 2 + 0.02), 'ext_boards', RED, 'planks')
-    # Tin roof: two sheets past the eaves and the gable ends, a ridge cap and fascia
-    eave, over, t = 0.22, 0.18, 0.025
-    m = (R - H) / (D / 2)
+            finish(box((x - 0.06, -0.6, z - 0.06), (x + 0.06, F, z + 0.06)), 'ext_wood', POST, 'wood')
     for sz in (-1, 1):
-        zo = sz * (D / 2 + eave)
-        yo = F + H - eave * m
-        poly = [(0, F + R + 0.02), (zo, yo + 0.02), (zo, yo + 0.02 + t), (0, F + R + 0.02 + t)]
-        finish(prism(poly, 'zy', -W / 2 - over, W / 2 + over), 'roof_metal', '#ffffff', 'rib', roof='x')
-        finish(strut((sz * D / 2, F + H - 0.02), (zo, yo - 0.02), 0.09, -W / 2 - over, W / 2 + over, plane='zy'), 'ext_trim', TRIM, 'wood')
-    finish(box((-W / 2 - over, F + R + 0.02, -0.07), (W / 2 + over, F + R + 0.075, 0.07)), 'roof_metal', '#e8e8e8', 'rib', roof='x')
+        z = sz * (D / 2 - 0.1)
+        finish(box((-W / 2 - 0.1, -0.1, z - 0.07), (W / 2 + 0.1, 0.12, z + 0.07)), 'ext_wood', '#6d6455', 'wood')
+    finish(box((-W / 2 - 0.03, F - 0.12, -D / 2 - 0.03), (W / 2 + 0.03, F, D / 2 + 0.03)), 'ext_wood', '#7a7268', 'planks')
+    # Body: vertical weathered boards up to the single roof slope (high front, low back)
+    finish(prism([(-D / 2, F), (D / 2, F), (D / 2, F + R), (-D / 2, F + H)], 'zy', -W / 2, W / 2), 'ext_boards', RED, 'batten')
+    # Corner boards and a fascia under the front eave
     for sx in (-1, 1):
         for sz in (-1, 1):
-            finish(strut((0, F + R), (sz * (D / 2 + eave), F + H - eave * m), 0.08, sx * (W / 2 + over) - 0.03, sx * (W / 2 + over), plane='zy'), 'ext_trim', TRIM, 'wood')
+            top = F + (R if sz > 0 else H)
+            finish(box((sx * W / 2 - 0.04, F - 0.1, sz * D / 2 - 0.04), (sx * W / 2 + 0.04, top, sz * D / 2 + 0.04)), 'ext_trim', TRIM, 'wood')
+    finish(box((-W / 2 - 0.04, F + R - 0.14, D / 2), (W / 2 + 0.04, F + R, D / 2 + 0.04)), 'ext_trim', TRIM, 'wood')
+    # Galvanised roof sheet, one slope, overhanging front, back and both ends
+    over, front, back, t = 0.15, 0.3, 0.18, 0.03
+    m = (R - H) / D
+    z0, z1 = -D / 2 - back, D / 2 + front
+    y0, y1 = F + H - back * m + 0.03, F + R + front * m + 0.03
+    finish(prism([(z0, y0), (z1, y1), (z1, y1 + t), (z0, y0 + t)], 'zy', -W / 2 - over, W / 2 + over), 'ext_tin', '#b4b7b6', 'rib', roof='x')
+    finish(box((-W / 2 - over, y1 - 0.08, z1 - 0.02), (W / 2 + over, y1 + t + 0.01, z1 + 0.01)), 'ext_tin', '#a3a6a5', 'metal')
+
+
+def front():
+    """The board door (left of centre) with Z bracing and hinges, the round emblem over the pop door."""
+    zf = D / 2
+    a, b = -0.95, -0.2
+    top = F + 1.62
+    finish(box((a - 0.06, F, zf - 0.01), (b + 0.06, top + 0.07, zf + 0.025)), 'ext_trim', TRIM, 'wood')
+    finish(box((a, F + 0.03, zf + 0.02), (b, top, zf + 0.045)), 'ext_door', '#7e7b75', 'batten')
+    for y in (F + 0.18, F + 0.8, top - 0.15):
+        finish(box((a + 0.03, y - 0.05, zf + 0.04), (b - 0.03, y + 0.05, zf + 0.065)), 'ext_door', '#74716b', 'planks')
+    for y0, y1 in ((F + 0.18, F + 0.8), (F + 0.8, top - 0.15)):
+        finish(strut((b - 0.06, y0), (a + 0.06, y1), 0.08, zf + 0.04, zf + 0.065), 'ext_door', '#74716b', 'planks')
+    for y in (F + 0.18, top - 0.15):
+        finish(box((a - 0.02, y - 0.025, zf + 0.06), (a + 0.2, y + 0.025, zf + 0.07)), 'ext_dark', '#2b2a28', 'metal')
+    finish(box((b - 0.12, F + 0.85, zf + 0.06), (b - 0.06, F + 0.95, zf + 0.09)), 'ext_dark', '#2b2a28', 'metal')
+    # Round emblem: a black ring with spokes and a hub, over the pop door
+    cx, cy, r = POP_X, F + 1.1, 0.22
+    n = 20
+    for i in range(n):
+        a0, a1 = 2 * math.pi * i / n, 2 * math.pi * (i + 1) / n
+        p0 = (cx + r * math.cos(a0), cy + r * math.sin(a0))
+        p1 = (cx + r * math.cos(a1), cy + r * math.sin(a1))
+        poly = [p0, p1, (cx + (r - 0.035) * math.cos(a1), cy + (r - 0.035) * math.sin(a1)), (cx + (r - 0.035) * math.cos(a0), cy + (r - 0.035) * math.sin(a0))]
+        finish(prism(poly, 'xy', zf + 0.005, zf + 0.025), 'ext_dark', '#2b2a28', 'metal')
+    for i in range(6):
+        ang = math.pi * i / 6
+        finish(strut((cx - (r - 0.02) * math.cos(ang), cy - (r - 0.02) * math.sin(ang)), (cx + (r - 0.02) * math.cos(ang), cy + (r - 0.02) * math.sin(ang)), 0.018, zf + 0.005, zf + 0.022), 'ext_dark', '#2b2a28', 'metal')
+    finish(cyl((cx, cy, zf), (cx, cy, zf + 0.035), 0.045, 10), 'ext_dark', '#2b2a28', 'metal')
+
+
+def run():
+    """The roofed wire run on the -x side: 2x4 frame, wire mesh walls, galvanised roof, a wire door."""
+    x0, x1 = -W / 2 - RUN_L, -W / 2
+    hf, hb = RUN_H, RUN_H - 0.25
+    wood = '#7d776d'
+    xs = [x0 + 0.05, (x0 + x1) / 2, x1 - 0.05]
+    for x in xs:
+        for sz in (-1, 1):
+            z = sz * (D / 2 - 0.05)
+            finish(box((x - 0.045, -0.2, z - 0.045), (x + 0.045, hf if sz > 0 else hb, z + 0.045)), 'ext_wood', wood, 'wood')
+    for sz, h in ((1, hf), (-1, hb)):
+        z = sz * (D / 2 - 0.05)
+        for y in (0.0, h - 0.09):
+            finish(box((x0, y, z - 0.045), (x1, y + 0.09, z + 0.045)), 'ext_wood', wood, 'wood')
+    for y in (0.0, None):
+        if y is None:
+            finish(strut((-D / 2, hb - 0.05), (D / 2, hf - 0.05), 0.09, x0, x0 + 0.09, 'zy'), 'ext_wood', wood, 'wood')
+        else:
+            finish(box((x0, 0, -D / 2), (x0 + 0.09, 0.09, D / 2)), 'ext_wood', wood, 'wood')
+    # Rafters and the galvanised sheet
+    for x in xs:
+        finish(strut((-D / 2 - 0.1, hb), (D / 2 + 0.15, hf + 0.01), 0.08, x - 0.03, x + 0.03, 'zy'), 'ext_wood', wood, 'wood')
+    m = (hf - hb) / D
+    finish(prism([(-D / 2 - 0.15, hb - 0.1 * m + 0.05), (D / 2 + 0.2, hf + 0.2 * m + 0.05), (D / 2 + 0.2, hf + 0.2 * m + 0.075),
+                  (-D / 2 - 0.15, hb - 0.1 * m + 0.075)], 'zy', x0 - 0.12, x1), 'ext_tin', '#b4b7b6', 'rib', roof='x')
+    # Wire mesh: see-through panels on the front, back and end
+    mesh = dict(rough=0.8, alpha=0.35, var=0)
+    for sz, h in ((1, hf), (-1, hb)):
+        z = sz * (D / 2 - 0.05)
+        finish(box((x0, 0.09, z - 0.004), (x1, h - 0.09, z + 0.004)), 'ext_mesh', '#2e3133', None, group='glass', **mesh)
+    finish(prism([(-D / 2, 0.09), (D / 2, 0.09), (D / 2, hf - 0.09), (-D / 2, hb - 0.09)], 'zy', x0 + 0.04, x0 + 0.048), 'ext_mesh', '#2e3133', None, group='glass', **mesh)
+    # A wire door in the front, framed
+    a, b = xs[1] + 0.25, xs[1] + 1.05
+    zf = D / 2 - 0.05
+    for lo, hi in (((a, 0.09), (a + 0.06, 1.75)), ((b - 0.06, 0.09), (b, 1.75)), ((a, 1.69), (b, 1.75)), ((a, 0.09), (b, 0.15)), ((a, 0.9), (b, 0.96))):
+        finish(box((lo[0], lo[1], zf + 0.03), (hi[0], hi[1], zf + 0.08)), 'ext_wood', '#8a8378', 'wood')
+    finish(box((-W / 2 - 0.02, 0, -D / 2), (-W / 2 + 0.0, F, D / 2)), 'ext_boards', RED_DK, 'batten')
 
 
 def pop_door():
@@ -148,7 +205,8 @@ def build():
     B.GROUPS.clear()
     hen_house()
     pop_door()
-    window()
+    front()
+    run()
     nest_boxes()
     feeder_waterer()
     buckets = {}

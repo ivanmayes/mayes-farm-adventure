@@ -90,120 +90,169 @@ def roof(W, L, H, R, over, thick=0.05, cap='#5a4e48'):
     return m
 
 
-def hay_barn():
-    W, L, H, R, over = HB['width'], HB['length'], HB['eave'], HB['ridge'], HB['overhang']
-    steel = '#8f7a6c'
-    # Side walls and the closed back end, steel sheet with a dark base trim
-    for sx in (-1, 1):
-        sheet_wall('z', sx * W / 2, -L / 2, L / 2, 0.0, H, steel)
-        finish(box((sx * W / 2 - 0.05, 0.0, -L / 2), (sx * W / 2 + 0.05, 0.18, L / 2)), 'ext_trim', '#4a3f38', 'metal')
-    sheet_wall('x', -L / 2, -W / 2, W / 2, 0.0, H, steel)
-    gable_sheet(-L / 2, W, H, R, steel)
-    gable_sheet(L / 2, W, H, R, steel)  # open end: only the triangle above the header
-    # Corner trim
-    for sx in (-1, 1):
-        for sz in (-1, 1):
-            finish(box((sx * W / 2 - 0.07, 0.15, sz * L / 2 - 0.07), (sx * W / 2 + 0.07, H, sz * L / 2 + 0.07)), 'ext_trim', '#5a4e48', 'metal')
-    # Poles (4 bays), the open end's header, girts
-    bays = 4
-    zs = [-L / 2 + i * L / bays for i in range(bays + 1)]
-    pole = '#6f5a44'
-    for sx in (-1, 1):
-        for z in zs:
-            zc = min(max(z, -L / 2 + 0.18), L / 2 - 0.18)
-            finish(box((sx * (W / 2 - 0.32), -0.3, zc - 0.14), (sx * (W / 2 - 0.04), H, zc + 0.14)), 'in_wood', pole, 'wood', group='shell')
-        for y in (1.4, 2.9, 4.4, 5.8):
-            finish(box((sx * (W / 2 - 0.12), y, -L / 2), (sx * (W / 2 - 0.04), y + 0.15, L / 2)), 'in_wood', '#7b6650', 'wood', group='shell')
-    finish(box((-W / 2, H - 0.45, L / 2 - 0.32), (W / 2, H, L / 2 - 0.04)), 'in_wood', '#6f5a44', 'wood', group='shell')
-    for y in (1.4, 2.9, 4.4, 5.8):
-        finish(box((-W / 2, y, -L / 2 + 0.04), (W / 2, y + 0.15, -L / 2 + 0.12)), 'in_wood', '#7b6650', 'wood', group='shell')
-    # Trusses on every pole line: bottom chord, top chords, king post and diagonal webs
+def y_roof(D, x):
+    return D['ridge'] - abs(x) * (D['ridge'] - D['eave']) / (D['width'] / 2)
+
+
+def post_zs(D):
+    L = D['length']
+    return [-L / 2 + 0.15 + i * (L - 0.3) / 3 for i in range(4)]
+
+
+def end_wall(D, z, colour, surf, holes=(), name='ext_steel', t=0.035):
+    """The core's gable end at z: rectangle up to the roof line plus its triangle, with holes cut."""
+    C, R = D['core'], D['ridge']
+    hc = y_roof(D, C / 2)
+    o = prism([(-C / 2, 0), (C / 2, 0), (C / 2, hc), (0, R - 0.02), (-C / 2, hc)], 'xy', z - t, z + t)
+    if holes:
+        cut(o, [box((x0, h0, z - 1), (x1, h1, z + 1), 'cutter') for x0, x1, h0, h1 in holes])
+    return finish(o, name, colour, surf)
+
+
+def pole_building(D, siding, surf, trim, wood, floor_core, floor_lean):
+    """Shared shell: core walls up to the roof line, lean-to posts and header, trusses over the
+    core, rafters and purlins under the whole roof, the roof, floors. Returns (hc, m)."""
+    W, L, C, H, R, over = D['width'], D['length'], D['core'], D['eave'], D['ridge'], D['overhang']
     half = W / 2
     m = (R - H) / half
-    for z in zs:
+    hc = y_roof(D, C / 2)
+    # Core long walls (closed), with a base trim
+    for sx in (-1, 1):
+        x = sx * C / 2
+        finish(box((x - 0.035, 0, -L / 2), (x + 0.035, hc, L / 2)), 'ext_steel', siding, surf)
+        finish(box((x - 0.06, 0, -L / 2), (x + 0.06, 0.16, L / 2)), 'ext_trim', trim, 'metal')
+        for sz in (-1, 1):
+            finish(box((x - 0.07, 0, sz * L / 2 - 0.07), (x + 0.07, hc, sz * L / 2 + 0.07)), 'ext_trim', trim, 'metal')
+        # top of the wall meets the roof: a closure strip
+        finish(box((x - 0.08, hc - 0.16, -L / 2), (x + 0.08, hc - 0.03, L / 2)), 'ext_trim', trim, 'metal')
+    # Lean-to posts and the outer header beam; rafters from header to the core wall
+    for sx in (-1, 1):
+        xo = sx * (half - 0.15)
+        for z in post_zs(D):
+            finish(B.bevel(box((xo - 0.1, -0.3, z - 0.1), (xo + 0.1, H - 0.1, z + 0.1)), 0.015), 'ext_pole', wood, 'planks')
+        finish(box((xo - 0.08, H - 0.42, -L / 2 - 0.02), (xo + 0.08, H - 0.12, L / 2 + 0.02)), 'ext_pole', wood, 'planks')
+        for z in post_zs(D):
+            finish(strut((xo, y_roof(D, xo) - 0.14), (sx * C / 2, hc - 0.16), 0.14, z - 0.04, z + 0.04), 'ext_pole', wood, 'planks')
+            # knee braces post -> header, both ways along z
+            for dz in (-0.9, 0.9):
+                if abs(z + dz) < L / 2:
+                    finish(strut((z, H - 1.25), (z + dz, H - 0.42), 0.09, xo - 0.04, xo + 0.04, 'zy'), 'ext_pole', wood, 'planks')
+    # Trusses across the core on every post line, purlins under the whole roof
+    for z in post_zs(D):
         zc = min(max(z, -L / 2 + 0.3), L / 2 - 0.3)
-        t0, t1 = zc - 0.06, zc + 0.06
-        members = [((-half + 0.05, H - 0.05), (half - 0.05, H - 0.05), 0.18),
-                   ((-half + 0.05, H + 0.05), (0, R - 0.08), 0.2), ((half - 0.05, H + 0.05), (0, R - 0.08), 0.2),
-                   ((0, H), (0, R - 0.1), 0.12)]
-        def top(x):
-            return H + (half - abs(x)) * m - 0.1
+        t0, t1 = zc - 0.05, zc + 0.05
+        ch = C / 2
+        members = [((-ch, hc - 0.3), (ch, hc - 0.3), 0.16),
+                   ((-ch, hc - 0.2), (0, R - 0.22), 0.16), ((ch, hc - 0.2), (0, R - 0.22), 0.16), ((0, hc - 0.3), (0, R - 0.25), 0.1)]
         for sx in (-1, 1):
-            x1, x2 = sx * half / 3, sx * 2 * half / 3
-            members += [((x1, H), (x1, top(x1)), 0.1), ((x2, H), (x2, top(x2)), 0.1),
-                        ((0, H), (x1, top(x1)), 0.09), ((x1, H), (x2, top(x2)), 0.09)]
+            x1 = sx * ch / 2
+            members += [((x1, hc - 0.3), (x1, y_roof(D, x1) - 0.22), 0.09), ((0, hc - 0.3), (x1, y_roof(D, x1) - 0.22), 0.08)]
         for a, b, th in members:
             finish(strut(a, b, th, t0, t1), 'in_wood', '#7b6650', 'wood', group='shell')
-    # Purlins along the roof
-    for k in range(1, 7):
-        x = half * k / 7
+    for k in range(1, 9):
+        x = half * k / 9
         for sx in (-1, 1):
-            yy = H + (half - x) * m - 0.03
-            finish(box((sx * x - 0.05, yy - 0.12, -L / 2 - over + 0.05), (sx * x + 0.05, yy, L / 2 + over - 0.05)), 'in_wood', '#7b6650', 'wood', group='shell')
-    roof(W, L, H, R, over)
-    # Dirt floor, a little hay chaff
-    finish(box((-W / 2 + 0.05, -0.3, -L / 2 + 0.05), (W / 2 - 0.05, 0.04, L / 2 - 0.05)), 'in_dirt', '#7a6448', 'dirt', group='shell')
+            yy = y_roof(D, x) - 0.005
+            finish(box((sx * x - 0.04, yy - 0.12, -L / 2 - over + 0.05), (sx * x + 0.04, yy, L / 2 + over - 0.05)), 'in_wood', '#7b6650', 'wood', group='shell')
+    roof(W, L, H, R, over, thick=0.05, cap=trim)
+    # Floors: core and lean-tos
+    finish(box((-C / 2 + 0.04, -0.3, -L / 2 + 0.04), (C / 2 - 0.04, 0.05, L / 2 - 0.04)), *floor_core, group='shell')
+    for sx in (-1, 1):
+        a, b = sorted((sx * C / 2, sx * (half + 0.1)))
+        finish(box((a, -0.3, -L / 2 - 0.1), (b, 0.03, L / 2 + 0.1)), *floor_lean, group='shell')
+    return hc, m
+
+
+def hay_barn():
+    D = HB
+    W, L, C = D['width'], D['length'], D['core']
+    dw, dh = D['door']
+    steel, trim, wood = '#4b433d', '#2f2a27', '#5d4a3a'
+    hc, m = pole_building(D, steel, 'rib', trim, wood, ('in_dirt', '#7a6448', 'dirt'), ('ext_dirt', '#806a4e', 'dirt'))
+    end_wall(D, -L / 2, steel, 'rib')
+    end_wall(D, L / 2, steel, 'rib', holes=[(-dw / 2, dw / 2, -0.1, dh)])
+    # Door frame, the sliding-door track across the core and the two leaves rolled open to the sides
+    zf = L / 2
+    for lo, hi in (((-dw / 2 - 0.1, 0), (-dw / 2, dh + 0.1)), ((dw / 2, 0), (dw / 2 + 0.1, dh + 0.1))):
+        finish(box((lo[0], lo[1], zf - 0.04), (hi[0], hi[1], zf + 0.06)), 'ext_trim', trim, 'metal')
+    finish(box((-C / 2, dh + 0.1, zf + 0.04), (C / 2, dh + 0.3, zf + 0.2)), 'ext_trim', trim, 'metal')
+    leaf = dw / 2
+    for sx in (-1, 1):
+        x0 = sx * (dw / 2 + 0.02)
+        x1 = sx * (dw / 2 + leaf)
+        a, b = sorted((x0, x1))
+        finish(box((a, 0.05, zf + 0.12), (b, dh + 0.12, zf + 0.17)), 'ext_door', '#4f4640', 'rib')
+        for xe in (a, b):
+            finish(box((xe - 0.05, 0.05, zf + 0.15), (xe + 0.05, dh + 0.12, zf + 0.2)), 'ext_trim', trim, 'metal')
+        finish(box((a, 0.05, zf + 0.15), (b, 0.15, zf + 0.2)), 'ext_trim', trim, 'metal')
+        finish(box((a, dh / 2 - 0.05, zf + 0.15), (b, dh / 2 + 0.05, zf + 0.2)), 'ext_trim', trim, 'metal')
+    # The back end's doors are shut: two leaves on the outside face
+    for sx in (-1, 1):
+        a, b = sorted((0, sx * (dw / 2 + 0.05)))
+        finish(box((a, 0.05, -L / 2 - 0.12), (b, dh + 0.12, -L / 2 - 0.07)), 'ext_door', '#4f4640', 'rib')
+    finish(box((-C / 2, dh + 0.1, -L / 2 - 0.2), (C / 2, dh + 0.3, -L / 2 - 0.04)), 'ext_trim', trim, 'metal')
+    # Girts inside the core walls
+    for sx in (-1, 1):
+        for y in (1.3, 2.7, 4.1):
+            if y < hc - 0.3:
+                finish(box((sx * (C / 2 - 0.12), y, -L / 2), (sx * (C / 2 - 0.04), y + 0.14, L / 2)), 'in_wood', '#7b6650', 'wood', group='shell')
+        for z in post_zs(D):
+            zc = min(max(z, -L / 2 + 0.2), L / 2 - 0.2)
+            finish(box((sx * (C / 2 - 0.3), -0.3, zc - 0.13), (sx * (C / 2 - 0.04), hc, zc + 0.13)), 'in_wood', '#6f5a44', 'wood', group='shell')
 
 
 def workshop():
-    W, L, H, R, over = WS['width'], WS['length'], WS['eave'], WS['ridge'], WS['overhang']
-    dw, dh = WS['door']
-    light, wain = '#c4beb2', '#6e675e'
-    walk = (-4.0, -4.0 + 0.95, 0.0, 2.1)   # walk door in the north (-x) side wall, near the back
-    wins = [(-2.0, -0.8, 1.3, 2.3), (2.0, 3.2, 1.3, 2.3)]
-    # Side walls: wainscot band to 1.0 m, light panel above; windows in both, walk door in -x
+    D = WS
+    W, L, C = D['width'], D['length'], D['core']
+    dw, dh = D['door']
+    brown, trim, wood = '#5e4130', '#2e2620', '#4a3a2e'
+    hc, m = pole_building(D, brown, 'planks', trim, wood, ('in_concrete', '#a29d93', 'concrete'), ('ext_gravel', '#9a9388', 'concrete'))
+    walk = (-4.3, -3.35, 0.0, 2.1)      # walk door left of the roll-up door, as in the photo
+    win = (3.2, 4.3, 1.05, 2.25)        # window with the AC unit, right of it
+    zf = L / 2
+    end_wall(D, -L / 2, brown, 'planks')
+    end_wall(D, zf, brown, 'planks', holes=[(-dw / 2, dw / 2, -0.1, dh), walk, win])
+    # Roll-up door rolled up in its drum (open, so you can go in), brown, guides down the sides
+    finish(cyl((-dw / 2, dh - 0.28, zf - 0.35), (dw / 2, dh - 0.28, zf - 0.35), 0.28, 16), 'ext_door', '#5a3f2e', 'rib')
+    finish(box((-dw / 2, dh - 0.12, zf - 0.08), (dw / 2, dh, zf + 0.02)), 'ext_door', '#5a3f2e', 'rib')
     for sx in (-1, 1):
-        holes = wins + ([walk] if sx < 0 else [])
-        sheet_wall('z', sx * W / 2, -L / 2, L / 2, 1.0, H, light, holes=[h for h in holes if h[3] > 1.0])
-        sheet_wall('z', sx * W / 2 + sx * 0.02, -L / 2, L / 2, 0.0, 1.0, wain, holes=[h for h in holes if h[2] < 1.0])
-        for a, b, h0, h1 in holes:
-            # frames and glass (doors get a steel leaf, shut)
-            for lo, hi in (((a - 0.06, h0 - 0.06), (a, h1 + 0.06)), ((b, h0 - 0.06), (b + 0.06, h1 + 0.06)), ((a - 0.06, h1), (b + 0.06, h1 + 0.06)),
-                           ((a - 0.06, h0 - 0.06), (b + 0.06, h0))):
-                finish(box((sx * W / 2 - 0.05, lo[1], lo[0]), (sx * W / 2 + 0.05, hi[1], hi[0])), 'ext_trim', '#4a4540', 'metal')
-            if h0 < 0.1:
-                finish(box((sx * W / 2 - 0.02, h0, a), (sx * W / 2 + 0.02, h1, b)), 'ext_steel', '#3f4a52', 'rib')
-            else:
-                finish(box((sx * W / 2 - 0.006, h0, a), (sx * W / 2 + 0.006, h1, b)), 'glass', '#a9c1cc', None, group='glass', rough=0.05, alpha=0.35, var=0)
-    # Back end closed; door end with the roll-up opening
-    sheet_wall('x', -L / 2, -W / 2, W / 2, 1.0, H, light)
-    sheet_wall('x', -L / 2 - 0.02, -W / 2, W / 2, 0.0, 1.0, wain)
-    gable_sheet(-L / 2, W, H, R, light)
-    sheet_wall('x', L / 2, -W / 2, W / 2, 1.0, H, light, holes=[(-dw / 2, dw / 2, 0.9, dh)])
-    sheet_wall('x', L / 2 + 0.02, -W / 2, W / 2, 0.0, 1.0, wain, holes=[(-dw / 2, dw / 2, -0.1, 1.1)])
-    gable_sheet(L / 2, W, H, R, light)
+        finish(box((sx * dw / 2 - 0.05, 0, zf - 0.12), (sx * dw / 2 + 0.05, dh, zf - 0.04)), 'ext_trim', '#3a332d', 'metal')
     for lo, hi in (((-dw / 2 - 0.12, 0), (-dw / 2, dh + 0.12)), ((dw / 2, 0), (dw / 2 + 0.12, dh + 0.12)), ((-dw / 2 - 0.12, dh), (dw / 2 + 0.12, dh + 0.12))):
-        finish(box((lo[0], lo[1], L / 2 - 0.02), (hi[0], hi[1], L / 2 + 0.08)), 'ext_trim', '#4a4540', 'metal')
-    # Roll-up door: rolled up into its drum under the header, guide rails down the sides
-    finish(cyl((-dw / 2, dh - 0.3, L / 2 - 0.35), (dw / 2, dh - 0.3, L / 2 - 0.35), 0.3, 16), 'ext_steel', '#d9d5cb', 'rib')
+        finish(box((lo[0], lo[1], zf - 0.02), (hi[0], hi[1], zf + 0.07)), 'ext_trim', trim, 'metal')
+    # Walk door: brown panel door with a small 4-light window, frame, knob
+    a, b, h0, h1 = walk
+    for lo, hi in (((a - 0.07, 0), (a, h1 + 0.07)), ((b, 0), (b + 0.07, h1 + 0.07)), ((a - 0.07, h1), (b + 0.07, h1 + 0.07))):
+        finish(box((lo[0], lo[1], zf - 0.03), (hi[0], hi[1], zf + 0.06)), 'ext_trim', '#d9d4c8', 'metal')
+    finish(box((a, 0.0, zf - 0.025), (b, h1, zf + 0.015)), 'ext_door', '#6a4a36', 'planks')
+    finish(box((a + 0.25, 1.35, zf + 0.012), (b - 0.25, 1.85, zf + 0.02)), 'glass', '#a9c1cc', None, group='glass', rough=0.05, alpha=0.45, var=0)
+    finish(box((a + 0.23, 1.33, zf + 0.01), (b - 0.23, 1.87, zf + 0.016)), 'ext_trim', '#e8e4da', 'metal')
+    finish(box((b - 0.14, 1.0, zf + 0.015), (b - 0.08, 1.06, zf + 0.07)), 'ext_trim', '#b8a070', 'metal')
+    # Window with a white frame and the AC in its lower half
+    a, b, h0, h1 = win
+    for lo, hi in (((a - 0.06, h0 - 0.06), (a, h1 + 0.06)), ((b, h0 - 0.06), (b + 0.06, h1 + 0.06)), ((a - 0.06, h1), (b + 0.06, h1 + 0.06)),
+                   ((a - 0.06, h0 - 0.08), (b + 0.06, h0)), ((a, (h0 + h1) / 2 - 0.02), (b, (h0 + h1) / 2 + 0.02))):
+        finish(box((lo[0], lo[1], zf - 0.03), (hi[0], hi[1], zf + 0.06)), 'ext_trim', '#e8e4da', 'metal')
+    finish(box((a, (h0 + h1) / 2, zf - 0.006), (b, h1, zf + 0.006)), 'glass', '#a9c1cc', None, group='glass', rough=0.05, alpha=0.35, var=0)
+    finish(B.bevel(box((a + 0.08, h0 + 0.02, zf - 0.3), (b - 0.08, (h0 + h1) / 2 - 0.02, zf + 0.22)), 0.02), 'ext_ac', '#d6d3cb', 'metal')
+    for i in range(8):
+        y = h0 + 0.08 + i * 0.05
+        finish(box((a + 0.16, y, zf + 0.22), (b - 0.16, y + 0.02, zf + 0.235)), 'ext_trim', '#9c9890', 'metal')
+    # Porch light over the walk door, gable vent near the peak
+    finish(B.bevel(box((-3.9, 2.45, zf + 0.05), (-3.75, 2.7, zf + 0.18)), 0.02), 'in_lamp', '#fff1cc', None, var=0)
+    R = D['ridge']
+    finish(box((-0.42, R - 1.35, zf + 0.03), (0.42, R - 0.65, zf + 0.08)), 'ext_trim', trim, 'metal')
+    for i in range(6):
+        y = R - 1.28 + i * 0.1
+        finish(box((-0.36, y, zf + 0.07), (0.36, y + 0.05, zf + 0.12)), 'ext_trim', '#3b322b', 'metal')
+    # Inside: steel girts and shop lights
     for sx in (-1, 1):
-        finish(box((sx * dw / 2 - 0.04, 0, L / 2 - 0.12), (sx * dw / 2 + 0.04, dh, L / 2 - 0.04)), 'ext_trim', '#8a8780', 'metal')
-    # Corner and eave trim
-    for sx in (-1, 1):
-        for sz in (-1, 1):
-            finish(box((sx * W / 2 - 0.07, 0, sz * L / 2 - 0.07), (sx * W / 2 + 0.07, H, sz * L / 2 + 0.07)), 'ext_trim', '#4a4540', 'metal')
-    # Steel rigid frames (columns and rafters, I-beam stand-ins) and purlins
-    half = W / 2
-    m = (R - H) / half
-    frames = [-L / 2 + 0.3, -L / 6, L / 6, L / 2 - 0.3]
-    blue = '#4b5a66'
-    for z in frames:
-        for sx in (-1, 1):
-            finish(box((sx * (half - 0.32), 0, z - 0.1), (sx * (half - 0.05), H, z + 0.1)), 'in_frame', blue, 'metal', group='shell')
-            finish(strut((sx * (half - 0.05), H - 0.2), (0, R - 0.12), 0.34, z - 0.1, z + 0.1), 'in_frame', blue, 'metal', group='shell')
-            finish(strut((sx * (half - 0.32), H - 0.9), (sx * (half - 1.6), H + 1.4 * m - 0.35), 0.18, z - 0.08, z + 0.08), 'in_frame', blue, 'metal', group='shell')
-    for k in range(1, 6):
-        x = half * k / 6
-        for sx in (-1, 1):
-            yy = H + (half - x) * m - 0.03
-            finish(box((sx * x - 0.04, yy - 0.18, -L / 2), (sx * x + 0.04, yy - 0.02, L / 2)), 'in_frame', '#7d8790', 'metal', group='shell')
-    roof(W, L, H, R, over, thick=0.05, cap='#4a4540')
-    # Concrete floor and shop lights (glow)
-    finish(box((-W / 2 + 0.03, -0.3, -L / 2 + 0.03), (W / 2 - 0.03, 0.05, L / 2 - 0.03)), 'in_concrete', '#a29d93', 'concrete', group='shell')
+        for y in (1.2, 2.6, 3.8):
+            finish(box((sx * (C / 2 - 0.12), y, -L / 2), (sx * (C / 2 - 0.04), y + 0.12, L / 2)), 'in_frame', '#7d8790', 'metal', group='shell')
     for z in (-L / 4, L / 4):
-        for x in (-W / 4, W / 4):
-            finish(box((x - 0.6, H - 0.14, z - 0.1), (x + 0.6, H - 0.08, z + 0.1)), 'in_lamp', '#fff6dc', None, group='shell', var=0)
-            finish(cyl((x, H - 0.08, z), (x, H + (half - abs(x)) * m - 0.2, z), 0.008, 4), 'in_frame', '#333333', None, group='shell')
+        for x in (-C / 4, C / 4):
+            top = y_roof(D, x) - 0.15
+            finish(box((x - 0.6, hc - 0.4, z - 0.1), (x + 0.6, hc - 0.34, z + 0.1)), 'in_lamp', '#fff6dc', None, group='shell', var=0)
+            finish(cyl((x, hc - 0.34, z), (x, top, z), 0.008, 4), 'in_frame', '#333333', None, group='shell')
 
 
 def group_all(name):

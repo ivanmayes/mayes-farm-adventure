@@ -8,7 +8,7 @@
  * game writes x, z, heading, speed, peck and flap itself until it calls `release()`.
  */
 import type { Vec2 } from '../layout'
-import { COOP, RANGE, RAMP_FOOT, coopToWorld, inRange, insideCoop, worldToCoop } from './coop'
+import { COOP, RANGE, RAMP_FOOT, RUN as COOP_RUN, coopToWorld, inRange, insideCoop, worldToCoop } from './coop'
 
 export type ChickenKind = 'hen' | 'rooster'
 export type ChickenState = 'wander' | 'walk' | 'peck' | 'scratch' | 'idle' | 'flee' | 'toCoop' | 'climb' | 'roost' | 'claimed'
@@ -296,7 +296,7 @@ export class Flock {
     if (!blocked(x, z, to[0], to[1])) return to
     const hx = COOP.size[0] / 2 + 0.55, hz = COOP.size[1] / 2 + 0.55
     let best: Vec2 = to, bd = Infinity
-    for (const [cx, cz] of [[-hx, -hz], [hx + 0.5, -hz], [-hx, hz], [hx + 0.5, hz]] as const) {
+    for (const [cx, cz] of [[-hx - COOP_RUN.length, -hz], [hx + 0.5, -hz], [-hx - COOP_RUN.length, hz], [hx + 0.5, hz]] as const) { // past the run on -x
       const c = coopToWorld(cx, cz)
       // Skip the corner she's standing at, and any she can't walk straight to.
       if (Math.hypot(c[0] - x, c[1] - z) < 0.4 || blocked(x, z, c[0], c[1])) continue
