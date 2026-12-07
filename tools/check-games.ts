@@ -26,7 +26,7 @@ const { registerActivity, startActivity, tickActivities, addPoints, finishActivi
 const { nearestInteractable } = await import('../src/games/interact.ts')
 const { initProjectiles, launch, tickProjectiles, liveProjectiles } = await import('../src/games/projectiles.ts')
 const { registerTarget, getTarget } = await import('../src/games/targets.ts')
-const { equipTool, updateAim, aimState } = await import('../src/games/aim.ts')
+const { equipTool, updateAim, aimState, scopeMarks } = await import('../src/games/aim.ts')
 const { CourseRun } = await import('../src/games/course.ts')
 const { onGameEvent } = await import('../src/games/events.ts')
 const { fxCount, liveFx } = await import('../src/games/fx.ts')
@@ -148,6 +148,29 @@ check(nearestInteractable(1e4, 1e4) === null, 'no stray rings') // (the test gam
   const res = useActivityHud.getState().result!
   check(res.player === who.name && res.rank === 1 && res.record && boardFor(lvSpec, 'pro')[0].name === who.name, `a finished run lands on the family board under ${who.name}`)
   check(lastPlayed()?.id === 'test-levels' && lastPlayed()?.level === 'pro', 'the Records room will open on the game and level just played')
+  const { unlockedBy } = await import('../src/games/unlocks.ts')
+  check(['scarf-red', 'cape-blue', 'scarf-blue', 'cape-red', 'scarf-gold'].every((id) => unlockedBy(who.name).includes(id)), `records unlock rewards (${unlockedBy(who.name).join(', ')})`)
+  lvl = 'pro'; startActivity('test-levels'); addPoints(60); run(6)
+  check(useActivityHud.getState().result!.unlocked.length === 0, 'an unlock is only announced once')
+
+  // The chase line: what it takes to pass the leader on this level, then "New record!".
+  mem.set(SCORES_KEY('test-chase', null), JSON.stringify([{ name: 'Cora', value: 20, at: 1 }]))
+  registerActivity({ id: 'test-chase', name: 'Chase', blurb: '', scoring: 'points', duration: 10, countdown: 0, units: 'pts' })
+  startActivity('test-chase')
+  check(useActivityHud.getState().chase === '20 pts to beat Cora', `starts with the leader to chase ("${useActivityHud.getState().chase}")`)
+  addPoints(20)
+  check(useActivityHud.getState().chase === 'Tied with Cora!', 'level with the leader: tied')
+  addPoints(1)
+  check(useActivityHud.getState().chase === 'New record!' && useActivityHud.getState().chaseWon, 'passing the leader flips it to "New record!"')
+  cancelActivity()
+  check(useActivityHud.getState().chase === '', 'the chase line clears when the game ends')
+  registerActivity({ id: 'test-chase-t', name: 'ChaseT', blurb: '', scoring: 'time', duration: 60, countdown: 0 })
+  mem.set(SCORES_KEY('test-chase-t', null), JSON.stringify([{ name: 'Haw', value: 5, at: 1 }]))
+  startActivity('test-chase-t'); run(2)
+  check(/left to beat Haw$/.test(useActivityHud.getState().chase), `time games count down to the record ("${useActivityHud.getState().chase}")`)
+  run(4)
+  check(useActivityHud.getState().chase === 'Keep going!', 'past the record time: keep going')
+  cancelActivity()
 }
 
 // ---- Stones skip on a pond ----
@@ -177,6 +200,36 @@ check(plunk === 0, 'a lobbed stone just plunks in')
   launch({ kind: 'stone', pos: new THREE.Vector3(gx, gy + 1.5, gz), vel: new THREE.Vector3(8, 2, 0) })
   run(3)
   check(fxCount.mark === before + 1, 'a thrown stone leaves no ring')
+}
+
+// ---- A scope's distance lines are where the shot really is ----
+{
+  // Well above the farm, so nothing gets in the way.
+  const gx = -140, gz = -470, gy = sampleHeight(hm, gx, gz) + 40
+  const o = new THREE.Vector3(gx, gy, gz)
+  const dir = new THREE.Vector3(0, 0.03, -1).normalize()
+  const marks = scopeMarks(o, dir, 34, 9.81, [10, 20])
+  const seen: (THREE.Vector3 | null)[] = [null, null]
+  const p = launch({ kind: 'pellet', pos: o, vel: dir.clone().multiplyScalar(34), life: 2 })
+  for (let i = 0; i < 480 && p.alive; i++) {
+    const prev = p.pos.clone()
+    const before = Math.hypot(prev.x - gx, prev.z - gz)
+    tickProjectiles(1 / 240)
+    const after = Math.hypot(p.pos.x - gx, p.pos.z - gz)
+    for (const [k, d] of [10, 20].entries()) if (before < d && after >= d) seen[k] = prev.lerp(p.pos, (d - before) / (after - before))
+  }
+  const off = marks.map((m, k) => (m.at && seen[k] ? m.at.distanceTo(seen[k]!) : Infinity))
+  check(off.every((e) => e < 0.05), `scope lines at 10 m and 20 m sit where the pellet passes (${off.map((e) => e.toFixed(3)).join(', ')} m)`)
+
+  // Aiming from the hand at the crosshair 15 m out: with no gravity the shot crosses the camera's line there.
+  const eye = new THREE.Vector3(gx + 0.7, gy + 0.3, gz + 2.5)
+  equipTool({ id: 'scoped', name: 'Scoped', speed: 30, gravity: 0, scope: { zoom: 1.8, marks: [15] }, fire: () => {} })
+  updateAim(1 / 60, { aim: true, fireHeld: false, firePressed: false }, o, dir, eye)
+  const at15 = o.clone().addScaledVector(aimState.dir, eye.clone().addScaledVector(dir, 15).distanceTo(o))
+  check(at15.distanceTo(eye.clone().addScaledVector(dir, 15)) < 0.01, 'a scoped shot from the hand crosses the crosshair 15 m out')
+  check(aimState.marks.length === 1 && aimState.marks[0].at !== null, 'aiming a scoped tool fills in its distance marks')
+  equipTool(null)
+  check(aimState.marks.length === 0, 'putting the tool away clears the marks')
 }
 
 // ---- A stone knocks a can off ----

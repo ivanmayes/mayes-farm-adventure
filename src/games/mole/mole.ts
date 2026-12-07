@@ -18,7 +18,9 @@ import { createDigMap, type DigMap } from './digMap'
 import { MoleSim } from './moleSim'
 import { WormField, WORMS } from './worms'
 import { Hawk } from './hawk'
-import { CELL, COLS, DeepDig, TREASURE_NAME } from './deepDig'
+import { CELL, COLS, DeepDig, TREASURE_NAME, TREASURES, foundTreasures } from './deepDig'
+import { tuning } from './level'
+import { moleJuice, onDive, onEat, onHawkMissed, onPop, onSwoop, onTreasure, resetMoleJuice, tickMoleJuice } from './moleJuice'
 
 /** The den molehill: on the north hay field, south of the county road (Ivan, 2026-12-06: away from the house). */
 export const DEN = { x: 40, z: -440 }
@@ -76,6 +78,16 @@ export const mole = {
   puffT: 0,
   deepT: 0,
   deepHeld: false,
+  /** Seconds the mole has been played, and when things last happened (for the view's squash, shake and rumble). */
+  time: 0,
+  popAt: -9,
+  diveAt: -9,
+  bonkAt: -9,
+  eatAt: -9,
+  eatGold: false,
+  swoopAt: -9,
+  treasureAt: -9,
+  screechT: 0,
 }
 
 export function moleMode(): MoleMode {
@@ -137,6 +149,8 @@ export function leaveMole() {
   if (sim.under) sim.addHill()
   mole.host?.leave(sim.x, sim.ground() + 0.05, sim.z)
   if (activeRun()?.spec.id === HUNT_ID) cancelActivity()
+  sim.boost = 1
+  resetMoleJuice()
   sfx.popUp()
 }
 
@@ -178,10 +192,13 @@ export function tickMole(dt: number, inp: MoleTickInput) {
   if (!mole.active || !sim) return
   const acts = mole.skipInput ? new Set<string>() : inp.actions
   mole.skipInput = false
+  mole.time += dt
   mole.messageT = Math.max(0, mole.messageT - dt)
   if (mole.messageT === 0) mole.message = ''
 
   if (acts.has('interact')) { leaveMole(); return }
+  // Streaks, the Dig Frenzy, the treasure card's beat (moleJuice.ts).
+  sim.boost = tickMoleJuice(dt, mole.time, { x: sim.x, y: sim.ground(), z: sim.z, digging: !mole.deep && sim.under && sim.speed > 0.1 })
   if (mole.deep) { tickDeep(dt, inp, acts); return }
   if (acts.has('toggleCrouch')) { if (enterDeep()) return }
   if (acts.has('seatDrop')) {
@@ -190,12 +207,18 @@ export function tickMole(dt: number, inp: MoleTickInput) {
     sfx.pickup()
   }
 
+  // The level (Easy / Pro, level.ts) sets the hawk and how easy worms are to catch.
+  const tune = tuning()
+  mole.hawk.after = tune.hawkAfter
+  mole.hawk.closeIn = tune.hawkCloseIn
+  mole.worms.eatRadius = tune.eatRadius
+
   sim.step(dt, { wishX: inp.wishX, wishZ: inp.wishZ, fast: inp.fast, pop: acts.has('jump') })
   for (const e of sim.events) {
-    if (e.type === 'bonk') { say(`Too hard: ${e.why}`); if (e.why.includes('rock')) sfx.clink(); else sfx.thunk(0.4) }
+    if (e.type === 'bonk') { mole.bonkAt = mole.time; say(`Too hard: ${e.why}`); if (e.why.includes('rock')) sfx.clink(); else sfx.thunk(0.4) }
     else if (e.type === 'noDive') say(`Can't dig into ${e.why}`)
-    else if (e.type === 'pop') { sfx.popUp(); fx.puff(sim.x, sim.ground(), sim.z, 0.3) }
-    else if (e.type === 'dive') { sfx.dig(); fx.puff(sim.x, sim.ground(), sim.z, 0.25) }
+    else if (e.type === 'pop') { mole.popAt = mole.time; sfx.popUp(); fx.puff(sim.x, sim.ground(), sim.z, 0.3); onPop(sim.x, sim.ground(), sim.z) }
+    else if (e.type === 'dive') { mole.diveAt = mole.time; sfx.dig(); fx.puff(sim.x, sim.ground(), sim.z, 0.25); onDive(sim.x, sim.ground(), sim.z) }
   }
   sim.events.length = 0
 
@@ -213,10 +236,13 @@ export function tickMole(dt: number, inp: MoleTickInput) {
   else mole.worms.maintain(sim.x, sim.z, 25, 10, 0, away)
   mole.worms.tick(dt)
   if (sim.under) {
+    for (const f of mole.worms.flee(sim.x, sim.z, tune.shyRadius)) fx.puff(f.x, sim.ground(), f.z, 0.2)
     const w = mole.worms.eatAt(sim.x, sim.z)
     if (w) {
       mole.eaten++
-      sfx.slurp(w.gold)
+      mole.eatAt = mole.time
+      mole.eatGold = w.gold
+      onEat(w.x, sim.ground(), w.z, w.gold, mole.time)
       fx.pop(w.x, sim.ground() + 0.1, w.z, w.gold ? '#f0c86a' : '#d98a8a', 0.4)
       if (mole.hunt) addPoints(w.gold ? 3 : 1, w.gold ? 'Golden worm! +3' : 'Slurp! +1')
       else say(w.gold ? 'A golden worm!' : 'Slurp!', 1)
@@ -225,19 +251,30 @@ export function tickMole(dt: number, inp: MoleTickInput) {
 
   // The hawk (it comes in from where the camera looks, so you see it coming).
   const was = mole.hawk.state
+  const near = mole.hawk.closeness
   mole.hawk.startAngle = mole.camYaw + Math.PI
   if (mole.hawk.step(dt, sim)) {
     const run = activeRun()
-    const lose = mole.hunt && run ? Math.min(2, run.score) : 0
+    mole.swoopAt = mole.time
+    const lose = mole.hunt && run ? Math.min(tune.hawkTakes, run.score) : 0
     if (lose > 0) addPoints(-lose, `The hawk snatched ${lose} worm${lose > 1 ? 's' : ''}!`)
+    onSwoop(sim.x, sim.ground(), sim.z)
     say(mole.dig!.at(sim.x, sim.z).level < 2 ? 'Swoosh! Dig in when you see the shadow.' : 'Swoosh! Scurry onto the grass and dig in.', 3)
     fx.puff(sim.x, sim.ground(), sim.z, 0.4)
     if (mole.dig!.at(sim.x, sim.z).level < 2) sim.dive()
     else sim.upFor = 0 // on gravel you can't dive: give a moment to scurry off before it comes back
     sim.events.length = 0
+  } else if (was === 'circling' && mole.hawk.state === 'leaving') {
+    onHawkMissed(sim.x, sim.ground(), sim.z, near)
   } else if (was === 'away' && mole.hawk.state === 'circling') {
-    sfx.screech()
+    sfx.screech(0.5)
+    mole.screechT = 0
     say('A hawk! Dig back in (Space)', 3)
+  } else if (mole.hawk.state === 'circling') {
+    // It calls again as it closes in, louder and more often.
+    const near = mole.hawk.closeness
+    mole.screechT += dt
+    if (mole.screechT > 2.2 - near * 1.4) { mole.screechT = 0; sfx.screech(0.5 + near * 0.8) }
   }
 }
 
@@ -248,7 +285,8 @@ function tickDeep(dt: number, inp: MoleTickInput, acts: ReadonlySet<string>) {
   const sx = inp.stickX ?? 0, sy = inp.stickY ?? 0
   const dc = Math.abs(sx) > 0.5 && Math.abs(sx) >= Math.abs(sy) ? Math.sign(sx) : 0
   const dr = dc === 0 && Math.abs(sy) > 0.5 ? -Math.sign(sy) : 0
-  if (dr || dc) {
+  // A short still beat after a treasure find, before the card.
+  if ((dr || dc) && moleJuice.cardT <= 0) {
     mole.deepT -= dt
     if (!mole.deepHeld || mole.deepT <= 0) {
       mole.deepHeld = true
@@ -259,7 +297,12 @@ function tickDeep(dt: number, inp: MoleTickInput, acts: ReadonlySet<string>) {
       else if (r === 'blocked') sfx.clink()
       else if (r === 'roots') sfx.thunk(0.3)
       if (deep.eaten > before) sfx.slurp()
-      if (!found && deep.found) { sfx.fanfare(); say(`${TREASURE_NAME[deep.found]}!`, 4) }
+      if (!found && deep.found) {
+        mole.treasureAt = mole.time
+        const n = foundTreasures().length
+        onTreasure(n >= TREASURES.length ? 'All three treasures found!' : `Treasure! ${n} of ${TREASURES.length}`)
+        say(`${TREASURE_NAME[deep.found]}! It goes on the shelf by the molehill.`, 5)
+      }
     }
   } else {
     mole.deepHeld = false

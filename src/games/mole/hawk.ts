@@ -30,6 +30,9 @@ export class Hawk {
   private dist = HAWK.startDist
   private t = 0
   swoops = 0
+  /** Seconds up before it comes, and how fast it closes in: the level sets these (level.ts). */
+  after = HAWK.after
+  closeIn = HAWK.closeIn
   /** Where round the mole it starts circling (radians, as atan2(dx, dz)); the game points it where the camera looks. */
   startAngle = 0
 
@@ -38,7 +41,7 @@ export class Hawk {
     this.t += dt
     switch (this.state) {
       case 'away':
-        if (!mole.under && mole.upFor > HAWK.after) {
+        if (!mole.under && mole.upFor > this.after) {
           this.state = 'circling'
           this.angle = this.startAngle
           this.dist = HAWK.startDist
@@ -48,7 +51,7 @@ export class Hawk {
       case 'circling':
         if (mole.under) { this.leave(); break }
         this.angle += HAWK.spin * dt
-        this.dist = Math.max(0, this.dist - HAWK.closeIn * dt)
+        this.dist = Math.max(0, this.dist - this.closeIn * dt)
         this.alt = HAWK.alt * (0.4 + 0.6 * (this.dist / HAWK.startDist))
         if (this.dist < HAWK.reach) {
           this.state = 'swoop'
@@ -90,6 +93,11 @@ export class Hawk {
     this.state = 'away'
     this.alt = HAWK.alt
     this.dist = HAWK.startDist
+  }
+
+  /** 0 when it starts circling, 1 when it's about to swoop (0 unless circling). */
+  get closeness() {
+    return this.state === 'circling' ? 1 - this.dist / HAWK.startDist : 0
   }
 
   /** Seen in the sky (and its shadow on the ground)? */

@@ -5,7 +5,7 @@ import { bareTracks } from '../games/race/courses'
 import type { Heightmap } from '../terrain/heightmap'
 import { computeTerrainColors } from '../terrain/terrainColors'
 import { layout } from '../world/layout'
-import { fieldDistance, fieldLocalToWorld, mulberry32, smoothstep } from '../world/geometry'
+import { fieldBounds, fieldDistance, fieldLocalToWorld, mulberry32, smoothstep } from '../world/geometry'
 import { getWater } from '../world/water'
 import { roadField, EDGE_IN, EDGE_OUT, TRACK_MAX, ROAD_RES } from '../world/roads'
 import { useTime } from '../world/time'
@@ -165,9 +165,9 @@ function grassTextures(hm: Heightmap) {
   // Hay amount: 1 inside the hay fields, fading over the last few metres.
   for (const f of layout.fields) {
     if (f.crop !== 'hay') continue
-    const r = Math.hypot(f.size[0], f.size[1]) / 2 + 4
-    for (let rr = Math.max(0, row(f.center[1] - r)); rr <= Math.min(D - 1, row(f.center[1] + r)); rr++) {
-      for (let c = Math.max(0, col(f.center[0] - r)); c <= Math.min(W - 1, col(f.center[0] + r)); c++) {
+    const fb = fieldBounds(f)
+    for (let rr = Math.max(0, row(fb.minZ - 8)); rr <= Math.min(D - 1, row(fb.maxZ + 8)); rr++) {
+      for (let c = Math.max(0, col(fb.minX - 8)); c <= Math.min(W - 1, col(fb.maxX + 8)); c++) {
         const x = -sizeX / 2 + c * cx, z = -sizeZ / 2 + rr * cz
         const k = smoothstep(2, -6, fieldDistance([x, z], f))
         if (k <= 0) continue
@@ -401,9 +401,14 @@ export function Grass({ hm }: { hm: Heightmap }) {
     const buckets = new Map<string, number[]>()
     for (const f of layout.fields) {
       if (f.crop !== 'hay') continue
-      for (let a = -f.size[0] / 2; a < f.size[0] / 2; a += HAY_SPACING) {
-        for (let b = -f.size[1] / 2; b < f.size[1] / 2; b += HAY_SPACING) {
-          const [x, z] = fieldLocalToWorld([a + (rand() - 0.5) * HAY_SPACING, b + (rand() - 0.5) * HAY_SPACING], f)
+      // A traced field is walked on a world grid over its outline; a rectangle in its own frame.
+      const fb = fieldBounds(f)
+      const [a0, a1, b0, b1] = f.outline ? [fb.minX, fb.maxX, fb.minZ, fb.maxZ] : [-f.size[0] / 2, f.size[0] / 2, -f.size[1] / 2, f.size[1] / 2]
+      for (let a = a0; a < a1; a += HAY_SPACING) {
+        for (let b = b0; b < b1; b += HAY_SPACING) {
+          const ja = a + (rand() - 0.5) * HAY_SPACING, jb = b + (rand() - 0.5) * HAY_SPACING
+          const [x, z] = f.outline ? [ja, jb] : fieldLocalToWorld([ja, jb], f)
+          if (f.outline && fieldDistance([x, z], f) > 0) continue
           if (tex.grassAt(x, z) < 0.2) continue
           const key = `${Math.floor(x / HAY_CHUNK)},${Math.floor(z / HAY_CHUNK)}`
           let list = buckets.get(key)

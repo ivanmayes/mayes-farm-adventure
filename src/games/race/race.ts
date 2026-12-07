@@ -27,7 +27,9 @@ import { sfx } from '../../audio/sfx'
 import { fx } from '../fx'
 import { COURSES, RIDES, angleDiff, raceCourse, ringSpot, startPose, type CourseSpec, type RaceLevel, type Ride } from './courses'
 import { medalFor, medalTimes } from './medals'
-import { loadGhost, saveGhost, type Ghost } from './ghost'
+import { ghostAt, loadGhost, saveGhost, type Ghost } from './ghost'
+import { useRaceHud } from './raceHud'
+import { bestFor } from '../activities'
 
 const LEVEL_KEY = 'farm-adventure:race:level'
 const storage = () => (typeof localStorage !== 'undefined' ? localStorage : null)
@@ -196,7 +198,7 @@ function raceSpec(hm: Heightmap, c: CourseSpec, ride: Ride, order: number): Acti
       ]
     },
     onStart: (run) => startRace(hm, run, c, ride),
-    onTick: (run) => tickRace(hm, run),
+    onTick: (run, dt) => tickRace(hm, run, dt),
     resultNote: (_run, result) => {
       if (!result.completed) return ''
       const medal = medalFor(c.id, ride.id, result.value)
@@ -206,6 +208,7 @@ function raceSpec(hm: Heightmap, c: CourseSpec, ride: Ride, order: number): Acti
       if (medal) return `${MEDAL_NAMES[medal]} medal. ${medal === 'silver' ? 'Gold' : 'Silver'} is ${fmt(medal === 'silver' ? m.gold : m.silver)}`
       return `Bronze is ${fmt(m.bronze)}. Keep going!`
     },
+    resultBadge: (_run, result) => (result.completed ? medalFor(c.id, ride.id, result.value) : null),
     onEnd: (run, result) => endRace(run, result?.completed && result.newBest ? result.value : null),
   }
 }
@@ -245,8 +248,14 @@ function startRace(hm: Heightmap, run: Run, c: CourseSpec, ride: Ride) {
   playerRequests.autoSprint = !ride.vehicle
   // Hold still for the countdown (RaceView holds the ride on the line).
   freezePlayer((run.countdown || 3) + 0.1)
-  showCourse(raceState.cr)
+  showCourse(raceState.cr, assist.line)
   setStatus(statusLine())
+  prog.i = prog.gi = prog.lap = prog.glap = 0
+  prog.hud = 0
+  useRaceHud.setState({
+    on: true, perLap: course.gates.length, laps: course.laps ?? 1, lap: 0, next: 0, you: 0,
+    ghost: raceState.ghost ? 0 : null, flash: null, medal: null,
+  })
   prevPos.set(NaN, NaN, NaN)
   missAt = -9
 }
@@ -259,7 +268,56 @@ function statusLine() {
   return `${lap}Gate ${cr.next + 1} of ${per}`
 }
 
-function tickRace(hm: Heightmap, run: Run) {
+/** How far round you and the ghost are, along the course line (indices into assist.line). */
+const prog = { i: 0, lap: 0, gi: 0, glap: 0, hud: 0 }
+
+/** Where along one lap of `line` (x, z) is, searching near `from` first. */
+function along(line: [number, number][], x: number, z: number, from: number) {
+  let i = nearestIndex(line, x, z, from - 10, from + 40)
+  if (Math.hypot(line[i][0] - x, line[i][1] - z) > 15) i = nearestIndex(line, x, z)
+  return i
+}
+
+/** The race HUD's progress bar: you and your ghost, ten times a second. */
+function updateProgress(run: Run, p: THREE.Vector3, dt: number) {
+  const cr = raceState.cr, line = assist.line
+  if (!cr || line.length < 2) return
+  const laps = cr.course.laps ?? 1, L = line.length - 1
+  if (cr.lap !== prog.lap) { prog.lap = cr.lap; prog.i = 0 }
+  prog.i = along(line, p.x, p.z, prog.i)
+  // A loop's start and end are the same spot: just after the start you're at 0, not at the end.
+  if (cr.next === 0 && prog.i > L * 0.8 && cr.course.laps) prog.i = 0
+  prog.hud += dt
+  if (prog.hud < 0.1) return
+  prog.hud = 0
+  const you = Math.min(1, (cr.lap * L + prog.i) / (laps * L))
+  let ghost: number | null = null
+  const gh = raceState.ghost
+  if (gh) {
+    const at = ghostAt(gh, run.elapsed)
+    if (!at) ghost = 1
+    else {
+      const per = cr.course.gates.length
+      const glap = Math.min(laps - 1, Math.floor(gh.splits.filter((t) => t <= run.elapsed).length / per))
+      if (glap !== prog.glap) { prog.glap = glap; prog.gi = 0 }
+      prog.gi = along(line, at.x, at.z, prog.gi)
+      if (prog.gi > L * 0.8 && gh.splits.filter((t) => t <= run.elapsed).length % per === 0) prog.gi = 0
+      ghost = Math.min(1, (glap * L + prog.gi) / (laps * L))
+    }
+  }
+  useRaceHud.setState({ you, ghost })
+}
+
+/** The big split at a gate: against your best's split, or the clock if there's no best yet. */
+function flash(label: string, run: Run, split: number | undefined) {
+  const d = split === undefined ? null : run.elapsed - split
+  const tone = d === null || Math.abs(d) < 0.05 ? 'even' : d < 0 ? 'ahead' : 'behind'
+  const value = d === null ? fmt(run.elapsed) : `${d < 0 ? '−' : '+'}${Math.abs(d).toFixed(1)}`
+  useRaceHud.setState({ flash: { label, value, tone, at: performance.now() } })
+  return d === null ? null : tone === 'ahead' ? 'ahead' as const : tone === 'behind' ? 'behind' as const : null
+}
+
+function tickRace(hm: Heightmap, run: Run, dt = 1 / 60) {
   const cr = raceState.cr
   const p = moverPos()
   raceState.phase = 'running'
@@ -310,22 +368,19 @@ function tickRace(hm: Heightmap, run: Run) {
       rec.splits.push(t)
       if (e === 'skip') rec.splits.push(t)
       const split = raceState.ghost?.splits[rec.splits.length - 1]
-      const vs = split !== undefined ? ` ${run.elapsed <= split ? '-' : '+'}${Math.abs(run.elapsed - split).toFixed(1)} s` : ''
       if (e === 'finish') {
         prevPos.copy(p)
-        finishActivity()
+        finishRace(run)
         return
       }
-      if (e === 'lap') {
-        shout(`Last lap!${vs}`)
-        sfx.ding(0.8)
-      } else {
-        shout(`Gate ${cr.passed}/${cr.total}${vs}`)
-        sfx.ding(0.5)
-      }
+      const laps = cr.course.laps ?? 1
+      const label = e === 'lap' ? (cr.lap === laps - 1 ? 'Last lap!' : `Lap ${cr.lap + 1}`) : `Gate ${cr.next} of ${cr.course.gates.length}`
+      sfx.gate(cr.passed / cr.total, flash(label, run, split))
+      useRaceHud.setState({ lap: cr.lap, next: cr.next })
       setStatus(statusLine())
     }
   }
+  updateProgress(run, p, dt)
   // Out of the ride: the race goes on, but only the ride counts.
   if (raceState.sim && garage.driving !== raceState.sim) setStatus(`Get back in the ${raceState.ride!.name} (E)`)
   else if (statusStale()) setStatus(statusLine())
@@ -341,7 +396,28 @@ function statusStale() {
   return stale
 }
 
+/** Over the line: the split, the medal, a cheer and confetti, then the result card. */
+function finishRace(run: Run) {
+  const c = raceState.course!, ride = raceState.ride!, cr = raceState.cr!
+  const t = run.elapsed
+  const medal = medalFor(c.id, ride.id, t)
+  const best = bestFor(raceId(c, ride), raceState.level)
+  useRaceHud.setState({
+    you: 1, next: cr.course.gates.length,
+    medal: { kind: medal, time: fmt(t), dad: t <= medalTimes(c.id, ride.id).dad, best: best === null || t < best, at: performance.now() },
+  })
+  sfx.finishLine(medal)
+  const g = cr.centre(cr.course.gates.length - 1)
+  const colours = ['#f0c86a', '#e35d4f', '#5fb0e8', '#7cc576', '#f6f1e4']
+  for (let i = 0; i < 10; i++) {
+    const a = (i / 10) * Math.PI * 2
+    fx.pop(g.x + Math.cos(a) * 3, g.y + 2 + Math.random() * 2, g.z + Math.sin(a) * 3, colours[i % colours.length], 0.9)
+  }
+  finishActivity()
+}
+
 function endRace(run: Run, bestTime: number | null) {
+  useRaceHud.setState({ on: false, flash: null })
   const c = raceState.course, ride = raceState.ride
   if (c && ride && bestTime !== null) saveGhost(raceId(c, ride), raceState.level, { time: bestTime, every: GHOST_EVERY, path: raceState.rec.path, splits: raceState.rec.splits })
   showCourse(null)

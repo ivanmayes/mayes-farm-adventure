@@ -183,6 +183,16 @@ function flyUntilLanded(max = 5) {
   flyUntilLanded()
   console.log(`  released at 37 deg from 85: ${rider.swingRider.lastDistance?.toFixed(2)} m`)
   rider.standUp()
+
+  // Let-go timing: 32-42 deg is perfect (a little push and a slow-motion moment), early and late get hints.
+  const g = (d: number) => P.gradeRelease((d * Math.PI) / 180)
+  check(g(37) === 'perfect' && g(28) === 'good' && g(15) === 'early' && g(55) === 'late', 'let-go grades: 37 perfect, 28 good, 15 early, 55 late')
+  check(rider.swingRider.releaseGrade === 'perfect' && rider.swingRider.slowMo > 0, 'a let-go at 37 deg is perfect and starts the slow-motion moment')
+  rider.swingRider.slowMo = 0.55
+  const first = rider.swingTimeScale(1 / 60)
+  let after = 1
+  for (let i = 0; i < 60; i++) after = rider.swingTimeScale(1 / 60)
+  check(first < 0.4 && after === 1, `slow motion starts slow (${first.toFixed(2)}) and is back to normal within a second`)
 }
 
 // ---- Tabbed start card ----

@@ -312,8 +312,14 @@ print('regions', [int((regmap == i).sum()) for i in range(8)], 'hair px', int(ha
 head_top = max(v.co.z for v in me.vertices); head_z = joint['Head'][0].z
 if CFG.get('hair'):
     paint(hairm, col(CFG['hair']), 1.0)
-    brow = (islmap == face_isl) & head & (sat > 0.5) & (hdist(hh) < 0.07) & (zmap > head_z + 0.45 * (head_top - head_z))
-    paint(brow, [c * 0.75 for c in col(CFG['hair'])], 0.5)
+    # brows and any hair-coloured strokes on the upper face (the lips are lower down and stay)
+    brow = (islmap == face_isl) & head & (sat > 0.38) & (hdist(hh) < 0.12) & (zmap > head_z + 0.45 * (head_top - head_z))
+    # texels just outside the face triangles (the bleed around UV edges) show up as stray red ticks
+    near = brow.copy()
+    for _ in range(14):
+        near = near | np.roll(near, 1, 0) | np.roll(near, -1, 0) | np.roll(near, 1, 1) | np.roll(near, -1, 1)
+    brow = brow | (near & ~eyes & (sat > 0.38) & (hdist(hh) < 0.12))
+    paint(brow, [c * 0.7 for c in col(CFG['hair'])], 0.35)
 if CFG.get('iris'):
     paint(eyes & (sat > 0.35) & (val > 0.3), col(CFG['iris']), 1.0)
 torso = (regmap == 2) | (regmap == 3)
@@ -334,7 +340,9 @@ if CFG.get('shoes'):
     paint((regmap == 7) & SATM, col(CFG['shoes']), 0.9)
 if CFG.get('skin'):
     k = np.array(col(CFG['skin']), dtype=np.float32)
-    sk = skin(regmap > 0) & ~hairm & ~eyes
+    # only skin-hued pixels, so white socks, collars and teeth stay white
+    sk_h = dom_hue(skin(islmap == face_isl) & head)
+    sk = skin(regmap > 0) & ~hairm & ~eyes & (hdist(sk_h) < 0.07) & (regmap != 7) & (sat > 0.16)
     px[sk] = np.clip(px[sk] * k[None, :], 0, 1)
 out_img = bpy.data.images.new('KidTex', W, Hh, alpha=False)
 out_img.pixels = np.concatenate([px, np.ones((Hh, W, 1), dtype=np.float32)], 2).ravel()

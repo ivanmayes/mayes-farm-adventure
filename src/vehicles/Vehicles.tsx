@@ -11,7 +11,7 @@ import { player } from '../player/motor'
 import { PARKED, SPECS } from './specs'
 import { NO_CONTROLS, VehicleSim, type DriveControls } from './sim'
 import { buildVehicleModel, useVehicleModels, type VehicleModel } from './models'
-import { driveHelp, garage } from './garage'
+import { camFx, driveHelp, garage } from './garage'
 import { activeRun } from '../games/activities'
 import { gameNow } from '../debug/clock'
 import { Drivetrain, VOICES } from './drivetrain'
@@ -229,13 +229,19 @@ export function Vehicles({ hm }: { hm: Heightmap }) {
       const yawRate = v.body.angvel().y
       c.lean += (THREE.MathUtils.clamp(-yawRate * sp * 0.004, -0.05, 0.05) - c.lean) * (1 - Math.exp(-dt * 4))
       camera.rotateZ(c.lean)
+      // A race's landing knock (camFx.jolt): the view dips and shudders for a moment.
+      if (camFx.jolt > 0.005) {
+        camFx.jolt *= Math.exp(-dt * 7)
+        camera.position.y -= camFx.jolt * 0.6
+        camera.position.x += Math.sin(tt * 43) * camFx.jolt * 0.15
+      } else camFx.jolt = 0
       c.snap = false
-    }
-
+    } else camFx.jolt = 0
     // ---- Speed feel: the view widens as you go faster. Only our own share is added and taken off,
     // so it stacks with the juice kit's FOV punch (src/games/JuiceView.tsx). ----
     const pc = camera as THREE.PerspectiveCamera
-    const wantAdd = v && world().mode === 'walk' ? Math.min(10, Math.max(0, Math.abs(v.speed) - 4) * 0.4) : 0
+    // A race asks for its own widening (camFx.fov); the bigger of the two wins, so they never stack.
+    const wantAdd = v && world().mode === 'walk' ? Math.max(camFx.fov, Math.min(10, Math.max(0, Math.abs(v.speed) - 4) * 0.4)) : 0
     const add = c.fovAdded + (wantAdd - c.fovAdded) * (1 - Math.exp(-dt * (wantAdd > c.fovAdded ? 3 : 6)))
     const next = Math.abs(add - wantAdd) < 0.02 ? wantAdd : add
     if (next !== c.fovAdded) {

@@ -113,6 +113,19 @@ export function ropeSlack(s: SwingState, level: SwingLevel) {
   return level === 'pro' && Math.abs(s.theta) > SWING_TUNING.slack && Math.abs(s.omega) < 0.5
 }
 
+export type ReleaseGrade = 'perfect' | 'good' | 'early' | 'late'
+/**
+ * How well-timed a let-go was, by the seat angle (radians, forward positive). The
+ * farthest jumps leave at 35-40 degrees whatever the height, so that's the perfect
+ * window; 25-48 is fine.
+ */
+export function gradeRelease(theta: number): ReleaseGrade {
+  const d = (theta * 180) / Math.PI
+  return d >= 32 && d <= 42 ? 'perfect' : d < 25 ? 'early' : d > 48 ? 'late' : 'good'
+}
+/** A perfect let-go flies a little farther: you push off the seat as well. */
+export const PERFECT_PUSH = 1.025
+
 /** Moving forward, 25-40 degrees past the bottom: the best moment to let go. */
 export function inReleaseWindow(s: SwingState) {
   const r = SWING_TUNING.release

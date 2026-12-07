@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useRef, useState } from 'react'
 import { ActivityPanel } from './ActivityPanel'
-import { DroneHud } from '../games/drone/DroneHud'
+import { RaceHud } from './RaceHud'
+import { DroneHud } from '../games/drone/DroneCockpit'
 import { RecordsRoom, openRecords, useRecords } from './RecordsRoom'
 import { useActivityHud, activeRun } from '../games/activities'
 import { AnimalPicker } from './AnimalPicker'
@@ -334,6 +335,7 @@ export function Hud() {
           <AreaBanner />
           <Toasts />
           <ActivityPanel />
+          <RaceHud />
           <DroneHud />
           {mode === 'walk' && <AnimalPicker />}
         </>
