@@ -452,6 +452,8 @@ def main():
         for c in r.children:
             print(c.name, tri_count(c))
     os.makedirs(os.path.dirname(os.path.abspath(OUT)), exist_ok=True)
+    from surface import texture_all
+    print('textured materials:', texture_all(keys=[('barrel', 'paint'), ('hive_branch', 'bark')]))
     export(OUT)
     print('wrote', OUT)
     if PREVIEW:

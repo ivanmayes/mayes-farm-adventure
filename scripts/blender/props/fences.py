@@ -145,6 +145,8 @@ def main():
         roots.append(root)
         print(fn.__name__, tri_count(o))
     os.makedirs(os.path.dirname(os.path.abspath(OUT)), exist_ok=True)
+    from surface import texture_all
+    print('textured materials:', texture_all(keys=[('fence_tpost', 'metal'), ('fence_wood_post', 'wood'), ('fence_rail', 'wood'), ('fence_gate', 'metal')]))
     export(OUT)
     print('wrote', OUT)
     if PREVIEW:
