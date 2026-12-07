@@ -14,7 +14,7 @@ import { coverGrid } from './WoodsFloor'
  */
 const COUNT = 260
 const BOX = 50
-const PER_SEASON = { summer: 50, fall: COUNT, winter: 0 }
+const PER_SEASON = { spring: 25, summer: 50, fall: COUNT, winter: 0 }
 const FALL_COLORS = ['#c4532b', '#d98b2b', '#e0b33a', '#9c3b22', '#b5762f', '#7f8f35'].map((c) => new THREE.Color(c))
 const SUMMER_COLORS = ['#6f9a3a', '#87a845', '#a7a64a'].map((c) => new THREE.Color(c))
 

@@ -4,7 +4,8 @@ import * as THREE from 'three'
 import type { Heightmap } from '../terrain/heightmap'
 import { sampleHeight } from '../terrain/heightmap'
 import { mulberry32 } from '../world/geometry'
-import { lightingAt, useTime } from '../world/time'
+import { useTime } from '../world/time'
+import { sky } from '../world/sky'
 
 /**
  * Fireflies at dusk: a few hundred blinking points drifting low over the grass
@@ -66,9 +67,9 @@ export function Fireflies({ hm }: { hm: Heightmap }) {
   useEffect(() => () => { geometry.dispose(); material.dispose() }, [geometry, material])
 
   useFrame(({ camera }, dt) => {
-    const L = lightingAt(useTime.getState().hour)
+    const L = sky()
     // Fireflies are a summer thing.
-    const on = L.fireflies > 0.01 && useTime.getState().season === 'summer'
+    const on = L.fireflies > 0.01 && (useTime.getState().season === 'summer' || useTime.getState().season === 'spring')
     if (points.current) points.current.visible = on
     if (!on) return
     const t = (material.uniforms.uTime.value += Math.min(dt, 0.1))

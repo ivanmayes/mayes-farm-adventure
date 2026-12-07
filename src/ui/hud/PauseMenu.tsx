@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useRef, useState } from 'react'
 import { useWorld } from '../../world/store'
 import { usePause, closePause, toggleMap } from './hudStore'
-import { useSettings, DEFAULTS, type Settings } from './settings'
+import { useSettings, DEFAULTS, type Settings, type WeatherMode } from './settings'
 import { useMenuNav } from './menuNav'
 import { TEST_MODE } from '../../debug/testHooks'
 import { PlayerPicker, nudgePicker } from './PlayerPicker'
@@ -223,6 +223,13 @@ function SettingsPage() {
       <Row label="Shakes and flashes" value={juice.strength} onChange={setStrength}
         choices={[{ label: 'Off', value: 0 }, { label: 'Gentle', value: 0.5 }, { label: 'Normal', value: 1 }, { label: 'Big', value: 1.5 }]} />
       <Row label="Calm motion" value={juice.reducedMotion} onChange={setCalm} choices={[{ label: 'Off', value: false }, { label: 'On', value: true }]} />
+      <h3>Sky</h3>
+      <Row label="Day length" value={s.dayMinutes} onChange={(v) => set({ dayMinutes: v })}
+        choices={[{ label: 'Clock stopped', value: 0 }, { label: '10 min', value: 10 }, { label: '24 min', value: 24 }, { label: '1 hour', value: 60 }]} />
+      <Row<WeatherMode> label="Weather" value={s.weather} onChange={(v) => set({ weather: v })}
+        choices={[{ label: 'Changes', value: 'auto' }, { label: 'Clear', value: 'clear' }, { label: 'Cloudy', value: 'cloudy' }, { label: 'Rain', value: 'rain' }, { label: 'Storm', value: 'storm' }, { label: 'Fog', value: 'fog' }, { label: 'Snow', value: 'snow' }]} />
+      <Row label="Seasons" value={s.seasonsChange} onChange={(v) => set({ seasonsChange: v })}
+        choices={[{ label: 'Stay put', value: false }, { label: 'Every 2 days', value: true }]} />
       <h3>Sound</h3>
       <Level label="Volume" value={s.volume} onChange={(v) => set({ volume: v })} />
       <Level label="Outdoors" value={s.ambience} onChange={(v) => set({ ambience: v })} />
