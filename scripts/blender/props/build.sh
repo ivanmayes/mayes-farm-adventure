@@ -6,7 +6,7 @@ set -euo pipefail
 cd "$(dirname "$0")/../../.."
 PY=${PY:-python3}
 TMP=$(mktemp -d)
-for name in "${@:-fish drone gear farmprops eagle snake targets fences swing mole vehicles course shooting dronekit garden molekit}"; do
+for name in "${@:-fish drone gear farmprops eagle snake targets fences swing mole vehicles course shooting dronekit garden molekit dens}"; do
   for n in $name; do
     "$PY" "scripts/blender/props/$n.py" "$TMP/$n.glb" "$TMP/$n-preview.png"
     npx gltf-transform optimize "$TMP/$n.glb" "public/models/props/$n.glb" --compress meshopt --simplify false \

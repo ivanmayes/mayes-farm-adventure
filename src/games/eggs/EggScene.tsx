@@ -1,4 +1,6 @@
 import { useEffect, useMemo } from 'react'
+import { useModel } from '../../scene/useModel'
+import { DENS_URL } from '../animals/Dens'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import type { Heightmap } from '../../terrain/heightmap'
@@ -168,6 +170,7 @@ const bangMat = new THREE.SpriteMaterial({ depthTest: false, transparent: true }
 
 export function EggScene({ hm }: { hm: Heightmap }) {
   const spots = useMemo(() => eggSpots(hm), [hm])
+  const dens = useModel(DENS_URL)
   const statics = useMemo(() => {
     const rand = mulberry32(57)
     const g = new THREE.Group()
@@ -179,10 +182,20 @@ export function EggScene({ hm }: { hm: Heightmap }) {
       n.rotation.y = rand() * 6
       g.add(n)
     })
-    g.add(rocks(hm, rand))
+    const sun = dens?.getObjectByName('snake_rocks')
+    if (sun) {
+      // The Blender sunning rocks: the same six spots as the code rocks, sunk to the lowest ground under them.
+      const o = sun.clone()
+      let y = sampleHeight(hm, DEN.x, DEN.z)
+      for (let k = 0; k < 8; k++) y = Math.min(y, sampleHeight(hm, DEN.x + Math.sin(k * 0.785) * 1.2, DEN.z + Math.cos(k * 0.785) * 1.2))
+      o.position.set(DEN.x, y - 0.03, DEN.z)
+      o.traverse((c) => { if ((c as THREE.Mesh).isMesh) { c.castShadow = c.receiveShadow = true; c.userData.shared = true } })
+      g.add(o)
+      for (let k = 0; k < 18; k++) rand() // keep the rest of the scene's random layout the same
+    } else g.add(rocks(hm, rand))
     g.add(longGrass(hm, rand))
     return g
-  }, [hm, spots])
+  }, [hm, spots, dens])
 
   const dyn = useMemo(() => {
     const eggGeo = eggGeometry()
@@ -216,7 +229,7 @@ export function EggScene({ hm }: { hm: Heightmap }) {
   useEffect(() => registerGameState('eggs', eggRaidState), [])
   useEffect(() => () => {
     for (const g of [statics, dyn.g]) g.traverse((o) => {
-      if (!(o instanceof THREE.Mesh)) return
+      if (!(o instanceof THREE.Mesh) || o.userData.shared) return
       o.geometry.dispose()
     })
   }, [statics, dyn])
