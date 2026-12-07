@@ -23,6 +23,7 @@ import { boing, sfx } from '../audio/sfx'
 import { nearestInteractable } from '../games/interact'
 import { leaveMole, mole } from '../games/mole/mole'
 import { emitGameEvent } from '../games/events'
+import { scopeState } from '../games/ScopeView'
 import { aimState, heldTool, updateAim } from '../games/aim'
 import { playerRequests } from '../games/playerApi'
 import { activeRun } from '../games/activities'
@@ -34,7 +35,7 @@ import { animalState, becomeAnimal, becomeHuman, closePicker, movePicker, openPi
 import { AnimalAvatar, animalView } from '../animals/AnimalAvatar'
 import { eagleFlight } from '../animals/eagle'
 import { pilot } from '../games/drone/pilot'
-import { NO_SWING_INPUT, dropRider, releaseGlow, riderSnapshot, swingRider, tickSwing } from '../games/swing/rider'
+import { NO_SWING_INPUT, dropRider, releaseGlow, riderSnapshot, swingRider, swingTimeScale, tickSwing } from '../games/swing/rider'
 import { amplitude } from '../games/swing/pendulum'
 import { SWING, bearingDir, restPoint, seatAt } from '../world/swings'
 import { onGameEvent } from '../games/events'
@@ -508,7 +509,8 @@ export function Player({ hm }: { hm: Heightmap }) {
     // Trees and rocks only have colliders near the character and whatever it's driving.
     const drivingAt = garage.driving?.pos
     staticWorld.streamAround(drivingAt ? [motor.pos, drivingAt] : [motor.pos])
-    const dt = Math.min(rawDt, 1 / 20)
+    // A perfect let-go off the swing slows everything for a moment (src/games/swing/rider.ts).
+    const dt = Math.min(rawDt, 1 / 20) * swingTimeScale(Math.min(rawDt, 1 / 20))
     const s = st.current
     const inp = frameInput
     const active = world().mode === 'walk'
@@ -531,9 +533,13 @@ export function Player({ hm }: { hm: Heightmap }) {
         s.camPitch = playerRequests.view.pitch
         playerRequests.view = null
       }
-      s.camYaw -= inp.lookX
+      // A zoomed scope (ScopeView) turns slower, so aiming stays steady.
+      // On a controller, an assisting scope also slows the look over a target.
+      scopeState.steadyHeld = inp.steady
+      const lookScale = 1 / scopeState.zoom * (inp.gamepad && scopeState.slow ? 0.45 : 1)
+      s.camYaw -= inp.lookX * lookScale
       // Up to ~20° below the head: further and the camera ends up in the ground looking up.
-      s.camPitch = THREE.MathUtils.clamp(s.camPitch - inp.lookY, -1.35, 0.35)
+      s.camPitch = THREE.MathUtils.clamp(s.camPitch - inp.lookY * lookScale, -1.35, 0.35)
       // LB / RB switch tabs on a start card, and aiming a tool that tilts (rocks) borrows the wheel / bumpers: don't zoom then.
       if (!useActivityHud.getState().briefing && !(aimState.tool?.tilt && aimState.aiming)) s.camDist = THREE.MathUtils.clamp(s.camDist * Math.pow(1.15, inp.zoom), 1.6, 18)
     }
@@ -773,7 +779,7 @@ export function Player({ hm }: { hm: Heightmap }) {
     if (tool && active && !motor.flying && !motor.swimming && !frozen && !onSwing && !animalState.id) {
       const look = camera.getWorldDirection(new THREE.Vector3())
       const hand = new THREE.Vector3(motor.pos.x, motor.pos.y + 1.55, motor.pos.z).addScaledVector(tmp.right, 0.25)
-      const fired = updateAim(dt, { aim: inp.aim, fireHeld: inp.fireHeld, firePressed: a.has('fire') }, hand, look)
+      const fired = updateAim(dt, { aim: inp.aim, fireHeld: inp.fireHeld, firePressed: a.has('fire') }, hand, look, camera.position)
       if (fired) { s.action = fired; s.actionT = 0; s.current = '' }
     } else if (aimState.aiming || aimState.path.length) {
       aimState.aiming = aimState.charging = false
@@ -999,11 +1005,13 @@ export function Player({ hm }: { hm: Heightmap }) {
       if (s.snapCamera) s.camTarget.copy(target)
       else s.camTarget.lerp(target, 1 - Math.exp(-dt * 14))
       // Spherical offset behind the character.
-      const cp = Math.cos(s.camPitch)
-      const oy = s.camYaw + playerCamera.orbit
+      // (A scope's held-aim sway rides on top of where you point: ScopeView.)
+      const pitch = s.camPitch + scopeState.swayPitch
+      const cp = Math.cos(pitch)
+      const oy = s.camYaw + playerCamera.orbit + scopeState.swayYaw
       const off = showcase
         ? new THREE.Vector3(Math.sin(s.facing + 0.6), 0.3, Math.cos(s.facing + 0.6)).normalize()
-        : new THREE.Vector3(Math.sin(oy) * cp, -Math.sin(s.camPitch), Math.cos(oy) * cp)
+        : new THREE.Vector3(Math.sin(oy) * cp, -Math.sin(pitch), Math.cos(oy) * cp)
       let dist = showcase ? 2.1 : bouncingOn ? Math.max(s.camDist, 7) : swingRider.inFlight ? Math.max(s.camDist, 6) : aimingNow ? Math.min(s.camDist, 2.8) : s.camDist
       // Pull the camera in front of objects (walls, trunks, rocks) between it and the character.
       // The terrain is handled below by lifting the camera instead: pulling in against a
@@ -1091,7 +1099,8 @@ export function Player({ hm }: { hm: Heightmap }) {
 function swingPrompt(now: number) {
   const r = swingRider
   const deg = Math.round((amplitude(r.state) * 180) / Math.PI)
-  const pump = now - r.lastPump.at < 0.9 && r.lastPump.grade ? `${PUMP_WORDS[r.lastPump.grade] ?? ''} · ` : ''
+  const streak = r.lastPump.grade === 'perfect' && r.pumpStreak >= 2 ? ` x${r.pumpStreak}` : ''
+  const pump = now - r.lastPump.at < 0.9 && r.lastPump.grade ? `${PUMP_WORDS[r.lastPump.grade] ?? ''}${streak} · ` : ''
   const go = releaseGlow() ? (r.mode === 'kick' ? ' · kick now!' : ' · let go now!') : ''
   return `${pump}${deg}° high${go}`
 }

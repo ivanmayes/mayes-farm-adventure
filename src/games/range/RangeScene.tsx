@@ -7,10 +7,10 @@ import { frameInput } from '../../controls/frameInput'
 import { player } from '../../player/motor'
 import { registerGameState } from '../../debug/testHooks'
 import { getTarget } from '../targets'
-import { balloonId, MARKS_KEPT, rangeSession, rangeState, switchRangeTool, TIN_ID } from './range'
+import { balloonId, CLAY_ID, critterId, MARKS_KEPT, rangeSession, rangeState, switchRangeTool, TIN_ID } from './range'
 import { rangeSpots, BOARD_BALE_BACK } from './spots'
 import { useHelper } from './helper'
-import { BOARD, HELPERS, LAYOUT, TIN } from './rules'
+import { BOARD, CLAY, CRITTER, HELPERS, LAYOUT, TIN } from './rules'
 
 /**
  * The Hay Bale Range's props (bales, plank and posts modelled in Blender): a bale
@@ -32,6 +32,35 @@ const mat = {
   sock: new THREE.MeshStandardMaterial({ color: '#f08a24', roughness: 0.7, side: THREE.DoubleSide, flatShading: true }),
   mark: new THREE.MeshBasicMaterial({ color: '#2a1d12' }),
   chalk: new THREE.MeshStandardMaterial({ color: '#f4efe2', roughness: 0.9 }),
+  critter: new THREE.MeshStandardMaterial({ color: '#e8a04a', roughness: 0.85, side: THREE.DoubleSide }),
+  critterSpot: new THREE.MeshBasicMaterial({ color: '#f4efe2' }),
+  clay: new THREE.MeshStandardMaterial({ color: '#ff7a2e', roughness: 0.6, emissive: '#ff5a10', emissiveIntensity: 0.35 }),
+}
+
+/** A sitting rabbit, flat plywood, feet at the origin, CRITTER.height tall. */
+function rabbitShape() {
+  const h = CRITTER.height
+  const body = new THREE.Shape(); body.absellipse(0, 0.28 * h, 0.32 * h, 0.28 * h, 0, Math.PI * 2, false)
+  const head = new THREE.Shape(); head.absellipse(0.08 * h, 0.66 * h, 0.17 * h, 0.15 * h, 0, Math.PI * 2, false)
+  const ear1 = new THREE.Shape(); ear1.absellipse(0.02 * h, 0.88 * h, 0.05 * h, 0.14 * h, 0, Math.PI * 2, false)
+  const ear2 = new THREE.Shape(); ear2.absellipse(0.15 * h, 0.87 * h, 0.05 * h, 0.13 * h, 0, Math.PI * 2, false)
+  return flat([body, head, ear1, ear2])
+}
+
+/** A crow on a stub: flat plywood, feet at the origin. */
+function crowShape() {
+  const h = CRITTER.height
+  const body = new THREE.Shape(); body.absellipse(0, 0.4 * h, 0.3 * h, 0.2 * h, 0, Math.PI * 2, false)
+  const head = new THREE.Shape(); head.absellipse(0.26 * h, 0.58 * h, 0.12 * h, 0.11 * h, 0, Math.PI * 2, false)
+  const beak = new THREE.Shape(); beak.moveTo(0.36 * h, 0.6 * h); beak.lineTo(0.5 * h, 0.56 * h); beak.lineTo(0.36 * h, 0.53 * h)
+  const tail = new THREE.Shape(); tail.moveTo(-0.25 * h, 0.42 * h); tail.lineTo(-0.5 * h, 0.55 * h); tail.lineTo(-0.48 * h, 0.4 * h); tail.lineTo(-0.25 * h, 0.34 * h)
+  const legs = new THREE.Shape(); legs.moveTo(-0.04 * h, 0); legs.lineTo(0.04 * h, 0); legs.lineTo(0.03 * h, 0.25 * h); legs.lineTo(-0.03 * h, 0.25 * h)
+  return flat([body, head, beak, tail, legs])
+}
+
+/** Thin plywood from overlapping outlines (each extruded; overlaps are hidden inside). */
+function flat(shapes: THREE.Shape[]) {
+  return new THREE.ExtrudeGeometry(shapes, { depth: 0.025, bevelEnabled: false, curveSegments: 10 }).translate(0, 0, -0.0125)
 }
 const lineMat = new THREE.LineBasicMaterial({ color: '#efeae0' })
 const stringMat = new THREE.LineBasicMaterial({ color: '#5a5550' })
@@ -214,6 +243,45 @@ export function RangeScene({ hm }: { hm: Heightmap }) {
     return m
   }), [spots])
   const balloonIds = useMemo(() => spots.balloonPosts.map((_, i) => balloonId(i)), [spots])
+  // Plywood critters on a hinge at their feet: they flip up when their turn comes and drop when hit.
+  const critters = useMemo(() => spots.critters.map((c, i) => {
+    const hinge = new THREE.Group()
+    hinge.position.set(c.x, c.y, c.z)
+    const cut = new THREE.Mesh(i % 2 ? crowShape() : rabbitShape(), mat.critter)
+    cut.castShadow = true
+    hinge.add(cut)
+    const spot = new THREE.Mesh(new THREE.CircleGeometry(0.1, 18), mat.critterSpot)
+    spot.position.set(0, CRITTER.height * 0.45, 0.013)
+    hinge.add(spot)
+    hinge.rotation.x = -Math.PI / 2
+    hinge.visible = false
+    return hinge
+  }), [spots])
+  const stumps = useMemo(() => spots.critters.map((c) => {
+    const m = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.24, CRITTER.stump, 10), mat.wood)
+    m.position.set(c.x, c.ground + CRITTER.stump / 2, c.z)
+    m.castShadow = m.receiveShadow = true
+    return m
+  }), [spots])
+  const clay = useMemo(() => {
+    const m = new THREE.Mesh(new THREE.CylinderGeometry(CLAY.radius, CLAY.radius * 0.7, 0.04, 20), mat.clay)
+    m.castShadow = true
+    m.visible = false
+    return m
+  }, [])
+  const trap = useMemo(() => {
+    // The clay trap: a low crate with an arm, off to the west of the lane.
+    const g = new THREE.Group()
+    const crate = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.45, 0.6), mat.wood)
+    crate.position.y = 0.22
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.05, 0.08), mat.tin)
+    arm.position.set(0.35, 0.5, 0)
+    arm.rotation.z = 0.35
+    g.add(crate, arm)
+    g.position.set(spots.trap.x, spots.trap.y, spots.trap.z)
+    g.traverse((o) => { o.castShadow = true })
+    return g
+  }, [spots])
 
   useEffect(() => registerGameState('range', rangeState), [])
 
@@ -223,6 +291,16 @@ export function RangeScene({ hm }: { hm: Heightmap }) {
     const s = rangeSession()
     // Q / pad B is also the trampoline seat drop: only one of them takes it.
     if (s && frameInput.actions.has('seatDrop') && !player.motor?.bouncing) switchRangeTool()
+
+    critters.forEach((h, i) => {
+      const up = !!getTarget(critterId(i))?.up
+      const want = up ? 0 : -Math.PI / 2
+      h.rotation.x += (want - h.rotation.x) * (1 - Math.exp(-dt * (up ? 14 : 9)))
+      h.visible = h.rotation.x > -Math.PI / 2 + 0.02
+    })
+    const ct = getTarget(CLAY_ID)
+    clay.visible = !!ct?.up
+    if (ct?.up) { clay.position.set(ct.x, ct.y, ct.z); clay.rotation.set(0.5, swayT.current * 9, 0) }
 
     const t = getTarget(TIN_ID)
     tin.visible = !!t?.up
@@ -274,6 +352,10 @@ export function RangeScene({ hm }: { hm: Heightmap }) {
       </Suspense>
       <primitive object={helperSign} />
       <primitive object={tin} />
+      <primitive object={clay} />
+      <primitive object={trap} />
+      {critters.map((c, i) => <primitive key={`critter${i}`} object={c} />)}
+      {stumps.map((c, i) => <primitive key={`stump${i}`} object={c} />)}
       <primitive object={sock} />
       {strings.map((l, i) => <primitive key={i} object={l} />)}
       {marks.map((mk, i) => <primitive key={`m${i}`} object={mk} />)}

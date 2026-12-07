@@ -38,7 +38,35 @@ export const LAYOUT = {
   sign: { dx: -3.4, dz: 1.4 },
 } as const
 
-export const POINTS = { can: 10, goldCan: 30, balloon: 20, tin: 40, pyramid: 50 } as const
+export const POINTS = { can: 10, goldCan: 30, balloon: 20, tin: 40, pyramid: 50, critter: 25, clay: 40 } as const
+
+/**
+ * Plywood critters that flip up somewhere downrange for a moment, then drop (both rounds,
+ * after `first` seconds). One at a time; `gap` is the wait between them (seconds, min-max).
+ */
+export const CRITTER = {
+  // Off to the sides, where the can table, balloons and boards don't hide them; each on a stump.
+  // Left ones sit wide of board L as seen from the over-the-shoulder camera (0.95 m right).
+  spots: [{ dx: -5.5, dz: -15 }, { dx: 3.9, dz: -15 }, { dx: -7, dz: -22.5 }, { dx: 5.0, dz: -24 }, { dx: 6.2, dz: -19 }],
+  up: 2.4, gap: [1.2, 3], first: 6, radius: 0.34, height: 0.85, stump: 0.5,
+} as const
+
+/**
+ * The clay finale: the last `finale` seconds of round 2, a trap off to the west throws clays
+ * across the lane every `every` seconds. Each flies `flight` seconds from `from` to `to`
+ * (offsets from the firing line), peaking `peak` metres above the trap.
+ */
+export const CLAY = { finale: 20, every: 2.2, flight: 2.6, peak: 3, radius: 0.2, from: { dx: -9, dz: -19 }, to: { dx: 8, dz: -22 } } as const
+
+/** Where a clay is `t` seconds into its flight (offsets from the firing line, metres above the trap's ground). */
+export function clayAt(t: number): { dx: number; dz: number; up: number } {
+  const k = Math.min(1, Math.max(0, t / CLAY.flight))
+  return {
+    dx: CLAY.from.dx + (CLAY.to.dx - CLAY.from.dx) * k,
+    dz: CLAY.from.dz + (CLAY.to.dz - CLAY.from.dz) * k,
+    up: 1 + 4 * CLAY.peak * k * (1 - k),
+  }
+}
 
 /**
  * The can pyramid, 3-2-1 on the plank: each can's offset along the plank, its
@@ -108,11 +136,19 @@ export type HelperLevel = 'little' | 'big' | 'grown'
 export const HELPER_ORDER: HelperLevel[] = ['little', 'big', 'grown']
 /**
  * How much the game helps; never the points. pad: extra hit radius (a near miss
- * still hits). arcLength: how much of the aim arc shows. wind: strongest
- * sideways push on slingshot pellets in round 2 (m/s²).
+ * still hits). rangefinder: the scope reads the distance under the crosshair;
+ * nearest: it also lights the distance line to use. sway: how far the scope drifts
+ * (radians; Shift / L3 steadies it). assist: a controller's look slows over targets.
+ * wind: strongest sideways push on slingshot pellets in round 2 (m/s²).
  */
-export const HELPERS: Record<HelperLevel, { name: string; pad: number; arcLength: number; wind: number }> = {
-  little: { name: 'Little', pad: 0.35, arcLength: 1, wind: 0 },
-  big: { name: 'Big kid', pad: 0.15, arcLength: 0.5, wind: 0.6 },
-  grown: { name: 'Grown-up', pad: 0, arcLength: 0.12, wind: 1.4 },
+export const HELPERS: Record<HelperLevel, { name: string; pad: number; rangefinder: boolean; nearest: boolean; sway: number; assist: boolean; wind: number }> = {
+  little: { name: 'Little', pad: 0.35, rangefinder: true, nearest: true, sway: 0, assist: true, wind: 0 },
+  big: { name: 'Big kid', pad: 0.15, rangefinder: true, nearest: false, sway: 0.005, assist: true, wind: 0.6 },
+  grown: { name: 'Grown-up', pad: 0, rangefinder: false, nearest: false, sway: 0.01, assist: false, wind: 1.4 },
 }
+
+/**
+ * The scope while aiming (Ivan 2026-12-06: a reticle with lines for each distance instead of the
+ * arc). The targets stand 10-20 m out; the backstop is at 27 m.
+ */
+export const SCOPE = { zoom: 1.3, marks: [10, 15, 20, 25] }
