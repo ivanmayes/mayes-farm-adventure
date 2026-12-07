@@ -109,9 +109,10 @@ export const hud = () => useHud.getState()
 if (!TEST && typeof window !== 'undefined') setTimeout(() => useHud.setState({ helpSeen: true }), 25_000)
 
 /** Pause menu (Esc, pad Start): the world stops and the menu takes the controls. */
-export const usePause = create<{ open: boolean; page: 'main' | 'controls' | 'settings' }>(() => ({ open: false, page: 'main' }))
+export type PausePage = 'main' | 'player' | 'controls' | 'settings'
+export const usePause = create<{ open: boolean; page: PausePage }>(() => ({ open: false, page: 'main' }))
 
-export function openPause(page: 'main' | 'controls' | 'settings' = 'main') {
+export function openPause(page: PausePage = 'main') {
   if (useHud.getState().mapOpen) toggleMap(false)
   if (document.pointerLockElement) document.exitPointerLock()
   usePause.setState({ open: true, page })
@@ -130,4 +131,18 @@ export function toggleMap(open = !useHud.getState().mapOpen) {
   useHud.getState().setMapOpen(open)
   if (open) useHud.setState({ helpSeen: true })
   useWorld.setState({ uiBlocking: open })
+}
+
+/**
+ * Start screen: shown once when the game opens, over the live world. ?play skips it
+ * (straight into the game, for testing and quick reloads); ?test skips it too (unless &title).
+ */
+const QUERY = typeof location !== 'undefined' ? new URLSearchParams(location.search) : new URLSearchParams()
+// ?test&title shows it anyway, for its own test.
+const SKIP_TITLE = QUERY.has('play') || (TEST && !QUERY.has('title'))
+export const useTitle = create<{ open: boolean }>(() => ({ open: !SKIP_TITLE }))
+
+export function closeTitle() {
+  useTitle.setState({ open: false })
+  useWorld.setState({ uiBlocking: false })
 }

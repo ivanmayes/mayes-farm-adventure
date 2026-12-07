@@ -10,7 +10,8 @@ import { useWorld, type PlayerStatus } from '../world/store'
 import type { StuckReason } from '../vehicles/sim'
 import { pushAction } from '../controls/input'
 import { CHARACTERS } from '../player/characters'
-import { useHud, toggleMap, usePause, openPause } from './hud/hudStore'
+import { useHud, toggleMap, usePause, openPause, useTitle } from './hud/hudStore'
+import { StartScreen } from './hud/StartScreen'
 import { useSettings } from './hud/settings'
 import { PauseMenu } from './hud/PauseMenu'
 import { MapScreen, PadGlyph } from './hud/MapScreen'
@@ -312,6 +313,7 @@ export function Hud() {
   const helpSeen = useHud((s) => s.helpSeen)
   const fade = useFade((s) => s.on)
   const paused = usePause((s) => s.open)
+  const title = useTitle((s) => s.open)
   const hudScale = useSettings((s) => s.hudScale)
   const showCompass = useSettings((s) => s.compass)
   const padHints = !!gamepad
@@ -319,7 +321,7 @@ export function Hud() {
   // HUD keys: Tab map, K records, H controls, F3 builder tools, Esc menu. The map, menu and Records room handle their own keys while open.
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if (e.repeat || (e.target as HTMLElement)?.tagName === 'INPUT' || useHud.getState().mapOpen || useRecords.getState().open || useWardrobe.getState().open || usePause.getState().open) return
+      if (e.repeat || (e.target as HTMLElement)?.tagName === 'INPUT' || useHud.getState().mapOpen || useRecords.getState().open || useWardrobe.getState().open || usePause.getState().open || useTitle.getState().open) return
       if (e.code === 'Tab') { e.preventDefault(); toggleMap(true) }
       else if (e.code === 'KeyK' && !useActivityHud.getState().briefing && !activeRun()) openRecords(true)
       else if (e.code === 'KeyO' && !useActivityHud.getState().briefing && !activeRun()) openWardrobe(true)
@@ -335,6 +337,8 @@ export function Hud() {
 
   const keys = mode === 'free' ? FREE_KEYS : driving ? (gamepad ? DRIVE_PAD_KEYS : DRIVE_KEYS) : gamepad ? PAD_KEYS : WALK_KEYS
   const play = mode !== 'tour'
+
+  if (title) return <div className="hud"><StartScreen /></div>
 
   return (
     <div className={`hud ${dev ? 'hud--dev' : ''}`} style={{ '--hud-scale': hudScale } as React.CSSProperties}>
