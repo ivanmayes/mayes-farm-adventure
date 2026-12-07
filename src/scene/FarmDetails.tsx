@@ -1,13 +1,12 @@
-import { useLayoutEffect, useMemo, useRef } from 'react'
+import { useMemo } from 'react'
 import * as THREE from 'three'
 import type { Heightmap } from '../terrain/heightmap'
 import { sampleHeight } from '../terrain/heightmap'
-import { CLUTTER, HAY_RING, POLE, pipePanels, powerPoles, STOCK_TANK, STOCK_TRAILER, WRAPPED_BALE } from '../world/farmDetails'
+import { CLUTTER, HAY_RING, POLE, powerPoles, STOCK_TANK, STOCK_TRAILER, WRAPPED_BALE } from '../world/farmDetails'
 
 /**
  * Farmstead details from Ivan's farm photos (see src/world/farmDetails.ts for where each comes
- * from): the power line along the drive and the silver
- * pipe-panel lots around the barns. Same flat-shaded, chunky style as the kit props.
+ * from): the power line along the drive and the yard clutter. Same flat-shaded, chunky style as the kit props.
  */
 
 const M = {
@@ -15,13 +14,9 @@ const M = {
   insulator: new THREE.MeshStandardMaterial({ color: '#7c8a86', roughness: 0.3, metalness: 0.2 }),
   can: new THREE.MeshStandardMaterial({ color: '#8d9497', roughness: 0.45, metalness: 0.55, flatShading: true }),
   wire: new THREE.LineBasicMaterial({ color: '#1c1c1c' }),
-  pipe: new THREE.MeshStandardMaterial({ color: '#b9bec0', roughness: 0.35, metalness: 0.6, flatShading: true }),
   red: new THREE.MeshStandardMaterial({ color: '#b3261e', roughness: 0.55, metalness: 0.15, flatShading: true }),
   dark: new THREE.MeshStandardMaterial({ color: '#2a2a2a', roughness: 0.8, flatShading: true }),
   tyre: new THREE.MeshStandardMaterial({ color: '#222', roughness: 0.95, flatShading: true }),
-  tine: new THREE.MeshStandardMaterial({ color: '#d6d2c4', roughness: 0.5, metalness: 0.4 }),
-  teal: new THREE.MeshStandardMaterial({ color: '#2fa3a8', roughness: 0.5 }),
-  yellow: new THREE.MeshStandardMaterial({ color: '#f2c12e', roughness: 0.5 }),
   galv: new THREE.MeshStandardMaterial({ color: '#a7acad', roughness: 0.45, metalness: 0.6, flatShading: true, side: THREE.DoubleSide }),
   water: new THREE.MeshStandardMaterial({ color: '#3d5a52', roughness: 0.1, metalness: 0.1 }),
   hay: new THREE.MeshStandardMaterial({ color: '#b59b5a', roughness: 1, flatShading: true }),
@@ -91,59 +86,6 @@ function PowerLine({ hm }: { hm: Heightmap }) {
         </group>
       ))}
       <lineSegments geometry={wires} material={M.wire} frustumCulled={false} />
-    </group>
-  )
-}
-
-// ------------------------------------------------------------------ pipe-panel lots
-
-const RAILS = [0.3, 0.6, 0.9, 1.2, 1.55]
-
-function PipeLots({ hm }: { hm: Heightmap }) {
-  const { panels, gates } = useMemo(() => pipePanels(), [])
-  const posts = useRef<THREE.InstancedMesh>(null)
-  const rails = useRef<THREE.InstancedMesh>(null)
-  const items = useMemo(() => {
-    const postM: THREE.Matrix4[] = []
-    const railM: THREE.Matrix4[] = []
-    const up = new THREE.Vector3(0, 1, 0)
-    const q = new THREE.Quaternion()
-    const railTo = (a: THREE.Vector3, b: THREE.Vector3, r: number) => {
-      const d = b.clone().sub(a)
-      const len = d.length()
-      q.setFromUnitVectors(up, d.normalize())
-      railM.push(new THREE.Matrix4().compose(a.clone().add(b).multiplyScalar(0.5), q, new THREE.Vector3(r, len, r)))
-    }
-    const panelAt = (ax: number, az: number, bx: number, bz: number) => {
-      const ya = sampleHeight(hm, ax, az), yb = sampleHeight(hm, bx, bz)
-      postM.push(new THREE.Matrix4().compose(new THREE.Vector3(ax, ya + 0.82, az), new THREE.Quaternion(), new THREE.Vector3(0.05, 1.75, 0.05)))
-      postM.push(new THREE.Matrix4().compose(new THREE.Vector3(bx, yb + 0.82, bz), new THREE.Quaternion(), new THREE.Vector3(0.05, 1.75, 0.05)))
-      for (const h of RAILS) railTo(new THREE.Vector3(ax, ya + h, az), new THREE.Vector3(bx, yb + h, bz), 0.024)
-    }
-    for (const p of panels) panelAt(p.a[0], p.a[1], p.b[0], p.b[1])
-    // Gates stand open, swung back along the fence.
-    for (const g of gates) {
-      const a = 0.35
-      panelAt(g.hinge[0], g.hinge[1], g.hinge[0] + Math.cos(g.angle + a) * 3.6, g.hinge[1] + Math.sin(g.angle + a) * 3.6)
-    }
-    return { postM, railM }
-  }, [hm, panels, gates])
-  useLayoutEffect(() => {
-    items.postM.forEach((m, i) => posts.current!.setMatrixAt(i, m))
-    items.railM.forEach((m, i) => rails.current!.setMatrixAt(i, m))
-    posts.current!.instanceMatrix.needsUpdate = true
-    rails.current!.instanceMatrix.needsUpdate = true
-    posts.current!.computeBoundingSphere()
-    rails.current!.computeBoundingSphere()
-  }, [items])
-  return (
-    <group>
-      <instancedMesh ref={posts} args={[undefined, undefined, items.postM.length]} material={M.pipe} castShadow>
-        <cylinderGeometry args={[1, 1, 1, 6]} />
-      </instancedMesh>
-      <instancedMesh ref={rails} args={[undefined, undefined, items.railM.length]} material={M.pipe}>
-        <cylinderGeometry args={[1, 1, 1, 5]} />
-      </instancedMesh>
     </group>
   )
 }
@@ -279,7 +221,6 @@ export function FarmDetails({ hm }: { hm: Heightmap }) {
   return (
     <group>
       <PowerLine hm={hm} />
-      <PipeLots hm={hm} />
       <Clutter hm={hm} />
     </group>
   )

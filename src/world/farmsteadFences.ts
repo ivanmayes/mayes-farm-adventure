@@ -15,13 +15,14 @@ export const FARMSTEAD_FENCES: { id: string; points: Vec2[] }[] = [
   { id: 'yard-corral', points: [[-196.1, -585.6], [-186.7, -586.7], [-180.6, -582.8], [-180.6, -576.1]] },
   // Along the north side of the drive, west of the pens.
   { id: 'yard-driveside', points: [[-258, -582.3], [-221, -573.5], [-206.7, -571.7]] },
-  // Round the big barn's north and east sides, down to the yard pond's corner.
+  // Round the big barn's north and east sides, down to the yard pond's corner. The corner sits
+  // just south of the pasture lane so the lane gets one gate, not two side by side (Ivan, 2026-12-07).
   { id: 'yard-barn', points: [
-    [-190.6, -618.9], [-176, -621], [-164.4, -618.9], [-157.8, -615], [-150.6, -609.4], [-143.3, -601], [-140.4, -596.5],
+    [-190.6, -618.9], [-176, -621], [-164.4, -618.9], [-157.8, -615], [-150.6, -609.4], [-143.3, -601], [-137.5, -592],
   ] },
   // The yard pond's paddock, between the barn track and the drive.
   { id: 'yard-pond', points: [
-    [-140.4, -596.5], [-128.3, -597.8], [-94.5, -571], [-89.5, -558], [-115, -557], [-140.2, -558], [-140.2, -573], [-140.4, -596.5],
+    [-137.5, -592], [-128.3, -597.8], [-94.5, -571], [-89.5, -558], [-115, -557], [-140.2, -558], [-140.2, -573], [-137.5, -592],
   ] },
   // The house yard: round the south side of the house, then west along the chicken yard to the red barn.
   { id: 'yard-house', points: [

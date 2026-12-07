@@ -2,10 +2,7 @@
  * Farmstead details from Ivan's own farm photos (Google Photos, GPS-checked; copies in
  * ~/Github/farm-refs/<category>/ on his Mac) and the sharp satellite mosaic:
  *
- *  - the power line on wooden poles along the driveway up to the house (driveway-gravel),
- *  - silver pipe-panel lots around the big barn and west of it (seen behind the tractor;
- *    the fence lines are traced from the mosaic, ~3 m accuracy; which lot is the horses'
- *    and which the bull's is a guess until Ivan says).
+ *  - the power line on wooden poles along the driveway up to the house (driveway-gravel).
  *
  * Pure data, no three.js scene code, so physics and tests can use it.
  */
@@ -56,85 +53,8 @@ export function powerPoles(hm: Heightmap): { x: number; z: number; y: number; an
 
 // (The gravel pile, the old pole shed and the hay rake and mower in the yard were cleared out at Ivan's ask, 2026-12-07.)
 
-// ---------------------------------------------------------------- pipe-panel lots
-
-export interface PipeLot {
-  id: string
-  /** Who lives here (a guess until Ivan confirms). */
-  label: string
-  points: Vec2[]
-}
-
-export const PIPE_LOTS: PipeLot[] = [
-  {
-    id: 'barn-lot',
-    label: 'Horse lot (around the big barn)',
-    points: [[-183, -617], [-165, -621], [-145, -599], [-149, -584], [-158, -578], [-166, -582], [-180, -591], [-184, -602]],
-  },
-  {
-    id: 'west-lot',
-    label: 'Bull lot (west of the barn)',
-    points: [[-202, -622], [-207, -610], [-204, -598], [-198, -590], [-205, -582], [-215, -575], [-232, -582], [-235, -600], [-225, -618]],
-  },
-]
-
-/** Panel length (post spacing) and how wide an opening a road or track gets. */
-export const PANEL = 3.6
-const GATE_GAP = 4.2
-
-function segCross(a: Vec2, b: Vec2, c: Vec2, d: Vec2) {
-  const den = (a[0] - b[0]) * (c[1] - d[1]) - (a[1] - b[1]) * (c[0] - d[0])
-  if (Math.abs(den) < 1e-9) return null
-  const t = ((a[0] - c[0]) * (c[1] - d[1]) - (a[1] - c[1]) * (c[0] - d[0])) / den
-  const u = -((a[0] - b[0]) * (a[1] - c[1]) - (a[1] - b[1]) * (a[0] - c[0])) / den
-  return t >= 0 && t <= 1 && u >= 0 && u <= 1 ? t : null
-}
-
-export interface PipePanel {
-  a: Vec2
-  b: Vec2
-}
-
-/**
- * Pipe panels for every lot: each side cut into panels of about PANEL metres, leaving an
- * open gate wherever a road or track runs through the fence line. Gates are returned with the
- * hinge post and the direction the gate swings to (lying open along the fence).
- */
-export function pipePanels(): { panels: PipePanel[]; gates: { hinge: Vec2; angle: number }[] } {
-  const panels: PipePanel[] = []
-  const gates: { hinge: Vec2; angle: number }[] = []
-  for (const lot of PIPE_LOTS) {
-    const pts = [...lot.points, lot.points[0]]
-    for (let i = 0; i < pts.length - 1; i++) {
-      const a = pts[i], b = pts[i + 1]
-      const len = Math.hypot(b[0] - a[0], b[1] - a[1])
-      // Road crossings along this side, as distances from a.
-      const cuts: number[] = []
-      for (const p of layout.paths) {
-        for (let k = 0; k < p.points.length - 1; k++) {
-          const t = segCross(a, b, p.points[k], p.points[k + 1])
-          if (t !== null) cuts.push(t * len)
-        }
-      }
-      const at = (d: number): Vec2 => [a[0] + ((b[0] - a[0]) * d) / len, a[1] + ((b[1] - a[1]) * d) / len]
-      // Spans of fence between gaps.
-      const spans: [number, number][] = []
-      let s = 0
-      for (const c of cuts.sort((x, y) => x - y)) {
-        const g0 = Math.max(0, c - GATE_GAP / 2), g1 = Math.min(len, c + GATE_GAP / 2)
-        if (g0 > s) spans.push([s, g0])
-        gates.push({ hinge: at(g0), angle: Math.atan2(a[1] - b[1], a[0] - b[0]) })
-        s = g1
-      }
-      if (s < len) spans.push([s, len])
-      for (const [s0, s1] of spans) {
-        const n = Math.max(1, Math.round((s1 - s0) / PANEL))
-        for (let k = 0; k < n; k++) panels.push({ a: at(s0 + ((s1 - s0) * k) / n), b: at(s0 + ((s1 - s0) * (k + 1)) / n) })
-      }
-    }
-  }
-  return { panels, gates }
-}
+// (The silver pipe-panel lots round the big barn and west of it doubled up on the traced farmstead
+// fences and their gates, so they came out at Ivan's ask, 2026-12-07.)
 
 // ---------------------------------------------------------------- farm clutter (aerial)
 
