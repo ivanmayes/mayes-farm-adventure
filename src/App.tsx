@@ -21,8 +21,10 @@ import { Fences } from './scene/Fences'
 import { CreekDetails } from './scene/CreekDetails'
 import { WoodsFloor } from './scene/WoodsFloor'
 import { FallingLeaves } from './scene/FallingLeaves'
+import { AmbientParticles } from './scene/AmbientParticles'
 import { Ambience } from './audio/Ambience'
 import { Bluffs, bluffRocks } from './scene/Bluffs'
+import { BluffLedges } from './scene/BluffLedges'
 import { Buildings } from './scene/Buildings'
 import { Trampolines } from './scene/Trampoline'
 import { RangeScene } from './games/range/RangeScene'
@@ -52,6 +54,9 @@ import { Hud, hudReadout } from './ui/Hud'
 import { NavProbe } from './ui/hud/nav'
 import { TestHooks, TEST_MODE, PERF_MODE, OFF } from './debug/testHooks'
 import { PerfOverlay } from './debug/PerfOverlay'
+import { installColorGrade } from './scene/colorGrade'
+
+installColorGrade()
 import { LoadingScreen, LoadProbe } from './ui/LoadingScreen'
 
 /** Writes position/altitude into the HUD a few times a second, without React re-renders. */
@@ -87,6 +92,7 @@ function World({ hm }: { hm: Heightmap }) {
       <Atmosphere />
       <Terrain hm={hm} />
       <Bluffs hm={hm} />
+      <BluffLedges />
       <Water hm={hm} />
       <Fences hm={hm} />
       <CreekDetails hm={hm} />
@@ -96,6 +102,7 @@ function World({ hm }: { hm: Heightmap }) {
       <Understory hm={hm} />
       <WoodsFloor hm={hm} />
       <FallingLeaves hm={hm} />
+      <AmbientParticles hm={hm} />
       <Ambience hm={hm} />
       {!OFF.has('animals') && <Animals hm={hm} />}
       {!OFF.has('wildlife') && <Wildlife hm={hm} />}
@@ -162,7 +169,7 @@ export default function App() {
         dpr={dpr}
         frameloop={TEST_MODE ? 'never' : 'always'}
         camera={{ fov: 60, near: 0.5, far: 4000 }}
-        gl={{ antialias: true, toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: 0.95 }}
+        gl={{ antialias: true, toneMapping: THREE.CustomToneMapping, toneMappingExposure: 0.95 }}
       >
         {!TEST_MODE && !PERF_MODE && <PerformanceMonitor onDecline={() => setDpr(1)} onIncline={() => setDpr(1.5)} />}
         {!TEST_MODE && !PERF_MODE && <AdaptiveDpr pixelated={false} />}
