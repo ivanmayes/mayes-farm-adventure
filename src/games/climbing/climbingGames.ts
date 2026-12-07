@@ -1,6 +1,6 @@
 /**
- * Bluff climbing on the west bluff: one game per route (a start ring at its foot, time to the top,
- * best per level) and the Bluff Run (from the creek bend, up Phoebe Ledge, along the top to the
+ * Bluff climbing on the big bluff in the north woods: one game per route (a start ring at its foot, time to the top,
+ * best per level) and the Bluff Run (from the pasture corner, up Phoebe Ledge, along the top to the
  * cairn). The routes, rules and body are in routes.ts, climb.ts and climber.ts; the rock, holds and
  * rope are drawn by ClimbingView.tsx.
  */
@@ -62,8 +62,8 @@ export const CLIMB_CONTROLS: GameControl[] = [
   { key: 'hold Backspace', pad: 'hold B', label: 'let go' },
 ]
 
-/** The Bluff Run: from the creek bend up to the cairn on the ridge. */
-export const BLUFF_RUN = { start: { x: -142, z: -164 }, route: 'phoebe', cairn: { x: -300, z: 12 } }
+/** The Bluff Run: from the corner of the east pasture, through the woods, up Phoebe Ledge, to the cairn on top. */
+export const BLUFF_RUN = { start: { x: 468, z: 138 }, route: 'phoebe', cairn: { x: 556, z: 44 } }
 
 /** Where the ridge cairn is (it grows a stone each time you top out). */
 export const CAIRN = BLUFF_RUN.cairn
@@ -150,7 +150,7 @@ function climbStatus(run: Run) {
   const d = run.data.climb as ClimbRunData
   const s = climber.state
   if (d.bluffRun && d.bluffRun.stage !== 'climb') {
-    const t = d.bluffRun.stage === 'toWall' ? 'Run to Phoebe Ledge' : 'Run to the cairn on the ridge'
+    const t = d.bluffRun.stage === 'toWall' ? 'Run to Phoebe Ledge' : 'Run to the cairn on top'
     return t
   }
   if (!s) return ''
@@ -212,7 +212,7 @@ export function registerClimbing(hm: Heightmap): () => void {
     offs.push(registerActivity({
       id: 'bluff-run',
       name: 'Bluff Run',
-      blurb: 'From the creek bend, up Phoebe Ledge, along the top to the ridge cairn.',
+      blurb: 'From the pasture corner, through the woods, up Phoebe Ledge, then along the top to the cairn.',
       start: { x: BLUFF_RUN.start.x, z: BLUFF_RUN.start.z, radius: 2.5 },
       leaveRadius: 260,
       scoring: 'time',
@@ -222,7 +222,7 @@ export function registerClimbing(hm: Heightmap): () => void {
       goal: 'Run to the bluff, climb Phoebe Ledge, then run to the cairn. Beat your best time.',
       rules: [
         'Follow the glowing post to the foot of Phoebe Ledge: you grab on by yourself.',
-        'Climb to the top, then follow the post to the stone cairn on the ridge.',
+        'Climb to the top, then follow the post to the stone cairn on top.',
         'No flying!',
       ],
       onStart: (run) => {

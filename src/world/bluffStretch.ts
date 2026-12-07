@@ -1,9 +1,11 @@
 /**
- * The west bluff, stretched for drama (Ivan, 2026-12-06: "stretch for drama"). The real rock is a
- * 7-12 m limestone ledge; the climbing game wants 18-30 m. The bluff line itself never moves: the
+ * The climbing bluff, stretched for drama (Ivan, 2026-12-06: "stretch for drama"). It is the rock band
+ * in the woods north of the east pasture, off the farm (Ivan moved the game there 2026-12-07 so the
+ * west bluff and the views from the farm stay true). The real rock is a 5-10 m limestone ledge; the
+ * climbing game wants 15-30 m. The bluff line itself never moves: the
  * ground on the hill side of the top edge is raised by (STRETCH - 1) x the real face height and blends
  * back to the survey height over FADE metres uphill. The foot of the bluff, the hollow below and the
- * creek are untouched. The Notch (the real gully in the wall) only gets NOTCH_STRETCH, so it stays the
+ * hollow are untouched. The Notch (the low dip in the wall) only gets NOTCH_STRETCH, so it stays the
  * easy way up and down.
  *
  * A heightfield pass like the pond carving (src/world/water.ts): run it once after the forest and the
@@ -17,8 +19,8 @@ import { bluffRocks } from '../scene/Bluffs'
 import faces from './bluffFaces.json'
 import * as THREE from 'three'
 
-export const STRETCH = 2.5
-export const NOTCH = { x: -262, z: -25, radius: 14, stretch: 1.5 }
+export const STRETCH = 3
+export const NOTCH = { x: 512.7, z: 17, radius: 14, stretch: 2.2 }
 /** Metres uphill over which the raise blends back to the real ground. */
 export const FADE = 130
 /** Metres at each end of the bluff over which the raise tapers to nothing. */
@@ -33,18 +35,18 @@ export interface FaceStation {
   /** Real face height (lidar), metres. */
   height: number
 }
-export const WEST_FACE: FaceStation[] = (faces.faces[0].stations as unknown as FaceStation[])
+export const CLIMB_FACE: FaceStation[] = (faces.faces[0].stations as unknown as FaceStation[])
 
 const smooth = (t: number) => t * t * (3 - 2 * t)
 
 /** Metres along the top edge at each station, and the edge's length. */
 const ALONG: number[] = [0]
-for (let i = 1; i < WEST_FACE.length; i++) ALONG.push(ALONG[i - 1] + Math.hypot(WEST_FACE[i].top[0] - WEST_FACE[i - 1].top[0], WEST_FACE[i].top[2] - WEST_FACE[i - 1].top[2]))
+for (let i = 1; i < CLIMB_FACE.length; i++) ALONG.push(ALONG[i - 1] + Math.hypot(CLIMB_FACE[i].top[0] - CLIMB_FACE[i - 1].top[0], CLIMB_FACE[i].top[2] - CLIMB_FACE[i - 1].top[2]))
 const TOTAL = ALONG[ALONG.length - 1]
 
 /** How much the top edge is raised at each station: (stretch - 1) x real height, tapered at the ends and in the Notch. */
 const RAISE: number[] = (() => {
-  const st = WEST_FACE
+  const st = CLIMB_FACE
   return st.map((s, i) => {
     const end = smooth(Math.min(1, Math.min(ALONG[i], TOTAL - ALONG[i]) / END_TAPER))
     const dn = Math.hypot(s.x - NOTCH.x, s.z - NOTCH.z)
@@ -65,9 +67,9 @@ export interface EdgeHit {
   i: number; t: number
 }
 
-/** Nearest point on the top edge of the west bluff. */
+/** Nearest point on the top edge of the climbing bluff. */
 export function nearestEdge(x: number, z: number): EdgeHit {
-  const st = WEST_FACE
+  const st = CLIMB_FACE
   let best: EdgeHit = { dist: Infinity, side: 0, raise: 0, i: 0, t: 0 }
   for (let i = 0; i < st.length - 1; i++) {
     const ax = st[i].top[0], az = st[i].top[2], bx = st[i + 1].top[0], bz = st[i + 1].top[2]
@@ -91,7 +93,7 @@ export function nearestEdge(x: number, z: number): EdgeHit {
 export function raiseAt(x: number, z: number): number {
   const near = nearestEdge(x, z)
   if (near.dist > FADE || near.side > 0.5) return 0
-  const st = WEST_FACE
+  const st = CLIMB_FACE
   let most = 0
   for (let i = 0; i < st.length - 1; i++) {
     const ax = st[i].top[0], az = st[i].top[2], bx = st[i + 1].top[0], bz = st[i + 1].top[2]
@@ -119,7 +121,7 @@ export function raiseAt(x: number, z: number): number {
 export function inWall(x: number, z: number, margin = 3) {
   const e = nearestEdge(x, z)
   if (e.dist > 30) return false
-  const s0 = WEST_FACE[e.i], s1 = WEST_FACE[Math.min(e.i + 1, WEST_FACE.length - 1)]
+  const s0 = CLIMB_FACE[e.i], s1 = CLIMB_FACE[Math.min(e.i + 1, CLIMB_FACE.length - 1)]
   const fx = s0.foot[0] * (1 - e.t) + s1.foot[0] * e.t, fz = s0.foot[2] * (1 - e.t) + s1.foot[2] * e.t
   const tx = s0.top[0] * (1 - e.t) + s1.top[0] * e.t, tz = s0.top[2] * (1 - e.t) + s1.top[2] * e.t
   const dx = fx - tx, dz = fz - tz, l2 = dx * dx + dz * dz || 1
@@ -130,7 +132,7 @@ export function inWall(x: number, z: number, margin = 3) {
 /** The bounding box of every ground cell the stretch can touch. */
 export function stretchBounds() {
   let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity
-  for (const s of WEST_FACE) {
+  for (const s of CLIMB_FACE) {
     minX = Math.min(minX, s.top[0], s.foot[0]); maxX = Math.max(maxX, s.top[0], s.foot[0])
     minZ = Math.min(minZ, s.top[2], s.foot[2]); maxZ = Math.max(maxZ, s.top[2], s.foot[2])
   }
@@ -139,7 +141,7 @@ export function stretchBounds() {
 
 const done = new WeakSet<Heightmap>()
 
-/** Raise the ground behind the west bluff's edge (once per heightmap). Returns the highest raise, metres. */
+/** Raise the ground behind the climbing bluff's edge (once per heightmap). Returns the highest raise, metres. */
 export function stretchBluffs(hm: Heightmap): number {
   if (done.has(hm)) return 0
   done.add(hm)

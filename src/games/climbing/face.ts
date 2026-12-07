@@ -1,5 +1,5 @@
 /**
- * The climbable west bluff face: a surface you can ask for a point on, by metres along the bluff (s)
+ * The climbable bluff face: a surface you can ask for a point on, by metres along the bluff (s)
  * and metres up from its foot (y). It runs foot to (stretched) top edge at every lidar station of
  * src/world/bluffFaces.json, with limestone beds that stick out as small ledges. The cliff mesh
  * (ClimbingView.tsx), the routes' holds and the climber's body all use it, so they always agree.
@@ -9,7 +9,7 @@
 import * as THREE from 'three'
 import type { Heightmap } from '../../terrain/heightmap'
 import { sampleHeight } from '../../terrain/heightmap'
-import { WEST_FACE } from '../../world/bluffStretch'
+import { CLIMB_FACE } from '../../world/bluffStretch'
 
 export interface FaceColumn {
   /** Metres along the bluff's foot line. */
@@ -33,27 +33,38 @@ export const face = {
 export function initFace(hm: Heightmap) {
   const cols: FaceColumn[] = []
   let s = 0
-  WEST_FACE.forEach((st, i) => {
-    if (i > 0) s += Math.hypot(st.foot[0] - WEST_FACE[i - 1].foot[0], st.foot[2] - WEST_FACE[i - 1].foot[2])
+  CLIMB_FACE.forEach((st, i) => {
+    if (i > 0) s += Math.hypot(st.foot[0] - CLIMB_FACE[i - 1].foot[0], st.foot[2] - CLIMB_FACE[i - 1].foot[2])
     const n = new THREE.Vector3(st.nx, 0, st.nz).normalize()
-    // Heights from the game's own ground: the foot sits a little into the talus, the top on the raised edge.
-    const fy = sampleHeight(hm, st.foot[0], st.foot[2]) - 0.6
-    const tx = st.top[0] - n.x * 0.5, tz = st.top[2] - n.z * 0.5
-    const ty = sampleHeight(hm, tx - n.x * 1.5, tz - n.z * 1.5) + 0.15
-    cols.push({ s, foot: new THREE.Vector3(st.foot[0], fy, st.foot[2]), top: new THREE.Vector3(tx, ty, tz), n, out: new Array(OUT_BINS).fill(0) })
+    // Heights from the game's own ground: the top on the raised edge. The 2 m ground smears the cliff into a talus slope past the lidar foot. The rock starts where it comes
+    // out of that slope: up the foot-to-top line until the ground is clearly below it (half a metre buried).
+    const tx0 = st.top[0] - n.x * 0.5, tz0 = st.top[2] - n.z * 0.5
+    const ty0 = sampleHeight(hm, tx0 - n.x * 1.5, tz0 - n.z * 1.5) + 0.15
+    const lidarY = sampleHeight(hm, st.foot[0], st.foot[2]) - 0.6
+    let ff = 0
+    for (; ff < 0.45; ff += 0.01) {
+      const x = st.foot[0] + (tx0 - st.foot[0]) * ff, z = st.foot[2] + (tz0 - st.foot[2]) * ff, y = lidarY + (ty0 - lidarY) * ff
+      let clear = true
+      for (let d = 0; d <= 4 && clear; d += 0.5) if (sampleHeight(hm, x + n.x * d, z + n.z * d) > y - 0.2 - d * 0.05) clear = false
+      if (clear) break
+    }
+    const fx = st.foot[0] + (tx0 - st.foot[0]) * ff, fz = st.foot[2] + (tz0 - st.foot[2]) * ff
+    const fy = lidarY + (ty0 - lidarY) * ff - 0.5
+    cols.push({ s, foot: new THREE.Vector3(fx, fy, fz), top: new THREE.Vector3(tx0, ty0, tz0), n, out: new Array(OUT_BINS).fill(0) })
   })
   face.cols = cols
   face.length = s
   face.ready = true
   // The terrain is 2 m cells, so its slope bulges past the straight foot-to-top rock here and there.
-  // Push the rock out where it does (checked with the beds' own bumps), then smooth up and along.
+  // Push the rock out where it does (checked with the beds' own bumps), then smooth up and along. Each bin
+  // clears a whole bin either side, so the blend between two bins is clear too.
   const p = new THREE.Vector3()
   for (const c of cols) {
     for (let k = 0; k < OUT_BINS; k++) {
       let off = 0
-      for (; off < 4; off += 0.1) {
+      for (; off < 6; off += 0.1) {
         let clear = true
-        for (const dk of [-0.5, 0, 0.5]) {
+        for (let dk = -1; dk <= 1; dk += 0.125) {
           const f = THREE.MathUtils.clamp((k + dk) / (OUT_BINS - 1), 0, 1)
           p.copy(c.foot).lerp(c.top, f)
           const lo = p.y
