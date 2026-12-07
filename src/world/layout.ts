@@ -14,6 +14,7 @@
  */
 import boundaryJson from './farm-boundary.json'
 import { FIELD_FENCES } from './fieldFences'
+import { FARMSTEAD_FENCES } from './farmsteadFences'
 import creeksJson from './creeks.json'
 
 export type Vec2 = [x: number, z: number]
@@ -32,9 +33,14 @@ export interface Field {
   surface?: boolean
   /** Round bales to scatter (hay / pasture). */
   bales?: number
+  /**
+   * The field's true edge, traced from the aerial, when the rectangle is only a rough fit.
+   * Hay, bales, grazing and the map use it; `center`, `size` and `rotation` stay as the field's rough box.
+   */
+  outline?: Vec2[]
 }
 
-export type BuildingKind = 'farmhouse' | 'barn' | 'silo' | 'shed' | 'grainBin' | 'coop' | 'poleShed'
+export type BuildingKind = 'farmhouse' | 'barn' | 'silo' | 'shed' | 'grainBin' | 'coop' | 'poleShed' | 'hayBarn' | 'workshop'
 
 export interface Building {
   id: string
@@ -102,7 +108,16 @@ export const layout: FarmLayout = {
   farmstead: [-140, -560],
 
   fields: [
-    { id: 'north-hay', center: [80, -470], size: [260, 90], rotation: -0.45, crop: 'hay', surface: false, bales: 18 },
+    // The lens-shaped meadow south of the county road, 11.1 acres, traced from the USGS aerial
+    // (haying thread, 2026-12-06): a narrow west point at the road bend, the wide end below the machine shed.
+    // Its round bales are Bale Dash's (src/games/haying/), so none are scattered here.
+    {
+      id: 'north-hay', center: [80, -470], size: [260, 90], rotation: -0.45, crop: 'hay', surface: false,
+      outline: [
+        [-88, -400], [-57, -436], [-18, -471], [37, -504], [80, -521], [130, -541], [189, -564], [226, -578], [230, -545],
+        [218, -494], [197, -436], [181, -396], [138, -383], [91, -377], [52, -361], [13, -340], [-26, -318], [-73, -313], [-92, -346],
+      ],
+    },
     { id: 'middle-pasture', center: [130, -120], size: [150, 180], rotation: 0.6, crop: 'pasture', surface: false, bales: 6 },
     { id: 'south-hay', center: [300, 230], size: [220, 140], rotation: 0.45, crop: 'hay', surface: false, bales: 14 },
     { id: 'southwest-pasture', center: [-160, 560], size: [260, 140], rotation: 0.1, crop: 'pasture', surface: false, bales: 5 },
@@ -111,20 +126,23 @@ export const layout: FarmLayout = {
   // Footprints, headings and roof colours traced from the sharp aerial (0.4 m mosaic, 2026-12-06).
   // Shapes are still the placeholder models, stretched to the real footprint.
   buildings: [
-    // Big barn: near-square mauve metal roof on a gravel pad, set diagonally.
-    { id: 'barn', kind: 'barn', position: [-166, -601], rotation: -0.714, size: [13.5, 16], roof: '#7a6260' },
-    // Lodge house: cross-gabled, about 21 m E-W by 26 m N-S with its wings; one box for now (porch faces east).
-    { id: 'house', kind: 'farmhouse', position: [-126.4, -519], rotation: 0, scale: 1.3, roof: '#80625c' },
-    // Shop: grey-mauve metal roof, about 16 x 8 m, at the east end of the gravel yard.
-    { id: 'shop', kind: 'shed', position: [-72.8, -540], rotation: 1.75, size: [8.3, 15.8], roof: '#76655f' },
-    // Little shed west of the house: rusty roof, partly under a tree.
-    { id: 'shed', kind: 'coop', position: [-191.7, -548.7], rotation: 2.29, size: [6.1, 7.7], roof: '#8a5c50' },
+    // Big barn: a tall open pole barn with a mauve metal roof on a gravel pad, set diagonally, its
+    // southeast gable end open toward the workshop (Ivan, 2026-12-07). Real size: world/bigBuildings.ts.
+    { id: 'barn', kind: 'hayBarn', position: [-165.9, -600.4], rotation: 0.798, roof: '#7a6260' },
+    // Lodge house: modelled at real size in Blender (scripts/blender/buildings/lodge.py) from Ivan's room
+    // layout and photos: log walls, east-west main gable crossed by the great room gable, porch south,
+    // covered workshop north. The model's own frame: x east, z south, origin here.
+    { id: 'house', kind: 'farmhouse', position: [-126.4, -519], rotation: 0, roof: '#80625c' },
+    // Workshop: an open, empty metal warehouse, about 16 x 17 m to the roof edges in the sharp aerial,
+    // ridge east-west, big door in the west end (Ivan, 2026-12-07). Real size: world/bigBuildings.ts.
+    { id: 'shop', kind: 'workshop', position: [-73, -537.9], rotation: -1.4, roof: '#76655f' },
+    // West of the coop, where the little red shed stood: a copy of the open pole shed, open to the west
+    // (Ivan, 2026-12-07: "take this shed's model and place it in place of this red barn ... face it west").
+    { id: 'pole-shed-west', kind: 'poleShed', position: [-191.7, -548.7], rotation: -Math.PI / 2 },
     // Machine shed: long galvanised roof, about 30 x 10.5 m.
     { id: 'machine-shed', kind: 'shed', position: [145.3, -581.1], rotation: 1.97, size: [10.5, 29.9], roof: '#c9c5ba' },
     // (The "hay shed" read from the old USGS photo at (207,-626) is just trees in the sharp tiles.)
-    // Dark board pole shed at the west end of the gravel yard, open to the south (Ivan's photos,
-    // farm-refs/driveway-gravel); placed on its roof and back-wall shadow in the sharp aerial (Ivan, 2026-12-06).
-    { id: 'pole-shed', kind: 'poleShed', position: [-141, -544.6], rotation: -0.25 },
+    // (The pole shed at the west end of the gravel yard was taken out at Ivan's ask, 2026-12-07.)
   ],
 
   ponds: [
@@ -169,7 +187,7 @@ export const layout: FarmLayout = {
     // county road, runs through the gravel yard between the house and the shop, and ends at the shop.
     { id: 'driveway', points: [[-355, -591], [-341, -588], [-257, -577], [-220, -568], [-190, -560], [-160, -550], [-140, -542], [-110, -538], [-86, -540]], width: 4, kind: 'gravel' },
     // The gravel yard between the house and the shop: a wide patch, not just the drive's width.
-    { id: 'yard', points: [[-150, -543], [-120, -541], [-94, -541]], width: 12, kind: 'gravel' },
+    { id: 'yard', points: [[-150, -543], [-120, -541], [-94, -541], [-84, -537.5]], width: 12, kind: 'gravel' }, // runs up to the workshop's west door
     // Gravel strip along the top of the yard past the shop, then the grass lane through the trees to the
     // machine shed, and the shed's spur down to the county road.
     { id: 'barn-lane', points: [[-140, -546], [-110, -551], [-80, -553], [-52, -555], [-35, -562], [20, -576], [80, -588], [128, -590]], width: 3.5, kind: 'dirt' },
@@ -199,10 +217,15 @@ export const layout: FarmLayout = {
 
   // Pasture fences along the tree lines, traced from the sharp aerial (scripts/field-fences.ts).
   // Each is clipped to the property line; gates and cattle guards are cut where roads cross (world/fences.ts).
-  fences: FIELD_FENCES,
+  // Plus the farmstead fences round the barns, yard pond and house (farmsteadFences.ts).
+  fences: [...FIELD_FENCES, ...FARMSTEAD_FENCES],
 
   clearings: [],
 
   // Garden Guard's bed and start ring on the north hay field (src/games/whack/rules.ts BED, START).
-  bare: [{ id: 'garden-guard', center: [62, -481.5], half: [5.6, 7.2] }],
+  bare: [
+    { id: 'garden-guard', center: [62, -481.5], half: [5.6, 7.2] },
+    // The hens have scratched the ground bare round their coop (world/chickens/coop.ts).
+    { id: 'chicken-yard', center: [-167.8, -534], half: [3.2, 2.8] },
+  ],
 }

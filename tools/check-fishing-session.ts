@@ -29,6 +29,10 @@ export async function checkSession({ R, world, hm, check, rng }: Ctx) {
   const { DOCK, ROD_RACK, MODE_SIGN, DERBY_START, POND_SPOTS, addDockCollider, dockTop } = await import('../src/world/fishingSpot.ts')
   const { registerFishing, DERBY_ID, DERBY_SECONDS } = await import('../src/games/fishing/derby.ts')
   const f = await import('../src/games/fishing/fishing.ts')
+  const { juiceState } = await import('../src/games/fx.ts')
+  const { useActivityHud } = await import('../src/games/activities.ts')
+  const { streak } = await import('../src/games/fishing/feel.ts')
+  const jc = juiceState.count
   const { MODES } = await import('../src/games/fishing/species.ts')
 
   const dock = addDockCollider(R, world, hm)
@@ -104,10 +108,13 @@ export async function checkSession({ R, world, hm, check, rng }: Ctx) {
   check(s.state === 'idle' && f.useFishingHud.getState().message === 'It got scared', 'striking at a nibble on Normal scares the fish')
 
   // Hook on the dunk and fight it in, easing off near the red.
-  castTo(-293, -627)
+  const before = { ...jc }
+  castTo(-287, -627)
   run(3, none, () => s.state !== 'flying')
+  check(jc.ring > before.ring && jc.praise > before.praise, `a long cast lands with a splash ring and a "Nice cast!" callout`)
   s.forceBite()
   run(0.1)
+  check(jc.fov > before.fov && jc.shake > before.shake, 'the bite punches the camera in')
   check(s.state === 'bite', 'test bite')
   frame({ ...none, hook: true })
   check(s.state === 'fight', 'Space on the dunk hooks it')
@@ -118,6 +125,8 @@ export async function checkSession({ R, world, hm, check, rng }: Ctx) {
     frame({ ...none, reel: reeling })
   }
   check(s.state === 'landed', `reeled in and landed: ${catches[0]?.species} ${catches[0]?.length} in`)
+  check(jc.spark > before.spark + 10, `reeling throws spray off the line (${jc.spark - before.spark} drops)`)
+  const atCatch = { ...jc }
   check(catches.length === 1 && catches[0].newBest, 'the catch event fires, first one is a new best')
   const j = f.useFishingHud.getState().journal
   check(j[catches[0].species]?.count === 1, 'the journal logs it')
@@ -126,12 +135,17 @@ export async function checkSession({ R, world, hm, check, rng }: Ctx) {
   check(f.useFishingHud.getState().caught?.length === catches[0].length, 'the catch card shows its size')
   run(1)
   check(playerRequests.showcase !== null, 'the camera comes round to show it off')
+  check(jc.flash > atCatch.flash && jc.spark > atCatch.spark && jc.praise > atCatch.praise && jc.ring > atCatch.ring, 'in your hands: a flash, sparkles, a gold ring and "New biggest!"')
+  check(streak.n === 1, `the catch streak counts it (${streak.n})`)
   frame({ ...none, hook: true })
   check(s.state === 'landed', 'a button in the first moment does not put it away')
   run(0.6)
   frame({ ...none, hook: true })
   frame()
   check(s.state === 'idle' && f.useFishingHud.getState().caught === null, 'then Space / A puts it away and the card goes')
+  check(!!f.fishing.release && f.fishing.release.species.id === catches[0].species, 'putting it away lets it go back in the pond')
+  run(f.RELEASE_TIME + 0.1)
+  check(f.fishing.release === null, '...and it splashes in')
   run(6, none, () => s.state === 'idle')
   check(s.state === 'idle' && heldTool()?.id === 'rod', 'after showing it, the rod is ready to cast again')
   frame()
@@ -224,6 +238,8 @@ export async function checkSession({ R, world, hm, check, rng }: Ctx) {
   run(3.2)
   check(activityState().running?.phase === 'running', 'derby: countdown, then go')
   check(f.rodHeld(), 'the derby hands you the rod at Go')
+  const wantMission = f.fishingMode() === 'helper' ? 'Catch 3 fish' : 'Catch 2 bass'
+  check(useActivityHud.getState().mission?.text === wantMission && useActivityHud.getState().mission?.done === 0, `the derby shows its mission chip (${useActivityHud.getState().mission?.text})`)
   catches = []
   castTo(-293, -627)
   run(3, none, () => s.state !== 'flying')
@@ -232,7 +248,10 @@ export async function checkSession({ R, world, hm, check, rng }: Ctx) {
   run(40, { ...none, reel: true }, () => s.state !== 'fight')
   const scored = activityState().running?.score ?? -1
   check(catches.length === 1 && scored === (['boot', 'turtle'].includes(catches[0].species) ? 0 : Math.round(catches[0].length)), `a ${catches[0]?.species} of ${catches[0]?.length} in scores ${scored}`)
+  const counts = f.fishingMode() === 'helper' ? !['boot', 'turtle'].includes(catches[0]?.species) : catches[0]?.species === 'bass'
+  check(useActivityHud.getState().mission?.done === (counts ? 1 : 0), `the mission chip counts the ${catches[0]?.species} (${useActivityHud.getState().mission?.done})`)
   quitActivity()
+  check(useActivityHud.getState().mission === null, 'quitting clears the mission chip')
   check(!f.rodHeld() && bestFor(DERBY_ID) === null, 'quitting takes the rod back and saves no best')
   openBriefing(DERBY_ID); confirmBriefing()
   run(3.2)
@@ -266,6 +285,25 @@ export async function checkSession({ R, world, hm, check, rng }: Ctx) {
 
   // ---- Every pond: its rack, its sign, and a fish from its bank ----
   f.setFishingMode('helper')
+  {
+    // A bass jumps when it runs.
+    const { speciesById } = await import('../src/games/fishing/species.ts')
+    f.fishing.rng = rng(21)
+    if (!f.rodHeld()) f.takeRod()
+    let jumped = false
+    for (let i = 0; i < 4 && !jumped; i++) {
+      at.x = DOCK.x1 - 0.6; at.z = DOCK.z
+      f.fishing.at = { ...at }
+      castTo(-293, -627)
+      run(3, none, () => s.state !== 'flying')
+      s.forceBite({ species: speciesById('bass'), length: 18 })
+      run(0.6, { ...none, reel: true }, () => s.state === 'fight')
+      run(40, { ...none, reel: true }, () => { if (f.fishing.jump >= 0) jumped = true; return s.state !== 'fight' })
+      run(6, none, () => s.state === 'idle')
+    }
+    check(jumped, 'a hooked bass jumps out of the water')
+    f.putRodBack()
+  }
   for (const spot of POND_SPOTS) {
     const pond = getWater().ponds.find((p) => p.id === spot.pond)
     if (!pond) { check(false, `${spot.pond}: no such pond`); continue }

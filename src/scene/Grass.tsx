@@ -1,14 +1,17 @@
 import { useEffect, useMemo } from 'react'
+import { PLANT_CLEAR_GLSL, plantClear, updatePlantClear } from './plantClear'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { bareTracks } from '../games/race/courses'
 import type { Heightmap } from '../terrain/heightmap'
 import { computeTerrainColors } from '../terrain/terrainColors'
 import { layout } from '../world/layout'
-import { fieldDistance, fieldLocalToWorld, mulberry32, smoothstep } from '../world/geometry'
+import { fieldBounds, fieldDistance, fieldLocalToWorld, mulberry32, smoothstep } from '../world/geometry'
 import { getWater } from '../world/water'
 import { roadField, EDGE_IN, EDGE_OUT, TRACK_MAX, ROAD_RES } from '../world/roads'
-import { useTime } from '../world/time'
+import { GROUND_TINT, useTime } from '../world/time'
+import { WEATHER_UNIFORMS } from '../world/sky'
+import { WIND_GLSL, WIND_UNIFORMS } from '../world/wind'
 import { registerGameState } from '../debug/testHooks'
 
 /**
@@ -172,9 +175,9 @@ function grassTextures(hm: Heightmap) {
   // Hay amount: 1 inside the hay fields, fading over the last few metres.
   for (const f of layout.fields) {
     if (f.crop !== 'hay') continue
-    const r = Math.hypot(f.size[0], f.size[1]) / 2 + 4
-    for (let rr = Math.max(0, row(f.center[1] - r)); rr <= Math.min(D - 1, row(f.center[1] + r)); rr++) {
-      for (let c = Math.max(0, col(f.center[0] - r)); c <= Math.min(W - 1, col(f.center[0] + r)); c++) {
+    const fb = fieldBounds(f)
+    for (let rr = Math.max(0, row(fb.minZ - 8)); rr <= Math.min(D - 1, row(fb.maxZ + 8)); rr++) {
+      for (let c = Math.max(0, col(fb.minX - 8)); c <= Math.min(W - 1, col(fb.maxX + 8)); c++) {
         const x = -sizeX / 2 + c * cx, z = -sizeZ / 2 + rr * cz
         const k = smoothstep(2, -6, fieldDistance([x, z], f))
         if (k <= 0) continue
@@ -242,6 +245,8 @@ uniform sampler2D uGround;
 uniform vec4 uTerrain; // sizeX, sizeZ, width, depth
 uniform float uTime;
 uniform vec3 uSeason;
+uniform float uSnowCover;
+uniform float uWet;
 uniform vec2 uOrigin;
 uniform vec2 uForward;
 attribute float aShade;
@@ -273,24 +278,30 @@ function grassMaterial(placement: string, uniforms: Record<string, THREE.IUnifor
   // Both layers share this onBeforeCompile source, so key the program on the placement code too.
   mat.customProgramCacheKey = () => `grass:${placement}`
   mat.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, uniforms)
+    Object.assign(shader.uniforms, uniforms, WIND_UNIFORMS, plantClear, { uSnowCover: WEATHER_UNIFORMS.uSnowCover, uWet: WEATHER_UNIFORMS.uWet })
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', `#include <common>\n${SHARED_GLSL}\nattribute vec2 aCell;`)
+      .replace('#include <common>', `#include <common>\n${SHARED_GLSL}\n${WIND_GLSL}\n${PLANT_CLEAR_GLSL}\nattribute vec2 aCell;`)
       .replace(
         '#include <begin_vertex>',
         /* glsl */ `
         vec2 wxz; float size; float turn; float hay;
         ${placement}
+        // Snow (world/sky.ts) buries the grass: shorter blades, white tips.
+        size *= 1.0 - 0.7 * uSnowCover;
         vec4 gnd = gSample(uGround, wxz);
         float cs = cos(turn), sn = sin(turn);
         vec3 p = position;
         p.xz = mat2(cs, -sn, sn, cs) * p.xz;
-        // Wind: gusts roll across the field; tips move most.
-        float gust = sin(uTime * 1.3 + wxz.x * 0.11 + wxz.y * 0.07) * 0.5 + 0.5;
+        // Wind (world/wind.ts): gust fronts roll across the field downwind; tips move most.
+        float gust = windGust(wxz);
         float flutter = sin(uTime * 3.1 + wxz.x * 1.7 + wxz.y * 1.3);
-        float bend = aShade * aShade * (0.18 + 0.32 * gust + 0.06 * flutter);
-        vec3 transformed = vec3(wxz.x + p.x * size + bend * 0.55 * size, 0.0, wxz.y + p.z * size + bend * 0.3 * size);
-        transformed.y = gSample(uHeight, wxz).x - 0.04 + p.y * size * (1.0 - 0.25 * bend);
+        float bend = aShade * aShade * (0.12 + 0.22 * uWindStrength + 0.42 * gust + 0.06 * flutter);
+        // Pushed aside and flattened round you and on the camera's line (scene/plantClear.ts).
+        vec2 away;
+        float clearKeep = plantClear(wxz, away);
+        vec3 transformed = vec3(wxz.x + p.x * size + bend * 0.62 * size * uWindDir.x, 0.0, wxz.y + p.z * size + bend * 0.62 * size * uWindDir.y);
+        transformed.y = gSample(uHeight, wxz).x - 0.04 + p.y * size * (1.0 - 0.25 * bend) * clearKeep;
+        transformed.xz += away * aShade * size * 0.6;
         // Terrain colour (bytes hold sqrt of linear), tips lighter and a bit drier; hay goes straw-gold.
         vec3 g = gnd.rgb * gnd.rgb * uSeason;
         vec3 straw = vec3(0.42, 0.33, 0.12);
@@ -302,6 +313,10 @@ function grassMaterial(placement: string, uniforms: Record<string, THREE.IUnifor
         vec3 root = g * 0.45;
         vec3 tip = g * mix(vec3(1.15, 1.45, 0.85), vec3(1.35, 1.2, 0.75), hay);
         vGrassColor = mix(root, tip, shade);
+        // A gust lays the blades over and they catch the light: the pale wave you see crossing a field.
+        vGrassColor *= 1.0 + 0.22 * gust * shade;
+        vGrassColor *= 1.0 - 0.18 * uWet;
+        vGrassColor = mix(vGrassColor, vec3(0.8, 0.83, 0.88), uSnowCover * (0.3 + 0.5 * shade));
         if (aShade > 1.05) vGrassColor = g * vec3(1.05, 0.85, 0.55) * 0.9;
         `,
       )
@@ -385,7 +400,7 @@ export function Grass({ hm }: { hm: Heightmap }) {
   const season = useTime((s) => s.season)
   useEffect(() => {
     // Same tint the terrain gets, so blades stay matched to the ground.
-    const [r, g, b] = { summer: [1, 1, 1], fall: [1.07, 0.98, 0.8], winter: [1.18, 0.92, 0.6] }[season]
+    const [r, g, b] = GROUND_TINT[season]
     uniforms.uSeason.value.set(r, g, b)
   }, [season, uniforms])
 
@@ -453,9 +468,14 @@ export function Grass({ hm }: { hm: Heightmap }) {
     const buckets = new Map<string, number[]>()
     for (const f of layout.fields) {
       if (f.crop !== 'hay') continue
-      for (let a = -f.size[0] / 2; a < f.size[0] / 2; a += HAY_SPACING) {
-        for (let b = -f.size[1] / 2; b < f.size[1] / 2; b += HAY_SPACING) {
-          const [x, z] = fieldLocalToWorld([a + (rand() - 0.5) * HAY_SPACING, b + (rand() - 0.5) * HAY_SPACING], f)
+      // A traced field is walked on a world grid over its outline; a rectangle in its own frame.
+      const fb = fieldBounds(f)
+      const [a0, a1, b0, b1] = f.outline ? [fb.minX, fb.maxX, fb.minZ, fb.maxZ] : [-f.size[0] / 2, f.size[0] / 2, -f.size[1] / 2, f.size[1] / 2]
+      for (let a = a0; a < a1; a += HAY_SPACING) {
+        for (let b = b0; b < b1; b += HAY_SPACING) {
+          const ja = a + (rand() - 0.5) * HAY_SPACING, jb = b + (rand() - 0.5) * HAY_SPACING
+          const [x, z] = f.outline ? [ja, jb] : fieldLocalToWorld([ja, jb], f)
+          if (f.outline && fieldDistance([x, z], f) > 0) continue
           if (tex.grassAt(x, z) < 0.2) continue
           const key = `${Math.floor(x / HAY_CHUNK)},${Math.floor(z / HAY_CHUNK)}`
           let list = buckets.get(key)
@@ -501,7 +521,8 @@ export function Grass({ hm }: { hm: Heightmap }) {
   )
 
   const fwd = useMemo(() => new THREE.Vector3(), [])
-  useFrame(({ camera }, dt) => {
+  useFrame(({ camera, clock }, dt) => {
+    updatePlantClear(clock.elapsedTime)
     uniforms.uTime.value += Math.min(dt, 0.1)
     uniforms.uOrigin.value.set(Math.floor(camera.position.x / NEAR_CELL), Math.floor(camera.position.z / NEAR_CELL))
     midOrigin.value.set(Math.floor(camera.position.x / MID_CELL), Math.floor(camera.position.z / MID_CELL))

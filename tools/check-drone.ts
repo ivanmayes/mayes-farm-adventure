@@ -10,6 +10,7 @@ import * as THREE from 'three'
 import { existsSync, readFileSync } from 'node:fs'
 import { decodeHeights, sampleHeight, type Heightmap } from '../src/terrain/heightmap.ts'
 import { prepareWater } from '../src/world/water.ts'
+import { stretchBluffs } from '../src/world/bluffStretch.ts'
 import { levelBuildingPads } from '../src/world/pads.ts'
 import { buildStaticColliders } from '../src/physics/colliders.ts'
 import { treeSpots } from '../src/scene/Trees.tsx'
@@ -42,7 +43,7 @@ const hm: Heightmap = { meta, heights: decodeHeights(meta, new Uint16Array(b.buf
 // Without these the scatter is a made-up forest and the corridor checks test the wrong trees.
 if (existsSync('public/terrain/trees.bin')) hm.treeCover = Float32Array.from(readFileSync('public/terrain/trees.bin'), (v) => v / 255)
 if (existsSync('public/terrain/cedar.bin')) hm.cedar = new Uint8Array(readFileSync('public/terrain/cedar.bin'))
-const spots = treeSpots(hm); bluffRocks(hm); prepareWater(hm); levelBuildingPads(hm)
+const spots = treeSpots(hm); bluffRocks(hm); stretchBluffs(hm); prepareWater(hm); levelBuildingPads(hm)
 const world = new R.World({ x: 0, y: -9.81, z: 0 })
 const statics = buildStaticColliders(R, world, hm)
 const sim = new DroneSim(R, world, hm, PAD)
@@ -113,6 +114,21 @@ let closest = Infinity
 fly(3, ctl({ moveY: 0.8 }), 'easy', () => { closest = Math.min(closest, Math.hypot(sim.pos.x - trunk.spot.x, sim.pos.z - trunk.spot.z)) })
 check(closest > 0.5 && sim.bumps > b1, `flying at a trunk: stops short of it (${r1(closest)} m from its centre) and bumps (${sim.bumps - b1})`)
 
+// Close shaves: whizz past that trunk just clear of it and it counts; well clear doesn't.
+{
+  let counted = -1, offset = 0
+  for (let off = 0.5; off <= 2.2 && counted < 0; off += 0.1) {
+    sim.place(trunk.spot.x + off, trunk.spot.z + 12, 0, 1.5)
+    const b0 = sim.bumps, c0s = sim.closeShaves
+    fly(2.5, ctl({ moveY: 1 }))
+    if (sim.bumps === b0) { counted = sim.closeShaves - c0s; offset = off }
+  }
+  sim.place(trunk.spot.x + 5, trunk.spot.z + 12, 0, 1.5)
+  const c1s = sim.closeShaves
+  fly(2.5, ctl({ moveY: 1 }))
+  check(counted === 1 && sim.closeShaves === c1s, `close shave: past a trunk ${r1(offset)} m off its centre without a bump counts once; 5 m off doesn't`)
+}
+
 // A parked vehicle: the drone hits vehicles too.
 const box = world.createRigidBody(R.RigidBodyDesc.fixed().setTranslation(openSpot.x, sampleHeight(hm, openSpot.x, openSpot.z) + 1, openSpot.z - 15))
 world.createCollider(R.ColliderDesc.cuboid(2, 1, 1).setCollisionGroups(VEHICLE_GROUPS), box) // the real vehicle filter
@@ -141,8 +157,33 @@ for (const c of DRONE_COURSES) for (const [x, z] of c.rings) worstGate = Math.mi
 check(worstGate >= 20, `every ring is at least 20 m inside the range (closest ${r1(worstGate)} m)`)
 for (const radius of [RING_RADIUS.easy, RING_RADIUS.pro]) {
   let low = Infinity
-  for (const c of DRONE_COURSES) for (const g of droneCourse(c, radius).gates) low = Math.min(low, (g.above ?? 0) - radius)
+  for (const c of DRONE_COURSES) for (const g of droneCourse(c, radius, hm).gates) low = Math.min(low, (g.above ?? 0) - radius)
   check(low >= 0.4, `rings clear the ground at radius ${radius} m (lowest edge ${r1(low)} m up)`)
+}
+// The rings follow whatever terrain is loaded (bluff stretch included): no part of a ring, or the 4 m
+// either side of it, is in the ground, and no leg dips into it.
+for (const radius of [RING_RADIUS.easy, RING_RADIUS.pro]) {
+  let worst = Infinity, where = ''
+  for (const c of DRONE_COURSES) droneCourse(c, radius, hm).gates.forEach((g, i) => {
+    const cc = gateCentre(hm, g), dir = travelDir(g.heading), side = new THREE.Vector3(-dir.z, 0, dir.x)
+    for (let k = 0; k < 24; k++) for (const f of [-4, 0, 4]) {
+      const an = (k / 24) * Math.PI * 2
+      const p = cc.clone().addScaledVector(side, Math.cos(an) * radius).addScaledVector(dir, f)
+      const gap = p.y + Math.sin(an) * radius - sampleHeight(hm, p.x, p.z)
+      if (gap < worst) { worst = gap; where = `${c.name} ring ${i + 1}` }
+    }
+  })
+  check(worst >= 0.4, `radius ${radius} m: every ring clears the terrain around it (closest ${r1(worst)} m, ${where})`)
+}
+{
+  let worst = Infinity, where = ''
+  for (const { c, legs } of legsByCourse) legs.forEach((l, i) => {
+    for (let t = 0; t <= 1; t += 0.02) {
+      const gap = legAboveGround(hm, l, t)
+      if (gap < worst) { worst = gap; where = `${c.name} leg ${i + 1}` }
+    }
+  })
+  check(worst >= 1, `every leg flies at least 1 m over the terrain (lowest ${r1(worst)} m, ${where})`)
 }
 let inCorridor = 0
 for (const { c, legs } of legsByCourse) {
@@ -172,7 +213,7 @@ for (const c of DRONE_COURSES.filter((c) => c.id !== 'hay')) {
     const a = new THREE.Vector3(l.ax, l.ay, l.az), e = new THREE.Vector3(l.bx, l.by, l.bz), n = Math.ceil(a.distanceTo(e) / 0.5)
     for (let k = 0; k <= n; k++) gap = Math.min(gap, rockGap(a.clone().lerp(e, k / n)))
   }
-  for (const g of droneCourse(c, RING_RADIUS.easy).gates) {
+  for (const g of droneCourse(c, RING_RADIUS.easy, hm).gates) {
     const cc = gateCentre(hm, g), dir = travelDir(g.heading), side = new THREE.Vector3(-dir.z, 0, dir.x)
     for (let k = 0; k < 24; k++) {
       const an = (k / 24) * Math.PI * 2
@@ -180,6 +221,37 @@ for (const c of DRONE_COURSES.filter((c) => c.id !== 'hay')) {
     }
   }
   check(gap >= 1, `${c.name}: the drawn bluff rocks stay 1 m clear of every leg and ring (closest ${r1(gap)} m)`)
+}
+
+// Limestone ledges on the bluff faces (BluffLedges.tsx, drawn only): legs and rings stay clear of them too.
+// Each ledge point is taken as a slab reaching 1.3 m out from its line and 1.6 m down from its top.
+const ledgeRuns = (JSON.parse(readFileSync('public/terrain/bluffs.json', 'utf8')).runs as { y: number; p: number[] }[])
+const ledgePts: number[][] = []
+for (const r of ledgeRuns) for (let i = 0; i < r.p.length; i += 4) ledgePts.push([r.p[i], r.y, r.p[i + 1]])
+const ledgeGap = (pt: THREE.Vector3) => {
+  let best = Infinity
+  for (const [x, y, z] of ledgePts) {
+    const dxz = Math.max(0, Math.hypot(pt.x - x, pt.z - z) - 1.3)
+    if (dxz > best) continue
+    const dy = pt.y > y + 0.2 ? pt.y - y - 0.2 : pt.y < y - 1.6 ? y - 1.6 - pt.y : 0
+    best = Math.min(best, Math.hypot(dxz, dy))
+  }
+  return best
+}
+for (const c of DRONE_COURSES.filter((c) => c.id !== 'hay')) {
+  let gap = Infinity
+  for (const l of courseLegs(hm, c)) {
+    const a = new THREE.Vector3(l.ax, l.ay, l.az), e = new THREE.Vector3(l.bx, l.by, l.bz), n = Math.ceil(a.distanceTo(e) / 0.5)
+    for (let k = 0; k <= n; k++) gap = Math.min(gap, ledgeGap(a.clone().lerp(e, k / n)))
+  }
+  for (const g of droneCourse(c, RING_RADIUS.easy, hm).gates) {
+    const cc = gateCentre(hm, g), dir = travelDir(g.heading), side = new THREE.Vector3(-dir.z, 0, dir.x)
+    for (let k = 0; k < 24; k++) {
+      const an = (k / 24) * Math.PI * 2
+      gap = Math.min(gap, ledgeGap(cc.clone().addScaledVector(side, Math.cos(an) * RING_RADIUS.easy).add(new THREE.Vector3(0, Math.sin(an) * RING_RADIUS.easy, 0))))
+    }
+  }
+  check(gap >= 0.5, `${c.name}: legs and rings stay 0.5 m clear of the bluff ledges (closest ${r1(gap)} m)`)
 }
 
 // The corridors only take a few trees out of the woods.
@@ -364,6 +436,20 @@ offGames()
   fly(1, ctl({ moveY: 1, turn: 0.02, boost: true }))
   const boostTurn = sim.yaw - y1
   check(Math.abs(boostTurn / normalTurn - DRONE.boostTurn) < 0.05, `boosting turns stiffly: ${r1((boostTurn / normalTurn) * 100)}% of the normal turn`)
+
+  // The boost battery: Shift drains it in a few seconds, then no more boost until it refills; an orb fills it.
+  sim.place(openSpot.x, openSpot.z, 0, 10)
+  fly(DRONE.battery.drain + 0.5, ctl({ moveY: 1, boost: true }))
+  const emptyBoost = sim.boosting
+  fly(2, ctl({ moveY: 1, boost: true }))
+  const emptySpeed = sim.speed
+  const refilling = sim.battery
+  check(!emptyBoost && emptySpeed <= DRONE.easy.speed + 0.5 && refilling > 0 && refilling < 0.5, `boost battery: empty after ${DRONE.battery.drain} s of boost, then Shift does nothing (${r1(emptySpeed)} m/s) while it slowly refills (${Math.round(refilling * 100)}%)`)
+  resetBoosts([new THREE.Vector3(sim.pos.x, sim.pos.y, sim.pos.z - 2)])
+  sim.battery = 0.1
+  fly(0.5, ctl({ moveY: 1 }), 'easy', () => { tickBoosts(sim, DT) })
+  check(sim.battery === 1 && sim.turboT > 0, 'an orb fills the boost battery as well as boosting')
+  clearBoosts()
 
   // The model leans with the stick, harder on boost, and banks into turns.
   sim.place(openSpot.x, openSpot.z, 0, 10)

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { useActivityHud, formatValue, dismissResult, quitActivity, briefingSpec, bestFor, bestsByLevel, setCardLevel, confirmBriefing, closeBriefing, cycleCardOption, groupMembers, openBriefing, QUIT_CONTROL, type GameControl } from '../games/activities'
+import { useActivityHud, formatValue, dismissResult, playAgain, quitActivity, briefingSpec, bestFor, bestsByLevel, boardFor, setCardLevel, confirmBriefing, closeBriefing, cycleCardOption, groupMembers, openBriefing, QUIT_CONTROL, type GameControl } from '../games/activities'
 import { BOUNCE_CONTROLS } from '../games/trampoline/controls'
 import { FISHING_CONTROLS, useFishingHud } from '../games/fishing/fishing'
 import { FishingPanel, FishingStage } from './FishingPanel'
@@ -7,10 +7,15 @@ import { DEEP_CONTROLS, MOLE_CONTROLS } from '../games/mole/controls'
 import { useRockHud } from '../games/rocks/rocks'
 import { ROCK_CONTROLS, HEAVE_CONTROLS } from '../games/rocks/controls'
 import { gameTimeout } from '../debug/clock'
+import { ordinal, type ScoreRow } from '../games/scoreboard'
+import { playerName } from '../games/players'
+import { confettiPieces, useCelebration } from '../games/celebrate'
 import { useWorld } from '../world/store'
 import { animalControls, ANIMALS_BUTTON, BACK_TO_YOU, GET_OFF } from '../animals/controls'
 import { becomeHuman, openPicker } from '../animals/state'
 import { isAnimalId } from '../animals/animals'
+import { PadGlyph } from './hud/MapScreen'
+import { player } from '../player/motor'
 import './hud/games.css'
 
 /**
@@ -42,6 +47,19 @@ export function ActivityPanel() {
             </div>
           )}
           {h.status && <div className="minigame-status">{h.status}</div>}
+          {h.meter && (
+            <div className={`minigame-meter${h.meter.hot ? ' is-hot' : ''}${h.meter.fill >= 1 ? ' is-full' : ''}`} aria-label={h.meter.label}>
+              <div className="minigame-meter-fill" style={{ transform: `scaleX(${Math.min(1, Math.max(0, h.meter.fill))})` }} />
+              <span className="minigame-meter-label">{h.meter.label}</span>
+            </div>
+          )}
+          {h.mission && (
+            <div className={`minigame-mission${h.mission.done >= h.mission.total ? ' is-done' : ''}`} key={h.mission.done >= h.mission.total ? 'done' : 'todo'}>
+              <span className="minigame-mission-mark">{h.mission.done >= h.mission.total ? '✓' : '★'}</span>
+              {h.mission.text} <strong>{Math.min(h.mission.done, h.mission.total)}/{h.mission.total}</strong>
+            </div>
+          )}
+          {h.chase && <div className={`minigame-chase${h.chaseWon ? ' is-won' : ''}`} key={h.chaseWon ? 'won' : 'chase'}>{h.chase}</div>}
           {!h.scoreless && (h.best !== null || h.levelName) && (
             <div className="minigame-best">
               {h.levelName ? `${h.levelName} best ` : 'Best '}{h.best !== null ? formatValue(spec, h.best) : '–'}
@@ -56,6 +74,7 @@ export function ActivityPanel() {
       <Callout text={h.callout} at={h.calloutAt} />
       <GameKeys controls={h.controls.length ? h.controls : moleMode === 'deep' ? DEEP_CONTROLS : moleMode ? MOLE_CONTROLS : bouncing ? BOUNCE_CONTROLS : rocks === 'flat' ? ROCK_CONTROLS : rocks === 'big' ? HEAVE_CONTROLS : isAnimalId(animal) ? animalControls(animal) : fishing ? FISHING_CONTROLS : []} />
       {h.result && <ResultCard />}
+      <Confetti />
       {h.briefing && <StartCard key={h.briefing} />}
     </>
   )
@@ -154,19 +173,34 @@ function StartCard() {
               <span>{spec.difficulty!.label}</span>
               <span className="minigame-board-keys"><kbd className="keycap">X</kbd><kbd className="keycap">{pad ? 'D-pad' : '↑↓'}</kbd>change</span>
             </h3>
-            {levels.map((l) => (
-              <button key={l.level} type="button" role="radio" aria-checked={l.current}
-                className={`minigame-board-row${l.current ? ' is-on' : ''}`} onClick={() => setCardLevel(l.level!)}>
-                <span className="minigame-board-level">{l.name}</span>
-                <span className="minigame-board-best">{l.best !== null ? formatValue(spec, l.best) : 'no best yet'}</span>
-              </button>
-            ))}
+            {levels.map((l) => {
+              const rows = boardFor(spec, l.level)
+              const top = rows[0]
+              return (
+                <div key={l.level} className={`minigame-board-level-wrap${l.current ? ' is-on' : ''}`}>
+                  <button type="button" role="radio" aria-checked={l.current}
+                    className={`minigame-board-row${l.current ? ' is-on' : ''}`} onClick={() => setCardLevel(l.level!)}>
+                    <span className="minigame-board-level">{l.name}</span>
+                    <span className="minigame-board-best">
+                      {top ? <>{formatValue(spec, top.value)}<span className="minigame-board-holder"> {top.name}</span></> : 'no record yet'}
+                    </span>
+                  </button>
+                  {l.current && rows.length > 1 && <BoardRows rows={rows.slice(1, 3)} start={2} spec={spec} />}
+                </div>
+              )
+            })}
+          </div>
+        ) : !spec.scoreless && !spec.difficulty ? (
+          <div className="minigame-card-block minigame-board">
+            <h3><span>Farm records</span></h3>
+            {boardFor(spec, null).length ? <BoardRows rows={boardFor(spec, null).slice(0, 3)} start={1} spec={spec} /> : <p>No records yet. Be the first!</p>}
           </div>
         ) : spec.difficulty && spec.scoreless ? (
           <button type="button" className="minigame-card-option" onClick={() => cycleCardOption()}>
             <kbd className="keycap">X</kbd>{spec.difficulty.label}: <strong>{spec.difficulty.levels.find((l) => l.id === spec.difficulty!.current())?.name}</strong>
           </button>
-        ) : spec.cardOption && (
+        ) : null}
+        {!levels && spec.cardOption && (
           <button type="button" className="minigame-card-option" onClick={() => cycleCardOption()}>
             <kbd className="keycap">X</kbd>{spec.cardOption.label}: <strong>{spec.cardOption.value()}</strong>
           </button>
@@ -212,17 +246,87 @@ function ResultCard() {
   const units = useActivityHud((s) => s.units)
   const decimals = useActivityHud((s) => s.decimals)
   const spec = { scoring, units, decimals }
+  const pad = useWorld((s) => !!s.gamepad)
   useEffect(() => {
-    return gameTimeout(dismissResult, 7000)
+    return gameTimeout(dismissResult, r.unlocked.length ? 11000 : r.rank ? 9000 : 7000)
   }, [r])
+  const medal = r.rank && r.rank <= 3 ? ` is-medal-${r.rank}` : ''
+  const lv = r.levelName ? `${r.levelName} ` : ''
+  const headline = !r.completed || !r.rank ? null
+    : r.record ? `New farm record${r.levelName ? ` on ${r.levelName}` : ''}!`
+    : r.personalBest ? `${ordinal(r.rank)} place${r.levelName ? ` on ${r.levelName}` : ''}!`
+    : null
   return (
-    <section className={`minigame-result ${r.newBest ? 'is-best' : ''}`} role="status" onClick={dismissResult}>
+    <section className={`minigame-result ${r.newBest || r.record ? 'is-best' : ''} ${r.badge ? 'has-medal' : ''}`} role="status" onClick={dismissResult}>
+      {r.badge && <div className={`minigame-result-medal is-${r.badge}`} aria-label={`${r.badge} medal`}><span>{r.badge === 'gold' ? '1' : r.badge === 'silver' ? '2' : '3'}</span></div>}
       <div className="minigame-name">{r.name}{r.levelName && <span className="minigame-level"> · {r.levelName}</span>}</div>
       <div className="minigame-result-value">{r.completed ? formatValue(spec, r.value) : 'Not finished'}</div>
       {r.note && <div className="minigame-result-note">{r.note}</div>}
-      {r.newBest ? <div className="minigame-result-best">New {r.levelName ? `${r.levelName} ` : ''}best!</div>
-        : r.best !== null && <div className="minigame-best">{r.levelName ? `${r.levelName} best` : 'Best'} {formatValue(spec, r.best)}</div>}
+      {headline ? <div className={`minigame-result-rank${medal}`}>{r.rank && r.rank <= 3 && <span className="minigame-medal" aria-hidden="true">{r.rank}</span>}{headline}</div>
+        : r.personalBest && r.completed ? <div className="minigame-result-best">New {lv}best for {r.player}!</div>
+        : r.best !== null && <div className="minigame-best">{lv ? `${lv}record` : 'Record'} {formatValue(spec, r.best)}</div>}
+      {r.completed && r.board.length > 0 && <BoardRows rows={r.board.slice(0, 3)} start={1} spec={spec} you={r.player} />}
+      {r.unlocked.map((u, i) => (
+        <div key={u.id} className="minigame-unlock" style={{ animationDelay: `${700 + i * 250}ms` }}>
+          <span className="minigame-unlock-tag">Unlocked!</span>{u.name}
+        </div>
+      ))}
+      {r.stats.length > 0 && (
+        <dl className="minigame-stats">
+          {r.stats.map((t, i) => (
+            <div key={t.label} className="minigame-stat" style={{ animationDelay: `${300 + i * 110}ms` }}>
+              <dt>{t.label}</dt>
+              <dd>{t.value}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+      <div className="minigame-result-actions">
+        <button className="minigame-again" onClick={(e) => { e.stopPropagation(); const p = player.motor?.pos; playAgain(p ? { x: p.x, z: p.z } : undefined) }}>
+          {r.retry && (pad ? <PadGlyph b="Y" /> : <kbd className="keycap">E</kbd>)} Go again
+        </button>
+        <button className="minigame-done" onClick={(e) => { e.stopPropagation(); dismissResult() }}>Done</button>
+      </div>
       <div className="minigame-result-hint">{r.blurb}</div>
     </section>
+  )
+}
+
+type Fmt = Parameters<typeof formatValue>[0]
+/** A few rows of a family board: place, name, score; your row lit. */
+export function BoardRows({ rows, start, spec, you = playerName() }: { rows: ScoreRow[]; start: number; spec: Fmt; you?: string }) {
+  return (
+    <ol className="minigame-places" start={start}>
+      {rows.map((row, i) => (
+        <li key={row.name} className={`minigame-place${row.name === you ? ' is-you' : ''}`} style={{ animationDelay: `${120 + i * 90}ms` }}>
+          <span className="minigame-place-n">{start + i}</span>
+          <span className="minigame-place-name">{row.name}</span>
+          <span className="minigame-place-value">{formatValue(spec, row.value)}</span>
+        </li>
+      ))}
+    </ol>
+  )
+}
+
+/** Paper confetti raining over the results card for a new best, a podium place or a farm record. */
+function Confetti() {
+  const c = useCelebration()
+  const [on, setOn] = useState(false)
+  useEffect(() => {
+    if (!c.kind || !c.n) return
+    setOn(true)
+    return gameTimeout(() => setOn(false), 3200)
+  }, [c.n, c.kind])
+  if (!on || !c.kind) return null
+  return (
+    <div className={`minigame-confetti is-${c.kind}`} aria-hidden="true" key={c.n}>
+      {confettiPieces(c.kind, c.n).map((p) => (
+        <i key={p.i} style={{
+          left: `${p.x}%`, width: p.w, height: p.w * 0.45, background: p.colour,
+          animationDuration: `${p.dur}s`, animationDelay: `${p.delay}s`,
+          ['--drift' as string]: `${p.drift}vw`, ['--spin' as string]: `${p.spin}deg`,
+        }} />
+      ))}
+    </div>
   )
 }

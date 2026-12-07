@@ -1,12 +1,14 @@
 import { useEffect, useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
-import { useTime } from '../world/time'
+import { GROUND_TINT, useTime } from '../world/time'
 import type { Heightmap } from '../terrain/heightmap'
 import { computeTerrainColors } from '../terrain/terrainColors'
 import { groundMarks, MARKS_RES } from '../world/groundMarks'
 import { roadField, ROAD_RES, EDGE_IN, EDGE_OUT, TRACK_MAX } from '../world/roads'
 import { registerGameState } from '../debug/testHooks'
+import { stretchBounds, useStretch } from '../world/bluffStretch'
+import { WEATHER_UNIFORMS } from '../world/sky'
 
 // Kept here so existing imports (Trees, Bluffs, Water) keep working.
 export { BLUFF_FULL, BLUFF_START, creekHalfWidth } from '../terrain/terrainColors'
@@ -175,6 +177,19 @@ function Chunk({ shared, c0, r0 }: { shared: Shared; c0: number; r0: number }) {
     }
   }, [shared])
 
+  // The climbing bluff rose or fell (world/bluffStretch.ts): chunks it touches build again.
+  useEffect(() => {
+    const b = stretchBounds()
+    if (center.x + half < b.minX || center.x - half > b.maxX || center.z + half < b.minZ || center.z - half > b.maxZ) return
+    return useStretch.subscribe(() => {
+      const old = [...cache.current.values()]
+      cache.current.clear()
+      level.current = -1
+      // Dispose after the mesh has moved to the new geometry (next frame).
+      requestAnimationFrame(() => requestAnimationFrame(() => old.forEach((g) => g.dispose())))
+    })
+  }, [center, half])
+
   useFrame(({ camera }) => {
     const m = mesh.current
     if (!m) return
@@ -252,6 +267,12 @@ function patchMaterial(
 ) {
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.marksMap = { value: marks.tex }
+    // Weather (world/sky.ts): shared objects, so every chunk follows the same values.
+    shader.uniforms.uWet = WEATHER_UNIFORMS.uWet
+    shader.uniforms.uSnowCover = WEATHER_UNIFORMS.uSnowCover
+    shader.uniforms.uPuddleSky = WEATHER_UNIFORMS.uPuddleSky
+    shader.uniforms.uRainTime = WEATHER_UNIFORMS.uRainTime
+    shader.uniforms.uRain = WEATHER_UNIFORMS.uRain
     shader.uniforms.marksOrigin = { value: marks.origin }
     shader.uniforms.marksSize = { value: marks.size }
     shader.uniforms.roadMap = { value: roads.tex }
@@ -300,11 +321,41 @@ function patchMaterial(
           vec3 grv = groundCol(gravelCol, vWPos.xz * gravelScale * 1.6, gravelMean);
           // Two lighter wheel paths, a little grass creeping in at the edges.
           diffuseColor.rgb = mix(diffuseColor.rgb, roadGravel * grv * (0.95 + 0.1 * tn(vWPos.xz * 0.6)), gravelR);
+        }
+        // Weather. Wet: soil darkens most (mud, ruts, lanes), grass a little, and puddles
+        // collect in ruts, mud and a few flat dips. Snow: settles on flat ground, thin on tracks.
+        float puddle = 0.0, snowA = 0.0, soilWet = 0.0;
+        if (uWet > 0.001) {
+          soilWet = max(max(mudA, rutR), max(laneR * 0.8, max(dirt * 0.7, gravelR * 0.5)));
+          float pn = tn(vWPos.xz * 0.31) * 0.6 + tn(vWPos.xz * 1.37) * 0.4;
+          // Puddles mostly where the soil is bare; only a rare one sits in the grass.
+          float level = 0.9 - 0.16 * uWet - soilWet * 0.34 - mudA * 0.1;
+          puddle = smoothstep(level, level + 0.03, pn) * smoothstep(0.94, 0.985, vWNormal.y) * (1.0 - rock) * (0.35 + 0.65 * max(soilWet, mudA)) * smoothstep(0.2, 0.6, uWet);
+          puddle *= 1.0 - smoothstep(60.0, 200.0, camDist);
+          diffuseColor.rgb *= mix(1.0, mix(0.78, 0.52, soilWet), uWet * (1.0 - 0.4 * rock));
+          diffuseColor.rgb *= 1.0 - 0.45 * puddle;
+        }
+        if (uSnowCover > 0.001) {
+          float sn = tn(vWPos.xz * 0.23) * 0.55 + tn(vWPos.xz * 1.9) * 0.3 + tn(vWPos.xz * 7.3) * 0.15;
+          float flatG = smoothstep(0.55, 0.86, vWNormal.y) * (1.0 - rock * 0.7);
+          float tracks = max(max(rutR, laneR * 0.7), max(gravelR * 0.6, max(mudA, dirt * 0.5)));
+          snowA = smoothstep(0.0, 0.2, uSnowCover * 1.35 * flatG - (1.0 - sn) * 0.55 - tracks * 0.35 * uSnowCover) ;
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.89, 0.94) * (0.94 + 0.06 * sn), snowA);
+          puddle *= 1.0 - snowA;
+        }`,
+      )
+      .replace(
+        '#include <emissivemap_fragment>',
+        `#include <emissivemap_fragment>
+        // Puddles mirror the sky, mostly at a glancing angle.
+        if (puddle > 0.01) {
+          float fres = 0.08 + 0.92 * pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 4.0);
+          totalEmissiveRadiance += uPuddleSky * puddle * fres * 0.6;
         }`,
       )
       .replace(
         '#include <roughnessmap_fragment>',
-        '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.42, mudA * 0.85);',
+        '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.42, mudA * 0.85);\nroughnessFactor = mix(roughnessFactor, mix(0.75, 0.45, soilWet), uWet * 0.7);\nroughnessFactor = mix(roughnessFactor, 0.05, puddle);\nroughnessFactor = mix(roughnessFactor, 0.7, snowA);',
       )
       .replace(
         '#include <common>',
@@ -314,6 +365,11 @@ function patchMaterial(
         varying vec3 vWNormal;
         uniform sampler2D aerialMap;
         uniform vec2 tileSize;
+        uniform float uWet;
+        uniform float uSnowCover;
+        uniform vec3 uPuddleSky;
+        uniform float uRainTime;
+        uniform float uRain;
         uniform sampler2D marksMap;
         uniform vec2 marksOrigin;
         uniform vec2 marksSize;
@@ -440,6 +496,7 @@ function patchMaterial(
             if (worn > 0.01) d = mix(d, flatNrm(forestNrm, p * forestScale * 1.3) * 0.7, worn);
             if (gravelR > 0.01) d = mix(d, flatNrm(gravelNrm, p * gravelScale * 1.6) * 1.2, gravelR);
             d *= 1.0 - mudA * 0.75;
+            d *= 1.0 - max(puddle, snowA * 0.75);
             if (rock > 0.01) {
               vec3 nx = texture2D(rockNrm, vWPos.zy * rockScale).xyz * 2.0 - 1.0;
               vec3 nz = texture2D(rockNrm, vWPos.xy * rockScale).xyz * 2.0 - 1.0;
@@ -451,7 +508,23 @@ function patchMaterial(
             }
             normal = normalize(normal + (viewMatrix * vec4(d, 0.0)).xyz * 0.9 * fade);
           }
-        }`,
+          // Rain rings on puddles: a few expanding ripples per square metre.
+          if (puddle > 0.05 && uRain > 0.02) {
+            vec2 cellP = vWPos.xz * 2.2;
+            vec2 rip = vec2(0.0);
+            for (int k = 0; k < 2; k++) {
+              vec2 cp = cellP + float(k) * vec2(0.37, 0.61);
+              vec2 ci = floor(cp);
+              vec2 off = vec2(th(ci + 1.7), th(ci + 5.3)) * 0.6 + 0.2;
+              float ph = fract(uRainTime * 0.9 + th(ci + 9.1));
+              vec2 dv = fract(cp) - off;
+              float r = length(dv);
+              float ring = sin((r - ph * 0.5) * 40.0) * (1.0 - ph) * (1.0 - smoothstep(0.0, 0.06, abs(r - ph * 0.5))) * step(th(ci + 3.3), uRain);
+              rip += dv / max(r, 0.001) * ring;
+            }
+            normal = normalize(normal + (viewMatrix * vec4(rip.x, 0.0, rip.y, 0.0)).xyz * 0.35 * puddle * fade);
+          }
+        }`
       )
   }
   mat.needsUpdate = true
@@ -490,7 +563,7 @@ export function Terrain({ hm }: { hm: Heightmap }) {
   // Seasons: dormant fescue in winter, a touch of straw in the fall (a plain material tint).
   const season = useTime((s) => s.season)
   useEffect(() => {
-    const [r, g, b] = { summer: [1, 1, 1], fall: [1.07, 0.98, 0.8], winter: [1.18, 0.92, 0.6] }[season]
+    const [r, g, b] = GROUND_TINT[season]
     shared.material.color.setRGB(r, g, b)
   }, [season, shared])
 

@@ -14,7 +14,7 @@ export interface Toast {
   id: number
   title: string
   detail?: string
-  tone: 'found' | 'goal' | 'info'
+  tone: 'found' | 'goal' | 'info' | 'spotted'
 }
 
 interface HudState {
@@ -108,10 +108,41 @@ export const hud = () => useHud.getState()
 // The "H controls · Tab map" hint leaves on its own after a while.
 if (!TEST && typeof window !== 'undefined') setTimeout(() => useHud.setState({ helpSeen: true }), 25_000)
 
+/** Pause menu (Esc, pad Start): the world stops and the menu takes the controls. */
+export type PausePage = 'main' | 'player' | 'controls' | 'settings'
+export const usePause = create<{ open: boolean; page: PausePage }>(() => ({ open: false, page: 'main' }))
+
+export function openPause(page: PausePage = 'main') {
+  if (useHud.getState().mapOpen) toggleMap(false)
+  if (document.pointerLockElement) document.exitPointerLock()
+  usePause.setState({ open: true, page })
+  // Tests keep the loop under their own control (advanceTime), so only pause it for real play.
+  useWorld.setState({ uiBlocking: true, paused: !TEST })
+}
+
+export function closePause() {
+  usePause.setState({ open: false, page: 'main' })
+  useWorld.setState({ uiBlocking: false, paused: false })
+}
+
 /** Opens or closes the full map (Tab, pad Select, the minimap button). */
 export function toggleMap(open = !useHud.getState().mapOpen) {
   if (open && document.pointerLockElement) document.exitPointerLock()
   useHud.getState().setMapOpen(open)
   if (open) useHud.setState({ helpSeen: true })
   useWorld.setState({ uiBlocking: open })
+}
+
+/**
+ * Start screen: shown once when the game opens, over the live world. ?play skips it
+ * (straight into the game, for testing and quick reloads); ?test skips it too (unless &title).
+ */
+const QUERY = typeof location !== 'undefined' ? new URLSearchParams(location.search) : new URLSearchParams()
+// ?test&title shows it anyway, for its own test.
+const SKIP_TITLE = QUERY.has('play') || (TEST && !QUERY.has('title'))
+export const useTitle = create<{ open: boolean }>(() => ({ open: !SKIP_TITLE }))
+
+export function closeTitle() {
+  useTitle.setState({ open: false })
+  useWorld.setState({ uiBlocking: false })
 }

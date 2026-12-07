@@ -1,8 +1,12 @@
 import { useEffect, useMemo, useRef } from 'react'
+import { audioCtx, bus } from './mixer'
 import { useFrame } from '@react-three/fiber'
 import type { Heightmap } from '../terrain/heightmap'
+import * as THREE from 'three'
 import { getWater } from '../world/water'
+import { creekFeatures } from '../world/creekFeatures'
 import { lightingAt, useTime } from '../world/time'
+import { W, onThunder } from '../world/sky'
 import { TEST_MODE } from '../debug/testHooks'
 import { coverGrid } from '../scene/WoodsFloor'
 
@@ -11,12 +15,11 @@ import { coverGrid } from '../scene/WoodsFloor'
  *   creek   filtered noise that swells as you get near running water
  *   birds   short synthesized songs by day, more of them in the woods
  *   insects a cricket chorus on summer and fall nights
- *   wind    a low, slowly gusting rush
+ *   wind    a low, slowly gusting rush (louder in a storm)
+ *   rain    a soft hiss and patter that follows the weather (world/sky.ts); thunder after lightning
  * Built while the farm loads; plays from the first click or key press (browsers require a gesture).
- * M mutes and unmutes (remembered between visits).
+ * It plays on the mixer's ambience bus (mixer.ts), which applies the Outdoors slider and M mute.
  */
-
-const MUTE_KEY = 'farm-adventure:muted'
 
 function noiseBuffer(ctx: AudioContext, seconds: number, pink: boolean) {
   const buf = ctx.createBuffer(1, ctx.sampleRate * seconds, ctx.sampleRate)
@@ -34,20 +37,64 @@ function noiseBuffer(ctx: AudioContext, seconds: number, pink: boolean) {
 }
 
 class Soundscape {
-  ctx = new AudioContext()
+  ctx = audioCtx()!
   master = this.ctx.createGain()
   creek = this.ctx.createGain()
   wind = this.ctx.createGain()
   insects = this.ctx.createGain()
   birds = this.ctx.createGain()
+  /** White water at a riffle or ford: a brighter splashing rush, panned towards it. */
+  riffle = this.ctx.createGain()
+  rifflePan = this.ctx.createStereoPanner()
+  rain = this.ctx.createGain()
+  private noise: AudioBuffer
   private nextBird = 0
   birdRate = 0
 
   constructor() {
     const { ctx } = this
-    this.master.connect(ctx.destination)
-    for (const g of [this.creek, this.wind, this.insects, this.birds]) { g.gain.value = 0; g.connect(this.master) }
+    this.master.connect(bus('ambience'))
+    for (const g of [this.creek, this.wind, this.insects, this.birds, this.rain]) { g.gain.value = 0; g.connect(this.master) }
+    this.noise = noiseBuffer(ctx, 4, true)
+    // Rain: a bright hiss over a soft pink-noise wash, with a slow swell.
+    const drops = ctx.createBufferSource()
+    drops.buffer = noiseBuffer(ctx, 5, false)
+    drops.loop = true
+    const dHi = ctx.createBiquadFilter()
+    dHi.type = 'bandpass'; dHi.frequency.value = 5200; dHi.Q.value = 0.6
+    const dHiGain = ctx.createGain(); dHiGain.gain.value = 0.35
+    const wash = ctx.createBufferSource()
+    wash.buffer = this.noise
+    wash.loop = true
+    const wLp = ctx.createBiquadFilter()
+    wLp.type = 'lowpass'; wLp.frequency.value = 1400
+    const swell = ctx.createOscillator(); swell.frequency.value = 0.11
+    const swellDepth = ctx.createGain(); swellDepth.gain.value = 350
+    swell.connect(swellDepth).connect(wLp.frequency)
+    drops.connect(dHi).connect(dHiGain).connect(this.rain)
+    wash.connect(wLp).connect(this.rain)
+    drops.start(); wash.start(); swell.start()
     this.birds.gain.value = 0.5
+    this.riffle.gain.value = 0
+    this.riffle.connect(this.rifflePan).connect(this.master)
+    // Riffle: hissing high band plus a mid band that chops quickly, like water tumbling over stones.
+    const rush = ctx.createBufferSource()
+    rush.buffer = noiseBuffer(ctx, 5, false)
+    rush.loop = true
+    const rHi = ctx.createBiquadFilter()
+    rHi.type = 'highpass'; rHi.frequency.value = 2200
+    const rHiGain = ctx.createGain(); rHiGain.gain.value = 0.15
+    const rMid = ctx.createBiquadFilter()
+    rMid.type = 'bandpass'; rMid.frequency.value = 900; rMid.Q.value = 1.4
+    const chop = ctx.createOscillator(); chop.frequency.value = 3.3
+    const chopDepth = ctx.createGain(); chopDepth.gain.value = 380
+    chop.connect(chopDepth).connect(rMid.frequency)
+    const chop2 = ctx.createOscillator(); chop2.frequency.value = 5.1
+    const chop2Depth = ctx.createGain(); chop2Depth.gain.value = 220
+    chop2.connect(chop2Depth).connect(rMid.frequency)
+    rush.connect(rHi).connect(rHiGain).connect(this.riffle)
+    rush.connect(rMid).connect(this.riffle)
+    rush.start(); chop.start(); chop2.start()
     // Creek: two bands of noise, the higher one wobbling like water over gravel.
     const water = ctx.createBufferSource()
     water.buffer = noiseBuffer(ctx, 4, false)
@@ -132,6 +179,27 @@ class Soundscape {
     }
   }
 
+  /** A thunder roll: a crack (if close) then a long low rumble. */
+  thunder(delay: number, loud: number) {
+    const { ctx } = this
+    const t = ctx.currentTime + delay
+    const src = ctx.createBufferSource()
+    src.buffer = this.noise
+    src.loop = true
+    const lp = ctx.createBiquadFilter()
+    lp.type = 'lowpass'
+    lp.frequency.setValueAtTime(loud > 0.7 ? 1800 : 500, t)
+    lp.frequency.exponentialRampToValueAtTime(90, t + 1.5)
+    const g = ctx.createGain()
+    g.gain.setValueAtTime(0, t)
+    g.gain.linearRampToValueAtTime(0.9 * loud, t + 0.08 + (1 - loud) * 0.4)
+    g.gain.setTargetAtTime(0.5 * loud, t + 0.5, 0.4)
+    g.gain.setTargetAtTime(0, t + 1.6, 1.1)
+    src.connect(lp).connect(g).connect(this.master)
+    src.start(t, Math.random() * 3)
+    src.stop(t + 7)
+  }
+
   set(g: GainNode, v: number) {
     g.gain.setTargetAtTime(v, this.ctx.currentTime, 0.6)
   }
@@ -139,7 +207,6 @@ class Soundscape {
 
 export function Ambience({ hm }: { hm: Heightmap }) {
   const sound = useRef<Soundscape | null>(null)
-  const muted = useRef(typeof localStorage !== 'undefined' && localStorage.getItem(MUTE_KEY) === '1')
   const cover = useMemo(() => coverGrid(hm), [hm])
 
   useEffect(() => {
@@ -148,8 +215,8 @@ export function Ambience({ hm }: { hm: Heightmap }) {
     // suspended (browsers need a gesture), so the first click or key press only resumes it.
     const build = () => {
       if (sound.current) return
+      if (!audioCtx()) return
       try { sound.current = new Soundscape() } catch { return }
-      sound.current.master.gain.value = muted.current ? 0 : 1
     }
     const idle = typeof requestIdleCallback === 'function'
       ? requestIdleCallback(build, { timeout: 3000 })
@@ -158,28 +225,24 @@ export function Ambience({ hm }: { hm: Heightmap }) {
       build()
       if (sound.current?.ctx.state === 'suspended') void sound.current.ctx.resume()
     }
-    const key = (e: KeyboardEvent) => {
-      if (e.code === 'KeyM' && !e.repeat) {
-        muted.current = !muted.current
-        localStorage.setItem(MUTE_KEY, muted.current ? '1' : '0')
-        if (sound.current) sound.current.set(sound.current.master, muted.current ? 0 : 1)
-      }
-    }
+    const offThunder = onThunder((delay, loud) => sound.current?.thunder(delay, loud))
     window.addEventListener('pointerdown', start)
     window.addEventListener('keydown', start)
-    window.addEventListener('keydown', key)
     return () => {
+      offThunder()
       if (typeof cancelIdleCallback === 'function') cancelIdleCallback(idle)
       else window.clearTimeout(idle)
       window.removeEventListener('pointerdown', start)
       window.removeEventListener('keydown', start)
-      window.removeEventListener('keydown', key)
-      void sound.current?.ctx.close()
+      // The context is shared (mixer.ts): just unplug the soundscape.
+      sound.current?.master.disconnect()
       sound.current = null
     }
   }, [])
 
   const acc = useRef(0)
+  const riffles = useMemo(() => creekFeatures(hm).riffles, [hm])
+  const fwd = useMemo(() => new THREE.Vector3(), [])
   useFrame(({ camera }, dt) => {
     const s = sound.current
     if (!s) return
@@ -196,14 +259,29 @@ export function Ambience({ hm }: { hm: Heightmap }) {
         if (d < best) best = d
       }
     }
+    // Nearest white water, and which side of you it is on.
+    let rBest = Infinity, rx = 0, rz = 0
+    for (const r of riffles) {
+      const d = Math.hypot(r.x - x, r.z - z) - r.width / 2
+      if (d < rBest) { rBest = d; rx = r.x; rz = r.z }
+    }
     const { hour, season } = useTime.getState()
     const L = lightingAt(hour)
     const day = 1 - L.night
     const woods = cover(x, z) >= 2 ? 1 : 0.4
-    s.set(s.creek, 0.35 * Math.max(0, 1 - Math.max(0, best) / 70) ** 2)
-    s.set(s.wind, 0.05 + 0.04 * (season === 'winter' ? 1 : 0))
-    s.set(s.insects, season === 'winter' ? 0 : L.night * (season === 'summer' ? 1 : 0.5))
-    s.birdRate = day * woods * (season === 'winter' ? 0.35 : 1)
+    s.set(s.creek, 0.22 * Math.max(0, 1 - Math.max(0, best) / 70) ** 2)
+    s.set(s.riffle, 0.12 * Math.max(0, 1 - Math.max(0, rBest) / 30) ** 2)
+    if (rBest < 60) {
+      // Camera right vector in xz, from its forward direction.
+      camera.getWorldDirection(fwd)
+      const ax = rx - x, az = rz - z, len = Math.hypot(ax, az) || 1
+      const pan = ((-fwd.z) * ax + fwd.x * az) / (len * (Math.hypot(fwd.x, fwd.z) || 1))
+      s.rifflePan.pan.setTargetAtTime(Math.max(-0.8, Math.min(0.8, pan * 0.8)), s.ctx.currentTime, 0.3)
+    }
+    s.set(s.wind, 0.05 + 0.04 * (season === 'winter' ? 1 : 0) + 0.12 * W.wind)
+    s.set(s.insects, season === 'winter' ? 0 : L.night * (season === 'summer' ? 1 : season === 'spring' ? 0.8 : 0.5) * (1 - W.rain))
+    s.set(s.rain, 0.3 * W.rain * (woods > 0.5 ? 1.15 : 1))
+    s.birdRate = day * woods * (season === 'winter' ? 0.35 : 1) * (1 - W.rain * 0.9)
   })
 
   return null

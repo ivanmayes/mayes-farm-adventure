@@ -12,7 +12,7 @@ import type { Heightmap } from '../terrain/heightmap'
 import { sampleHeight } from '../terrain/heightmap'
 import { CREEK_WATER_FLOW, layout, type Pond } from './layout'
 import { creekHalfWidth } from '../scene/Terrain'
-import { distToPolyline } from './geometry'
+import { distToPolyline, smoothstep } from './geometry'
 
 export interface PondWater extends Pond {
   level: number
@@ -131,7 +131,16 @@ export function prepareWater(hm: Heightmap) {
   }
 }
 
-/** Smooth bowl under each pond, from the shoreline down to `depth` in the middle, with walkable banks. */
+/** Above the water, the bank all round a pond stands at least this high (m). */
+const POND_FREEBOARD = 0.12
+/** The bank (or dam, where the ground falls away) blends back into the land by this many radii out. */
+const POND_BANK_OUT = 1.7
+
+/**
+ * Smooth bowl under each pond, from the shoreline down to `depth` in the middle, with walkable banks.
+ * Where the land falls away below the water (the survey predates some ponds, and several sit on a
+ * slope), a dam is built up on that side first, so the water never stands above the ground round it.
+ */
 function carvePonds(hm: Heightmap, ponds: PondWater[]) {
   const { width, depth: rows, sizeX, sizeZ } = hm.meta
   const dx = sizeX / (width - 1)
@@ -139,7 +148,7 @@ function carvePonds(hm: Heightmap, ponds: PondWater[]) {
   for (const p of ponds) {
     const rot = p.rotation ?? 0
     const cos = Math.cos(rot), sin = Math.sin(rot)
-    const reach = Math.max(p.radius[0], p.radius[1]) * 1.2
+    const reach = Math.max(p.radius[0], p.radius[1]) * POND_BANK_OUT
     const c0 = Math.max(0, Math.floor((p.center[0] - reach + sizeX / 2) / dx))
     const c1 = Math.min(width - 1, Math.ceil((p.center[0] + reach + sizeX / 2) / dx))
     const r0 = Math.max(0, Math.floor((p.center[1] - reach + sizeZ / 2) / dz))
@@ -152,12 +161,26 @@ function carvePonds(hm: Heightmap, ponds: PondWater[]) {
         const lx = x * cos - z * sin
         const lz = x * sin + z * cos
         const e = Math.hypot(lx / p.radius[0], lz / p.radius[1])
-        if (e >= 1.05) continue
+        const i = r * width + c
+        // Bank / dam: full height just outside the shoreline, easing back to the land further out.
+        if (e >= 1 && e < POND_BANK_OUT) {
+          const bank = p.level + POND_FREEBOARD
+          if (hm.heights[i] < bank) {
+            const k = 1 - smoothstep(1.12, POND_BANK_OUT, e)
+            hm.heights[i] += (bank - hm.heights[i]) * k
+          }
+        }
+        if (e >= 1) continue
         // (1 - e²)²: flat in the middle, gentle at the shore.
         const t = Math.max(0, 1 - e * e)
         const bottom = p.level - 0.2 - p.depth * t * t
-        const i = r * width + c
-        hm.heights[i] = Math.min(hm.heights[i], bottom)
+        // Shore: over the last few metres inside the outline the bed climbs out of the water to the
+        // bank, so the water's edge meets sloping ground everywhere (never a gap under its rim, even
+        // where the terrain grid straddles the outline).
+        const rDir = Math.hypot(lx, lz) / Math.max(e, 1e-6) // the outline's radius in this direction
+        const shore = 1 - Math.min(0.25, 2.5 / rDir)
+        if (e > shore) hm.heights[i] = bottom + (p.level + POND_FREEBOARD - bottom) * smoothstep(shore, 1, e)
+        else hm.heights[i] = Math.min(hm.heights[i], bottom)
       }
     }
   }

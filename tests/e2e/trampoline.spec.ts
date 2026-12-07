@@ -33,7 +33,8 @@ async function getOn(page: Page) {
 }
 
 test('Little bouncer: jump on, bounce higher by jumping, flip, and stop with C', async ({ page }) => {
-  test.setTimeout(300_000) // software rendering: ~15 s of game time
+  // Software rendering: ~15 s of game time takes 1-2 min alone; a full-suite run on a busy machine can take 3x.
+  test.setTimeout(600_000)
   // Little bouncer: flips finish themselves, so mashing jump always lands them.
   await page.addInitScript(() => localStorage.setItem('farm-adventure:trampoline:assist', 'little'))
   await getOn(page)
@@ -73,7 +74,9 @@ test('Little bouncer: jump on, bounce higher by jumping, flip, and stop with C',
 })
 
 test('Normal: hold to tuck lands a clean flip, a late flip flops, Q seat drops, the sign changes level', async ({ page }) => {
-  test.setTimeout(600_000) // software rendering, and lots of small steps
+  // Software rendering and lots of small steps: ~4-5 min alone, so under full-suite load it
+  // ran out of its old 10 min budget (2026-12-07). Game time is stepped, so only wall time varies.
+  test.setTimeout(1_200_000)
   await getOn(page)
   expect((await tramp(page)).level).toBe('normal')
 

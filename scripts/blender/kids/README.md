@@ -56,3 +56,30 @@ npx gltf-transform optimize /tmp/amirah-b.glb public/models/characters/amirah.gl
 ```
 
 The body is the 1.3 m one, so her registry entry has `scale: 0.77` (about 1 m tall). Env knobs: `HAIR`, `DRESS` (sRGB), `HEAD` (head scale, 1.14).
+
+## Phase 2: eyelids, skirt sway, cartoon shading
+
+- `lids.mjs in.glb out.glb` adds a skin-coloured cap over each eye on the bones `blink_l` / `blink_r`. The game
+  (`characters/blink.ts`) keeps them scaled to nothing and shows them for a blink. Knobs: `GROW`, `DROP`, `FWD`, `TURN`.
+  Look at it with `?characters&only=cora&blink=1`.
+- `amirah.mjs` adds the bone `skirt_sway`; `createSkirtSway()` in `characters/hairSpring.ts` swings it.
+- `toon: true` in the registry runs `toonify()` (`characters/stylize.ts`): matte, lifted shadows, rim light.
+- `kid.py`: the skin multiplier now only touches skin-hued pixels (socks stay white), and brows take the hair colour.
+- Order for a family member: kid.py colours -> hairbones.mjs or amirah.mjs -> swap-textures.mjs -> lids.mjs -> gltf-transform optimize.
+
+## Capes, scarves and the dressing room (runtime only, no Blender)
+
+Nothing here is baked into the GLBs. `src/player/characters/`:
+
+- `cosmetics.ts`: the ids (`COSMETIC_IDS`, shared with `src/games/unlocks.ts`, which decides who has earned what), colours, each kid's starting item, and who wears what (`localStorage farm.cosmetics.v1`). `#wear=all` in the address unlocks everything for trying on.
+- `wearable.ts`: the cloth (verlet strips pinned at the shoulders or the nape, kept behind the back plane), the collar or neck loop, and the ribbon trail above ~4 m/s.
+- `wind.ts`: the wind at a spot, on the trees' clock. Hair, skirt and cloth all read it.
+- `fx.ts`: `createCharacterFx(model)` bundles hair, blink, skirt and wearable; Player and the viewers call `fx.update(dt)`.
+- `src/ui/Wardrobe.tsx`: the dressing room (O).
+
+Viewer: `?characters&only=roland&wear=cape-blue&run=7&clip=Sprint_Loop` (`run` = m/s, camera rides along).
+
+
+### Outfit colour sets
+
+`KID_MASK=<png>` on `kid.py` also writes which texels are shirt (R), pants (G) and shoes (B), holding the cloth's shading (0.75 = plain colour). Saved as `public/models/characters/<id>-outfit.png` (cora, roland, amirah; rebuild it whenever that kid's `KID_CFG` changes which regions are clothes). `src/player/characters/outfit.ts` has the colour sets and `setOutfit(model, id, outfit)`; the recolouring itself is in `toonify()` (stylize.ts). Viewer: `&outfit=outfit-night`.

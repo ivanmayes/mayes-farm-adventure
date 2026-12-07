@@ -12,10 +12,12 @@ import { buildStaticColliders } from '../physics/colliders'
 import { PlayerMotor, player } from './motor'
 import { DebugColliders } from './DebugColliders'
 import { createFlyPose } from './flyPose'
+import { createCharacterJuice } from './characterJuice'
 import { createBouncePose } from './bouncePose'
 import { createSwingPose } from './swingPose'
+import { createClimbPose } from './climbPose'
 import { safeSpot } from '../ui/hud/nav'
-import { registerGameState } from '../debug/testHooks'
+import { registerGameState, TEST_MODE } from '../debug/testHooks'
 import { garage, isStranded, strandedNear, vehicleWithinReach } from '../vehicles/garage'
 import type { VehicleSim } from '../vehicles/sim'
 import { TRAMPOLINES, matTop, trampolineFx } from '../world/trampolines'
@@ -23,18 +25,24 @@ import { boing, sfx } from '../audio/sfx'
 import { nearestInteractable } from '../games/interact'
 import { leaveMole, mole } from '../games/mole/mole'
 import { emitGameEvent } from '../games/events'
+import { scopeState } from '../games/ScopeView'
 import { aimState, heldTool, updateAim } from '../games/aim'
 import { playerRequests } from '../games/playerApi'
 import { activeRun } from '../games/activities'
+import { airTrail } from '../games/trampoline/juice'
 import { ASSIST, canStartFlip, gradeLanding, landTrick, landingBounce, newAir, startFlip, startSeatDrop, stepTrick } from '../games/trampoline/tricks'
 import { assistLevel } from '../games/trampoline/assist'
 import { skyStars } from '../games/trampoline/skyStars'
 import { ANIMALS, type AnimalId } from '../animals/animals'
 import { animalState, becomeAnimal, becomeHuman, closePicker, movePicker, openPicker, pickEntry, rideAnimalFor, rideKind, rideableNear } from '../animals/state'
 import { AnimalAvatar, animalView } from '../animals/AnimalAvatar'
+import { animalMotion } from '../animals/juice'
+import { rearPitch, tickSenses } from '../animals/senses'
+import { juiceSettings } from '../games/fx'
 import { eagleFlight } from '../animals/eagle'
 import { pilot } from '../games/drone/pilot'
-import { NO_SWING_INPUT, dropRider, releaseGlow, riderSnapshot, swingRider, tickSwing } from '../games/swing/rider'
+import { NO_CLIMB_INPUT, climber, climberSnapshot, dropClimber, tickClimber } from '../games/climbing/climber'
+import { NO_SWING_INPUT, dropRider, releaseGlow, riderSnapshot, swingRider, swingTimeScale, tickSwing } from '../games/swing/rider'
 import { amplitude } from '../games/swing/pendulum'
 import { SWING, bearingDir, restPoint, seatAt } from '../world/swings'
 import { onGameEvent } from '../games/events'
@@ -42,9 +50,12 @@ import { playClip } from '../games/playerApi'
 import { useActivityHud } from '../games/activities'
 
 import { CHARACTERS, MANNEQUIN_URL, characterById } from './characters'
-import { stylize } from './characters/stylize'
+import { stylize, toonify } from './characters/stylize'
 import { clipsFor } from './characters/retarget'
-import { createHairSpring } from './characters/hairSpring'
+import { createCharacterFx } from './characters/fx'
+import { outfitOf, useCosmetics, wornBy } from './characters/cosmetics'
+import { setOutfit } from './characters/outfit'
+import { useStretch } from '../world/bluffStretch'
 
 // Every character is small, so load them all up front: switching is then instant.
 for (const c of CHARACTERS) useGLTF.preload(c.url)
@@ -81,6 +92,29 @@ const NOMINAL: Partial<Record<string, number>> = {
 // x, z, camera yaw: on the grass ~7 m off the farmhouse's north-west corner, looking
 // west-southwest along the parked vehicles with the house wall at the left. Yaw 0 looks north (-z).
 const SPAWN: [number, number, number] = [-137, -534, (2 * Math.PI) / 3]
+const STRADDLE = { q: new THREE.Quaternion(), p: new THREE.Quaternion(), r: new THREE.Quaternion(), a: new THREE.Vector3(), b: new THREE.Vector3(), want: new THREE.Vector3() }
+/**
+ * Point each bone of a pair (left, right) along a direction given in the rider's own
+ * frame (x left, y up, z forward; x is mirrored for the right side), by turning it so
+ * its first child lands on that line. Works whatever way the bones' own axes point.
+ */
+function aimBones(g: THREE.Object3D, bones: readonly [THREE.Object3D | null, THREE.Object3D | null], dir: readonly [number, number, number]) {
+  const S = STRADDLE
+  g.getWorldQuaternion(S.q)
+  bones.forEach((bone, i) => {
+    const child = bone?.children[0]
+    if (!bone?.parent || !child) return
+    bone.updateWorldMatrix(true, true)
+    const from = child.getWorldPosition(S.b).sub(bone.getWorldPosition(S.a)).normalize()
+    const want = S.want.set(i === 0 ? dir[0] : -dir[0], dir[1], dir[2]).normalize().applyQuaternion(S.q)
+    S.r.setFromUnitVectors(from, want)
+    bone.parent.getWorldQuaternion(S.p)
+    // local = parent^-1 * world rotation * parent
+    const local = S.p.clone().invert().multiply(S.r).multiply(S.p)
+    bone.quaternion.premultiply(local)
+  })
+}
+
 /** Height of the hips: flips turn the body about this point. */
 const FLIP_PIVOT = 0.95
 
@@ -121,8 +155,9 @@ export function Player({ hm }: { hm: Heightmap }) {
       }
     })
     if (character.painted) stylize(m)
+    if (character.toon) toonify(m)
     return m
-  }, [gltf.scene, character.painted])
+  }, [gltf.scene, character.painted, character.toon])
 
   // Tint the grey mannequin so it reads against the pasture: denim body, tan joints.
   // Family characters bring their own colours.
@@ -145,9 +180,18 @@ export function Player({ hm }: { hm: Heightmap }) {
   const animations = useMemo(() => clipsFor(character.ownSkeleton, mannequin, model), [character.ownSkeleton, mannequin, model])
   const mixer = useMemo(() => new THREE.AnimationMixer(model), [model])
   const flyPose = useMemo(() => createFlyPose(model), [model])
+  const charJuice = useMemo(() => createCharacterJuice(model), [model])
   const bouncePose = useMemo(() => createBouncePose(model), [model])
   const swingPose = useMemo(() => createSwingPose(model), [model])
-  const hair = useMemo(() => createHairSpring(model), [model])
+  const fx = useMemo(() => createCharacterFx(model), [model])
+  const worn = useCosmetics((s) => wornBy(character.id, s.worn))
+  useEffect(() => {
+    fx.wear(worn)
+    return () => fx.dispose()
+  }, [fx, worn])
+  const outfit = useCosmetics((s) => outfitOf(character.id, s.worn))
+  useEffect(() => setOutfit(model, character.id, outfit), [model, character.id, outfit])
+  const climbPose = useMemo(() => createClimbPose(model), [model])
   const actions = useMemo(() => {
     const map = new Map<string, THREE.AnimationAction>()
     for (const clip of animations) map.set(clip.name, mixer.clipAction(clip))
@@ -169,6 +213,8 @@ export function Player({ hm }: { hm: Heightmap }) {
     const [x, z] = SPAWN
     return { motor: new PlayerMotor(rapier, physics, hm, new THREE.Vector3(x, sampleHeight(hm, x, z) + 0.3, z)), staticWorld: sw }
   }, [rapier, physics, hm])
+  // The climbing bluff rose or fell (world/bluffStretch.ts): the physics ground follows.
+  useEffect(() => useStretch.subscribe((s, p) => { if (s.version !== p.version) staticWorld.refreshTerrain() }), [staticWorld])
   useEffect(() => {
     player.motor = motor
     const r2 = (n: number) => Math.round(n * 100) / 100
@@ -188,13 +234,24 @@ export function Player({ hm }: { hm: Heightmap }) {
       status: world().status,
       animation: st.current.current,
       character: world().character,
+      wearing: wornBy(world().character, useCosmetics.getState().worn)?.id ?? null,
+      outfit: outfitOf(world().character, useCosmetics.getState().worn)?.id ?? null,
       driving: garage.driving?.spec.kind ?? null,
+      /** Driving: the top of the driver's head in the vehicle's chassis frame (x right, y up, z forward). */
+      driverHead: garage.driving ? st.current.driverHead.map(r2) : null,
       animal: animalState.id ? {
         id: animalState.id, ride: animalState.ride?.kind ?? null, sensing: animalState.senseT > 0, clip: animalView.clip,
         body: motor.body.id, buck: r2(animalState.buck), facing: r2(animalState.facing),
         wings: animalState.id === 'eagle' ? { flaps: eagleFlight.flaps, diving: eagleFlight.diving } : undefined,
       } : null,
       picker: world().animalPicker,
+      /** Game feel (characterJuice.ts): totals of each kind of moment, and the body's squash. */
+      juice: {
+        steps: charJuice.state.steps, landings: charJuice.state.landings, hardLandings: charJuice.state.hardLandings,
+        splashes: charJuice.state.splashes, takeoffs: charJuice.state.takeoffs, boosts: charJuice.state.boosts,
+        squash: r2(charJuice.state.sy), lastKick: r2(charJuice.state.lastKick), praise: charJuice.state.praise.slice(),
+        jumps: motor.events.jumps, lastLandSpeed: r2(motor.events.landSpeed),
+      },
       flyPose: flyPose.state,
       bouncePose: bouncePose.state,
       trampoline: {
@@ -214,12 +271,15 @@ export function Player({ hm }: { hm: Heightmap }) {
         lastTrick: st.current.lastTrick,
       },
       swing: riderSnapshot(),
+      climbing: climberSnapshot(),
     }))
+    // Tests set up edge cases (stepping off a ledge, falling onto the ground) straight on the motor.
+    if (TEST_MODE) (window as unknown as { __player?: typeof player }).__player = player
     return () => {
       player.motor = null
       unregister()
     }
-  }, [motor, hm, flyPose, bouncePose])
+  }, [motor, hm, flyPose, bouncePose, charJuice])
 
   // Off the swing in a heap (a flopped flip, or the rope went slack): roll out of it.
   useEffect(() => onGameEvent('swing:landed', (e) => { if (e.grade === 'flop' || e.slack) playClip('Roll') }), [])
@@ -231,6 +291,14 @@ export function Player({ hm }: { hm: Heightmap }) {
     camYaw: SPAWN[2],
     camPitch: -0.22,
     camDist: 4.5,
+    /** 0..1: how far the camera has swung round to a game's showcase, and the point it shows. */
+    showBlend: 0,
+    showAt: new THREE.Vector3(),
+    /** 0..1: how far the camera has eased into a game's focus framing, and that framing. */
+    focusBlend: 0,
+    focusAt: new THREE.Vector3(),
+    focusPitch: 0,
+    focusDist: 0,
     /** The camera distance you had as yourself, kept while you are an animal. */
     humanCamDist: 4.5,
     camTarget: new THREE.Vector3(),
@@ -258,6 +326,7 @@ export function Player({ hm }: { hm: Heightmap }) {
     pumpHold: false,
     bounceHeight: 0,
     bestBounce: 0,
+    driverHead: [0, 0, 0] as number[],
     seenBounces: 0,
     // Animals
     /** Which animal the camera was set up for (its distance changes when you change). */
@@ -270,8 +339,13 @@ export function Player({ hm }: { hm: Heightmap }) {
     /** On the swing (seated or flying off it) last frame, and the zoom to go back to after. */
     wasOnSwing: false,
     camDistBeforeSwing: 4.5,
+    /** On the rock last frame, and the zoom to go back to after. */
+    wasClimbing: false,
+    camDistBeforeClimb: 4.5,
   })
   const pivot = useRef<THREE.Group>(null)
+  /** Squash, stretch and the lean into turns, about the feet (characterJuice.ts). */
+  const squash = useRef<THREE.Group>(null)
 
   // A new character has a new mixer: start its clip from scratch.
   useEffect(() => {
@@ -311,6 +385,7 @@ export function Player({ hm }: { hm: Heightmap }) {
     leaveMole()
     const [x, z, yaw] = SPAWN
     dropRider()
+    dropClimber()
     motor.teleport(new THREE.Vector3(x, sampleHeight(hm, x, z) + 0.3, z))
     st.current.camYaw = yaw
     st.current.facing = faceAway(yaw)
@@ -348,8 +423,11 @@ export function Player({ hm }: { hm: Heightmap }) {
     s.current = name
   }
 
-  const tmp = useMemo(() => ({ fwd: new THREE.Vector3(), right: new THREE.Vector3(), dir: new THREE.Vector3(), q: new THREE.Quaternion(), e: new THREE.Euler() }), [])
+  const tmp = useMemo(() => ({ fwd: new THREE.Vector3(), right: new THREE.Vector3(), dir: new THREE.Vector3(), q: new THREE.Quaternion(), e: new THREE.Euler(), up: new THREE.Vector3(), side: new THREE.Vector3() }), [])
   const pelvis = useMemo(() => model.getObjectByName('pelvis') ?? model.getObjectByName('Hips') ?? null, [model])
+  const headBone = useMemo(() => model.getObjectByName('head') ?? model.getObjectByName('Head') ?? null, [model])
+  const thighs = useMemo(() => [model.getObjectByName('thigh_l') ?? null, model.getObjectByName('thigh_r') ?? null] as const, [model])
+  const calves = useMemo(() => [model.getObjectByName('calf_l') ?? null, model.getObjectByName('calf_r') ?? null] as const, [model])
   const handBone = useMemo(() => model.getObjectByName('hand_r') ?? model.getObjectByName('RightHand') ?? null, [model])
 
   /** Climb in: the character's collider goes away and the vehicle takes the controls. */
@@ -397,6 +475,7 @@ export function Player({ hm }: { hm: Heightmap }) {
     leaveMole()
     if (garage.driving) exit(garage.driving)
     dropRider()
+    dropClimber()
     const [x, z] = safeSpot(hm, travel.x, travel.z)
     motor.teleport(new THREE.Vector3(x, sampleHeight(hm, x, z) + 0.3, z))
     motor.flying = false
@@ -432,6 +511,7 @@ export function Player({ hm }: { hm: Heightmap }) {
     }
     if (id === 'eagle') eagleFlight.heading = motor.flying ? eagleFlight.heading : animalState.facing
     animalState.senseT = Math.max(0, animalState.senseT - dt)
+    tickSenses(dt)
 
     // The jump verb: tell the games where it left the ground and where it came down.
     const justJumped = motor.jumpedAt === motor.time
@@ -452,14 +532,14 @@ export function Player({ hm }: { hm: Heightmap }) {
     s.buckT = Math.max(0, s.buckT - dt)
     const buck = s.buckT > 0 ? -Math.sin((1 - s.buckT / 0.8) * Math.PI * 2) * 0.45 : 0
     animalState.buck = buck
-    const pitch = id === 'bull' ? buck : id === 'horse' && !motor.grounded ? THREE.MathUtils.clamp(motor.vel.y * 0.06, -0.3, 0.35) : 0
+    const pitch = id === 'bull' ? buck : id === 'horse' ? (!motor.grounded ? THREE.MathUtils.clamp(motor.vel.y * 0.06, -0.3, 0.35) : 0) + rearPitch() : 0
 
     const flying = id === 'eagle' && motor.flying
     const turn = flying ? THREE.MathUtils.clamp(-(hv > 1 ? 1 : 0) * Math.atan2(Math.sin(s.facing - animalState.facing), Math.cos(s.facing - animalState.facing)) * 2, -0.7, 0.7) : 0
     const pos = tmp.dir.copy(motor.pos)
     if (motor.swimming && id === 'snake') pos.y = motor.waterLevel - 0.04
     animalView.update?.(dt, {
-      id, rideKind: rideKind(), pos, facing: animalState.facing, speed: hv,
+      id, rideKind: rideKind(), pos, facing: animalState.facing, speed: hv, vy: motor.vel.y,
       grounded: motor.grounded, swimming: motor.swimming, low: motor.crouching, sensing: animalState.senseT > 0,
       sinceJump: motor.time - motor.jumpedAt,
       wings: !flying ? 'ground' : eagleFlight.diving ? 'dive' : eagleFlight.flapT > 0 ? 'flap' : 'glide',
@@ -473,8 +553,10 @@ export function Player({ hm }: { hm: Heightmap }) {
       if (spec.ride) {
         play(CLIP.drive, 0.3)
         mixer.update(dt)
-        const seat = tmp.right.set(0, spec.ride === 'bull' ? 1.32 : 1.25, 0).add(motor.pos)
-        seat.y += Math.max(0, -pitch) * 0.4
+        // Hips on the top of the animal's back (AnimalAvatar finds it from the model), a hand above it.
+        const seat = animalView.saddle ? tmp.right.copy(animalView.saddle) : tmp.right.set(0, spec.ride === 'bull' ? 1.32 : 1.25, 0).add(motor.pos)
+        if (animalView.saddle) seat.y += 0.04
+        else seat.y += Math.max(0, -pitch) * 0.4
         g.rotation.set(-pitch * 0.6, animalState.facing, 0)
         g.position.copy(seat)
         model.quaternion.identity()
@@ -484,7 +566,11 @@ export function Player({ hm }: { hm: Heightmap }) {
           g.position.add(seat.sub(pelvis.getWorldPosition(tmp.fwd)))
         }
         g.rotation.x = 0
-        hair.update(dt)
+        // Astride, not in a car seat: thighs down the animal's sides instead of out in front.
+        g.updateMatrixWorld(true)
+        aimBones(g, thighs, [0.35, -0.75, 0.55])
+        aimBones(g, calves, [0.12, -1, -0.2])
+        fx.update(dt)
       }
     }
     if (flying) return 'flying'
@@ -494,14 +580,96 @@ export function Player({ hm }: { hm: Heightmap }) {
     return hv < 0.25 ? 'idle' : hv < 2.6 ? 'walking' : hv < 7 ? 'jogging' : 'sprinting'
   }
 
+  /** On the rock: the idle clip with arms and legs bent onto the holds, and a camera out from the wall. */
+  const climbFrame = (dt: number, active: boolean) => {
+    const s = st.current
+    const b = climber.body
+    play(CLIP.idle, 0.2)
+    mixer.update(dt)
+    const g = group.current
+    if (g) {
+      g.visible = true
+      s.facing = b.facing
+      g.rotation.set(0, b.facing, 0)
+      model.quaternion.identity()
+      model.position.set(0, 0, 0)
+      pivot.current?.rotation.set(0, 0, 0)
+      g.position.copy(b.pelvis)
+      if (pelvis) {
+        g.updateMatrixWorld(true)
+        g.position.add(tmp.dir.copy(b.pelvis).sub(pelvis.getWorldPosition(tmp.fwd)))
+      }
+      s.visualY = motor.pos.y
+      g.updateMatrixWorld(true)
+      flyPose.update(dt, { flying: false, local: tmp.dir.set(0, 0, 0), yawRate: 0 })
+      bouncePose.update(dt, { tuck: 0, open: 0, wobble: 0 })
+      climbPose.update(dt, { on: b.onWall, targets: { armL: b.handL, armR: b.handR, legL: b.footL, legR: b.footR }, out: b.out, grip: { l: b.gripL, r: b.gripR }, footOn: { l: b.footOnL, r: b.footOnR } })
+      fx.update(dt)
+      if (handBone) handBone.getWorldPosition(playerRequests.hand)
+    }
+    if (active) {
+      // Out from the wall, a little to the side and below, looking up the route.
+      if (!s.wasClimbing) {
+        s.camDistBeforeClimb = s.camDist
+        s.camYaw = Math.atan2(b.out.x, b.out.z) + 0.35
+        s.camPitch = 0.12
+        s.camDist = 6.5
+      }
+      // Over the top: swing slowly round behind the climber to look out over the valley.
+      if (climber.phase === 'topout') {
+        const want = Math.atan2(b.out.x, b.out.z) + Math.PI * 0.78
+        s.camYaw += Math.atan2(Math.sin(want - s.camYaw), Math.cos(want - s.camYaw)) * (1 - Math.exp(-dt * 1.6))
+        s.camPitch += (-0.3 - s.camPitch) * (1 - Math.exp(-dt * 1.6))
+        s.camDist += (9 - s.camDist) * (1 - Math.exp(-dt * 1.6))
+      }
+      const target = tmp.dir.copy(b.pelvis)
+      target.y += 1.0
+      if (s.snapCamera) s.camTarget.copy(target)
+      else s.camTarget.lerp(target, 1 - Math.exp(-dt * 8))
+      // Never round the back of the bluff: the camera stays on the open side of the face.
+      const base = Math.atan2(b.out.x, b.out.z)
+      if (climber.phase !== 'topout') s.camYaw = base + THREE.MathUtils.clamp(Math.atan2(Math.sin(s.camYaw - base), Math.cos(s.camYaw - base)), -1.2, 1.2)
+      const cp = Math.cos(s.camPitch)
+      const oy = s.camYaw + playerCamera.orbit
+      const off = new THREE.Vector3(Math.sin(oy) * cp, -Math.sin(s.camPitch), Math.cos(oy) * cp)
+      const want = s.camTarget.clone().addScaledVector(off, s.camDist)
+      const ground = sampleHeight(hm, want.x, want.z) + 0.8
+      if (want.y < ground) want.y = ground
+      if (s.snapCamera) s.camPos.copy(want)
+      else s.camPos.lerp(want, 1 - Math.exp(-dt * 10))
+      camera.position.copy(s.camPos)
+      // The shared juice kit's camera shake (src/games/fx.ts): jitter, then die away fast.
+      if (playerRequests.shake > 0.002) {
+        const k = playerRequests.shake
+        camera.position.x += (Math.random() * 2 - 1) * k
+        camera.position.y += (Math.random() * 2 - 1) * k
+        camera.position.z += (Math.random() * 2 - 1) * k
+        playerRequests.shake = k * Math.exp(-dt * 16)
+      } else playerRequests.shake = 0
+      camera.lookAt(s.camTarget)
+      s.snapCamera = false
+    }
+    s.wasClimbing = true
+    s.hudTimer += dt
+    if (s.hudTimer > 0.15) {
+      s.hudTimer = 0
+      const w = world()
+      if (w.status !== 'climbing' || w.flying) useWorld.setState({ status: 'climbing', flying: false })
+      if (w.prompt) useWorld.setState({ prompt: '' })
+    }
+  }
+
   useFrame((_, rawDt) => {
     // Trees and rocks only have colliders near the character and whatever it's driving.
     const drivingAt = garage.driving?.pos
     staticWorld.streamAround(drivingAt ? [motor.pos, drivingAt] : [motor.pos])
-    const dt = Math.min(rawDt, 1 / 20)
+    // A perfect let-go off the swing slows everything for a moment (src/games/swing/rider.ts).
+    const dt = Math.min(rawDt, 1 / 20) * swingTimeScale(Math.min(rawDt, 1 / 20))
     const s = st.current
     const inp = frameInput
     const active = world().mode === 'walk'
+    /** Not on foot this frame (the mole, the drone, a vehicle): the character's effects stand down. */
+    const juiceOff = () => charJuice.update({ dt, motor, hm, human: false, hv: 0, yawRate: 0, sprint: false }, squash.current, camera)
 
     // Being the mole: MoleView has the controls and the camera; the character waits, hidden, over the mole.
     if (group.current) group.current.visible = !mole.active
@@ -509,6 +677,7 @@ export function Player({ hm }: { hm: Heightmap }) {
       motor.pos.set(mole.sim.x, mole.sim.ground(), mole.sim.z)
       s.camYaw = mole.camYaw
       s.snapCamera = true
+      juiceOff()
       return
     }
 
@@ -521,9 +690,13 @@ export function Player({ hm }: { hm: Heightmap }) {
         s.camPitch = playerRequests.view.pitch
         playerRequests.view = null
       }
-      s.camYaw -= inp.lookX
+      // A zoomed scope (ScopeView) turns slower, so aiming stays steady.
+      // On a controller, an assisting scope also slows the look over a target.
+      scopeState.steadyHeld = inp.steady
+      const lookScale = 1 / scopeState.zoom * (inp.gamepad && scopeState.slow ? 0.45 : 1)
+      s.camYaw -= inp.lookX * lookScale
       // Up to ~20° below the head: further and the camera ends up in the ground looking up.
-      s.camPitch = THREE.MathUtils.clamp(s.camPitch - inp.lookY, -1.35, 0.35)
+      s.camPitch = THREE.MathUtils.clamp(s.camPitch - inp.lookY * lookScale, -1.35, 0.35)
       // LB / RB switch tabs on a start card, and aiming a tool that tilts (rocks) borrows the wheel / bumpers: don't zoom then.
       if (!useActivityHud.getState().briefing && !(aimState.tool?.tilt && aimState.aiming)) s.camDist = THREE.MathUtils.clamp(s.camDist * Math.pow(1.15, inp.zoom), 1.6, 18)
     }
@@ -549,7 +722,30 @@ export function Player({ hm }: { hm: Heightmap }) {
       s.camYaw = faceAway(s.facing)
       s.snapCamera = true
       if (world().prompt) useWorld.setState({ prompt: '' })
+      juiceOff()
       return
+    }
+    // ---- On the bluff (src/games/climbing/climber.ts): the climber has the body, the hands and the camera ----
+    if (climber.on) {
+      if (animalState.id) becomeHuman()
+      tickClimber(dt, active ? {
+        x: mx, y: my, left: a.has('climbLeft'), right: a.has('climbRight'), reach: a.has('jump'),
+        chalk: a.has('toggleCrouch'), letGo: inp.letGo,
+      } : NO_CLIMB_INPUT)
+      climbFrame(dt, active)
+      return
+    }
+    if (s.wasClimbing) {
+      s.wasClimbing = false
+      s.camDist = s.camDistBeforeClimb
+      if (climber.phase === 'topout') {
+        // Stood up on top: turn round to the view, and keep the camera looking out over the valley.
+        s.facing = climber.body.facing + Math.PI
+        playerRequests.face = s.facing
+      } else {
+        s.camYaw = climber.body.facing + Math.PI
+        s.facing = climber.body.facing
+      }
     }
     // ---- Tree swing (src/games/swing/rider.ts): E gets off; jump flips, it never starts flying ----
     let swingGetOff = false
@@ -597,6 +793,7 @@ export function Player({ hm }: { hm: Heightmap }) {
       // Q / pad B: sense.
       if (a.has('seatDrop')) {
         animalState.senseT = 4
+        if (animalState.id) emitGameEvent('animal:sense', { id: animalState.id })
         a.delete('seatDrop')
       }
       for (const act of a) if (act.startsWith('emote')) a.delete(act)
@@ -673,16 +870,31 @@ export function Player({ hm }: { hm: Heightmap }) {
         if (pelvis) {
           g.updateMatrixWorld(true)
           const hip = pelvis.getWorldPosition(tmp.dir)
+          // Small drivers sit up until their eyes reach spec.eye (a booster cushion), so they see out.
+          const eye = driving.spec.eye
+          if (eye !== undefined && headBone) {
+            const up = tmp.up.set(0, 1, 0).applyQuaternion(driving.quat)
+            const headAbove = headBone.getWorldPosition(tmp.side).sub(hip).dot(up) + 0.06
+            const lift = eye - (driving.spec.seat[1] + headAbove)
+            if (lift > 0) seat.addScaledVector(up, Math.min(lift, 0.3))
+          }
           g.position.add(seat.sub(hip))
+          if (headBone && TEST_MODE) {
+            g.updateMatrixWorld(true)
+            const h = headBone.getWorldPosition(tmp.side)
+            h.sub(driving.toWorld([0, 0, 0])).applyQuaternion(tmp.q.copy(driving.quat).invert())
+            s.driverHead = [h.x, h.y + 0.2, h.z]
+          }
         }
         motor.pos.copy(driving.toWorld([0, 0, 0]))
       }
-      hair.update(dt)
+      fx.update(dt)
       s.hudTimer += dt
       if (s.hudTimer > 0.15) {
         s.hudTimer = 0
         if (world().status !== 'driving') useWorld.setState({ status: 'driving', flying: false })
       }
+      juiceOff()
       return
     }
     if (a.has('toggleWalk')) motor.walkMode = !motor.walkMode
@@ -725,13 +937,14 @@ export function Player({ hm }: { hm: Heightmap }) {
     // In the air on the mat, sideways on the stick twists instead of drifting.
     const sideways = inAir && !steerInAir ? 0 : mx
     if (!swingRider.seated) motor.step(dt, {
-      wishX: frozen ? 0 : tmp.fwd.x * my + tmp.right.x * sideways,
-      wishZ: frozen ? 0 : tmp.fwd.z * my + tmp.right.z * sideways,
+      wishX: frozen || playerRequests.planted ? 0 : tmp.fwd.x * my + tmp.right.x * sideways,
+      wishZ: frozen || playerRequests.planted ? 0 : tmp.fwd.z * my + tmp.right.z * sideways,
       up: active && inp.up,
-      down: active && inp.down,
+      // As an animal, Q / pad B is the sense: only the low verb's keys mean down (B used to slow the eagle).
+      down: active && (animalState.id ? inp.low : inp.down),
       sprint: active && (inp.sprint || playerRequests.autoSprint),
-      jump: !frozen && a.has('jump') && !swingRider.inFlight,
-      toggleFly: a.has('toggleFly'),
+      jump: !frozen && !playerRequests.planted && a.has('jump') && !swingRider.inFlight,
+      toggleFly: !playerRequests.planted && a.has('toggleFly'),
       analog: inp.gamepad,
     })
     if (motor.flying || (motor.grounded === false && motor.airTime > 0.2)) motor.crouching = false
@@ -747,12 +960,14 @@ export function Player({ hm }: { hm: Heightmap }) {
     if (tool && active && !motor.flying && !motor.swimming && !frozen && !onSwing && !animalState.id) {
       const look = camera.getWorldDirection(new THREE.Vector3())
       const hand = new THREE.Vector3(motor.pos.x, motor.pos.y + 1.55, motor.pos.z).addScaledVector(tmp.right, 0.25)
-      const fired = updateAim(dt, { aim: inp.aim, fireHeld: inp.fireHeld, firePressed: a.has('fire') }, hand, look)
+      const fired = updateAim(dt, { aim: inp.aim, fireHeld: inp.fireHeld, firePressed: a.has('fire') }, hand, look, camera.position)
       if (fired) { s.action = fired; s.actionT = 0; s.current = '' }
     } else if (aimState.aiming || aimState.path.length) {
       aimState.aiming = aimState.charging = false
       aimState.path.length = 0
     }
+    const pose = playerRequests.pose
+    playerRequests.pose = ''
     if (playerRequests.clip) {
       s.action = playerRequests.clip
       s.actionT = 0
@@ -785,8 +1000,9 @@ export function Player({ hm }: { hm: Heightmap }) {
       } else if (landed.grade === 'wobbly') s.wobbleT = 0.7
       s.air = newAir()
       boing(trampolineFx.impact)
-      emitGameEvent('trampoline:bounce', { id, speed: motor.bounceSpeed })
+      emitGameEvent('trampoline:bounce', { id, speed: motor.bounceSpeed, impact: trampolineFx.impact, pumpLead: motor.lastPumpLead })
     }
+    if (motor.bouncing && s.air.dir !== 0) airTrail(motor.pos.x, motor.pos.y + 0.9, motor.pos.z, s.air.tucked, dt)
     if (!motor.bouncing && (s.air.dir !== 0 || s.air.seat || s.air.twist > 0)) s.air = newAir()
     s.flopT = Math.max(0, s.flopT - dt)
     s.wobbleT = Math.max(0, s.wobbleT - dt)
@@ -801,6 +1017,8 @@ export function Player({ hm }: { hm: Heightmap }) {
     }
 
     let status: PlayerStatus
+    // For the character's effects: on foot as the human this frame, ground speed and turn rate.
+    let juiceHuman = false, juiceHv = 0, juiceYaw = 0
     const asAnimal = animalState.id ? ANIMALS[animalState.id] : null
     if (asAnimal) {
       status = animalFrame(dt, asAnimal.id)
@@ -825,6 +1043,9 @@ export function Player({ hm }: { hm: Heightmap }) {
       if (swingRider.seated) {
         play(CLIP.sit, 0.15)
         status = 'swinging'
+      } else if (pose && motor.grounded && !motor.swimming && !motor.flying) {
+        play(pose, 0.2)
+        status = 'idle'
       } else if (s.action && !motor.swimming && !motor.flying) {
         play(s.action, 0.08)
         status = 'emote'
@@ -893,7 +1114,7 @@ export function Player({ hm }: { hm: Heightmap }) {
         flyPose.update(dt, { flying: false, local: tmp.dir.set(0, 0, 0), yawRate: 0 })
         bouncePose.update(dt, { tuck: 0, open: 0, wobble: 0 })
         swingPose.update(dt, { seated: 1, kick: THREE.MathUtils.clamp(omega * 1.2, -1, 1) })
-        hair.update(dt)
+        fx.update(dt)
       } else if (g) {
         // Face the direction of travel (or the camera direction while hovering/swimming in place).
         // Flying always faces where the camera looks, so strafing banks and backing up leans back.
@@ -906,6 +1127,9 @@ export function Player({ hm }: { hm: Heightmap }) {
         d = Math.atan2(Math.sin(d), Math.cos(d))
         g.rotation.y = s.snapCamera ? s.facing : cur + d * (1 - Math.exp(-dt * (motor.flying ? 8 : 12)))
         const yawRate = dt > 0 ? Math.atan2(Math.sin(g.rotation.y - cur), Math.cos(g.rotation.y - cur)) / dt : 0
+        juiceHuman = !swingRider.inFlight && !s.snapCamera
+        juiceHv = hv
+        juiceYaw = yawRate
         // Swimming: the swim clips lie flat at the rig origin, so lift the body to the surface.
         // Front crawl lies flat at the rig origin, so it rides at the surface; treading water sits deeper.
         const targetY = motor.swimming ? motor.waterLevel - (hv > 0.35 ? 0.02 : 0.15) : motor.pos.y
@@ -928,12 +1152,15 @@ export function Player({ hm }: { hm: Heightmap }) {
         g.position.y -= 0.45 * ease
         const flipping = air.dir !== 0 && (motor.bouncing || swingRider.inFlight)
         bouncePose.update(dt, { tuck: flipping && air.tucked ? 1 : 0, open: flipping && !air.tucked ? 1 : 0, wobble: s.wobbleT > 0 ? 1 : 0 })
-        hair.update(dt)
+        fx.update(dt)
         if (handBone) handBone.getWorldPosition(playerRequests.hand)
         else playerRequests.hand.set(motor.pos.x + Math.cos(g.rotation.y) * -0.25, motor.pos.y + 1.2, motor.pos.z + Math.sin(g.rotation.y) * 0.25)
       }
       animalView.update?.(dt, null)
     }
+
+    // ---- The character's game feel: dust, splashes, trails, squash, sounds (characterJuice.ts) ----
+    charJuice.update({ dt, motor, hm, human: juiceHuman, hv: juiceHv, yawRate: juiceYaw, sprint: active && (inp.sprint || playerRequests.autoSprint) }, squash.current, camera)
 
     // ---- Third-person camera ----
     // Sitting down on the swing: a side-on view of the whole arc; back to your own zoom after.
@@ -962,19 +1189,36 @@ export function Player({ hm }: { hm: Heightmap }) {
       // Aiming: look over the right shoulder, far enough out and up that the body doesn't hide
       // the shot or what it's aimed at.
       if (aimingNow) target.addScaledVector(tmp.right, 0.95).y += 0.22
-      // A game showing something off (a caught fish): close in from the front, a little to the side.
+      // A game showing something off (a caught fish): the camera orbits round to the front, a
+      // little to the side, and closes in (blended by angle, so it swings round, never through you).
       const showcase = playerRequests.showcase
       playerRequests.showcase = null
-      if (showcase) target.copy(showcase)
+      if (showcase) s.showAt.copy(showcase)
+      s.showBlend = THREE.MathUtils.clamp(s.showBlend + (showcase ? dt : -dt) / 0.9, 0, 1)
+      const sb = s.showBlend * s.showBlend * (3 - 2 * s.showBlend)
+      if (sb > 0) target.lerp(s.showAt, sb)
+      // A game framing the action (the bobber): look partway toward it from higher up.
+      const focus = playerRequests.focus
+      playerRequests.focus = null
+      if (focus) { s.focusAt.copy(focus.at); s.focusPitch = focus.pitch; s.focusDist = focus.dist }
+      s.focusBlend = THREE.MathUtils.clamp(s.focusBlend + (focus ? dt : -dt) / 0.8, 0, 1)
+      const fb = s.focusBlend * s.focusBlend * (3 - 2 * s.focusBlend) * (1 - sb)
+      if (fb > 0) target.lerp(s.focusAt, fb * 0.45)
       if (s.snapCamera) s.camTarget.copy(target)
       else s.camTarget.lerp(target, 1 - Math.exp(-dt * 14))
       // Spherical offset behind the character.
-      const cp = Math.cos(s.camPitch)
-      const oy = s.camYaw + playerCamera.orbit
-      const off = showcase
-        ? new THREE.Vector3(Math.sin(s.facing + 0.6), 0.3, Math.cos(s.facing + 0.6)).normalize()
-        : new THREE.Vector3(Math.sin(oy) * cp, -Math.sin(s.camPitch), Math.cos(oy) * cp)
-      let dist = showcase ? 2.1 : bouncingOn ? Math.max(s.camDist, 7) : swingRider.inFlight ? Math.max(s.camDist, 6) : aimingNow ? Math.min(s.camDist, 2.8) : s.camDist
+      // (A scope's held-aim sway rides on top of where you point: ScopeView.)
+      const frontYaw = s.facing + 0.6
+      let dy = (frontYaw - (s.camYaw + playerCamera.orbit)) % (Math.PI * 2)
+      if (dy > Math.PI) dy -= Math.PI * 2
+      if (dy < -Math.PI) dy += Math.PI * 2
+      const pitch = THREE.MathUtils.lerp(THREE.MathUtils.lerp(s.camPitch, Math.min(s.camPitch, s.focusPitch), fb), -0.3, sb) + scopeState.swayPitch
+      const cp = Math.cos(pitch)
+      const oy = s.camYaw + playerCamera.orbit + dy * sb + scopeState.swayYaw
+      const off = new THREE.Vector3(Math.sin(oy) * cp, -Math.sin(pitch), Math.cos(oy) * cp)
+      let dist = bouncingOn ? Math.max(s.camDist, 7) : swingRider.inFlight ? Math.max(s.camDist, 6) : aimingNow ? Math.min(s.camDist, 2.8) : s.camDist
+      if (fb > 0) dist = THREE.MathUtils.lerp(dist, Math.max(dist, s.focusDist), fb)
+      if (sb > 0) dist = THREE.MathUtils.lerp(dist, 2.1, sb)
       // Pull the camera in front of objects (walls, trunks, rocks) between it and the character.
       // The terrain is handled below by lifting the camera instead: pulling in against a
       // hillside leaves it at the character's feet looking up.
@@ -992,7 +1236,26 @@ export function Player({ hm }: { hm: Heightmap }) {
       if (s.snapCamera) s.camPos.copy(want)
       else s.camPos.lerp(want, 1 - Math.exp(-dt * 20))
       camera.position.copy(s.camPos)
+      // A game's camera shake (a mallet bonk): jitter, then die away fast.
+      if (playerRequests.shake > 0.002) {
+        const k = playerRequests.shake
+        camera.position.x += (Math.random() * 2 - 1) * k
+        camera.position.y += (Math.random() * 2 - 1) * k
+        camera.position.z += (Math.random() * 2 - 1) * k
+        playerRequests.shake = k * Math.exp(-dt * 16)
+      } else playerRequests.shake = 0
       camera.lookAt(s.camTarget)
+      if (juiceHuman) charJuice.camera(camera)
+      // As an animal: bank a little into turns and widen the view at a gallop (animals/juice.ts).
+      // Only our own share of the FOV is taken off again, like the juice kit's punch.
+      const am = animalMotion
+      if (Math.abs(am.roll) > 0.0005 && !juiceSettings.reducedMotion) camera.rotateZ(am.roll * juiceSettings.strength)
+      const fovAdd = juiceSettings.reducedMotion ? 0 : am.fov * juiceSettings.strength
+      if (camera instanceof THREE.PerspectiveCamera && Math.abs(fovAdd - am.fovAdded) > 0.01) {
+        camera.fov += fovAdd - am.fovAdded
+        am.fovAdded = fovAdd
+        camera.updateProjectionMatrix()
+      }
       s.snapCamera = false
     }
 
@@ -1020,7 +1283,8 @@ export function Player({ hm }: { hm: Heightmap }) {
             if (it) return `${key} · ${it.label}`
             const ride = human ? rideableNear(motor.pos.x, motor.pos.z) : null
             if (ride) return `${key} · ride the ${rideAnimalFor(ride.kind)}`
-            if (animalState.ride) return `${key} · get off`
+            // In a game you stay on until it ends (R quits), so don't offer E.
+            if (animalState.ride && !(activeRun() && activeRun()!.phase !== 'done')) return `${key} · get off`
             return trampolineDist < 5 && active && !motor.flying ? `${jumpKey} · jump on ${TRAMPOLINES[0].name}` : ''
           })()
       if (prompt !== w.prompt) useWorld.setState({ prompt })
@@ -1031,9 +1295,11 @@ export function Player({ hm }: { hm: Heightmap }) {
     <>
       <AnimalAvatar />
       <group ref={group}>
-        <group ref={pivot} position-y={FLIP_PIVOT}>
-          <group position-y={-FLIP_PIVOT}>
-            <primitive object={model} scale={character.scale} />
+        <group ref={squash}>
+          <group ref={pivot} position-y={FLIP_PIVOT}>
+            <group position-y={-FLIP_PIVOT}>
+              <primitive object={model} scale={character.scale} />
+            </group>
           </group>
         </group>
         {debug && (
@@ -1053,7 +1319,8 @@ export function Player({ hm }: { hm: Heightmap }) {
 function swingPrompt(now: number) {
   const r = swingRider
   const deg = Math.round((amplitude(r.state) * 180) / Math.PI)
-  const pump = now - r.lastPump.at < 0.9 && r.lastPump.grade ? `${PUMP_WORDS[r.lastPump.grade] ?? ''} · ` : ''
+  const streak = r.lastPump.grade === 'perfect' && r.pumpStreak >= 2 ? ` x${r.pumpStreak}` : ''
+  const pump = now - r.lastPump.at < 0.9 && r.lastPump.grade ? `${PUMP_WORDS[r.lastPump.grade] ?? ''}${streak} · ` : ''
   const go = releaseGlow() ? (r.mode === 'kick' ? ' · kick now!' : ' · let go now!') : ''
   return `${pump}${deg}° high${go}`
 }

@@ -1,21 +1,25 @@
 import { useEffect, useRef } from 'react'
 import { useWorld } from '../../world/store'
-import { useTime } from '../../world/time'
+import { isDaytime, useTime } from '../../world/time'
+import { WEATHER_LABEL, useWeather, type WeatherKind } from '../../world/sky'
 import { PLACES, GOALS } from '../../world/places'
 import { garage } from '../../vehicles/garage'
 import { getMapArt } from './mapArt'
 import { nav, trackedTarget } from './nav'
 import { hud, useHud, toggleMap } from './hudStore'
-import { drawGoalPin, drawPlacePin, drawPlayer, fitCanvas, fmtDist, INK } from './draw'
+import { drawCourse, drawGoalPin, drawNextGate, drawPlacePin, drawPlayer, fitCanvas, fmtDist, INK } from './draw'
 import { Icon } from './Icon'
+import type { IconName } from './icons'
 import { distTo } from './nav'
+import { settings } from './settings'
+import { currentRoute, drawRoute } from './route'
 
 /** Visible radius in metres: wider when you move fast. */
 const RANGE = { foot: 120, drive: 230, fly: 320 }
 
 /**
- * Round minimap, top right. Turns with the camera so "up" is where you're looking;
- * the N notch on the rim shows north. Click it for the full map.
+ * Round minimap, top right. Turns with the camera so "up" is where you're looking
+ * (or stays north-up, from Settings); the N notch on the rim shows north. Click it for the full map.
  */
 export function Minimap() {
   const hm = useWorld((s) => s.heightmap)
@@ -40,7 +44,10 @@ export function Minimap() {
       const want = nav.driving ? RANGE.drive : nav.flying ? RANGE.fly : RANGE.foot
       range.current += (want - range.current) * 0.04
       const ppm = (R - 4) / range.current // css px per metre
-      const b = (nav.bearing * Math.PI) / 180
+      const st = settings()
+      const look = (nav.bearing * Math.PI) / 180
+      // "Turns with you": up = where the camera looks. "North up": the arrow turns instead.
+      const b = st.minimapNorthUp ? 0 : look
       const cos = Math.cos(b), sin = Math.sin(b)
       // World offset -> screen, with "up" = camera bearing.
       const toScreen = (x: number, z: number): [number, number] => {
@@ -89,6 +96,10 @@ export function Minimap() {
         ctx.stroke()
       }
 
+      // Route to the tracked target.
+      const route = st.routeLine ? currentRoute(hm) : null
+      if (route) drawRoute(ctx, route, toScreen, 3)
+
       // Places.
       const h = hud()
       const tracked = h.tracked
@@ -101,7 +112,19 @@ export function Minimap() {
         const isTracked = tracked?.kind === 'place' && tracked.id === p.id
         drawPlacePin(ctx, p, sx, sy, 8.5, h.found.includes(p.id), isTracked)
       }
+      // A race or flight: its line and gates, over the pins.
+      const nextGate = drawCourse(ctx, toScreen, 0.8)
       ctx.restore()
+
+      // The next gate: on the map, or pinned to the rim pointing at it.
+      if (nextGate) {
+        let [sx, sy] = nextGate
+        const dx = sx - R, dy = sy - R
+        const d = Math.hypot(dx, dy)
+        const edge = R - 13
+        if (d > edge) { sx = R + (dx / d) * edge; sy = R + (dy / d) * edge }
+        drawNextGate(ctx, sx, sy, 8)
+      }
 
       // Tracked target: on the map, or pinned to the rim pointing at it.
       const t = trackedTarget()
@@ -114,7 +137,7 @@ export function Minimap() {
         drawGoalPin(ctx, sx, sy, d > edge ? 8 : 9.5, tracked?.kind === 'pin' ? 'map-pin' : 'star')
       }
 
-      drawPlayer(ctx, R, R, 9, 0)
+      drawPlayer(ctx, R, R, 9, look - b)
 
       // North notch on the rim.
       const na = -b
@@ -150,19 +173,23 @@ function fmtHour(h: number) {
   return `${h12}:${String(mm % 60).padStart(2, '0')} ${am ? 'AM' : 'PM'}`
 }
 
-/** Time of day and season, under the minimap. */
+/** Time of day, weather and season, under the minimap. */
 export function Clock() {
   const hour = useTime((s) => s.hour)
   const season = useTime((s) => s.season)
-  const day = hour > 7.1 && hour < 17.1
+  const weather = useWeather((s) => s.kind)
+  const day = isDaytime(hour, season)
+  const icon: IconName = weather === 'clear' ? (day ? 'sun' : 'moon') : WEATHER_ICON[weather]
   return (
-    <div className="clock">
-      <Icon name={day ? 'sun' : 'moon'} size={15} />
+    <div className="clock" title={`${WEATHER_LABEL[weather]} · U changes the weather`}>
+      <Icon name={icon} size={15} />
       <span>{fmtHour(hour)}</span>
-      <span className="clock-season">{season}</span>
+      <span className="clock-season">{weather === 'clear' ? season : `${WEATHER_LABEL[weather]} · ${season}`}</span>
     </div>
   )
 }
+
+const WEATHER_ICON: Record<Exclude<WeatherKind, 'clear'>, IconName> = { cloudy: 'cloud', rain: 'cloud-rain', storm: 'cloud-lightning', fog: 'cloud-fog', snow: 'snowflake' }
 
 /** The current goal, under the minimap: title, step, distance. */
 export function GoalTracker() {

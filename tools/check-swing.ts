@@ -10,6 +10,7 @@ import * as THREE from 'three'
 import { readFileSync } from 'node:fs'
 import { decodeHeights, sampleHeight } from '../src/terrain/heightmap.ts'
 import { prepareWater } from '../src/world/water.ts'
+import { stretchBluffs } from '../src/world/bluffStretch.ts'
 import { levelBuildingPads } from '../src/world/pads.ts'
 import { buildStaticColliders } from '../src/physics/colliders.ts'
 import { treeSpots } from '../src/scene/Trees.tsx'
@@ -41,7 +42,7 @@ const hm = { meta, heights: decodeHeights(meta, new Uint16Array(b.buffer, b.byte
 // The game loads trees.bin; without it the yard trees (the swing tree among them) aren't there.
 ;(hm as { treeCover?: Float32Array }).treeCover = Float32Array.from(readFileSync('public/terrain/trees.bin'), (v) => v / 255)
 const trees = treeSpots(hm)
-bluffRocks(hm); prepareWater(hm); levelBuildingPads(hm)
+bluffRocks(hm); stretchBluffs(hm); prepareWater(hm); levelBuildingPads(hm)
 const world = new R.World({ x: 0, y: -9.81, z: 0 })
 buildStaticColliders(R, world, hm)
 world.step()
@@ -183,6 +184,16 @@ function flyUntilLanded(max = 5) {
   flyUntilLanded()
   console.log(`  released at 37 deg from 85: ${rider.swingRider.lastDistance?.toFixed(2)} m`)
   rider.standUp()
+
+  // Let-go timing: 32-42 deg is perfect (a little push and a slow-motion moment), early and late get hints.
+  const g = (d: number) => P.gradeRelease((d * Math.PI) / 180)
+  check(g(37) === 'perfect' && g(28) === 'good' && g(15) === 'early' && g(55) === 'late', 'let-go grades: 37 perfect, 28 good, 15 early, 55 late')
+  check(rider.swingRider.releaseGrade === 'perfect' && rider.swingRider.slowMo > 0, 'a let-go at 37 deg is perfect and starts the slow-motion moment')
+  rider.swingRider.slowMo = 0.55
+  const first = rider.swingTimeScale(1 / 60)
+  let after = 1
+  for (let i = 0; i < 60; i++) after = rider.swingTimeScale(1 / 60)
+  check(first < 0.4 && after === 1, `slow motion starts slow (${first.toFixed(2)}) and is back to normal within a second`)
 }
 
 // ---- Tabbed start card ----
@@ -224,7 +235,11 @@ const off = registerSwing(hm)
 // ---- Swing Jump ----
 {
   const landings: number[] = []
-  const offL = onGameEvent('swing:landed', (e) => landings.push(e.distance))
+  const trails: number[] = []
+  const offL = onGameEvent('swing:landed', (e) => { landings.push(e.distance); trails.push(e.trail.length / 3) })
+  // Each landing leaves a peg, and the best jump's path is kept to beat.
+  let pegsSeen = 0, bestTrailSeen = 0
+
   A.startActivity('swing-jump')
   for (let i = 0; i < 3.2 / dt; i++) frame()
   check(A.activityState().running?.phase === 'running' && rider.swingRider.seated, 'Swing Jump: seated, running after the countdown')
@@ -240,12 +255,16 @@ const off = registerSwing(hm)
     untilForward(30 + jump * 3)
     frame({ release: true })
     flyUntilLanded()
+    pegsSeen = Math.max(pegsSeen, swingScene.pegs.length)
+    bestTrailSeen = Math.max(bestTrailSeen, swingScene.bestTrail?.length ?? 0)
     for (let i = 0; i < 1.6 / dt && !rider.swingRider.seated && A.activityState().running; i++) frame()
   }
   offL()
   const r = A.activityState()
   console.log('  jumps', landings.map((d) => d.toFixed(2)).join(', '))
   check(landings.length === 3, 'three jumps')
+  check(trails.every((n) => n > 10), `each flight's path is recorded (${trails.join(', ')} points)`)
+  check(pegsSeen >= 2 && bestTrailSeen > 30, `landing pegs (${pegsSeen}) and the best jump's arc (${bestTrailSeen / 3} points) are shown`)
   check(r.running === null && r.lastResult?.completed === true, 'finishes after the third landing')
   const best = Math.round(Math.max(...landings) * 10) / 10
   check(r.lastResult?.value === best && A.bestFor('swing-jump') === best, `score is the best jump, saved (${r.lastResult?.value} m)`)

@@ -21,13 +21,15 @@ import { equipTool, heldTool, type Tool } from '../aim'
 import { launch, removeProjectile, type Projectile } from '../projectiles'
 import { emitGameEvent } from '../events'
 import { fx } from '../fx'
-import { freezePlayer, playClip, playerRequests } from '../playerApi'
+import { freezePlayer, playerRequests } from '../playerApi'
 import { activeRun, type Difficulty, type GameControl } from '../activities'
 import { frameInput } from '../../controls/frameInput'
 import { sfx } from '../../audio/sfx'
+import { rumble } from '../../controls/rumble'
 import { MODES, MODE_ORDER, weightLb, type ModeId, type Species } from './species'
-import { LEAP_TIME, LineSession, OUTCOME_TEXT, type LineState, type Outcome, type SessionEvent, type SessionInput } from './session'
+import { JUMP_TIME, LEAP_TIME, LineSession, OUTCOME_TEXT, type LineState, type Outcome, type SessionEvent, type SessionInput } from './session'
 import { loadJournal, recordCatch, type Journal } from './journal'
+import { feelBite, feelCast, feelCatch, feelEnd, feelReel } from './feel'
 
 /** The rod's keys: the derby's controls strip, and the strip while you fish freely. */
 export const FISHING_CONTROLS: GameControl[] = [
@@ -120,15 +122,25 @@ export const fishing = {
   /** The pond whose rack the rod came from (its rack shows empty). */
   rackFrom: 'house-pond',
   /** The catch jingle, played once the fish is in your hands. */
-  jingle: null as { at: number; big: boolean } | null,
+  jingle: null as { at: number; big: boolean; species: Species; weight: number } | null,
+  /** The camera framing while the line is out (reused each frame). */
+  focus: { at: new THREE.Vector3(), pitch: -0.5, dist: 5.5 },
+  /** Seconds into a jump during the fight, or -1 (FishingView draws the leap). */
+  jump: -1,
+  /** The fish going back in the pond after you hold it up, or null (FishingView draws it). */
+  release: null as { species: Species; length: number; from: THREE.Vector3; to: THREE.Vector3; t: number } | null,
   /** Where the caught fish is held up (FishingView draws it there; the camera looks at it). */
   hold: new THREE.Vector3(),
 }
 
-/** Where you hold the caught fish up: out in front of your chest, at hand height. */
+/** The pose you hold a catch up in: both hands together out in front of your chest. */
+export const HOLD_CLIP = 'Pistol_Idle_Loop'
+
+/** Where you hold the caught fish up: in your hands (the hold pose brings them up in front of your chest). */
 export function holdPoint(out: THREE.Vector3): THREE.Vector3 {
   const h = fishing.session.heading
-  return out.set(fishing.at.x + Math.sin(h) * 0.55, playerRequests.hand.y + 0.25, fishing.at.z + Math.cos(h) * 0.55)
+  const hand = playerRequests.hand
+  return out.set(hand.x + Math.sin(h) * 0.12, hand.y + 0.04, hand.z + Math.cos(h) * 0.12)
 }
 
 function message(text: string, secs: number) {
@@ -140,14 +152,18 @@ function onSessionEvent(e: SessionEvent) {
   switch (e.type) {
     case 'plop':
       fx.ripple(b.x, b.y, b.z, 0.5)
+      feelCast(b, Math.hypot(b.x - fishing.castFrom.x, b.z - fishing.castFrom.z))
       break
     case 'nibble':
       fx.ripple(b.x, b.y, b.z, 0.25)
       sfx.nibble()
+      rumble(0, 0.25, 70)
       break
     case 'bite':
       fx.splash(b.x, b.y, b.z, 0.35)
       sfx.splash(0.4)
+      rumble(0.7, 0.3, 220)
+      feelBite(b)
       break
     case 'hooked':
       sfx.whoosh(0.4)
@@ -156,6 +172,13 @@ function onSessionEvent(e: SessionEvent) {
     case 'run':
       sfx.drag()
       fx.splash(b.x, b.y, b.z, 0.4)
+      rumble(0.5, 0.8, 600)
+      break
+    case 'jump':
+      fishing.jump = 0
+      fx.splash(b.x, b.y, b.z, 0.7)
+      sfx.splash(0.7)
+      rumble(0.9, 0.4, 250)
       break
     case 'landed': {
       const weight = weightLb(e.species, e.length)
@@ -167,8 +190,9 @@ function onSessionEvent(e: SessionEvent) {
       // It leaps out of the water into your hands (FishingView), then you hold it up for the card.
       fx.splash(b.x, b.y, b.z, 0.8)
       sfx.splash(0.9)
-      playClip('PickUp_Table')
-      fishing.jingle = { at: LEAP_TIME, big: newBest }
+      fishing.jingle = { at: LEAP_TIME, big: newBest, species: e.species, weight }
+      fishing.jump = -1
+      rumble(0.6, 0.6, 300)
       useFishingHud.setState({ caught: { species: e.species, length: e.length, weight, newBest, scores: e.species.scores } })
       emitGameEvent('fishing:catch', { species: e.species.id, length: e.length, weight, newBest })
       break
@@ -177,12 +201,34 @@ function onSessionEvent(e: SessionEvent) {
       fishing.held = null
       fishing.jingle = null
       if (useFishingHud.getState().caught) useFishingHud.setState({ caught: null })
+      feelEnd(e.outcome)
       if (e.outcome === 'snapped') sfx.snap()
       else if (e.outcome !== 'reeledIn') sfx.fail()
       if (e.outcome !== 'reeledIn') message(OUTCOME_TEXT[e.outcome], 1.5)
       if (fishing.lure) { removeProjectile(fishing.lure); fishing.lure = null }
       break
   }
+}
+
+/** Seconds the released fish flies from your hands back to the water. */
+export const RELEASE_TIME = 0.6
+
+/** Putting the fish away: it flips out of your hands back into the pond, a couple of metres out. */
+function letItGo() {
+  const held = fishing.held
+  if (!held) return
+  const s = fishing.session
+  const from = holdPoint(new THREE.Vector3())
+  const h = s.heading
+  let to: THREE.Vector3 | null = null
+  for (const d of [3, 2, 4, 1.5, 5]) {
+    const x = fishing.at.x + Math.sin(h) * d, z = fishing.at.z + Math.cos(h) * d
+    const pond = pondAt(x, z)
+    if (pond) { to = new THREE.Vector3(x, pond.level, z); break }
+  }
+  if (!to) to = new THREE.Vector3(s.bobber.x, s.bobber.y, s.bobber.z)
+  fishing.release = { species: held.species, length: held.length, from, to, t: 0 }
+  sfx.whoosh(0.3)
 }
 
 /** Pond water depth under (x, z): 0 on land and in creeks. */
@@ -279,6 +325,23 @@ export function tickFishing(dt: number, at?: { x: number; z: number }, input?: S
   if (!held && s.lineOut) putRodBack()
   if (at) { fishing.at.x = at.x; fishing.at.z = at.z }
   if (s.lineOut && Math.hypot(fishing.at.x - fishing.castFrom.x, fishing.at.z - fishing.castFrom.z) > 3) endLine('reeledIn')
+  if (fishing.release) {
+    const r = fishing.release
+    r.t += dt
+    if (r.t >= RELEASE_TIME) {
+      fx.splash(r.to.x, r.to.y, r.to.z, 0.6)
+      fx.ripple(r.to.x, r.to.y, r.to.z, 0.6)
+      sfx.splash(0.6)
+      fishing.release = null
+    }
+  }
+  if (fishing.jump >= 0) {
+    fishing.jump += dt
+    if (fishing.jump >= JUMP_TIME || s.state !== 'fight') {
+      if (s.state === 'fight') { fx.splash(s.bobber.x, s.bobber.y, s.bobber.z, 0.6); sfx.splash(0.5) }
+      fishing.jump = -1
+    }
+  }
   if (!s.lineOut) {
     fishing.held = null
     fishing.jingle = null
@@ -295,21 +358,32 @@ export function tickFishing(dt: number, at?: { x: number; z: number }, input?: S
   if (s.state !== 'landed') playerRequests.face = Math.atan2(target.x - fishing.at.x, target.z - fishing.at.z)
 
   const inp = input ?? readFishingInput()
+  const wasLanded = s.state === 'landed' && fishing.held
   s.step(dt, inp)
+  if (wasLanded && s.state === 'idle') letItGo()
   if (s.state === 'fight' && inp.reel) {
     fishing.reelClick -= dt
     if (fishing.reelClick <= 0) { fishing.reelClick = 0.09; sfx.reel(s.fight?.tension ?? 0.5) }
   }
+  if (s.state === 'fight') feelReel(dt, s.bobber, inp.reel, s.fight!.tension, s.fight!.runLeft > 0)
   if (s.state === 'fight' && fishing.rng() < dt * (s.fight!.runLeft > 0 ? 8 : 2)) fx.ripple(s.bobber.x, s.bobber.y, s.bobber.z, 0.3)
+  if (s.state === 'floating' || s.state === 'bite' || s.state === 'fight') {
+    // Frame the action: look out over the water toward the bobber from a bit higher up.
+    fishing.focus.at.set(s.bobber.x, s.bobber.y, s.bobber.z)
+    playerRequests.focus = fishing.focus
+  }
   if (s.state === 'landed') {
     // Show it off: hold still facing the water, the camera comes round in front.
     playerRequests.face = s.heading
-    // Aim a little above the fish, so it sits below the catch card.
-    if (s.t >= LEAP_TIME * 0.6) playerRequests.showcase = holdPoint(fishing.hold).setY(fishing.hold.y + 0.3)
+    // Hold it up, and the camera swings round in front (aimed between the fish and your face).
+    playerRequests.pose = HOLD_CLIP
+    playerRequests.showcase = holdPoint(fishing.hold).setY(fishing.hold.y + 0.15)
     if (fishing.jingle && s.t >= fishing.jingle.at) {
-      if (fishing.jingle.big) sfx.fanfare()
-      else sfx.caught()
-      if (s.t < LEAP_TIME + 0.4) playClip('Yes')
+      const j = fishing.jingle
+      const hold = holdPoint(new THREE.Vector3())
+      const pitch = feelCatch(hold, { x: fishing.at.x, y: hold.y - 1.3, z: fishing.at.z }, j.species, j.weight, j.big)
+      if (j.big) sfx.fanfare()
+      else sfx.caught(pitch)
       fishing.jingle = null
     }
   }
@@ -356,5 +430,7 @@ export function fishingState() {
     message: h.messageUntil > now() ? h.message : '',
     journal: Object.fromEntries(Object.entries(h.journal).map(([k, v]) => [k, v.count])),
     derby: activeRun()?.spec.id === DERBY_ID,
+    jumping: fishing.jump >= 0,
+    releasing: !!fishing.release,
   }
 }

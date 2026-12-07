@@ -2,13 +2,13 @@ import { useEffect, useRef } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import { attachInput, gamepadName, readInput, type InputFrame } from './input'
 import { useWorld, world } from '../world/store'
-import { toggleMap } from '../ui/hud/hudStore'
+import { toggleMap, openPause } from '../ui/hud/hudStore'
 import { activeRun, useActivityHud } from '../games/activities'
 
 /** This frame's input, read once by InputPump and shared by the player and cameras. */
 export let frameInput: InputFrame = {
-  moveX: 0, moveY: 0, lookX: 0, lookY: 0, up: false, down: false, sprint: false, zoom: 0, actions: new Set(), gamepad: false,
-  throttle: 0, brake: 0, steer: 0, handbrake: false, aim: false, fireHeld: false,
+  moveX: 0, moveY: 0, lookX: 0, lookY: 0, up: false, down: false, low: false, sprint: false, steady: false, zoom: 0, actions: new Set(), gamepad: false,
+  throttle: 0, brake: 0, steer: 0, handbrake: false, horn: false, aim: false, fireHeld: false, letGo: false,
 }
 
 /**
@@ -24,6 +24,12 @@ export function InputPump() {
     frameInput = readInput(Math.min(dt, 0.1))
     const a = frameInput.actions
     const s = world()
+    // Start: in a vehicle, a mini game or on a start card it does what it always did
+    // (recover, quit, close: the 'reset' action); anywhere else it opens the pause menu.
+    if (a.has('start')) {
+      if (s.driving || activeRun() || useActivityHud.getState().briefing) a.add('reset')
+      else openPause()
+    }
     // While driving, R / Start recovers the vehicle instead (src/vehicles/Vehicles.tsx);
     // in a mini game or on its start card it only quits / closes (src/games/Games.tsx), it doesn't respawn you.
     if (a.has('reset') && !s.driving && !activeRun() && !useActivityHud.getState().briefing) s.reset()

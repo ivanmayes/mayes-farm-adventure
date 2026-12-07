@@ -88,12 +88,12 @@ export const PLACES: Place[] = [
     blurb: 'Race down the valley track, through the creek ford and back.', game: { status: 'ready' } },
   { id: 'race-rally', name: 'Dirt Rally', kind: 'game', icon: 'timer', at: [143, 341], arrive: [139, 339, -116], discoverRadius: 40,
     blurb: 'Two laps of jumps, bumps and bales in the big south pasture.', game: { status: 'ready' } },
-  { id: 'race-tour', name: 'Farm Tour race', kind: 'game', icon: 'timer', at: [-134, -533], arrive: [-138, -534, -108], discoverRadius: 30,
+  { id: 'race-tour', name: 'Farm Tour race', kind: 'game', icon: 'timer', at: [-131, -545], arrive: [-135, -547, -108], discoverRadius: 30,
     blurb: 'Race the whole farm, from the house to the south tip.', game: { status: 'ready' } },
   { id: 'drone', name: "Haw's drone pad", kind: 'game', icon: 'drone', at: [95, -455], arrive: [95, -443, 0], discoverRadius: 40,
     blurb: 'Fly the drone through the rings, down the creek and along the bluff, or pop balloons with foam darts.', game: { status: 'ready' } },
-  { id: 'haying', name: 'Haying', kind: 'game', icon: 'tractor', at: [60, -480], discoverRadius: 40, // PLACEHOLDER
-    blurb: 'Coming soon: bale the north hay field.', game: { status: 'soon' } },
+  { id: 'haying', name: 'Bale Dash', kind: 'game', icon: 'tractor', at: [128, -566], arrive: [133, -570, 60], discoverRadius: 40,
+    blurb: 'Spear the round bales with the tractor and stack them by the hay shed.', game: { status: 'ready' } },
   { id: 'fishing', name: 'Fishing', kind: 'game', icon: 'fish', at: [-314, -627], arrive: [-318, -627, 270], discoverRadius: 40,
     blurb: 'Rod rack and dock on the house pond. Fish any pond, or try the 3 minute derby.', game: { status: 'ready' } },
   // A rod rack at every other pond (src/world/fishingSpot.ts POND_SPOTS).
@@ -111,14 +111,16 @@ export const PLACES: Place[] = [
     blurb: 'Rod rack on the bank. Take a rod and fish.', game: { status: 'ready' } },
   { id: 'fishing-south-pond', name: 'Fishing: Neighbour\'s pond', kind: 'game', icon: 'fish', at: [-420.7, 949.4], arrive: [-423.2, 951.0, 303], discoverRadius: 30,
     blurb: 'Rod rack on the bank. Take a rod and fish.', game: { status: 'ready' } },
-  { id: 'climbing', name: 'Bluff climbing', kind: 'game', icon: 'mountain', at: [-236, 14], arrive: [-205, 14, 90], discoverRadius: 50, // PLACEHOLDER
-    blurb: 'Coming soon: climb the west bluff.', game: { status: 'soon' } },
+  // The foot of Phoebe Ledge on the climbing bluff (src/games/climbing), Ivan's pin in the woods north of the
+  // east pasture: five routes along the face, the Bluff Run from the pasture.
+  { id: 'climbing', name: 'Bluff climbing', kind: 'game', icon: 'mountain', at: [514, 44], arrive: [506, 47, 290], discoverRadius: 50,
+    blurb: 'Five climbs up the big bluff in the north woods on a top rope, plus the Bluff Run from the pasture.', game: { status: 'ready' } },
 
   // ---- Animal dens (src/animals): each animal's home and its game ----
   { id: 'fox-den', name: 'Fox den', kind: 'game', icon: 'paw-print', at: [-235, -635], arrive: [-228, -628, 135], discoverRadius: 30,
     blurb: 'Be the fox: Mouse hunt in the long grass.', game: { status: 'ready' } },
-  { id: 'snake-den', name: 'Snake rocks', kind: 'game', icon: 'paw-print', at: [-205, -578], arrive: [-198, -572, 135], discoverRadius: 25,
-    blurb: 'The snake suns itself on this rock pile.', game: { status: 'ready' } },
+  { id: 'snake-den', name: 'Snake rocks', kind: 'game', icon: 'paw-print', at: [-169.5, -560], arrive: [-176.5, -561.5, 198], discoverRadius: 25,
+    blurb: 'Be the snake: Egg Raid on the chicken coop.', game: { status: 'ready' } },
   { id: 'horse-herd', name: 'Horses', kind: 'game', icon: 'paw-print', at: [60, -470], arrive: [52, -478, 300], discoverRadius: 50,
     blurb: 'Ride a horse: Barrel race.', game: { status: 'ready' } },
   { id: 'bull-ring', name: 'Bull ring', kind: 'game', icon: 'paw-print', at: [129, -140], arrive: [129, -125, 0], discoverRadius: 50,

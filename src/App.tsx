@@ -15,16 +15,22 @@ import { Props } from './scene/Props'
 import { FarmDetails } from './scene/FarmDetails'
 import { Fireflies } from './scene/Fireflies'
 import { Water } from './scene/Water'
+import { ChickenCoop } from './scene/ChickenCoop'
+import { Chickens } from './scene/Chickens'
 import { Fences } from './scene/Fences'
 import { CreekDetails } from './scene/CreekDetails'
 import { WoodsFloor } from './scene/WoodsFloor'
 import { FallingLeaves } from './scene/FallingLeaves'
+import { AmbientParticles } from './scene/AmbientParticles'
 import { Ambience } from './audio/Ambience'
+import { Soundtrack } from './audio/Soundtrack'
 import { Bluffs, bluffRocks } from './scene/Bluffs'
+import { BluffLedges } from './scene/BluffLedges'
 import { Buildings } from './scene/Buildings'
 import { Trampolines } from './scene/Trampoline'
 import { RangeScene } from './games/range/RangeScene'
 import { GardenScene } from './games/whack/GardenScene'
+import { EggScene } from './games/eggs/EggScene'
 import { RockPond } from './scene/RockPond'
 import { Games } from './games/Games'
 import { Drone } from './games/drone/Drone'
@@ -39,9 +45,11 @@ import { CameraRig } from './controls/CameraRig'
 import { InputPump } from './controls/frameInput'
 import { Player } from './player/Player'
 import { Vehicles } from './vehicles/Vehicles'
+import { VehicleEffects } from './vehicles/VehicleEffects'
 import { player } from './player/motor'
 import { garage } from './vehicles/garage'
 import { prepareWater } from './world/water'
+import { stretchBluffs } from './world/bluffStretch'
 import { levelBuildingPads } from './world/pads'
 import { Hud, hudReadout } from './ui/Hud'
 import { NavProbe } from './ui/hud/nav'
@@ -51,6 +59,9 @@ import { ShadowCache, DynamicShadows } from './render/ShadowCache'
 import { StaticBatch } from './render/StaticBatch'
 import { PerfHooks, PERF_MODE as PERF_GPU } from './debug/perfHooks'
 import { STRESS } from './debug/stress'
+import { installColorGrade } from './scene/colorGrade'
+
+installColorGrade()
 import { LoadingScreen, LoadProbe } from './ui/LoadingScreen'
 
 /** Writes position/altitude into the HUD a few times a second, without React re-renders. */
@@ -86,6 +97,7 @@ function World({ hm }: { hm: Heightmap }) {
       <Atmosphere />
       <Terrain hm={hm} />
       <Bluffs hm={hm} />
+      <BluffLedges />
       <Water hm={hm} />
       <StaticBatch>
         <Fences hm={hm} />
@@ -102,12 +114,15 @@ function World({ hm }: { hm: Heightmap }) {
       <StaticBatch>
         <WoodsFloor hm={hm} />
       </StaticBatch>
+      <AmbientParticles hm={hm} />
       <Ambience hm={hm} />
+      <Soundtrack hm={hm} />
       {/* Always moving: keep them out of the shadow cache instead of letting them flip in and out. */}
       <DynamicShadows>
         <FallingLeaves hm={hm} />
         {!OFF.has('animals') && <Animals hm={hm} />}
         {!OFF.has('wildlife') && <Wildlife hm={hm} />}
+        {!OFF.has('chickens') && <Chickens hm={hm} />}
       </DynamicShadows>
       <StaticBatch>
         <Props hm={hm} />
@@ -124,6 +139,9 @@ function World({ hm }: { hm: Heightmap }) {
         <Buildings hm={hm} />
       </StaticBatch>
       <StaticBatch>
+        <ChickenCoop hm={hm} />
+      </StaticBatch>
+      <StaticBatch>
         <Trampolines hm={hm} />
       </StaticBatch>
       <StaticBatch>
@@ -131,6 +149,9 @@ function World({ hm }: { hm: Heightmap }) {
       </StaticBatch>
       <StaticBatch>
         <GardenScene hm={hm} />
+      </StaticBatch>
+      <StaticBatch>
+        <EggScene hm={hm} />
       </StaticBatch>
       <StaticBatch>
         <RockPond hm={hm} />
@@ -148,6 +169,7 @@ function World({ hm }: { hm: Heightmap }) {
         <Swing hm={hm} />
         <MoleView hm={hm} />
       </Physics>
+      <VehicleEffects hm={hm} />
       <ShadowCache />
       <CameraRig hm={hm} />
       <Readout hm={hm} />
@@ -159,8 +181,18 @@ function World({ hm }: { hm: Heightmap }) {
   )
 }
 
+/** The pause menu stops the loop; on resume, drop the paused time so nothing jumps a long step. */
+function ResumeClock() {
+  const clock = useThree((s) => s.clock)
+  useEffect(() => useWorld.subscribe((s, prev) => {
+    if (prev.paused && !s.paused) clock.getDelta()
+  }), [clock])
+  return null
+}
+
 export default function App() {
   const hm = useWorld((s) => s.heightmap)
+  const paused = useWorld((s) => s.paused)
   const setHeightmap = useWorld((s) => s.setHeightmap)
   const [error, setError] = useState<string | null>(null)
   // Test mode (?test) pins the pixel ratio and pauses the loop so screenshots repeat exactly.
@@ -170,8 +202,10 @@ export default function App() {
     loadHeightmap().then((hm) => {
       // Scatter trees and bluff rocks on the survey terrain first (both are cached), so carving
       // the pond bowls doesn't re-roll the forest. Then carve, before anything else reads heights.
+      // The climbing bluff (north woods) gets ready to be raised for a climb (src/world/bluffStretch.ts); it stays real until one starts.
       treeSpots(hm)
       bluffRocks(hm)
+      stretchBluffs(hm)
       prepareWater(hm)
       levelBuildingPads(hm)
       setHeightmap(hm)
@@ -186,9 +220,9 @@ export default function App() {
       <Canvas
         shadows
         dpr={dpr}
-        frameloop={TEST_MODE || PERF_GPU ? 'never' : 'always'}
+        frameloop={TEST_MODE || PERF_GPU || paused ? 'never' : 'always'}
         camera={{ fov: 60, near: 0.5, far: 4000 }}
-        gl={{ antialias: true, toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: 0.95 }}
+        gl={{ antialias: true, toneMapping: THREE.CustomToneMapping, toneMappingExposure: 0.95 }}
       >
         {!TEST_MODE && !PERF_MODE && <PerformanceMonitor onDecline={() => setDpr(1)} onIncline={() => setDpr(1.5)} />}
         {!TEST_MODE && !PERF_MODE && <AdaptiveDpr pixelated={false} />}
@@ -196,6 +230,7 @@ export default function App() {
           <World hm={hm} />
         </Suspense>
         {!TEST_MODE && <LoadProbe />}
+        <ResumeClock />
       </Canvas>
       <Hud />
       {loading}

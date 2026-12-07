@@ -6,7 +6,8 @@ import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js
 import type { Heightmap } from '../terrain/heightmap'
 import { sampleHeight, slopeDegrees } from '../terrain/heightmap'
 import { layout, type Vec2 } from '../world/layout'
-import { fieldDistance, mulberry32 } from '../world/geometry'
+import { fieldDistance, mulberry32, pointInPolygon } from '../world/geometry'
+import { COW_PENS } from '../world/farmsteadFences'
 import { registerGameState } from '../debug/testHooks'
 
 /**
@@ -41,6 +42,8 @@ interface Herd {
   field?: string
   center?: Vec2
   radius?: number
+  /** A fenced pen: they stay inside its outline, this far (m) off the fence. */
+  pen?: Vec2[]
 }
 
 /** The farm runs about 75 head of black Angus, split between the two pastures. */
@@ -49,6 +52,8 @@ const HERDS: Herd[] = [
   { field: 'middle-pasture', kind: [...cows(17), 'Bull', ...cows(17)] },
   { field: 'southwest-pasture', kind: [...cows(20), 'Bull', ...cows(19)] },
   { field: 'north-hay', kind: ['Horse', 'Horse_White', 'Horse', 'Donkey'] },
+  // The two pens by the big barn, down the west drive (Ivan, 2026-12-06; world/farmsteadFences.ts).
+  ...COW_PENS.map((p, i): Herd => ({ pen: p.outline, center: centroid(p.outline), radius: 30, kind: cows(i === 0 ? 4 : 3) })),
 ]
 
 type State = 'graze' | 'idle' | 'walk'
@@ -77,7 +82,30 @@ export function nearestRideable(kinds: readonly string[], x: number, z: number, 
   return best
 }
 
+/**
+ * A whinny answered: herd animals of these kinds within `within` m stop grazing and
+ * walk over (staying in their own field). Returns how many come.
+ */
+export function callHerd(kinds: readonly string[], x: number, z: number, within: number): number {
+  let n = 0
+  for (const r of herdAnimals) {
+    const a = r as Animal
+    if (a.claimed || !kinds.includes(a.kind) || !a.mixer) continue
+    const d = Math.hypot(a.root.position.x - x, a.root.position.z - z)
+    if (d > within || d < 4) continue
+    const k = 3 / d
+    a.target = [x + (a.root.position.x - x) * k, z + (a.root.position.z - z) * k]
+    a.state = 'walk'
+    a.timer = 25
+    a.callT = 1
+    n++
+  }
+  return n
+}
+
 interface Animal extends Rideable {
+  /** Set by callHerd: the walk over starts at once (Animals' frame picks up the clip). */
+  callT?: number
   kind: Kind
   herd: Herd
   root: THREE.Group
@@ -91,12 +119,28 @@ interface Animal extends Rideable {
   heading: number
 }
 
+const PEN_MARGIN = 1.8
+function centroid(pts: Vec2[]): Vec2 {
+  return [pts.reduce((a, p) => a + p[0], 0) / pts.length, pts.reduce((a, p) => a + p[1], 0) / pts.length]
+}
+function distToOutline(p: Vec2, pts: Vec2[]) {
+  let best = Infinity
+  for (let i = 0; i < pts.length; i++) {
+    const a = pts[i], b = pts[(i + 1) % pts.length]
+    const vx = b[0] - a[0], vz = b[1] - a[1]
+    const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * vx + (p[1] - a[1]) * vz) / (vx * vx + vz * vz || 1)))
+    best = Math.min(best, Math.hypot(p[0] - a[0] - vx * t, p[1] - a[1] - vz * t))
+  }
+  return best
+}
+
 /** Is a point a reasonable place for this herd to stand? */
 function inRange(hm: Heightmap, herd: Herd, p: Vec2) {
   const { sizeX, sizeZ } = hm.meta
   if (Math.abs(p[0]) > sizeX / 2 - 20 || Math.abs(p[1]) > sizeZ / 2 - 20) return false
   if (slopeDegrees(hm, p[0], p[1]) > 22) return false
   if (layout.ponds.some((pd) => Math.hypot((p[0] - pd.center[0]) / pd.radius[0], (p[1] - pd.center[1]) / pd.radius[1]) < 1.4)) return false
+  if (herd.pen) return pointInPolygon(p, herd.pen) && distToOutline(p, herd.pen) > PEN_MARGIN
   if (layout.buildings.some((b) => Math.hypot(p[0] - b.position[0], p[1] - b.position[1]) < 18)) return false
   if (herd.field) {
     const f = layout.fields.find((x) => x.id === herd.field)!
@@ -222,6 +266,7 @@ export function Animals({ hm }: { hm: Heightmap }) {
       a.root.visible = dCam < LOD_DIST
 
       a.timer -= dt
+      if (a.callT) { a.callT = 0; play(a, 'Walk', 0.3) }
       if (a.state === 'walk') {
         const dx = a.target[0] - pos.x, dz = a.target[1] - pos.z
         const dist = Math.hypot(dx, dz)

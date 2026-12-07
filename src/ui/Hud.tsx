@@ -1,14 +1,25 @@
 import { Fragment, useEffect, useRef, useState } from 'react'
 import { ActivityPanel } from './ActivityPanel'
+import { ClimbHud } from './ClimbHud'
+import { RaceHud } from './RaceHud'
+import { DroneHud } from '../games/drone/DroneCockpit'
+import { RecordsRoom, openRecords, useRecords } from './RecordsRoom'
+import { useActivityHud, activeRun } from '../games/activities'
+import { Wardrobe, openWardrobe, useWardrobe } from './Wardrobe'
 import { AnimalPicker } from './AnimalPicker'
 import { useWorld, type PlayerStatus } from '../world/store'
 import type { StuckReason } from '../vehicles/sim'
 import { pushAction } from '../controls/input'
 import { CHARACTERS } from '../player/characters'
-import { useHud, toggleMap } from './hud/hudStore'
+import { useHud, toggleMap, usePause, openPause, useTitle } from './hud/hudStore'
+import { StartScreen } from './hud/StartScreen'
+import { prewarmMapArt } from './hud/mapArt'
+import { prewarmRoutes } from './hud/route'
+import { useSettings } from './hud/settings'
+import { PauseMenu } from './hud/PauseMenu'
+import { MapScreen, PadGlyph } from './hud/MapScreen'
 import { Minimap, Clock, GoalTracker } from './hud/Minimap'
 import { Compass } from './hud/Compass'
-import { MapScreen } from './hud/MapScreen'
 import { useFade } from './hud/travel'
 import { Icon } from './hud/Icon'
 import './hud.css'
@@ -68,6 +79,7 @@ function LiftButton({ dir, label }: { dir: 1 | -1; label: string }) {
 const STATUS_LABEL: Record<PlayerStatus, string> = {
   idle: 'Standing',
   swinging: 'Swinging',
+  climbing: 'Climbing',
   walking: 'Walking',
   jogging: 'Running',
   sprinting: 'Sprinting',
@@ -84,7 +96,7 @@ const STATUS_LABEL: Record<PlayerStatus, string> = {
   digging: 'Digging deep',
 }
 
-const WALK_KEYS: [string, string][] = [
+export const WALK_KEYS: [string, string][] = [
   ['Click', 'look with the mouse (Esc releases it)'],
   ['W A S D', 'move (camera-relative)'],
   ['Shift', 'sprint'],
@@ -101,13 +113,14 @@ const WALK_KEYS: [string, string][] = [
   ['E', 'get in / out of a vehicle · ride a horse or the bull'],
   ['B', 'be an animal (fox, eagle, horse, bull, bear, snake) · F back to you'],
   ['V', 'free camera · T tour · R respawn'],
-  ['[ ]  ·  Y', 'time of day · season'],
+  ['[ ]  ·  Y  ·  U', 'time of day · season · weather'],
   ['M  ·  `', 'sound on/off · performance readout'],
   ['Tab', 'map · fast travel'],
-  ['H  ·  F3', 'this list · builder tools'],
+  ['K', 'records (every game\'s top scores)'],
+  ['H  ·  F3  ·  Esc', 'this list · builder tools · menu'],
 ]
 
-const PAD_KEYS: [string, string][] = [
+export const PAD_KEYS: [string, string][] = [
   ['Left stick', 'move (tilt a little to walk)'],
   ['Right stick', 'look'],
   ['A', 'jump · double-tap to fly · up while flying'],
@@ -118,29 +131,32 @@ const PAD_KEYS: [string, string][] = [
   ['LB / RB', 'camera in / out'],
   ['D-pad ↓', 'be an animal · Y back to you'],
   ['D-pad', 'animation tests'],
-  ['Start / Select', 'respawn / map'],
+  ['Start / Select', 'menu (respawn is in it) / map'],
+  ['Select, then →', 'records (every game\'s top scores)'],
 ]
 
-const DRIVE_KEYS: [string, string][] = [
+export const DRIVE_KEYS: [string, string][] = [
   ['W / S', 'gas · brake, then reverse'],
   ['A / D', 'steer'],
   ['Space', 'handbrake'],
   ['X', '2WD / 4WD (truck, tractor)'],
   ['Z', 'low / high range (tractor)'],
   ['L', 'headlights'],
+  ['N', 'horn'],
   ['R', 'recover: flip back over, or tow out'],
   ['Mouse · scroll', 'look around · camera distance'],
   ['E', 'get out'],
   ['Tab', 'map'],
 ]
 
-const DRIVE_PAD_KEYS: [string, string][] = [
+export const DRIVE_PAD_KEYS: [string, string][] = [
   ['RT / LT', 'gas · brake, then reverse'],
   ['Left stick', 'steer'],
   ['A', 'handbrake'],
   ['X', '2WD / 4WD'],
   ['R3', 'low / high range (tractor)'],
   ['B', 'headlights'],
+  ['L3', 'horn'],
   ['Start', 'recover: flip back over, or tow out'],
   ['Y', 'get out'],
 ]
@@ -165,6 +181,10 @@ function Dashboard() {
   return (
     <>
       <div className="dash" aria-label="Dashboard">
+        <span className="dash-tach" aria-hidden="true">
+          <i className={dash.tach > 0.88 ? 'red' : ''} style={{ width: `${Math.round(dash.tach * 100)}%` }} />
+        </span>
+        <span className="dash-gear" aria-label="Gear">{dash.gear}</span>
         <span className="dash-speed">{dash.speed}</span>
         <span className="dash-unit">mph</span>
         <span className={`dash-tag ${dash.fourWD ? 'on' : ''}`}>{dash.fourWD ? '4WD' : '2WD'}</span>
@@ -185,7 +205,7 @@ const FREE_KEYS: [string, string][] = [
   ['Scroll', 'change speed'],
   ['V', 'back to the character'],
   ['T', 'start or stop the tour'],
-  ['[ ]  ·  Y', 'time of day · season'],
+  ['[ ]  ·  Y  ·  U', 'time of day · season · weather'],
   ['M  ·  `', 'sound on/off · performance readout'],
   ['Tab', 'map'],
 ]
@@ -193,9 +213,11 @@ const FREE_KEYS: [string, string][] = [
 /** "E · drive the four-wheeler" -> a keycap and the words. */
 function Prompt({ text }: { text: string }) {
   const [key, ...rest] = text.split(' · ')
+  // Pad buttons (the player swaps E for Y etc.) get the coloured controller cap.
+  const padKey = /^(A|B|X|Y|LB|RB|LT|RT|Start|Select)$/.test(key)
   return (
     <div className="prompt" role="status">
-      {rest.length ? <><kbd className="keycap">{key}</kbd><span>{rest.join(' · ')}</span></> : <span>{text}</span>}
+      {rest.length ? <>{padKey ? <PadGlyph b={key} /> : <kbd className="keycap">{key}</kbd>}<span>{rest.join(' · ')}</span></> : <span>{text}</span>}
     </div>
   )
 }
@@ -207,7 +229,7 @@ function Toasts() {
     <ol className="toasts" aria-live="polite">
       {toasts.map((t) => (
         <li key={t.id} className={`toast toast-${t.tone}`}>
-          <span className="toast-icon" aria-hidden><Icon name={t.tone === 'goal' ? 'star' : t.tone === 'found' ? 'map-pin' : 'zap'} size={16} /></span>
+          <span className="toast-icon" aria-hidden><Icon name={t.tone === 'goal' ? 'star' : t.tone === 'found' ? 'map-pin' : t.tone === 'spotted' ? 'paw-print' : 'zap'} size={16} /></span>
           <span className="toast-text">
             <strong>{t.title}</strong>
             {t.detail && <span>{t.detail}</span>}
@@ -293,12 +315,26 @@ export function Hud() {
   const help = useHud((s) => s.help)
   const helpSeen = useHud((s) => s.helpSeen)
   const fade = useFade((s) => s.on)
+  const paused = usePause((s) => s.open)
+  // Paint the map and build the route grid in the background while the farm loads and the start
+  // screen is up, so pressing Play (or the first Tab) doesn't stall on them.
+  const hmReady = useWorld((s) => s.heightmap)
+  useEffect(() => { if (hmReady) prewarmMapArt(hmReady, () => prewarmRoutes(hmReady)) }, [hmReady])
+  const title = useTitle((s) => s.open)
+  const hudScale = useSettings((s) => s.hudScale)
+  const showCompass = useSettings((s) => s.compass)
+  const padHints = !!gamepad
 
-  // HUD keys: Tab map, H controls, F3 builder tools. The map handles its own keys while open.
+  // HUD keys: Tab map, K records, H controls, F3 builder tools, Esc menu. The map, menu and Records room handle their own keys while open.
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if (e.repeat || (e.target as HTMLElement)?.tagName === 'INPUT' || useHud.getState().mapOpen) return
+      if (e.repeat || (e.target as HTMLElement)?.tagName === 'INPUT' || useHud.getState().mapOpen || useRecords.getState().open || useWardrobe.getState().open || usePause.getState().open || useTitle.getState().open) return
       if (e.code === 'Tab') { e.preventDefault(); toggleMap(true) }
+      else if (e.code === 'KeyK' && !useActivityHud.getState().briefing && !activeRun()) openRecords(true)
+      else if (e.code === 'KeyO' && !useActivityHud.getState().briefing && !activeRun()) openWardrobe(true)
+      // Esc: the first press releases the mouse (the browser does that); the next opens the menu.
+      // A start card closes on Esc itself (ActivityPanel), so leave that one alone.
+      else if (e.code === 'Escape' && !document.pointerLockElement && !useActivityHud.getState().briefing) { e.preventDefault(); openPause() }
       else if (e.code === 'F3') { e.preventDefault(); useHud.getState().toggleDev() }
       else if (e.code === 'KeyH') useHud.getState().toggleHelp()
     }
@@ -309,11 +345,13 @@ export function Hud() {
   const keys = mode === 'free' ? FREE_KEYS : driving ? (gamepad ? DRIVE_PAD_KEYS : DRIVE_KEYS) : gamepad ? PAD_KEYS : WALK_KEYS
   const play = mode !== 'tour'
 
+  if (title) return <div className="hud"><StartScreen /></div>
+
   return (
-    <div className={`hud ${dev ? 'hud--dev' : ''}`}>
+    <div className={`hud ${dev ? 'hud--dev' : ''}`} style={{ '--hud-scale': hudScale } as React.CSSProperties}>
       {play && (
         <>
-          <div className="nav-top"><Compass /></div>
+          {showCompass && <div className="nav-top"><Compass /></div>}
           <div className="nav-right">
             <Minimap />
             <Clock />
@@ -322,6 +360,9 @@ export function Hud() {
           <AreaBanner />
           <Toasts />
           <ActivityPanel />
+          <RaceHud />
+          <ClimbHud />
+          <DroneHud />
           {mode === 'walk' && <AnimalPicker />}
         </>
       )}
@@ -342,8 +383,18 @@ export function Hud() {
       )}
       {!helpSeen && !touch && play && !help && (
         <div className="first-hint" aria-hidden>
-          <span><kbd className="keycap">H</kbd> controls</span>
-          <span><kbd className="keycap">Tab</kbd> map</span>
+          {padHints ? (
+            <>
+              <span><PadGlyph b="Select" /> map</span>
+              <span><PadGlyph b="Start" /> menu</span>
+            </>
+          ) : (
+            <>
+              <span><kbd className="keycap">Tab</kbd> map</span>
+              <span><kbd className="keycap">Esc</kbd> menu</span>
+              <span><kbd className="keycap">H</kbd> controls</span>
+            </>
+          )}
         </div>
       )}
 
@@ -378,6 +429,9 @@ export function Hud() {
       )}
 
       {mapOpen && <MapScreen />}
+      <RecordsRoom />
+      <Wardrobe />
+      {paused && <PauseMenu />}
       <div className={`travel-fade ${fade ? 'on' : ''}`} aria-hidden />
     </div>
   )

@@ -14,12 +14,18 @@ import { treeSpots } from '../scene/Trees'
 import { registerGameState } from '../debug/testHooks'
 import { bakeHabitat } from './habitat'
 import { Population } from './spawner'
-import { TreeIndex, type Agent, type Threat, type Verb } from './brain'
+import { FLYOVER, TreeIndex, type Agent, type Threat, type Verb } from './brain'
 import { collectThreats } from './threats'
+import { wildlifeLive } from './live'
 import { wildlifeTrees } from './trees'
 import { PROCEDURAL_MODELS, type Species } from './species'
 import { bakePose } from './pose'
 import { playCalls } from './calls'
+import { animalFx } from './effects'
+import { useSpotted } from './spotted'
+import { hud } from '../ui/hud/hudStore'
+import { sfx } from '../audio/sfx'
+import { fxCount } from '../games/fx'
 import { mulberry32 } from '../world/geometry'
 
 /**
@@ -88,7 +94,8 @@ interface Source {
   length: number
   minY: number
   pose: THREE.BufferGeometry
-  material: THREE.MeshStandardMaterial
+  /** One material per texture group of `pose`. */
+  materials: THREE.MeshStandardMaterial[]
 }
 
 interface Slot {
@@ -97,6 +104,10 @@ interface Slot {
   mixer: THREE.AnimationMixer
   actions: Map<string, THREE.AnimationAction>
   current: THREE.AnimationAction | null
+  /** The head bone, its rest rotation, and how far (radians) it is turned to watch a threat. */
+  head: THREE.Bone | null
+  headRest: THREE.Quaternion
+  look: number
   materials: THREE.MeshStandardMaterial[]
   baseColors: THREE.Color[]
   agent: Agent | null
@@ -141,6 +152,11 @@ function WildlifeScene({ hm, manifest }: { hm: Heightmap; manifest: Manifest }) 
     return new Population(bakeHabitat(hm), { seed: SEED, available, trees, wet, forced: forcedFromHash() })
   }, [hm, available])
 
+  useEffect(() => {
+    wildlifeLive.agents = pop.agents
+    return () => { wildlifeLive.agents = [] }
+  }, [pop])
+
   // Only the models some species actually uses.
   const used = useMemo(() => {
     const ids = new Set<string>()
@@ -169,11 +185,9 @@ function WildlifeScene({ hm, manifest }: { hm: Heightmap; manifest: Manifest }) 
       const size = box.getSize(new THREE.Vector3())
       const verbs = manifest.models[id].verbs
       const clip = g.animations.find((c) => c.name === (verbs.eat ?? verbs.idle))
-      const pose = bakePose(g.scene, clip)
-      let map: THREE.Texture | null = null
-      g.scene.traverse((o) => { if (!map && (o as THREE.Mesh).isMesh) map = ((o as THREE.Mesh).material as THREE.MeshStandardMaterial).map ?? null })
-      const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, map: pose.getAttribute('uv') ? map : null })
-      out.set(id, { scene: g.scene, clips: g.animations, verbs, length: Math.max(size.x, size.z), minY: box.min.y, pose, material })
+      const { geometry: pose, maps } = bakePose(g.scene, clip)
+      const materials = maps.map((map) => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, map }))
+      out.set(id, { scene: g.scene, clips: g.animations, verbs, length: Math.max(size.x, size.z), minY: box.min.y, pose, materials })
     })
     return out
   }, [used, gltfs, manifest])
@@ -183,8 +197,9 @@ function WildlifeScene({ hm, manifest }: { hm: Heightmap; manifest: Manifest }) 
     const out = new Map<string, THREE.InstancedMesh>()
     const capacity = (id: string) => pop.residents.filter((a) => a.model === id).length + 40
     for (const [id, s] of sources) {
-      const m = new THREE.InstancedMesh(s.pose, s.material, capacity(id))
-      m.castShadow = true
+      const m = new THREE.InstancedMesh(s.pose, s.materials.length === 1 ? s.materials[0] : s.materials, capacity(id))
+      // Far away only big animals' shadows show; small critters skip the shadow pass.
+      m.castShadow = pop.species.some((sp) => sp.length >= 1 && (sp.models.includes(id) || sp.leaderModel === id))
       m.frustumCulled = false
       m.count = 0
       out.set(id, m)
@@ -231,10 +246,15 @@ function WildlifeScene({ hm, manifest }: { hm: Heightmap; manifest: Manifest }) 
         ambient: pop.ambientCount,
         skinned: stats.current.skinned,
         instanced: stats.current.instanced,
+        /** Animals (ids) turning their heads to watch you. */
+        watching: pool.watching(),
+        /** Species spotted so far, and effects fired (all games share the counts). */
+        spotted: useSpotted.getState().seen,
+        fx: { ...fxCount },
         near,
       }
     })
-  }, [pop])
+  }, [pop, pool])
 
   const threats = useRef<Threat[]>([])
   const frustum = useMemo(() => new THREE.Frustum(), [])
@@ -244,6 +264,25 @@ function WildlifeScene({ hm, manifest }: { hm: Heightmap; manifest: Manifest }) 
   const callRand = useMemo(() => mulberry32(99), [])
   const updateTimer = useRef(1)
   const elapsed = useRef(0)
+
+  // ---- Spotting: the first sight of each species pops a toast and joins the collection ----
+  useEffect(() => useSpotted.getState().setAll(pop.species.map((sp) => ({ id: sp.id, name: sp.name }))), [pop])
+  const tintOf = useMemo(() => (a: Agent) => a.sp.tints?.[a.tint] ?? '#8a7a66', [])
+  /** One new species a call at most: in view, close enough to make out (big ones and flocks overhead farther). */
+  function spotNew(cx: number, cz: number) {
+    const { seen, spot } = useSpotted.getState()
+    for (const a of pop.agents) {
+      if (!a.present || a.hidden || seen.includes(a.sp.id)) continue
+      const range = a.sp.length >= 1 || a.tile === FLYOVER ? 90 : 30
+      if (Math.hypot(a.x - cx, a.z - cz) > range) continue
+      if (!frustum.containsPoint(tmp.v.set(a.x, sampleHeight(hm, a.x, a.z) + a.lift + 0.4, a.z))) continue
+      if (!spot(a.sp.id)) continue
+      const { seen: now, all } = useSpotted.getState()
+      hud().toast({ tone: 'spotted', title: `Spotted: ${a.sp.name}!`, detail: `${now.length} of ${all.length} animals spotted` })
+      sfx.ding(0.5)
+      return
+    }
+  }
 
   useFrame(({ camera }, rawDt) => {
     const dt = Math.min(rawDt, 0.1)
@@ -260,11 +299,14 @@ function WildlifeScene({ hm, manifest }: { hm: Heightmap; manifest: Manifest }) 
       tmp.m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
       frustum.setFromProjectionMatrix(tmp.m)
       pop.update(px, pz, hour, season, (x, z) => frustum.containsPoint(tmp.v.set(x, sampleHeight(hm, x, z) + 1, z)))
+      spotNew(camera.position.x, camera.position.z)
       // Ready once the population has rolled the day and placed everyone, not merely mounted.
       stats.current.ready = true
     }
     pop.tick(dt, px, pz, collectThreats(hm, threats.current))
-    playCalls(pop.agents, px, pz, elapsed.current, dt, hour, season, callRand)
+    camera.getWorldDirection(tmp.v)
+    playCalls(pop.agents, px, pz, tmp.v.x, tmp.v.z, elapsed.current, dt, hour, season, callRand)
+    animalFx(pop.agents, px, pz, elapsed.current, hm, tintOf)
 
     // ---- LOD: nearest SKINNED_CAP get a skeleton, the rest a frozen pose ----
     const cx = camera.position.x, cz = camera.position.z
@@ -293,6 +335,8 @@ function WildlifeScene({ hm, manifest }: { hm: Heightmap; manifest: Manifest }) 
       // An empty mesh that was already empty last frame has nothing new to upload.
       const wasEmpty = lastCounts.current.get(m) === 0
       lastCounts.current.set(m, m.count)
+      // Empty meshes are hidden: no draw call, no shadow pass.
+      m.visible = m.count > 0
       if (m.count === 0 && wasEmpty) continue
       m.instanceMatrix.needsUpdate = true
       if (m.instanceColor) m.instanceColor.needsUpdate = true
@@ -356,12 +400,14 @@ class SkinnedPool {
       baseColors.push((m.material as THREE.MeshStandardMaterial).color.clone())
       m.frustumCulled = false
     })
+    let head: THREE.Bone | null = null
+    obj.traverse((o) => { if (!head && (o as THREE.Bone).isBone && HEAD_BONE.test(o.name) && !NOT_HEAD.test(o.name)) head = o as THREE.Bone })
     const root = new THREE.Group()
     root.add(obj)
     const mixer = new THREE.AnimationMixer(obj)
     const actions = new Map(s.clips.map((c) => [c.name, mixer.clipAction(c)]))
     this.group.add(root)
-    return { model, root, mixer, actions, current: null, materials, baseColors, agent: null }
+    return { model, root, mixer, actions, current: null, materials, baseColors, agent: null, head, headRest: (head as THREE.Bone | null)?.quaternion.clone() ?? new THREE.Quaternion(), look: 0 }
   }
 
   /** Give the animals in `keep` a slot (reusing theirs); `overflow` draws any that get none. Returns how many hold one. */
@@ -383,6 +429,7 @@ class SkinnedPool {
         slots.push((s = this.makeSlot(a.model)))
       }
       s.agent = a
+      s.look = 0
       s.current?.stop()
       s.current = null
       s.mixer.setTime(a.seed * 5)
@@ -404,14 +451,45 @@ class SkinnedPool {
       s.root.rotation.set(0, a.heading, a.verb === 'dead' && !src.verbs.dead ? Math.PI / 2 : 0)
       s.root.scale.setScalar(k)
       play(s, src, a.verb, a.speed, a.sp.walk, a.sp.run)
+      // Heads the clip doesn't move would keep last frame's turn: start from rest.
+      s.head?.quaternion.copy(s.headRest)
       s.mixer.update(dt)
+      if (s.head) watch(s, s.head, a, dt)
     }
+  }
+
+  watching() {
+    return this.slots.filter((s) => s.agent && Math.abs(s.look) > 0.2).map((s) => s.agent!.id)
   }
 
   dispose() {
     for (const s of this.slots) disposeSlot(s)
     this.slots = []
   }
+}
+
+const HEAD_BONE = /head/i
+const NOT_HEAD = /tail|end|top/i
+/** Calm-ish animals that have noticed you turn their head to keep you in view. */
+const WATCHING = new Set(['alert', 'rest', 'forage', 'wander', 'hide'])
+const MAX_LOOK = 1.1
+const lookTmp = { q: new THREE.Quaternion(), p: new THREE.Quaternion(), pi: new THREE.Quaternion(), up: new THREE.Vector3(0, 1, 0) }
+
+/** Turns the head (on top of the clip) towards the threat the animal has noticed, easing in and out. */
+function watch(s: Slot, head: THREE.Bone, a: Agent, dt: number) {
+  let want = 0
+  if (a.meter > 0.3 && WATCHING.has(a.state)) {
+    let d = Math.atan2(a.thx - a.x, a.thz - a.z) - a.heading
+    d = Math.atan2(Math.sin(d), Math.cos(d))
+    want = Math.max(-MAX_LOOK, Math.min(MAX_LOOK, d))
+  }
+  s.look += (want - s.look) * Math.min(1, dt * 5)
+  if (Math.abs(s.look) < 0.01 || !head.parent) return
+  // A yaw about world up, moved into the parent's space: head = parent⁻¹ · yaw · parent · head.
+  head.parent.getWorldQuaternion(lookTmp.p)
+  lookTmp.q.setFromAxisAngle(lookTmp.up, s.look)
+  lookTmp.q.premultiply(lookTmp.pi.copy(lookTmp.p).invert()).multiply(lookTmp.p)
+  head.quaternion.premultiply(lookTmp.q)
 }
 
 /** Frees what a slot owns; the geometry is shared with the source model. */

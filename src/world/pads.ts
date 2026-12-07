@@ -9,7 +9,7 @@
 import type { Heightmap } from '../terrain/heightmap'
 import { sampleHeight } from '../terrain/heightmap'
 import { layout } from './layout'
-import { buildingScale, footprint } from '../scene/Buildings'
+import { padSize } from '../scene/Buildings'
 import { gradeRoads } from './roads'
 
 const BLEND = 7
@@ -19,8 +19,8 @@ export function levelBuildingPads(hm: Heightmap) {
   const { width: W, depth: D, sizeX, sizeZ } = hm.meta
   const cx = sizeX / (W - 1), cz = sizeZ / (D - 1)
   for (const b of layout.buildings) {
-    const [sx, , sz] = buildingScale(b)
-    const halfU = (footprint[b.kind] * 1.3 * sx) / 2 + 1.5, halfV = (footprint[b.kind] * 1.3 * sz) / 2 + 1.5
+    const [pw, pl] = padSize(b)
+    const halfU = pw / 2 + 1.5, halfV = pl / 2 + 1.5
     const half = Math.max(halfU, halfV)
     const cos = Math.cos(b.rotation), sin = Math.sin(b.rotation)
     // Pad level: average of the footprint.

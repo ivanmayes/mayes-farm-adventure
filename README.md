@@ -127,8 +127,11 @@ Rock throwing is on the west bank of the big pond (`src/games/rocks/`, scene in 
 Press E at a pile to pick up five flat stones (skipping) or five big rocks (chucking). Hold right mouse /
 LT to aim (the arc shows where it first meets the water), hold left mouse / RT and let go when the throw
 is full, mouse wheel / LB-RB tilts the stone (about 20 degrees skips best), C / X crouches for a lower
-throw. The "Rock help" sign (E) switches Easy / Normal / Pro. Three games start from the rings on the
-bank: Skip it, Knock the cans and Big splash. The skip board beside them keeps each player's bests in the
+throw. The "Rock help" sign (E) switches Easy / Normal / Pro. Three games start from one ring on the bank, as tabs
+on its card: Skip it, Knock the cans and Big splash. Each run gives a mission for bonus points; Knock the
+cans has a Hot hand meter (3 cans in a row = double points for 8 s). On Easy and Normal, dots on the water
+show where a full throw will skip, and a stone that plunks shouts a tip (`src/games/rocks/rockJuice.ts`
+holds the sounds, particles and praise). The skip board beside them keeps each player's bests in the
 browser (`farm-adventure:board:rocks`), named after the character you play. `npm run check:rocks` checks
 the skip physics, layout, board and games headless; `tests/e2e/rocks.spec.ts` in the browser;
 `npm run dogfood:rocks` (`--assist easy|normal|pro`) plays all three as a bot, an adult and a kid through the
@@ -157,12 +160,33 @@ is `GardenScene.tsx` and uses the mole from `mole/moleModel.ts`. `layout.bare` k
 hay out of the bed. `npm run check:whack` plays whole rounds headless (bot and kid speed);
 `tests/e2e/whack.spec.ts` plays it in the browser.
 
+**Egg Raid** (`src/games/eggs/`): be the snake at the rocks just north of the chicken coop
+(`world/chickens/coop.ts`). The hens lay in the coop's three nest boxes, which you reach up an
+old board leaning on them (`shelf.ts`, also a collider); six more eggs lie in ground nests around the
+yard, one under the coop. Touch an egg to swallow it (Space strikes for a longer reach),
+each one is a lump that slows you 7%, five at most, and they only count once you bring them back
+to the rocks, where the snake grows longer. Hide coiled (C) in the long grass or under the coop.
+Blue eggs are 2, golden eggs (40 s and 95 s) are 3 and make every chicken run for 8 s, rotten
+eggs make you slow. Levels: Hatchling (one hen that never pecks, the way to an egg shows), Rat
+snake (two hens chase and a peck costs an egg), King of the coop (three hens and a rooster who
+runs you home and takes the lot). The round's chickens are birds of the farm flock taken over with
+`flock.claim('eggs')` and given back at the end; the rules (`rules.ts`, pure and seeded) move them and
+`eggs.ts` writes them onto the birds. `EggScene.tsx` draws the board, nests, rocks, grass and eggs.
+`npm run check:eggs` checks the spots and the board on the real physics and plays whole rounds
+headless (bot and kid); `tests/e2e/eggs.spec.ts` plays it in the browser.
+Feel (shared kit in `fx.ts`): each gulp climbs a pitch ladder with shell bits, a ring, a jaw stretch
+and a lump that pops in; hens see in a cone ahead (blind behind and while pecking), so slipping past
+is "Sneaky!"; being spotted stings, chasing hens shed feathers, a peck flashes red; banking chimes
+once per egg up the scale; a golden egg flashes gold and tints the screen while chickens run. One
+mission per round on the chip (3 eggs in one trip, or 3 banked without a peck) is worth +2.
+
 ### Mini games (src/games)
 
 Shared pieces every mini game builds on. Walk into a game's glowing start ring and press E: a card
 shows how to win, the rules and the controls (E / Enter to start, Esc / R to cancel). Then a 3-2-1
 countdown, a panel with the clock, score and your best (saved in the browser, one per difficulty
-level: the card's score board shows each level's best, X or D-pad up/down changes level), a controls strip
+level: the card's score board shows each level's best, X or D-pad up/down changes level; each level keeps a family top 5 by name, and K opens the Records room
+with every game's boards), a controls strip
 bottom left, and a result card at the end. R (pad Start) quits a game and leaves you just outside
 its start ring. **Making a new game: follow [docs/mini-games.md](docs/mini-games.md).**
 
@@ -202,7 +226,7 @@ while it runs you stay the animal (R quits).
 | Horse | gallops at 14 m/s, jumps | The north-hay horses: **Barrel race** (loop three barrels, back over the line) |
 | Bull | charge, buck | Bull ring of bales, middle pasture: **Eight-second rodeo** (lean to stay on) |
 | Bear | climbs slopes up to 40° (not the bluff rock), stands up | Bear den, south woods: **Honey hunt** (sniff out five hives) |
-| Snake | slithers, swims at the surface, coils | Snake rocks by the big barn (the egg game is its own thread) |
+| Snake | slithers, swims at the surface, coils | Snake rocks by the chicken coop: **Egg Raid** (2.5 min, steal eggs, bank them at the rocks) |
 
 Bodies are `BodySpec`s in `src/animals/animals.ts`; `motor.setBody()` swaps the collider and the
 movement numbers in place (the human is `HUMAN_BODY`). Models: Fox from the Quaternius Ultimate
@@ -288,8 +312,11 @@ and gates, `props.ts` rally pieces and colliders, `race.ts` the activities, `med
 
 **Hay Bale Range** (`src/games/range/`, north of the big barn): two 60 s rounds with the slingshot
 (hold to pull, let go to shoot) or the foam blaster (click). Q (pad B) switches
-tool at the line. E at the Helper sign by the line cycles Little kid / Big kid / Grown-up (wider hit
-zones, a longer arc preview, less wind). A bullseye board scores once every 3 s (grey veil while it
+tool at the line. Aiming (right mouse / LT) looks through a scope: 1.8x zoom, a crosshair and a line
+for each distance (10 / 15 / 20 / 25 m) drawn where the shot really is at that distance; put the
+line for the target's distance on it (`src/games/ScopeView.tsx`, any tool can have a `scope`). E at the
+Helper sign cycles Little kid (rangefinder lights the right line) / Big kid (rangefinder) / Grown-up
+(judge the distance yourself); easier levels also get wider hit zones and less wind. A bullseye board scores once every 3 s (grey veil while it
 rests), the blaster holds 6 darts then reloads for 1.5 s, and ribbons are White 300 / Red 800 /
 Blue 1500 / Grand Champion 2500. `npm run check:range`, `tests/e2e/range.spec.ts`,
 `npm run dogfood:range [-- --as kid --level little --tool blaster]` (headless players, summary in `dogfood-runs/`).
@@ -307,6 +334,7 @@ tractor (with a hay spear) by the barn. Walk up to one and press E (controller: 
 | X | X | 2WD / 4WD (truck; front-wheel assist on the tractor; the four-wheeler is always 4WD) |
 | Z | R3 | low / high range (tractor) |
 | L | B | headlights |
+| N | L3 | horn |
 | R | Start | recover: flip it back onto its wheels, or tow it back to the last good spot |
 | Mouse, scroll | Right stick, LB / RB | look around, camera distance |
 
@@ -322,6 +350,15 @@ How they behave (`src/vehicles/`, tuning in `specs.ts`):
 - Getting stuck: the HUD says why (spinning, mud, too steep, high-centred, flooded, rolled over) and
   what to try: 4WD, low range, rocking back and forth, or R to recover. Water deeper than the
   vehicle can wade (0.45 m four-wheeler, 0.75 m truck, 1.05 m tractor) drowns the engine.
+- Feel: each engine has its own voice and pretend gearbox (`drivetrain.ts`, `vehicleAudio.ts`:
+  buzzy four-wheeler, V8 pickup, clattery diesel tractor), shown as a gear and rev counter on the
+  dash; tyres crunch on gravel and squelch in mud. Wheels throw dust, mud, grass and spray and press
+  tracks into soft ground that fade after 90 s; diesels puff black smoke when you floor them
+  (`VehicleEffects.tsx`). The view widens with speed and shakes on rough ground; a controller rumbles.
+- Big moments (`feel.ts`, using the juice kit in `src/games/fx.ts`): landings thud with a dust ring
+  (bigger for hard ones), airtime over 0.6 s gets called out ("Big air 1.4 s!"), powerslides throw
+  arcs of dirt and get named, hitting water fast throws up a splash and drops on the screen, and
+  crashing into something throws debris and ducks the sound.
 - `npm run check:vehicles` runs them headless against the real farm data (parking, top speed,
   braking, reverse, steering, the west bluff, the house pond, a rollover and recovery).
 
@@ -428,12 +465,27 @@ Stylized, with real ground. Most assets are CC0; some wildlife models are CC BY 
   file alone. `lib.py` builds in glTF axes through `P()`; colours are vertex colours, fish skins are
   textures painted texel by texel from the same colour functions. The game falls back to the old
   code-built fish if `fish.glb` is missing.
-- **Time of day**: `[` and `]` move the clock half an hour; `#time=18.5` in the URL sets it.
-  Dawn brings mist to the creek bottoms, dusk brings fireflies. December sun: up about 7:10, down about 5:00.
-- **Seasons**: `Y` cycles summer, fall and winter; `#season=fall` sets it. Fall tints the crowns
-  and drops leaves; winter draws the hardwoods as bare trees (cedars stay green) and browns the grass.
+- **Time of day**: the clock runs by itself (`src/world/sky.ts`): a game day takes 24 real minutes
+  by default (pause menu, Settings, Sky: stopped, 10 min, 24 min or 1 hour) and nights go by 3x faster.
+  `[` and `]` move it half an hour; `#time=18.5` in the URL sets it. The sun follows the season
+  (a December sun is up about 7:10 to 5:00 and low; a July sun 6:05 to 8:25 and nearly overhead).
+  Dawn brings mist to the creek bottoms, dusk brings fireflies; clear nights have stars and a moon.
+- **Weather**: clear, cloudy, rain, storm (lightning, thunder, strong wind), fog, and snow in winter.
+  It changes every few minutes with odds for the season, or stays as picked in Settings; `U` steps
+  to the next one and holds it. Rain wets the ground (mud and ruts darken, puddles with rain rings
+  in the tracks) and it dries after; snow settles on flat ground and melts when it stops.
+  `#weather=rain`, `#wet=1`, `#snowcover=1` set them from the URL.
+  The sky is one dome (`SkyDome.tsx`: clouds, stars, moon) and rain/snow are one instanced draw each
+  (`Precipitation.tsx`). Read the light you see with `sky()`, not `lightingAt()`: it adds the weather.
+- **Mini games and the sky**: during a run the clock stops, the weather holds (rain eases, fog thins,
+  no lightning) and night lifts to a bright moonlight, so targets stay easy to see.
+- **Seasons**: `Y` cycles spring, summer, fall and winter; `#season=fall` sets it. Spring has fresh
+  green leaves with redbud and dogwood in bloom; fall tints the crowns and drops leaves; winter draws
+  the hardwoods as bare trees (cedars stay green) and browns the grass. Settings can move the season
+  on every 2 game days.
+- **?test runs**: the clock stays still and the sky clear unless the URL says otherwise (`#clock=on`).
 - **Sound**: made in the browser with Web Audio, no files: creek water near running creeks,
-  birdsong by day, crickets on summer and fall nights, wind. Starts on the first click; `M` mutes.
+  birdsong by day, crickets on summer and fall nights, wind, rain and thunder. Starts on the first click; `M` mutes.
 - **Performance**: `` ` `` (backquote) or `?perf` shows fps, draw calls and triangles per frame.
   Rough budget on a recent Mac: under ~4.5M triangles and ~500 draw calls.
 - **Ground**: scanned textures from [ambientCG](https://ambientcg.com)

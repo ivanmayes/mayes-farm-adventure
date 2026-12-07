@@ -21,6 +21,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { decodeHeights, type Heightmap } from '../src/terrain/heightmap.ts'
 import { prepareWater } from '../src/world/water.ts'
+import { stretchBluffs } from '../src/world/bluffStretch.ts'
 import { levelBuildingPads } from '../src/world/pads.ts'
 import { buildStaticColliders } from '../src/physics/colliders.ts'
 import { treeSpots } from '../src/scene/Trees.tsx'
@@ -58,7 +59,7 @@ const hb = readFileSync('public/terrain/heights.bin')
 const hm: Heightmap = { meta, heights: decodeHeights(meta, new Uint16Array(hb.buffer, hb.byteOffset, hb.length / 2)) }
 if (existsSync('public/terrain/trees.bin')) hm.treeCover = Float32Array.from(readFileSync('public/terrain/trees.bin'), (v) => v / 255)
 if (existsSync('public/terrain/cedar.bin')) hm.cedar = new Uint8Array(readFileSync('public/terrain/cedar.bin'))
-treeSpots(hm); bluffRocks(hm); prepareWater(hm); levelBuildingPads(hm)
+treeSpots(hm); bluffRocks(hm); stretchBluffs(hm); prepareWater(hm); levelBuildingPads(hm)
 const world = new R.World({ x: 0, y: -9.81, z: 0 })
 buildStaticColliders(R, world, hm)
 world.step()
@@ -114,12 +115,17 @@ interface RunResult {
   byKind: Record<string, { shots: number; hits: number }>
 }
 
+const SCOPE_GUESS: Record<HelperLevel, number> = { little: 0.15, big: 0.3, grown: 0.6 }
+
 function kindOf(id: string) { return id.split(':')[1] }
 
 function play(skill: Skill, level: HelperLevel, tool: 'slingshot' | 'blaster', seed: number): RunResult {
   const r = rng(seed * 7919 + level.length * 31 + (tool === 'blaster' ? 3 : 0))
   const aimSkill = AIM[skill.name]
-  const arcLength = HELPERS[level].arcLength
+  // How much of the drop the player still has to guess with the scope: Little lights the right
+  // distance line, Big kid reads the distance and picks the line, Grown-up judges the distance.
+  const guess = SCOPE_GUESS[level]
+  const swayLeft = HELPERS[level].sway * (skill.name === 'kid' ? 0.7 : skill.name === 'adult' ? 0.2 : 0)
   setHelperLevel(level)
   startActivity(RANGE_ID)
   const history: Snap[] = []
@@ -220,15 +226,15 @@ function play(skill: Skill, level: HelperLevel, tool: 'slingshot' | 'blaster', s
       if (p) {
         const charge = aimState.charging ? aimState.charge : 1
         const speedNow = (tl.minSpeed ?? tl.speed) + (tl.speed - (tl.minSpeed ?? tl.speed)) * charge
-        // With the whole aim line you see the drop for this pull; with less of it you aim for a full pull.
-        const seenSpeed = THREE.MathUtils.lerp((tl.minSpeed ?? tl.speed) + (tl.speed - (tl.minSpeed ?? tl.speed)) * 1, speedNow, tl.arc ? arcLength : 0)
-        const dir = solve(p, seenSpeed, tl.gravity ?? 9.81)
+        // The scope's lines are drawn for the pull you have, so you aim for it.
+        const dir = solve(p, speedNow, tl.gravity ?? 9.81)
         if (dir) {
           const loft = (tl.loft ?? 0) * DEG
           look = rotate(dir, 0, -loft)
           if (releasing) {
-            const guess = tl.arc ? 1 - arcLength : 1
-            look = rotate(look, aimSkill.deg * DEG * r.gauss(), (aimSkill.deg + aimSkill.guessDeg * guess) * DEG * r.gauss())
+            // Scope sway: kids shoot through it, adults hold their breath first.
+            const sw = swayLeft * r.gauss()
+            look = rotate(look, aimSkill.deg * DEG * r.gauss() + sw, (aimSkill.deg + aimSkill.guessDeg * guess) * DEG * r.gauss() + 0.75 * sw)
             shotKind = kindOf(target)
             byKind[shotKind] ??= { shots: 0, hits: 0 }
             byKind[shotKind].shots++

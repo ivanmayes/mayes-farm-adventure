@@ -8,8 +8,7 @@
  *   boardRows()                      // that level's board, best throw first
  *   boardRows('pro')                 // another level's
  */
-import { characterById } from '../../player/characters'
-import { useWorld } from '../../world/store'
+import { playerName } from '../players'
 import { useRockAssist, type RockAssist } from './assist'
 
 export type BoardStat = 'throw' | 'skipIt' | 'cans' | 'splash'
@@ -57,8 +56,7 @@ function write(s: Stored) {
   }
 }
 
-/** Who's playing: the current character's name. */
-export const playerName = () => characterById(useWorld.getState().character).name
+export { playerName }
 
 /** Saves `value` as `name`'s best for `stat` if it beats the old one. Returns true when it's a new best. */
 export function recordBest(stat: BoardStat, value: number, name = playerName(), now = Date.now(), level: RockAssist = boardLevel()): boolean {

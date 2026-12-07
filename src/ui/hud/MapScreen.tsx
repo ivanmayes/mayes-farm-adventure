@@ -1,15 +1,44 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useWorld } from '../../world/store'
 import { GOALS, PLACES, placeById, type Place } from '../../world/places'
+import { useSpotted } from '../../wildlife/spotted'
 import { garage } from '../../vehicles/garage'
 import { getMapArt } from './mapArt'
 import { nav, trackedTarget, distTo } from './nav'
 import { useHud, toggleMap, hud } from './hudStore'
-import { drawGoalPin, drawIcon, drawPlacePin, drawPlayer, fitCanvas, fmtDist, INK } from './draw'
+import { settings } from './settings'
+import { currentRoute, drawRoute } from './route'
+import { drawCourse, drawGoalPin, drawIcon, drawNextGate, drawPlacePin, drawPlayer, fitCanvas, fmtDist, INK } from './draw'
 import { Icon } from './Icon'
 import { startTravel } from './travel'
 import { BTN, firstPad, heldNow, readPad } from './mapPad'
 import { lastInputWasPad } from '../../controls/input'
+import { openRecords } from '../RecordsRoom'
+import { bestsByLevel, formatValue, lastTab, listActivities, openBriefing, type ActivitySpec } from '../../games/activities'
+
+/** The games that start at a place, one per group (a grouped card has tabs for the rest). */
+function gamesAt(placeId: string): ActivitySpec[] {
+  const seen = new Set<string>()
+  return listActivities()
+    .filter((a) => a.place === placeId)
+    .filter((a) => (a.group ? !seen.has(a.group.id) && seen.add(a.group.id) : true))
+}
+
+/** Travel to a game's spot and open its start card. */
+function playAt(p: Place) {
+  const games = gamesAt(p.id)
+  if (!games.length) return startTravel(p)
+  const g = games[0]
+  startTravel(p, () => openBriefing(g.group ? lastTab(g.group.id) : g.id))
+}
+
+/** "Easy 0:41.20 · Pro –" for a game's card on the map. */
+function bestLine(spec: ActivitySpec): string | null {
+  if (spec.scoreless) return null
+  const rows = bestsByLevel(spec).filter((r) => r.best !== null)
+  if (!rows.length) return null
+  return rows.map((r) => `${r.name ? `${r.name} ` : ''}${formatValue(spec, r.best!)}`).join('  ·  ')
+}
 
 const MIN_ZOOM = 0.4 // css px per metre
 const MAX_ZOOM = 4
@@ -97,6 +126,9 @@ export function MapScreen() {
       ctx.drawImage(art.canvas, ox, oy, art.canvas.width * k, art.canvas.height * k)
 
       const h = hud()
+      // Route to the tracked target.
+      const route = settings().routeLine && hm ? currentRoute(hm) : null
+      if (route) drawRoute(ctx, route, (x, z) => toScreen(x, z, W, H), 4)
       // Parked vehicles.
       for (const veh of garage.sims) {
         if (veh === garage.driving) continue
@@ -122,6 +154,9 @@ export function MapScreen() {
         drawPlacePin(ctx, p, sx, sy, PIN_R, isFound, hi)
         if (isFound && (v.zoom > 2.4 || hi)) labels.push([p.name, sx, sy + PIN_R + 5, hi])
       }
+      // A race or flight: its line, gates and the next one.
+      const nextGate = drawCourse(ctx, (x, z) => toScreen(x, z, W, H), 1)
+      if (nextGate) drawNextGate(ctx, nextGate[0], nextGate[1], 11)
       // You.
       const [px, py] = toScreen(nav.x, nav.z, W, H)
       ctx.beginPath()
@@ -243,6 +278,7 @@ export function MapScreen() {
       if (e.code === 'Equal' || e.code === 'NumpadAdd') zoomAt(1.35)
       else if (e.code === 'Minus' || e.code === 'NumpadSubtract') zoomAt(1 / 1.35)
       else if (e.code === 'KeyC') recentre()
+      else if (e.code === 'KeyK') { toggleMap(false); openRecords(true) }
       else {
         const step = 80 / view.current.zoom
         const v = view.current
@@ -314,7 +350,7 @@ export function MapScreen() {
   latest.current = {
     selected, found, tracked,
     select: (p: Place) => select(p),
-    travel: (p: Place) => startTravel(p),
+    travel: (p: Place) => playAt(p),
   }
   useEffect(() => {
     const prev = heldNow()
@@ -381,6 +417,7 @@ export function MapScreen() {
         useHud.getState().track({ kind: 'pin', at: toWorld(cx, cy, W, H) })
         setSelected(null)
       }
+      if (P.has(BTN.RIGHT)) { toggleMap(false); openRecords(true); return }
       if (P.has(BTN.R3) || P.has(BTN.L3)) recentre()
       const step = (P.has(BTN.RB) || P.has(BTN.DOWN) ? 1 : 0) - (P.has(BTN.LB) || P.has(BTN.UP) ? 1 : 0)
       if (step) {
@@ -404,6 +441,8 @@ export function MapScreen() {
   const isFound = place ? found.includes(place.id) : false
   const isTracked = place && tracked?.kind === 'place' && tracked.id === place.id
   const canTravel = place && isFound
+  const games = place && isFound ? gamesAt(place.id) : []
+  const groupMates = (g: ActivitySpec) => (g.group ? listActivities().filter((a) => a.group?.id === g.group!.id) : [g])
 
   return (
     <div className="map-screen" role="dialog" aria-modal="true" aria-label="Farm map">
@@ -426,6 +465,9 @@ export function MapScreen() {
           <button onClick={() => zoomAt(1 / 1.35)} aria-label="Zoom out"><Icon name="minus" /></button>
           <button onClick={recentre} aria-label="Centre on you"><Icon name="locate-fixed" /></button>
           <button onClick={() => setLegend((l) => !l)} aria-expanded={legend}>Key</button>
+          <button className="map-records" onClick={() => { toggleMap(false); openRecords(true) }} aria-label="Records (K, pad D-pad right)">
+            {padMode ? <kbd className="keycap">→</kbd> : null}Records
+          </button>
           <button className="map-close" onClick={() => toggleMap(false)} aria-label="Close the map (Tab)"><Icon name="x" /></button>
         </div>
       </header>
@@ -467,6 +509,7 @@ export function MapScreen() {
             </ul>
           </section>
         ))}
+        <SpottedList />
         {dev && <button className="link" onClick={unlockAll}>Builder: unlock every place</button>}
       </aside>
 
@@ -480,10 +523,29 @@ export function MapScreen() {
               </div>
             </div>
             <p className="map-card-blurb">{isFound ? place.blurb : 'Not found yet. Go there once, then you can fast travel back any time.'}</p>
+            {games.length > 0 && (
+              <ul className="map-card-games" aria-label="Games here">
+                {games.flatMap(groupMates).map((g) => {
+                  const best = bestLine(g)
+                  return (
+                    <li key={g.id}>
+                      <span className="map-game-name">{g.group?.tab ?? g.name}</span>
+                      <span className="map-game-best">{best ? <><Icon name="trophy" size={13} /> {best}</> : g.scoreless ? 'just play' : 'not played yet'}</span>
+                    </li>
+                  )
+                })}
+              </ul>
+            )}
             <div className="map-card-actions">
-              <button className="primary" disabled={!canTravel} onClick={() => place && startTravel(place)}>
-                {padMode ? <PadGlyph b="A" /> : <Icon name="zap" size={16} />} {driving ? 'Hop out and travel' : 'Fast travel'}
-              </button>
+              {games.length > 0 ? (
+                <button className="primary" onClick={() => place && playAt(place)}>
+                  {padMode ? <PadGlyph b="A" /> : <Icon name="play" size={16} />} Play
+                </button>
+              ) : (
+                <button className="primary" disabled={!canTravel} onClick={() => place && startTravel(place)}>
+                  {padMode ? <PadGlyph b="A" /> : <Icon name="zap" size={16} />} {driving ? 'Hop out and travel' : 'Fast travel'}
+                </button>
+              )}
               <button onClick={() => track(isTracked ? { kind: 'goal' } : { kind: 'place', id: place.id })}>
                 {padMode && <PadGlyph b="X" />}{isTracked ? 'Stop marking' : 'Mark on compass'}
               </button>
@@ -507,7 +569,7 @@ export function MapScreen() {
         <footer className="map-keys map-keys--pad" aria-hidden>
           <span><kbd className="pad-glyph pad-stick">L</kbd> move</span>
           <span><PadGlyph b="LT" /><PadGlyph b="RT" /> zoom</span>
-          <span><PadGlyph b="A" /> {place && found.includes(place.id) && hovered === place.id ? 'travel' : 'pick'}</span>
+          <span><PadGlyph b="A" /> {place && found.includes(place.id) && hovered === place.id ? (gamesAt(place.id).length ? 'play' : 'travel') : 'pick'}</span>
           <span><PadGlyph b="X" /> mark</span>
           <span><PadGlyph b="Y" /> pin</span>
           <span><PadGlyph b="LB" /><PadGlyph b="RB" /> places</span>
@@ -522,5 +584,31 @@ export function MapScreen() {
         </footer>
       )}
     </div>
+  )
+}
+
+/** The animals the player has spotted so far, and the ones still to find. */
+function SpottedList() {
+  const seen = useSpotted((s) => s.seen)
+  const all = useSpotted((s) => s.all)
+  if (all.length === 0) return null
+  const n = all.filter((a) => seen.includes(a.id)).length
+  return (
+    <section className="map-list" aria-label="Animals spotted">
+      <h3>Animals spotted <span className="map-list-count">{n} of {all.length}</span></h3>
+      <ul>
+        {all.map((a) => {
+          const f = seen.includes(a.id)
+          return (
+            <li key={a.id}>
+              <div className={`map-row spotted ${f ? '' : 'locked'}`}>
+                <span className="map-row-icon"><Icon name={f ? 'paw-print' : 'lock'} size={16} /></span>
+                <span className="map-row-name">{f ? a.name : '???'}</span>
+              </div>
+            </li>
+          )
+        })}
+      </ul>
+    </section>
   )
 }

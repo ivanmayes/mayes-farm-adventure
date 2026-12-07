@@ -5,12 +5,13 @@
  */
 import type { Grade, LandedTrick } from './trampoline/tricks'
 export interface GameEvents {
-  'trampoline:bounce': { id: string; speed: number }
+  /** Every mat landing: bounce speed out, impact speed in, and how early the pump was pressed (s, -1 none). */
+  'trampoline:bounce': { id: string; speed: number; impact: number; pumpLead: number }
   'trampoline:flip': { id: string; dir: 1 | -1 }
   /** Every landing on the mat after a trick (or a wobble/flop): name is '' for a plain bounce. */
   'trampoline:trick': LandedTrick & { id: string; height: number }
   /** Touched down after letting go of the tree swing: metres along the launch line from under the seat. */
-  'swing:landed': { distance: number; grade: Grade; slack: boolean }
+  'swing:landed': { distance: number; grade: Grade; slack: boolean; x: number; y: number; z: number; trail: number[] }
   'activity:start': { id: string }
   'activity:end': { id: string; value: number; completed: boolean; newBest: boolean; level: string | null }
   'target:hit': { id: string; kind: string; points: number }
@@ -22,6 +23,8 @@ export interface GameEvents {
   'animal:jump': { id: string; x: number; z: number }
   /** An animal came down from its jump verb here. */
   'animal:land': { id: string; x: number; z: number }
+  /** The sense key (listen, sniff, whinny...). */
+  'animal:sense': { id: string }
   /** A fish (or a boot) landed: species id, inches, pounds, and whether it beat the journal. */
   'fishing:catch': { species: string; length: number; weight: number; newBest: boolean }
 }

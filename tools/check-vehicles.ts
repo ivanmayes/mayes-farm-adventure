@@ -8,6 +8,7 @@ import * as THREE from 'three'
 import { readFileSync } from 'node:fs'
 import { decodeHeights, sampleHeight, slopeDegrees } from '../src/terrain/heightmap.ts'
 import { prepareWater, getWater } from '../src/world/water.ts'
+import { stretchBluffs } from '../src/world/bluffStretch.ts'
 import { creekFeatures } from '../src/world/creekFeatures.ts'
 import { buildStaticColliders } from '../src/physics/colliders.ts'
 import { treeSpots } from '../src/scene/Trees.tsx'
@@ -15,6 +16,7 @@ import { bluffRocks } from '../src/scene/Bluffs.tsx'
 import { VehicleSim, NO_CONTROLS, type DriveControls } from '../src/vehicles/sim.ts'
 import { SPECS, PARKED, type VehicleKind } from '../src/vehicles/specs.ts'
 import { layout } from '../src/world/layout.ts'
+import { COURSES, startPose } from '../src/games/race/courses.ts'
 
 await R.init()
 const meta = JSON.parse(readFileSync('public/terrain/meta.json', 'utf8'))
@@ -22,6 +24,7 @@ const b = readFileSync('public/terrain/heights.bin')
 const hm = { meta, heights: decodeHeights(meta, new Uint16Array(b.buffer, b.byteOffset, b.length / 2)) }
 treeSpots(hm)
 bluffRocks(hm)
+stretchBluffs(hm)
 prepareWater(hm)
 const world = new R.World({ x: 0, y: -9.81, z: 0 })
 world.timestep = 1 / 60
@@ -59,6 +62,25 @@ for (const v of Object.values(sims)) {
   check(d > 18 && v!.speed > 6, `${v!.spec.kind} has a clear run from where it's parked`)
   const park = PARKED.find((p) => p.kind === v!.spec.kind)!
   v!.place(park.x, park.z, park.heading) // back, so the next one has a clear run too
+}
+
+// Race starts: every ride lines up on the start point facing the first leg; nothing built may be there
+// (the Farm Tour started inside the new lodge's corner once).
+console.log('\n== race starts clear ==')
+for (const c of COURSES) {
+  const s0 = startPose(c)
+  const hits: string[] = []
+  for (const kind of ['atv', 'utv', 'pickup', 'truck', 'flatbed', 'tractor'] as VehicleKind[]) {
+    const b = SPECS[kind].boxes
+    const hx = Math.max(...b.map(([cx, , , x]) => Math.abs(cx) + x)), hz = Math.max(...b.map(([, , cz, , , z]) => Math.abs(cz) + z))
+    const gy = sampleHeight(hm, s0.x, s0.z)
+    const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), s0.heading + Math.PI)
+    const hit = world.intersectionWithShape({ x: s0.x, y: gy + 1.4, z: s0.z }, q, new R.Cuboid(hx, 1, hz), undefined, undefined, undefined, undefined,
+      (col) => col.shapeType() !== R.ShapeType.HeightField && !col.parent()?.isDynamic())
+    if (hit) { const t = hit.translation(); hits.push(`${kind} hits something at ${t.x.toFixed(1)},${t.z.toFixed(1)}`) }
+  }
+  console.log(`  ${c.id} start ${s0.x},${s0.z}`, hits.join('; ') || 'clear')
+  check(!hits.length, `${c.name} start is clear for every ride`)
 }
 
 const summary = () => {
@@ -108,7 +130,15 @@ for (const kind of ['atv', 'truck', 'tractor'] as VehicleKind[]) {
   // Acceleration and top speed.
   let t60 = -1, vmax = 0
   const start = v.pos.clone()
-  run(v, 16, { throttle: 1 }, (t) => { vmax = Math.max(vmax, v.speed); if (t60 < 0 && v.speed > SPECS[kind].engine.topSpeed * 0.6) t60 = t })
+  // Keep to the road: a gentle hand on the wheel (fences along it have colliders, and a truck drifts at 30 m/s).
+  const [rx, rz, rh] = ROAD
+  for (let i = 0; i < 16 * 60; i++) {
+    const off = (v.pos.x - rx) * -Math.cos(rh) + (v.pos.z - rz) * Math.sin(rh) // + is left of the line
+    const e = Math.atan2(Math.sin(rh - v.heading), Math.cos(rh - v.heading))
+    const steer = THREE.MathUtils.clamp(0.12 * off - 1.2 * e, -0.3, 0.3)
+    v.step(1 / 60, { ...NO_CONTROLS, throttle: 1, steer }); world.step()
+    vmax = Math.max(vmax, v.speed); if (t60 < 0 && v.speed > SPECS[kind].engine.topSpeed * 0.6) t60 = i / 60
+  }
   console.log(`  0-60% top in ${t60.toFixed(1)} s, max ${vmax.toFixed(1)} m/s (${(vmax * 2.237).toFixed(0)} mph), moved ${v.pos.distanceTo(start).toFixed(0)} m`, fmt(v))
   check(vmax > SPECS[kind].engine.topSpeed * 0.8 && vmax < SPECS[kind].engine.topSpeed * 1.08, `${kind} tops out near ${SPECS[kind].engine.topSpeed} m/s`)
   check(v.up.y > 0.9, `${kind} stays upright driving straight`)

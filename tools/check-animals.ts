@@ -17,6 +17,7 @@ const mem = new Map<string, string>()
 
 const { decodeHeights, sampleHeight, slopeDegrees } = await import('../src/terrain/heightmap.ts')
 const { prepareWater, getWater } = await import('../src/world/water.ts')
+const { stretchBluffs } = await import('../src/world/bluffStretch.ts')
 const { levelBuildingPads } = await import('../src/world/pads.ts')
 const { buildStaticColliders } = await import('../src/physics/colliders.ts')
 const { treeSpots } = await import('../src/scene/Trees.tsx')
@@ -28,12 +29,16 @@ const { eagleFlight } = await import('../src/animals/eagle.ts')
 const { registerCatalog } = await import('../src/games/catalog.ts')
 const { startActivity, tickActivities, activityState, cancelActivity } = await import('../src/games/activities.ts')
 const { emitGameEvent } = await import('../src/games/events.ts')
+const { startAnimalSenses, tickSenses, rearPitch } = await import('../src/animals/senses.ts')
+const { playerRequests } = await import('../src/games/playerApi.ts')
 const { allProps } = await import('../src/games/props.ts')
 const { frameInput } = await import('../src/controls/frameInput.ts')
 const { RODEO } = await import('../src/games/animals/rodeo.ts')
 const { BARREL_RACE } = await import('../src/games/animals/barrelRace.ts')
 const { ridgeCourse, RIDGE_RINGS } = await import('../src/games/animals/ridgeRings.ts')
 const { placeById } = await import('../src/world/places.ts')
+const { MOUSE_LEVEL } = await import('../src/games/animals/mouseHunt.ts')
+const { medalNote } = await import('../src/games/animals/levels.ts')
 type MotorInput = import('../src/player/motor.ts').MotorInput
 type Motor = InstanceType<typeof PlayerMotor>
 
@@ -41,7 +46,7 @@ await R.init()
 const meta = JSON.parse(readFileSync('public/terrain/meta.json', 'utf8'))
 const b = readFileSync('public/terrain/heights.bin')
 const hm = { meta, heights: decodeHeights(meta, new Uint16Array(b.buffer, b.byteOffset, b.length / 2)) }
-treeSpots(hm); bluffRocks(hm); prepareWater(hm); levelBuildingPads(hm)
+treeSpots(hm); bluffRocks(hm); stretchBluffs(hm); prepareWater(hm); levelBuildingPads(hm)
 const world = new R.World({ x: 0, y: -9.81, z: 0 })
 buildStaticColliders(R, world, hm)
 world.step()
@@ -85,6 +90,19 @@ const jumpLength = (body: typeof HUMAN_BODY) => {
 }
 const humanJump = jumpLength(HUMAN_BODY), foxJump = jumpLength(ANIMALS.fox.body)
 check(foxJump > humanJump, `the fox pounce carries further (fox ${foxJump.toFixed(2)} vs you ${humanJump.toFixed(2)}, in jog-seconds)`)
+
+// Forgiving jumps: a press just before landing still jumps when you touch down.
+{
+  m.setBody(ANIMALS.horse.body); m.teleport(at(52, -478)); step(m, 0.5)
+  step(m, 1 / 60, {}, { jump: true })
+  let n = 0; while (!(m.vel.y < 0 && m.pos.y - sampleHeight(hm, m.pos.x, m.pos.z) < 0.25) && n++ < 200) step(m, 1 / 60)
+  const first = m.jumpedAt
+  step(m, 1 / 60, {}, { jump: true })
+  let again = false; n = 0
+  while (n++ < 30) { step(m, 1 / 60); if (m.jumpedAt !== first) { again = true; break } }
+  check(again, 'a jump pressed just before landing (0.14 s buffer) jumps again on touch-down')
+  m.setBody(HUMAN_BODY)
+}
 
 // Bear on steep woods: find long 35-38 degree slopes (no rock face) and walk straight up one.
 // Trees and rocks block either body, so use the first slope the bear gets a few metres up.
@@ -157,6 +175,38 @@ tick(91)
 check(activityState().lastResult?.name === 'Mouse hunt' && activityState().lastResult?.value === 1, 'ends after 90 s with the catch count')
 check(animalState.id === null, 'the game ending turns you back into yourself')
 
+// Mouse hunt Pro: a mouse bolts from a fox running at it, but not from one stalking in low.
+MOUSE_LEVEL.set('pro')
+go('mouse-hunt', den[0] + 4, den[1] + 4)
+const proMice = allProps().filter((p) => p.kind === 'mouse')
+const runAt = (mo: (typeof proMice)[number], low: boolean) => {
+  m.pos.set(mo.x + 3, mo.y, mo.z)
+  m.actualVel.set(-5, 0, 0)
+  m.grounded = true
+  m.crouching = low
+  tick(0.05)
+}
+runAt(proMice[1], true)
+check(proMice[1].hidden === true, 'Pro: stalking in low, the mouse stays put')
+runAt(proMice[0], false)
+check(proMice[0].hidden === false, 'Pro: running at a mouse makes it bolt')
+m.crouching = false
+m.actualVel.set(0, 0, 0)
+cancelActivity()
+MOUSE_LEVEL.set('easy')
+check(medalNote({ easy: { gold: 45, silver: 35, bronze: 20 }, pro: { gold: 1, silver: 1, bronze: 1 } }, 'points', 'mice', () => false)(null, { value: 38, completed: true }) === 'Silver medal! Gold is 45 mice.', 'medal line: silver, and what gold needs')
+check(medalNote({ easy: { gold: 22, silver: 30, bronze: 45 }, pro: { gold: 1, silver: 1, bronze: 1 } }, 'time', 's', () => false)(null, { value: 20, completed: true }) === 'Gold medal!', 'medal line: gold time')
+
+// Horse: at a full gallop it can't turn round on the spot.
+becomeHuman()
+m.setBody(ANIMALS.horse.body)
+m.teleport(at(52, -478))
+step(m, 0.5)
+m.vel.set(14, m.vel.y, 0)
+step(m, 0.25, { wishX: -1, sprint: true })
+check(m.vel.x > 3, `a galloping horse swings round in an arc (still ${m.vel.x.toFixed(1)} m/s east after 0.25 s)`)
+m.setBody(HUMAN_BODY)
+
 // Honey hunt: walking up to each hive takes its honey; all five finishes.
 const bd = placeById('bear-den')!.at
 go('honey-hunt', bd[0] + 6, bd[1] - 8)
@@ -211,6 +261,23 @@ for (const g of course.gates) {
 check(activityState().lastResult?.name === 'Ridge rings' && activityState().lastResult?.completed === true, 'flying through the eight rings finishes')
 cancelActivity()
 offCatalog()
+
+// ---- Senses (Q / pad B) do something real ----
+{
+  const stop = startAnimalSenses()
+  becomeAnimal('horse')
+  emitGameEvent('animal:sense', { id: 'horse' })
+  tickSenses(0.3)
+  check(rearPitch() > 0.3, 'whinny: the horse rears up')
+  becomeAnimal('bull')
+  emitGameEvent('animal:sense', { id: 'bull' })
+  tickSenses(0.1)
+  check(playerRequests.autoSprint, 'snort: the bull charges')
+  tickSenses(3)
+  check(!playerRequests.autoSprint, '...and the charge stops after a moment')
+  becomeHuman()
+  stop()
+}
 
 console.log(failed ? `${failed} FAILED` : 'all animal checks passed')
 process.exit(failed ? 1 : 0)

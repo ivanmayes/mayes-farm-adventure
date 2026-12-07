@@ -1,9 +1,11 @@
-import { useMemo } from 'react'
+import { Suspense, useMemo } from 'react'
 import * as THREE from 'three'
 import type { Heightmap } from '../terrain/heightmap'
 import { sampleHeight } from '../terrain/heightmap'
 import { layout, type Building } from '../world/layout'
-import { makeBoardTexture, makeCorrugatedTexture, makeSidingTexture } from '../world/textures'
+import { makeBoardTexture, makeCorrugatedTexture } from '../world/textures'
+import { BuildingModel, HayBarn, SHEDS_URL, Workshop } from './BigBuildings'
+import { LodgeHouse } from './LodgeHouse'
 
 /**
  * Placeholder buildings made from primitives. Each kind is its own small
@@ -14,8 +16,6 @@ import { makeBoardTexture, makeCorrugatedTexture, makeSidingTexture } from '../w
 const mats = () => {
   const board = makeBoardTexture()
   board.repeat.set(3, 1)
-  const siding = makeSidingTexture()
-  siding.repeat.set(2, 2)
   const metal = makeCorrugatedTexture()
   metal.repeat.set(6, 1)
   const binMetal = makeCorrugatedTexture('#c9ced3')
@@ -26,10 +26,6 @@ const mats = () => {
     barnWall: new THREE.MeshStandardMaterial({ map: board, roughness: 0.85 }),
     barnRoof: new THREE.MeshStandardMaterial({ color: '#4a4f55', roughness: 0.6, metalness: 0.3 }),
     trim: new THREE.MeshStandardMaterial({ color: '#f3f0e8', roughness: 0.7 }),
-    houseWall: new THREE.MeshStandardMaterial({ map: siding, roughness: 0.8 }),
-    shingles: new THREE.MeshStandardMaterial({ color: '#3a3532', roughness: 0.95 }),
-    window: new THREE.MeshStandardMaterial({ color: '#2b3a48', roughness: 0.15, metalness: 0.4 }),
-    brick: new THREE.MeshStandardMaterial({ color: '#8a4a3a', roughness: 0.9 }),
     concrete: new THREE.MeshStandardMaterial({ color: '#c4c0b6', roughness: 0.9 }),
     silo: new THREE.MeshStandardMaterial({ color: '#d8d4ca', roughness: 0.8 }),
     siloCap: new THREE.MeshStandardMaterial({ color: '#8d9399', roughness: 0.4, metalness: 0.6 }),
@@ -141,286 +137,6 @@ function Barn({ m }: { m: Mats }) {
 }
 
 /**
- * The house, hollow so you can walk in through the porch door. Inside is the great room from
- * Ivan's photos (farm-refs/house-interior): polished concrete floor, terracotta plaster over
- * dark wood wainscoting, a stone fireplace, a loft across one end, rugs, a round pedestal table
- * with rush-seat ladder-back chairs, a leather couch and the kitchen run under the loft.
- */
-const HOUSE = { W: 9, L: 13, H: 6.4, T: 0.2, doorW: 1.5, doorH: 2.5 }
-
-const inside = {
-  floor: new THREE.MeshStandardMaterial({ color: '#9a958b', roughness: 0.3, metalness: 0.05, emissive: '#2a2824', emissiveIntensity: 0.6 }),
-  plaster: new THREE.MeshStandardMaterial({ color: '#a8492f', roughness: 0.95, emissive: '#3a160c', emissiveIntensity: 0.6 }),
-  wainscot: new THREE.MeshStandardMaterial({ color: '#4a3323', roughness: 0.8, emissive: '#1a110a', emissiveIntensity: 0.6, flatShading: true }),
-  beam: new THREE.MeshStandardMaterial({ color: '#5a3f2a', roughness: 0.85, emissive: '#1c130b', emissiveIntensity: 0.6, flatShading: true }),
-  stone: new THREE.MeshStandardMaterial({ color: '#8f8678', roughness: 0.95, emissive: '#2a2620', emissiveIntensity: 0.6, flatShading: true }),
-  hearth: new THREE.MeshStandardMaterial({ color: '#1b1612', roughness: 1 }),
-  fire: new THREE.MeshStandardMaterial({ color: '#ff8a2a', emissive: '#ff6a10', emissiveIntensity: 1.6 }),
-  wood: new THREE.MeshStandardMaterial({ color: '#7a5434', roughness: 0.6, emissive: '#22170d', emissiveIntensity: 0.6, flatShading: true }),
-  cabinet: new THREE.MeshStandardMaterial({ color: '#9c7a4e', roughness: 0.7, emissive: '#2a2114', emissiveIntensity: 0.6, flatShading: true }),
-  counter: new THREE.MeshStandardMaterial({ color: '#3d3a36', roughness: 0.4, emissive: '#151412', emissiveIntensity: 0.6 }),
-  leather: new THREE.MeshStandardMaterial({ color: '#5b3a26', roughness: 0.55, emissive: '#1d120b', emissiveIntensity: 0.6, flatShading: true }),
-  rush: new THREE.MeshStandardMaterial({ color: '#b59a62', roughness: 0.9, emissive: '#2e2716', emissiveIntensity: 0.6 }),
-  rug: new THREE.MeshStandardMaterial({ color: '#7d2a24', roughness: 1, emissive: '#22100c', emissiveIntensity: 0.6 }),
-  rugBorder: new THREE.MeshStandardMaterial({ color: '#283a5a', roughness: 1, emissive: '#0c1220', emissiveIntensity: 0.6 }),
-  glass: new THREE.MeshStandardMaterial({ color: '#cfe3ee', roughness: 0.1, emissive: '#9fc3d8', emissiveIntensity: 0.55 }),
-  rail: new THREE.MeshStandardMaterial({ color: '#2a2622', roughness: 0.7 }),
-}
-
-/** A box with the siding outside and plaster inside: one wall panel, local x along the wall, +z facing in. */
-function WallPanel({ m, w, h, x, y, rot, at }: { m: Mats; w: number; h: number; x: number; y: number; rot: number; at: [number, number, number] }) {
-  const { T } = HOUSE
-  return (
-    <group position={at} rotation-y={rot}>
-      <mesh position={[x, y, 0]} material={m.houseWall} castShadow receiveShadow>
-        <boxGeometry args={[w, h, T]} />
-      </mesh>
-      <mesh position={[x, y, T / 2 + 0.005]} material={inside.plaster}>
-        <planeGeometry args={[w, h]} />
-      </mesh>
-    </group>
-  )
-}
-
-function LadderChair({ at, rot }: { at: [number, number]; rot: number }) {
-  return (
-    <group position={[at[0], 0.2, at[1]]} rotation-y={rot}>
-      <mesh position-y={0.46} material={inside.rush}>
-        <boxGeometry args={[0.44, 0.05, 0.42]} />
-      </mesh>
-      {[[-0.2, -0.19], [0.2, -0.19], [-0.2, 0.19], [0.2, 0.19]].map(([x, z], i) => (
-        <mesh key={i} position={[x, z < 0 ? 0.52 : 0.23, z]} material={inside.wood}>
-          <boxGeometry args={[0.04, z < 0 ? 1.04 : 0.46, 0.04]} />
-        </mesh>
-      ))}
-      {[0.7, 0.85, 1.0].map((y) => (
-        <mesh key={y} position={[0, y, -0.19]} material={inside.wood}>
-          <boxGeometry args={[0.4, 0.06, 0.03]} />
-        </mesh>
-      ))}
-    </group>
-  )
-}
-
-function GreatRoom() {
-  const { W, L, H } = HOUSE
-  const iw = W - 0.4, il = L - 0.4
-  const loftZ = -L / 2 + 0.2 + 3.6 // loft covers the north end (kitchen under it)
-  return (
-    <group>
-      {/* Floor */}
-      <mesh position={[0, 0.215, 0]} rotation-x={-Math.PI / 2} material={inside.floor} receiveShadow>
-        <planeGeometry args={[iw, il]} />
-      </mesh>
-      {/* Wainscot band all round (split at the door). */}
-      <mesh position={[-iw / 2 + 0.03, 0.75, 0]} material={inside.wainscot}>
-        <boxGeometry args={[0.05, 1.1, il]} />
-      </mesh>
-      {[-1, 1].map((s) => (
-        <mesh key={s} position={[iw / 2 - 0.03, 0.75, s * (il / 4 + HOUSE.doorW / 4)]} material={inside.wainscot}>
-          <boxGeometry args={[0.05, 1.1, il / 2 - HOUSE.doorW / 2]} />
-        </mesh>
-      ))}
-      {[-1, 1].map((s) => (
-        <mesh key={s} position={[0, 0.75, s * (il / 2 - 0.03)]} material={inside.wainscot}>
-          <boxGeometry args={[iw, 1.1, 0.05]} />
-        </mesh>
-      ))}
-      {/* Plank ceiling under the roof, so the sky never shows from inside. */}
-      <mesh position={[0, H + 0.2, 0]} rotation-x={Math.PI / 2}>
-        <planeGeometry args={[iw, il]} />
-        <meshStandardMaterial color="#7a5a3c" roughness={0.9} emissive="#2a1c10" emissiveIntensity={0.6} />
-      </mesh>
-      {/* Ceiling beams under the roof. */}
-      {[-4.5, -1.5, 1.5, 4.5].map((z) => (
-        <mesh key={z} position={[0, H + 0.05, z]} material={inside.beam} castShadow>
-          <boxGeometry args={[iw, 0.3, 0.25]} />
-        </mesh>
-      ))}
-      <mesh position={[0, H + 0.05, 0]} material={inside.beam}>
-        <boxGeometry args={[0.3, 0.3, il]} />
-      </mesh>
-      {/* Stone fireplace and chimney breast on the south end wall. */}
-      <group position={[0, 0.2, il / 2 - 0.45]}>
-        <mesh position={[0, H / 2, 0]} material={inside.stone} castShadow>
-          <boxGeometry args={[2.4, H, 0.8]} />
-        </mesh>
-        <mesh position={[0, 0.65, -0.38]} material={inside.hearth}>
-          <boxGeometry args={[1.2, 1.0, 0.1]} />
-        </mesh>
-        <mesh position={[0, 0.35, -0.42]} material={inside.fire}>
-          <boxGeometry args={[0.7, 0.25, 0.06]} />
-        </mesh>
-        <mesh position={[0, 0.1, -0.7]} material={inside.stone}>
-          <boxGeometry args={[2.8, 0.2, 0.7]} />
-        </mesh>
-        <mesh position={[0, 1.45, -0.45]} material={inside.beam}>
-          <boxGeometry args={[2.6, 0.2, 0.25]} />
-        </mesh>
-      </group>
-      {/* Tall windows either side of the fireplace. */}
-      {[-1, 1].map((s) => (
-        <mesh key={s} position={[s * 2.6, 3.0, il / 2 - 0.01]} rotation-y={Math.PI} material={inside.glass}>
-          <planeGeometry args={[1.2, 4.2]} />
-        </mesh>
-      ))}
-      {/* Loft across the north end, with a railing, over the kitchen. */}
-      <mesh position={[0, 3.2, (-il / 2 + loftZ) / 2]} material={inside.wood} castShadow receiveShadow>
-        <boxGeometry args={[iw, 0.25, loftZ + il / 2]} />
-      </mesh>
-      <mesh position={[0, 3.85, loftZ]} material={inside.rail}>
-        <boxGeometry args={[iw, 0.06, 0.06]} />
-      </mesh>
-      {Array.from({ length: 13 }, (_, i) => (
-        <mesh key={i} position={[-iw / 2 + 0.3 + i * ((iw - 0.6) / 12), 3.55, loftZ]} material={inside.rail}>
-          <boxGeometry args={[0.05, 0.65, 0.05]} />
-        </mesh>
-      ))}
-      {[-1, 1].map((s) => (
-        <mesh key={s} position={[s * (iw / 2 - 0.6), 1.65, loftZ]} material={inside.beam} castShadow>
-          <boxGeometry args={[0.25, 2.9, 0.25]} />
-        </mesh>
-      ))}
-      {/* Kitchen under the loft: base cabinets along the west wall and a counter run, a range. */}
-      <mesh position={[-iw / 2 + 0.35, 0.65, -il / 2 + 1.9]} material={inside.cabinet} castShadow>
-        <boxGeometry args={[0.65, 0.9, 3.4]} />
-      </mesh>
-      <mesh position={[-iw / 2 + 0.35, 1.12, -il / 2 + 1.9]} material={inside.counter}>
-        <boxGeometry args={[0.7, 0.05, 3.45]} />
-      </mesh>
-      <mesh position={[-iw / 2 + 2.2, 0.65, -il / 2 + 0.35]} material={inside.cabinet} castShadow>
-        <boxGeometry args={[3.0, 0.9, 0.65]} />
-      </mesh>
-      <mesh position={[-iw / 2 + 2.2, 1.12, -il / 2 + 0.35]} material={inside.counter}>
-        <boxGeometry args={[3.05, 0.05, 0.7]} />
-      </mesh>
-      <mesh position={[-iw / 2 + 0.35, 1.9, -il / 2 + 1.9]} material={inside.cabinet}>
-        <boxGeometry args={[0.4, 0.8, 3.0]} />
-      </mesh>
-      {/* Round pedestal table with a glass top and four ladder-back chairs. */}
-      <group position={[-1.2, 0.2, -0.6]}>
-        <mesh position-y={0.36} material={inside.wood}>
-          <cylinderGeometry args={[0.14, 0.3, 0.7, 10]} />
-        </mesh>
-        <mesh position-y={0.74} material={inside.wood} castShadow>
-          <cylinderGeometry args={[0.7, 0.7, 0.06, 20]} />
-        </mesh>
-        <mesh position-y={0.78} material={inside.glass}>
-          <cylinderGeometry args={[0.7, 0.7, 0.015, 20]} />
-        </mesh>
-      </group>
-      {[0, 1, 2, 3].map((i) => {
-        const a = (i / 4) * Math.PI * 2 + 0.4
-        return <LadderChair key={i} at={[-1.2 + Math.cos(a) * 0.95, -0.6 + Math.sin(a) * 0.95]} rot={-a - Math.PI / 2} />
-      })}
-      {/* Rug and leather couch facing the fire, a second rug by the table. */}
-      <mesh position={[0, 0.225, 3.6]} rotation-x={-Math.PI / 2} material={inside.rugBorder}>
-        <planeGeometry args={[3.4, 2.5]} />
-      </mesh>
-      <mesh position={[0, 0.23, 3.6]} rotation-x={-Math.PI / 2} material={inside.rug}>
-        <planeGeometry args={[3.0, 2.1]} />
-      </mesh>
-      <mesh position={[-1.2, 0.225, -0.6]} rotation-x={-Math.PI / 2} material={inside.rug}>
-        <planeGeometry args={[2.6, 2.6]} />
-      </mesh>
-      <group position={[0, 0.2, 2.2]}>
-        <mesh position={[0, 0.25, 0]} material={inside.leather} castShadow>
-          <boxGeometry args={[2.3, 0.5, 0.95]} />
-        </mesh>
-        <mesh position={[0, 0.65, -0.38]} material={inside.leather} castShadow>
-          <boxGeometry args={[2.3, 0.6, 0.25]} />
-        </mesh>
-        {[-1, 1].map((s) => (
-          <mesh key={s} position={[s * 1.1, 0.45, 0]} material={inside.leather}>
-            <boxGeometry args={[0.22, 0.4, 0.95]} />
-          </mesh>
-        ))}
-      </group>
-      {/* Warm light from the fire and a lamp, kept short-range so it only lights the room. */}
-      <pointLight position={[0, 1.4, il / 2 - 1.6]} color="#ffb070" intensity={6} distance={9} decay={2} />
-    </group>
-  )
-}
-
-function Farmhouse({ m }: { m: Mats }) {
-  const { W, L, H, T, doorW, doorH } = HOUSE
-  const roof = useMemo(() => gableRoof(W, 3.4, L), [])
-  const porchRoof = useMemo(() => gableRoof(3, 0.6, L - 2, 0.2), [])
-  const windows: [number, number, number, number][] = []
-  for (const y of [1.7, 4.8]) for (const z of [-4.2, -1.4, 1.4, 4.2]) if (!(y < 3 && Math.abs(z) < 2)) windows.push([W / 2 + 0.03, y, z, Math.PI / 2])
-  for (const y of [1.7, 4.8]) for (const z of [-4.2, 0, 4.2]) windows.push([-W / 2 - 0.03, y, z, -Math.PI / 2])
-  const y0 = 0.2
-  const side = (L - doorW) / 2
-  return (
-    <group>
-      <mesh position={[0, -0.6, 0]} material={m.concrete} receiveShadow>
-        <boxGeometry args={[W + 0.4, 1.6, L + 0.4]} />
-      </mesh>
-      {/* Walls: west, east (split round the porch door), north and south ends. */}
-      <WallPanel m={m} w={L} h={H} x={0} y={y0 + H / 2} rot={Math.PI / 2} at={[-W / 2 + T / 2, 0, 0]} />
-      <WallPanel m={m} w={side} h={H} x={-(doorW / 2 + side / 2)} y={y0 + H / 2} rot={-Math.PI / 2} at={[W / 2 - T / 2, 0, 0]} />
-      <WallPanel m={m} w={side} h={H} x={doorW / 2 + side / 2} y={y0 + H / 2} rot={-Math.PI / 2} at={[W / 2 - T / 2, 0, 0]} />
-      <WallPanel m={m} w={doorW} h={H - doorH} x={0} y={y0 + doorH + (H - doorH) / 2} rot={-Math.PI / 2} at={[W / 2 - T / 2, 0, 0]} />
-      <WallPanel m={m} w={W} h={H} x={0} y={y0 + H / 2} rot={0} at={[0, 0, -L / 2 + T / 2]} />
-      <WallPanel m={m} w={W} h={H} x={0} y={y0 + H / 2} rot={Math.PI} at={[0, 0, L / 2 - T / 2]} />
-      {/* Door frame, and the door standing open against the inside wall. */}
-      <group position={[W / 2 + 0.02, y0, 0]}>
-        {[-1, 1].map((s) => (
-          <mesh key={s} position={[0, doorH / 2, s * (doorW / 2 + 0.06)]} material={m.trim}>
-            <boxGeometry args={[0.08, doorH, 0.12]} />
-          </mesh>
-        ))}
-        <mesh position={[0, doorH + 0.06, 0]} material={m.trim}>
-          <boxGeometry args={[0.08, 0.12, doorW + 0.24]} />
-        </mesh>
-        <mesh position={[-T - 0.75, doorH / 2, doorW / 2 + 0.05]} rotation-y={Math.PI / 2} material={m.wood}>
-          <boxGeometry args={[doorW - 0.05, doorH - 0.05, 0.06]} />
-        </mesh>
-      </group>
-      <mesh position={[0, H + 0.2, 0]} geometry={roof} material={m.shingles} castShadow />
-      {/* Gable end fill */}
-      {[1, -1].map((s) => (
-        <mesh key={s} position={[0, H + 0.2, (s * L) / 2]} rotation={[0, s === 1 ? 0 : Math.PI, 0]} material={m.houseWall}>
-          <shapeGeometry args={[new THREE.Shape([new THREE.Vector2(-W / 2, 0), new THREE.Vector2(W / 2, 0), new THREE.Vector2(0, 3.3)])]} />
-        </mesh>
-      ))}
-      {windows.map(([x, y, z, r], i) => (
-        <group key={i} position={[x, y, z]} rotation={[0, r, 0]}>
-          <mesh material={m.trim}>
-            <boxGeometry args={[1.3, 1.8, 0.06]} />
-          </mesh>
-          <mesh position={[0, 0, 0.04]} material={m.window}>
-            <boxGeometry args={[1.05, 1.55, 0.03]} />
-          </mesh>
-        </group>
-      ))}
-      {/* The same windows seen from inside: bright panes on the plaster. */}
-      {windows.map(([x, y, z], i) => (
-        <mesh key={'in' + i} position={[x - Math.sign(x) * (T + 0.04), y, z]} rotation-y={x > 0 ? -Math.PI / 2 : Math.PI / 2} material={inside.glass}>
-          <planeGeometry args={[1.05, 1.55]} />
-        </mesh>
-      ))}
-      <GreatRoom />
-      {/* Front porch on +x side */}
-      <group position={[W / 2 + 1.6, 0, 0]}>
-        <mesh position={[0, 0.25, 0]} material={m.wood} receiveShadow>
-          <boxGeometry args={[3.2, 0.3, L - 2]} />
-        </mesh>
-        {[-4.8, -1.6, 1.6, 4.8].map((z) => (
-          <mesh key={z} position={[1.4, 1.65, z]} material={m.trim} castShadow>
-            <boxGeometry args={[0.2, 2.8, 0.2]} />
-          </mesh>
-        ))}
-        <mesh position={[0, 3.1, 0]} rotation={[0, 0, 0]} geometry={porchRoof} material={m.shingles} castShadow />
-      </group>
-      <mesh position={[-2.5, H + 2.6, -L / 2 + 2]} material={m.brick} castShadow>
-        <boxGeometry args={[1, 3.4, 1]} />
-      </mesh>
-    </group>
-  )
-}
-
-/**
  * The dark board pole shed by the drive (Ivan's photos, farm-refs/driveway-gravel; aerial):
  * stained board walls on three sides, open to the south, a low single-slope metal roof.
  */
@@ -525,6 +241,14 @@ function Coop({ m }: { m: Mats }) {
   )
 }
 
+/**
+ * How far out groundUnder looks. The real-size buildings (lodge, hay barn, workshop, sheds) sit on level
+ * pads (world/pads.ts), so sampling inside the pad finds the pad and not the lower slope beyond it,
+ * which would sink their floors under the ground.
+ */
+const GROUND_RADIUS: Partial<Record<Building['kind'], number>> = { farmhouse: 8, hayBarn: 6, workshop: 6, shed: 5, poleShed: 3 }
+export const groundRadius = (b: Building) => GROUND_RADIUS[b.kind] ?? footprint[b.kind]
+
 /** Lowest ground under the footprint, so buildings never float. */
 export function groundUnder(hm: Heightmap, b: Building, radius: number) {
   let min = Infinity
@@ -534,10 +258,22 @@ export function groundUnder(hm: Heightmap, b: Building, radius: number) {
   return Math.min(min, sampleHeight(hm, b.position[0], b.position[1]))
 }
 
-export const footprint: Record<Building['kind'], number> = { barn: 12, farmhouse: 7, silo: 3, shed: 14, grainBin: 5, coop: 2, poleShed: 6 }
+/** Half-size of each kind's pad and foundation skirt, / 1.3 (the lodge: its real size, wing and porch included). */
+export const footprint: Record<Building['kind'], number> = { barn: 12, farmhouse: 18.5, silo: 3, shed: 14, grainBin: 5, coop: 2, poleShed: 6, hayBarn: 11.5, workshop: 11.5 }
 
 /** Wall size of each model, [width (local x), length (local z)]. */
-const MODEL_SIZE: Partial<Record<Building['kind'], [number, number]>> = { barn: [14, 26], farmhouse: [9, 13], shed: [16, 30], coop: [3, 4] }
+const MODEL_SIZE: Partial<Record<Building['kind'], [number, number]>> = { barn: [14, 26], shed: [16, 30], coop: [3, 4] }
+
+/** Real size [width, length] of the kinds modelled in Blender at their real size, where the pad differs from footprint. */
+const REAL_SIZE: Partial<Record<Building['kind'], [number, number]>> = { shed: [10.5, 29.9], poleShed: [10, 6] }
+
+/** Full size of a building's level pad and foundation skirt, [local x, local z]. */
+export function padSize(b: Building): [number, number] {
+  const real = REAL_SIZE[b.kind]
+  if (real) return b.size ?? real
+  const [sx, , sz] = buildingScale(b)
+  return [footprint[b.kind] * 1.3 * sx, footprint[b.kind] * 1.3 * sz]
+}
 
 /** Per-axis scale of a building: uniform `scale`, or stretched to its real `size` (height from the mean). */
 export function buildingScale(b: Building): [number, number, number] {
@@ -556,22 +292,59 @@ export function Buildings({ hm }: { hm: Heightmap }) {
       if (!b.roof || out.has(b.roof)) continue
       const roof = m.barnRoof.clone()
       roof.color.set(b.roof)
-      out.set(b.roof, { ...m, barnRoof: roof, shingles: roof })
+      out.set(b.roof, { ...m, barnRoof: roof })
     }
     return out
   }, [m])
   return (
     <group>
       {layout.buildings.map((b) => {
-        const y = groundUnder(hm, b, footprint[b.kind])
-        const Comp = { barn: Barn, farmhouse: Farmhouse, silo: Silo, shed: MachineShed, grainBin: GrainBin, coop: Coop, poleShed: PoleShed }[b.kind]
+        const y = groundUnder(hm, b, groundRadius(b))
+        const bm = (b.roof && roofs.get(b.roof)) || m
+        // The hay barn, workshop and lodge house are modelled at their real size and open inside,
+        // so their skirt sits just under the floor instead of poking up through it.
+        if (b.kind === 'farmhouse') {
+          return (
+            <group key={b.id} position={[b.position[0], y, b.position[1]]} rotation={[0, b.rotation, 0]}>
+              <Suspense fallback={null}>
+                <LodgeHouse />
+              </Suspense>
+            </group>
+          )
+        }
+        if (b.kind === 'hayBarn' || b.kind === 'workshop') {
+          const Big = b.kind === 'hayBarn' ? HayBarn : Workshop
+          return (
+            <group key={b.id} position={[b.position[0], y, b.position[1]]} rotation={[0, b.rotation, 0]}>
+              <mesh position={[0, -1.12, 0]} material={m.concrete}>
+                <boxGeometry args={[footprint[b.kind] * 1.3, 2.2, footprint[b.kind] * 1.3]} />
+              </mesh>
+              <Big roof={bm.barnRoof} />
+            </group>
+          )
+        }
+        if (b.kind === 'shed' || b.kind === 'poleShed') {
+          // Blender models at real size (scripts/blender/buildings/sheds.py), the old box as the fallback.
+          const Old = b.kind === 'shed' ? MachineShed : PoleShed
+          return (
+            <group key={b.id} position={[b.position[0], y, b.position[1]]} rotation={[0, b.rotation, 0]}>
+              <mesh position={[0, -1.12, 0]} material={m.concrete}>
+                <boxGeometry args={[padSize(b)[0], 2.2, padSize(b)[1]]} />
+              </mesh>
+              <Suspense fallback={<group scale={buildingScale(b)}><Old m={bm} /></group>}>
+                <BuildingModel url={SHEDS_URL} name={b.kind === 'shed' ? 'machine_shed' : 'pole_shed'} roof={bm.barnRoof} />
+              </Suspense>
+            </group>
+          )
+        }
+        const Comp = { barn: Barn, silo: Silo, shed: MachineShed, grainBin: GrainBin, coop: Coop, poleShed: PoleShed }[b.kind]
         return (
           <group key={b.id} position={[b.position[0], y, b.position[1]]} rotation={[0, b.rotation, 0]} scale={buildingScale(b)}>
             {/* Foundation skirt hides gaps on sloped ground */}
             <mesh position={[0, -1, 0]} material={m.concrete}>
               <boxGeometry args={[footprint[b.kind] * 1.3, 2.2, footprint[b.kind] * 1.3]} />
             </mesh>
-            <Comp m={(b.roof && roofs.get(b.roof)) || m} />
+            <Comp m={bm} />
           </group>
         )
       })}

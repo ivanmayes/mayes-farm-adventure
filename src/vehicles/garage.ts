@@ -1,9 +1,18 @@
+import type { Drivetrain } from './drivetrain'
 import type { DriveControls, VehicleSim } from './sim'
 
-/** The live vehicles and the one you're driving, for code outside the Vehicles component. */
-export const garage: { sims: VehicleSim[]; driving: VehicleSim | null } = { sims: [], driving: null }
+/**
+ * The live vehicles, the one you're driving and its pretend gearbox (engine sound,
+ * rev counter, exhaust puffs), for code outside the Vehicles component.
+ */
+export const garage: { sims: VehicleSim[]; driving: VehicleSim | null; drivetrain: Drivetrain | null } = { sims: [], driving: null, drivetrain: null }
 
 /** A game can help the driver (a race on Easy: gas and steering): it gets the pedals and wheel and returns new ones. */
+/**
+ * Extra camera feel for the chase camera (a race sets these): `fov` degrees added to the
+ * view while it's set, and `jolt` (metres, decays by itself) a landing knock.
+ */
+export const camFx = { fov: 0, jolt: 0 }
 export const driveHelp: { fn: ((v: VehicleSim, c: DriveControls) => DriveControls) | null } = { fn: null }
 
 /**

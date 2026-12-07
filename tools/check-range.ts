@@ -5,7 +5,7 @@
  * ground, round 2, the end and quitting.
  *   npm run check:range
  */
-import { ringPoints, Streak, ribbonFor, nextRibbon, PYRAMID, fallsWith, HELPERS, RIBBONS } from '../src/games/range/rules.ts'
+import { ringPoints, Streak, HOT, ribbonFor, nextRibbon, PYRAMID, fallsWith, HELPERS, RIBBONS } from '../src/games/range/rules.ts'
 
 let failed = 0
 const check = (ok: boolean, what: string) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if (!ok) failed++ }
@@ -21,7 +21,11 @@ const mults: number[] = []
 for (let i = 0; i < 6; i++) { s.hit(); mults.push(s.multiplier) }
 check(mults.join(',') === '1,1,1,1,2,2', `streak doubles from the 5th hit (${mults})`)
 s.miss()
-check(s.count === 0 && s.multiplier === 1, 'a miss resets the streak')
+check(s.multiplier === 2, 'a miss during a Hot shot does not break it')
+s.tick(HOT.time + 0.1)
+check(s.count === 0 && s.multiplier === 1 && s.fill === 0, `the Hot shot runs out after ${HOT.time} s and the meter starts again`)
+s.hit(); s.hit(); s.miss()
+check(s.count === 0, 'a miss resets the streak')
 
 check(ribbonFor(299) === null, '299 points: no ribbon yet')
 check(ribbonFor(300)?.name === 'White ribbon', '300 points: white ribbon')
@@ -40,7 +44,7 @@ const top = fallsWith(5, allUp())
 check(top.length === 0, 'knocking the top can drops nothing else')
 
 check(HELPERS.little.wind === 0 && HELPERS.little.pad > HELPERS.big.pad && HELPERS.grown.pad === 0, 'helper levels: Little has no wind and the biggest pad, Grown-up no pad')
-check(HELPERS.little.arcLength === 1 && HELPERS.grown.arcLength < HELPERS.big.arcLength, 'helper levels: Little sees the whole arc, Grown-up the least')
+check(HELPERS.little.nearest && HELPERS.little.rangefinder && HELPERS.big.rangefinder && !HELPERS.big.nearest && !HELPERS.grown.rangefinder, 'helper levels: Little lights the right distance line, Big kid reads the distance, Grown-up judges it')
 
 // ---- The game on the real farm (with the yard trees from trees.bin, like the browser) ----
 const R = (await import('@dimforge/rapier3d-compat')).default
@@ -48,6 +52,7 @@ const THREE = await import('three')
 const { readFileSync } = await import('node:fs')
 const { decodeHeights } = await import('../src/terrain/heightmap.ts')
 const { prepareWater } = await import('../src/world/water.ts')
+const { stretchBluffs } = await import('../src/world/bluffStretch.ts')
 const { levelBuildingPads } = await import('../src/world/pads.ts')
 const { buildStaticColliders } = await import('../src/physics/colliders.ts')
 const { treeSpots } = await import('../src/scene/Trees.tsx')
@@ -60,26 +65,28 @@ const mem = new Map<string, string>()
 ;(globalThis as unknown as { performance: unknown }).performance ??= { now: () => Date.now() }
 
 const { startActivity, tickActivities, activityState, quitActivity, useActivityHud } = await import('../src/games/activities.ts')
+const { juiceState } = await import('../src/games/fx.ts')
+const { playerRequests } = await import('../src/games/playerApi.ts')
 const { initProjectiles, tickProjectiles, launch, liveProjectiles } = await import('../src/games/projectiles.ts')
 const { tickTargets, getTarget, listTargets } = await import('../src/games/targets.ts')
 const { aimState, updateAim } = await import('../src/games/aim.ts')
 const { nearestInteractable } = await import('../src/games/interact.ts')
 const { registerCatalog } = await import('../src/games/catalog.ts')
-const { RANGE_ID, rangeState, switchRangeTool } = await import('../src/games/range/range.ts')
+const { RANGE_ID, rangeState, switchRangeTool, critterId, CLAY_ID } = await import('../src/games/range/range.ts')
 const { setHelperLevel } = await import('../src/games/range/helper.ts')
 const { rangeSpots } = await import('../src/games/range/spots.ts')
-const { RANGE, ROUND_SECONDS } = await import('../src/games/range/rules.ts')
+const { RANGE, ROUND_SECONDS, CRITTER, CLAY } = await import('../src/games/range/rules.ts')
 
 await R.init()
 const meta = JSON.parse(readFileSync('public/terrain/meta.json', 'utf8'))
 const hb = readFileSync('public/terrain/heights.bin')
 const hm = { meta, heights: decodeHeights(meta, new Uint16Array(hb.buffer, hb.byteOffset, hb.length / 2)), treeCover: Float32Array.from(readFileSync('public/terrain/trees.bin'), (v) => v / 255) }
-treeSpots(hm); bluffRocks(hm); prepareWater(hm); levelBuildingPads(hm)
+treeSpots(hm); bluffRocks(hm); stretchBluffs(hm); prepareWater(hm); levelBuildingPads(hm)
 const world = new R.World({ x: 0, y: -9.81, z: 0 })
 const statics = buildStaticColliders(R, world, hm)
 world.step()
 initProjectiles(R, world, hm)
-check(statics.counts.range === 7 + 2 + 1, `range colliders: 7 backstop bales, 2 board bales, the plank (${statics.counts.range})`)
+check(statics.counts.range === 7 + 2 + 1 + 5, `range colliders: 7 backstop bales, 2 board bales, the plank, 5 critter stumps (${statics.counts.range})`)
 
 const spots = rangeSpots(hm)
 const hand = new THREE.Vector3(RANGE.x + 0.25, spots.start.y + 1.55, RANGE.z)
@@ -101,8 +108,9 @@ check(nearestInteractable(spots.sign.x, spots.sign.z)?.label.startsWith('helper:
 const tick = (secs: number) => { const dt = 1 / 60; for (let i = 0; i < Math.round(secs / dt); i++) { tickActivities(dt, { x: RANGE.x, z: RANGE.z }); tickProjectiles(dt); tickTargets(dt) } }
 
 /** Fire the held tool so it lands on (x, y, z): the low ballistic solution for its speed and gravity. */
-function shootAt(x: number, y: number, z: number) {
+function shootAt(x: number, y: number, z: number, from = hand) {
   const tool = aimState.tool!
+  const hand = from
   const v = tool.speed, g = tool.gravity ?? 9.81
   const dx = x - hand.x, dz = z - hand.z, h = y - hand.y
   const d = Math.hypot(dx, dz)
@@ -120,7 +128,8 @@ check(rangeState()!.tool === 'slingshot', 'Q during the countdown does nothing')
 check(listTargets().filter((t) => t.id.startsWith('range:') && t.up).length === 6 + 2 + 4, 'six cans, two bullseyes and four balloons stand up; the tin waits for round 2')
 tick(3.1)
 check(activityState().running?.phase === 'running', 'running after the countdown')
-check(aimState.tool?.id === 'slingshot' && (aimState.tool.chargeTime ?? 0) > 0 && aimState.tool.arcLength === 0.5, 'at "Go!" you get a charging slingshot with half the aim arc (Big kid)')
+check(aimState.tool?.id === 'slingshot' && (aimState.tool.chargeTime ?? 0) > 0 && !aimState.tool.arc && aimState.tool.scope?.rangefinder === true && aimState.tool.scope.nearest === false, 'at "Go!" you get a charging slingshot with a scope and rangefinder, no arc (Big kid)')
+check(playerRequests.planted === true, 'at "Go!" you stand at the line (no walking off)')
 
 // The bottom middle can takes the three above it with it.
 const c1 = spots.cans[1]
@@ -171,7 +180,14 @@ for (const i of [1, 2]) {
   gains.push(activityState().running!.score - s0)
 }
 check(gains[0] === 20 && gains[1] === 40, `4th hit +${gains[0]}, 5th hit doubled +${gains[1]}`)
-tick(2)
+check(rangeState()!.hot > 0 && useActivityHud.getState().meter?.hot === true, `the 5th hit starts a Hot shot (${rangeState()!.hot} s, meter ${JSON.stringify(useActivityHud.getState().meter)})`)
+check(juiceState.count.praise > 0 && juiceState.count.fov > 0, 'Hot shot: praise and a FOV punch')
+tick(HOT.time + 0.2)
+check(rangeState()!.hot === 0 && rangeState()!.streak === 0 && useActivityHud.getState().meter?.hot === false, 'the Hot shot runs out')
+{
+  const b = getTarget('range:balloon:3')!
+  if (b.up) { shootAt(b.x, b.y, b.z); tick(1) }
+}
 
 // A pellet that sinks in water is a miss too (the range has no pond, but stray shots can find one).
 shootAt(RANGE.x, spots.start.y + 2, RANGE.z - 20)
@@ -203,6 +219,30 @@ check(aimState.tool!.ammo === 0 && rangeState()!.darts === 0, `six darts and it'
 tick(1.6)
 check(aimState.tool!.ammo === 6 && rangeState()!.darts === 6, `reloaded after 1.5 s (${aimState.tool!.ammo})`)
 
+// Juice: the bullseye rang (gold shock ring), boards chipped, cans and balloons sparkled; the round has a mission chip.
+check(juiceState.count.ring > 0 && juiceState.count.clod > 0 && juiceState.count.spark > 0 && juiceState.count.popup > 0,
+  `hits throw debris, rings and pop-up points (${JSON.stringify(juiceState.count)})`)
+check(!!useActivityHud.getState().mission && !!rangeState()!.mission, `round 1 has a mission: ${rangeState()!.mission}`)
+
+// Critters: one at a time flips up somewhere downrange, drops when you're too slow, scores when hit.
+{
+  let up = -1
+  for (let i = 0; i < 600 && up < 0; i++) { tick(1 / 60); up = rangeState()!.critter }
+  const ups = CRITTER.spots.map((_, i) => getTarget(critterId(i))!.up)
+  check(up >= 0 && ups.filter(Boolean).length === 1, `a critter flips up (#${up}), one at a time`)
+  tick(CRITTER.up + 0.1)
+  check(!getTarget(critterId(up))!.up, '...and drops again if nobody hits it')
+  let next = -1
+  for (let i = 0; i < 600 && next < 0; i++) { tick(1 / 60); next = rangeState()!.critter }
+  const c = getTarget(critterId(next))!
+  const before = activityState().running!.score
+  // From 2 m in front of the critter, so nothing else in the lane is in the way.
+  shootAt(c.x, c.y + CRITTER.height * 0.45, c.z, new THREE.Vector3(c.x, c.y + 0.6, c.z + 2))
+  tick(1)
+  const got = activityState().running!.score - before
+  check(!c.up && got >= 25, `hitting a critter scores ${got}`)
+}
+
 // Round 2.
 tick(ROUND_SECONDS - activityState().running!.elapsed + 0.5)
 const r2 = rangeState()!
@@ -211,8 +251,26 @@ const tinX0 = getTarget('range:tin')!.x
 tick(1)
 check(Math.abs(getTarget('range:tin')!.x - tinX0) > 0.3, 'the tin slides along the clothesline')
 
+// The clay finale: the last seconds of round 2, clays across the lane.
+tick(2 * ROUND_SECONDS - CLAY.finale - activityState().running!.elapsed + 0.2)
+check(rangeState()!.finale === true, 'the clay finale starts near the end of round 2')
+let flying = false
+for (let i = 0; i < 300 && !flying; i++) { tick(1 / 60); flying = rangeState()!.clay }
+const clay = getTarget(CLAY_ID)!
+const cx0 = clay.x
+tick(0.3)
+check(flying && clay.up && clay.x > cx0 + 0.5, `a clay flies across the lane (${cx0.toFixed(1)} -> ${clay.x.toFixed(1)})`)
+{
+  const before = activityState().running!.score
+  const near = new THREE.Vector3(clay.x + 0.1, clay.y, clay.z + 0.6) // close, so the clay barely moves before the dart gets there
+  const tl = aimState.tool!
+  tl.fire({ origin: near, dir: new THREE.Vector3(0, 0, -1), power: 1, speed: 40, velocity: new THREE.Vector3(0, 0, -40) })
+  tick(0.2)
+  check(!clay.up && activityState().running!.score - before >= 40, `hitting a clay scores (${activityState().running!.score - before}, up ${clay.up}, tool ${tl.id}, y ${clay.y.toFixed(2)})`)
+}
+
 // The end.
-tick(ROUND_SECONDS + 1)
+tick(2 * ROUND_SECONDS - activityState().running!.elapsed + 1)
 const res = useActivityHud.getState().result
 check(activityState().running === null && res?.completed === true, `the run ends at two minutes (${res?.value} points)`)
 check(typeof res?.note === 'string' && res.note.length > 0, `the results card names a ribbon or what's next (${res?.note})`)
@@ -222,11 +280,12 @@ check(aimState.tool === null && listTargets().every((t) => !t.id.startsWith('ran
 setHelperLevel('little')
 startActivity(RANGE_ID)
 tick(3.1)
-check(aimState.tool?.arcLength === 1 && getTarget('range:can:0')!.hitPad === 0.35, 'Little: the whole aim line and a 0.35 m near-miss pad')
+check(aimState.tool?.scope?.nearest === true && getTarget('range:can:0')!.hitPad === 0.35, 'Little: the scope lights the distance line and a 0.35 m near-miss pad')
 tick(ROUND_SECONDS + 0.5)
 check(rangeState()!.wind === 0, 'Little: no wind in round 2')
 quitActivity()
 check(activityState().running === null && aimState.tool === null && listTargets().every((t) => !t.id.startsWith('range:')), 'quitting takes the tool and the targets away')
+check(playerRequests.planted === false, '...and lets you walk again')
 offCatalog()
 
 if (failed) { console.log(`\n${failed} failed`); process.exitCode = 1 } else console.log('\nall passed')

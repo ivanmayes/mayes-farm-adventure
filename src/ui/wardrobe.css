@@ -1,0 +1,20 @@
+/* Dressing room (O): character picker with a live kid, and what they wear. Shell styles come from the Records room. */
+.hud:has(.wardrobe-backdrop) :is(.prompt, .area-banner, .status) { visibility: hidden; }
+.wardrobe-body { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 16px; }
+.wardrobe-stage { position: relative; border-radius: 16px; overflow: hidden; background: radial-gradient(circle at 50% 35%, #f6e2b3, #c99b5a 75%); cursor: grab; }
+.wardrobe-stage:active { cursor: grabbing; }
+.wardrobe-name { position: absolute; left: 0; right: 0; top: 10px; display: flex; justify-content: center; align-items: center; gap: 12px; pointer-events: none; }
+.wardrobe-name strong { min-width: 110px; text-align: center; font-size: 22px; font-weight: 900; color: #3b2710; }
+.wardrobe .wardrobe-name button { pointer-events: auto; padding: 0; width: 36px; height: 36px; border: 0; border-radius: 50%; font-size: 22px; font-weight: 900; line-height: 1; background: rgb(59 39 16 / 0.85); color: #fff3d6; cursor: pointer; }
+.wardrobe-lists { overflow-y: auto; padding-right: 4px; }
+.wardrobe-lists h3 { margin: 10px 0 6px; font-size: 13px; font-weight: 900; letter-spacing: 0.04em; text-transform: uppercase; color: var(--gold-bright, #ffd34d); }
+.wardrobe-lists h3:first-child { margin-top: 0; }
+.wardrobe-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.wardrobe .wardrobe-list button { width: 100%; min-height: 0; box-shadow: none; display: flex; align-items: center; gap: 8px; padding: 6px 8px; border: 2px solid transparent; border-radius: 12px; background: #f3e6c8; color: #3b2710; font: inherit; text-align: left; cursor: pointer; }
+.wardrobe .wardrobe-list button.is-on { border-color: #fff3d6; background: #ffd34d; color: #3b2710; }
+.wardrobe .wardrobe-list button.is-locked { background: rgb(255 243 214 / 0.1); color: #f3e6c8; opacity: 1; cursor: default; }
+.wardrobe-swatch { flex: none; width: 26px; height: 26px; border-radius: 50%; border: 3px solid rgb(59 39 16 / 0.35); }
+.wardrobe-item { flex: 1; display: flex; flex-direction: column; }
+.wardrobe-item b { font-weight: 800; }
+.wardrobe-item small { font-size: 11px; opacity: 0.85; }
+@media (max-width: 620px) { .wardrobe-body { grid-template-columns: 1fr; grid-template-rows: 1.2fr 1fr; } }

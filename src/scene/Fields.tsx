@@ -3,7 +3,7 @@ import * as THREE from 'three'
 import type { Heightmap } from '../terrain/heightmap'
 import { sampleHeight } from '../terrain/heightmap'
 import { layout, type Field } from '../world/layout'
-import { fieldLocalToWorld, mulberry32 } from '../world/geometry'
+import { fieldLocalToWorld, mulberry32, randomInField } from '../world/geometry'
 import { makeCropTexture } from '../world/textures'
 
 const ROW_SPACING: Record<string, number> = { corn: 0.76, soy: 0.76, wheat: 0.2, hay: 2.5, plowed: 0.9, pasture: 4 }
@@ -128,7 +128,7 @@ export function baleTransforms(hm: Heightmap, field: Field): THREE.Matrix4[] {
   for (let i = 0; i < count; i++) {
     const lx = (rand() - 0.5) * (field.size[0] - 10)
     const lz = (rand() - 0.5) * (field.size[1] - 10)
-    const [wx, wz] = fieldLocalToWorld([lx, lz], field)
+    const [wx, wz] = field.outline ? randomInField(field, rand, 5) ?? field.center : fieldLocalToWorld([lx, lz], field)
     e.set(0, rand() * Math.PI, Math.PI / 2)
     q.setFromEuler(e)
     out.push(m.compose(new THREE.Vector3(wx, sampleHeight(hm, wx, wz) + 0.75, wz), q, new THREE.Vector3(1, 1, 1)).clone())

@@ -11,12 +11,19 @@ import { player } from '../player/motor'
 import { PARKED, SPECS } from './specs'
 import { NO_CONTROLS, VehicleSim, type DriveControls } from './sim'
 import { buildVehicleModel, useVehicleModels, type VehicleModel } from './models'
-import { driveHelp, garage } from './garage'
+import { camFx, driveHelp, garage } from './garage'
 import { activeRun } from '../games/activities'
+import { gameNow } from '../debug/clock'
+import { Drivetrain, VOICES } from './drivetrain'
+import { vehicleAudio } from './vehicleAudio'
+import { DriveFeel, feelCount } from './feel'
+import { playerRequests } from '../games/playerApi'
 
 /**
  * The farm's vehicles: physics (src/vehicles/sim.ts), their models, the chase
- * camera and dashboard while you drive. Getting in and out is in Player.tsx.
+ * camera and dashboard while you drive, and how driving feels: the engine's
+ * gears and sound (drivetrain.ts, vehicleAudio.ts), camera kick and shake,
+ * pad rumble. Dust, mud and tracks are VehicleEffects.tsx. Getting in and out is in Player.tsx.
  */
 export function Vehicles({ hm }: { hm: Heightmap }) {
   const { world: physics, rapier } = useRapier()
@@ -33,6 +40,7 @@ export function Vehicles({ hm }: { hm: Heightmap }) {
     }),
     [rapier, physics, hm],
   )
+  const drivetrains = useMemo(() => new Map(sims.map((v) => [v, new Drivetrain(VOICES[v.spec.kind])])), [sims])
   const vehicleScene = useVehicleModels()
   const models = useMemo(() => sims.map((s) => buildVehicleModel(s.spec.kind, s.spec, vehicleScene)), [sims, vehicleScene])
 
@@ -41,6 +49,9 @@ export function Vehicles({ hm }: { hm: Heightmap }) {
     const r2 = (n: number) => Math.round(n * 100) / 100
     const unregister = registerGameState('vehicles', () => ({
       driving: garage.driving?.spec.kind ?? null,
+      gear: garage.drivetrain?.gearLabel ?? null,
+      rpm: garage.drivetrain ? Math.round(garage.drivetrain.rpm) : 0,
+      feel: { ...feelCount },
       list: sims.map((v) => ({
         kind: v.spec.kind,
         position: [r2(v.pos.x), r2(v.pos.y), r2(v.pos.z)],
@@ -61,6 +72,8 @@ export function Vehicles({ hm }: { hm: Heightmap }) {
       unregister()
       garage.sims = []
       garage.driving = null
+      garage.drivetrain = null
+      vehicleAudio.frame(null)
       for (const v of sims) v.dispose()
     }
   }, [sims])
@@ -80,12 +93,17 @@ export function Vehicles({ hm }: { hm: Heightmap }) {
     }
   })
 
-  const cam = useRef({ yawOffset: 0, pitch: -0.18, dist: 1, idle: 0, pos: new THREE.Vector3(), target: new THREE.Vector3(), snap: true, hud: 0, recoverHeld: 0 })
+  const cam = useRef({
+    yawOffset: 0, pitch: -0.18, dist: 1, idle: 0, pos: new THREE.Vector3(), target: new THREE.Vector3(), snap: true, hud: 0, recoverHeld: 0,
+    // Feel: speed widens the view, bumps and landings shake it, the view leans into turns.
+    fovAdded: 0, lean: 0, look: new THREE.Vector3(),
+  })
   const spot = useMemo(() => {
     const l = new THREE.SpotLight('#fff3d6', 0, 70, 0.55, 0.5, 1.2)
     l.castShadow = false
     return l
   }, [])
+  const feel = useMemo(() => new DriveFeel(), [])
   const lightsOn = useRef(false)
   const lastDriven = useRef<VehicleSim | null>(null)
 
@@ -112,6 +130,31 @@ export function Vehicles({ hm }: { hm: Heightmap }) {
       lastDriven.current = v
       c.snap = true
       c.yawOffset = 0
+      if (v) {
+        // Turn the key: the starter cranks, then the engine catches.
+        const d = drivetrains.get(v)!
+        d.rpm = 0
+        vehicleAudio.start(d.voice)
+        feel.reset(v)
+      }
+    }
+    const dtn = v ? drivetrains.get(v)! : null
+    garage.drivetrain = dtn
+    if (v && dtn) {
+      const ctl = controls.current
+      const top = v.lowRange && v.spec.lowRange ? v.spec.lowRange.topSpeed : v.spec.engine.topSpeed
+      const pedal = v.speed < -0.4 ? ctl.brake : ctl.throttle
+      dtn.update(dt, v.speed, pedal, v.wheelSlip, top, !v.flooded)
+      const lv = v.body.linvel()
+      const sideSlip = lv.x * v.forward.z - lv.z * v.forward.x
+      vehicleAudio.frame({
+        voice: dtn.voice, rpm: dtn.rpm, load: dtn.load, running: !v.flooded, speed: v.speed, sideSlip,
+        wheelSlip: v.wheelSlip, wheelsOnGround: v.wheelsInContact, surface: v.surface, waterDepth: v.waterDepth,
+        horn: world().mode === 'walk' && inp.horn, splutter: v.deepFor > 0 && !v.flooded,
+      })
+      feel.update(v, dtn, pedal, dt)
+    } else {
+      vehicleAudio.frame(null)
     }
 
     // ---- Place the models ----
@@ -150,6 +193,12 @@ export function Vehicles({ hm }: { hm: Heightmap }) {
       // Reversing: look back the way you're going.
       const behind = v.heading + c.yawOffset + (v.speed < -1.5 && c.idle > 1.5 ? Math.PI : 0)
       const target = v.toWorld([0, spec.camera.height * 0.55, 0], new THREE.Vector3())
+      // Look a little ahead of where you're going, more at speed.
+      const lv = v.body.linvel()
+      const ahead = THREE.MathUtils.clamp(Math.abs(v.speed) / 20, 0, 1) * 1.6
+      const hv = Math.hypot(lv.x, lv.z) || 1
+      c.look.set(lv.x / hv * ahead, 0, lv.z / hv * ahead)
+      target.add(c.look)
       if (c.snap) c.target.copy(target)
       else c.target.lerp(target, 1 - Math.exp(-dt * 18))
       const cp = Math.cos(c.pitch)
@@ -162,9 +211,43 @@ export function Vehicles({ hm }: { hm: Heightmap }) {
       want.y = Math.max(want.y, sampleHeight(hm, want.x, want.z) + 0.6)
       if (c.snap) c.pos.copy(want)
       else c.pos.lerp(want, 1 - Math.exp(-dt * 9))
+      // Shake: kicked by landings, kept alive by rough ground and wheelspin at speed; fades fast.
+      const sp = Math.abs(v.speed)
+      const roughness = (v.surface === 'gravel' ? 0.05 : v.surface === 'dirt' || v.surface === 'mud' ? 0.04 : 0.02) * Math.min(1, sp / 15)
+      feel.shake = Math.max(roughness + Math.min(0.08, Math.max(0, v.wheelSlip - 2) * 0.01), feel.shake * Math.exp(-dt * 5))
+      const tt = gameNow() / 1000
+      // A game's shake request (juice.shake, in metres) adds on top, and dies away the same way as on foot.
+      const asked = playerRequests.shake
+      playerRequests.shake = asked > 0.002 ? asked * Math.exp(-dt * 16) : 0
+      const amp = 0.09 * feel.shake * feel.shake + 0.04 * feel.shake + asked
+      const sx = (Math.sin(tt * 37.1) + Math.sin(tt * 23.7 + 1.3)) * 0.5 * amp
+      const sy = (Math.sin(tt * 41.3 + 0.7) + Math.sin(tt * 29.9)) * 0.5 * amp
       camera.position.copy(c.pos)
-      camera.lookAt(c.target)
+      camera.position.y += sy
+      camera.lookAt(c.target.x + sx, c.target.y + sy * 0.5, c.target.z)
+      // Lean into turns, a touch.
+      const yawRate = v.body.angvel().y
+      c.lean += (THREE.MathUtils.clamp(-yawRate * sp * 0.004, -0.05, 0.05) - c.lean) * (1 - Math.exp(-dt * 4))
+      camera.rotateZ(c.lean)
+      // A race's landing knock (camFx.jolt): the view dips and shudders for a moment.
+      if (camFx.jolt > 0.005) {
+        camFx.jolt *= Math.exp(-dt * 7)
+        camera.position.y -= camFx.jolt * 0.6
+        camera.position.x += Math.sin(tt * 43) * camFx.jolt * 0.15
+      } else camFx.jolt = 0
       c.snap = false
+    } else camFx.jolt = 0
+    // ---- Speed feel: the view widens as you go faster. Only our own share is added and taken off,
+    // so it stacks with the juice kit's FOV punch (src/games/JuiceView.tsx). ----
+    const pc = camera as THREE.PerspectiveCamera
+    // A race asks for its own widening (camFx.fov); the bigger of the two wins, so they never stack.
+    const wantAdd = v && world().mode === 'walk' ? Math.max(camFx.fov, Math.min(10, Math.max(0, Math.abs(v.speed) - 4) * 0.4)) : 0
+    const add = c.fovAdded + (wantAdd - c.fovAdded) * (1 - Math.exp(-dt * (wantAdd > c.fovAdded ? 3 : 6)))
+    const next = Math.abs(add - wantAdd) < 0.02 ? wantAdd : add
+    if (next !== c.fovAdded) {
+      pc.fov += next - c.fovAdded
+      c.fovAdded = next
+      pc.updateProjectionMatrix()
     }
 
     // ---- Dashboard, a few times a second ----
@@ -181,6 +264,8 @@ export function Vehicles({ hm }: { hm: Heightmap }) {
         lights: lightsOn.current,
         stuck: v.stuck,
         surface: v.surface,
+        gear: dtn?.gearLabel ?? 'N',
+        tach: Math.round((dtn?.tach ?? 0) * 20) / 20,
       }
       if ((Object.keys(next) as (keyof typeof next)[]).some((k) => next[k] !== d[k])) useWorld.setState({ dash: next })
     }

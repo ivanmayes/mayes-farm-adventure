@@ -5,7 +5,7 @@
  */
 import type { Heightmap } from '../../terrain/heightmap'
 import { sampleHeight } from '../../terrain/heightmap'
-import { RANGE, LAYOUT, PYRAMID, CAN, BOARD } from './rules'
+import { RANGE, LAYOUT, PYRAMID, CAN, BOARD, CRITTER, CLAY } from './rules'
 
 export interface Spot { x: number; y: number; z: number }
 
@@ -35,6 +35,9 @@ export function rangeSpots(hm: Heightmap) {
     backstop: Array.from({ length: bs.count }, (_, i) => at((i - (bs.count - 1) / 2) * bs.length * 1.02, bs.dz)),
     windSock: at(LAYOUT.windSock.dx, LAYOUT.windSock.dz),
     sign: at(LAYOUT.sign.dx, LAYOUT.sign.dz),
+    /** Where each critter's feet are: on top of its stump. */
+    critters: CRITTER.spots.map((c) => { const g = at(c.dx, c.dz); return { ...g, ground: g.y, y: g.y + CRITTER.stump } }),
+    trap: at(CLAY.from.dx, CLAY.from.dz),
   }
 }
 export type RangeSpots = ReturnType<typeof rangeSpots>

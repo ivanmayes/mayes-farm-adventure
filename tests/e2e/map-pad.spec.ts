@@ -18,6 +18,20 @@ async function installPad(page: Page) {
   })
 }
 
+/**
+ * Holds a button until `done` holds, then lets go. The map polls the pad once per animation
+ * frame, and on a slow machine its first frames (painting the map) can outlast a short tap.
+ */
+async function pressUntil(page: Page, button: number, done: () => Promise<void>) {
+  const set = (on: boolean) => page.evaluate(([b, v]) => {
+    const p = (window as unknown as { __pad: { buttons: { pressed: boolean; value: number }[] } }).__pad
+    p.buttons[b as number].pressed = !!v
+    p.buttons[b as number].value = v ? 1 : 0
+  }, [button, on ? 1 : 0])
+  await set(true)
+  try { await done() } finally { await set(false) }
+}
+
 async function tap(page: Page, button: number, gameMs = 0) {
   await page.evaluate((b) => { const p = (window as unknown as { __pad: { buttons: { pressed: boolean; value: number }[] } }).__pad; p.buttons[b].pressed = true; p.buttons[b].value = 1 }, button)
   if (gameMs) await advance(page, gameMs)
@@ -65,7 +79,7 @@ test('map with a controller: Select opens, bumpers step through places, A picks 
   expect(((await state(page)).hud as { tracked: { kind: string } }).tracked.kind).toBe('pin')
 
   // Step to the big pond, A on the card fast travels.
-  for (let i = 0; i < 30; i++) {
+  for (let i = 0; i < 80; i++) {
     const card = page.locator('.map-card h3')
     if ((await card.count()) && (await card.innerText()) === 'Big pond') break
     await tap(page, BTN.RB)
@@ -78,14 +92,13 @@ test('map with a controller: Select opens, bumpers step through places, A picks 
   expect(Math.hypot(p.position[0] - 346, p.position[2] - 482)).toBeLessThan(40)
 })
 
-test('map with a controller: B on the bare map closes it, and the stick pans', async ({ page }) => {
+test('map with a controller: B on the bare map closes it', async ({ page }) => {
   await installPad(page)
   await page.goto('/?test#at=-137,-534,90')
   await expect(page.locator('canvas[data-ready="1"]')).toBeVisible({ timeout: 60_000 })
   await advance(page, 300)
   await tap(page, BTN.SELECT, 50)
   await expect(page.locator('.map-screen')).toBeVisible()
-  await tap(page, BTN.B)
-  await expect(page.locator('.map-screen')).toHaveCount(0)
+  await pressUntil(page, BTN.B, () => expect(page.locator('.map-screen')).toHaveCount(0))
   expect(((await state(page)).hud as { mapOpen: boolean }).mapOpen).toBe(false)
 })
