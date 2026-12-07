@@ -13,7 +13,7 @@ import { BED, CARROTS, HOLES, LATE, SLAM, START, SWING, holeAt, type HoleState, 
 import { feel, type FeelEvent } from './feel'
 
 /**
- * Garden Guard's garden on the north hay field: a plank-edged bed of tilled
+ * Garden Guard's garden in the west field: a plank-edged bed of tilled
  * soil, nine dirt mounds, a row of carrots, a scarecrow and a painted sign.
  * During a round it pops the storybook mole (mole/moleModel.ts) out of the
  * mounds, swaps in a hard hat, a gold coat or the barn cat, and puts a mallet

@@ -225,9 +225,9 @@ export const layout: FarmLayout = {
 
   clearings: [],
 
-  // Garden Guard's bed and start ring on the north hay field (src/games/whack/rules.ts BED, START).
+  // Garden Guard's bed and start ring in the west field (src/games/whack/rules.ts BED, START).
   bare: [
-    { id: 'garden-guard', center: [62, -481.5], half: [5.6, 7.2] },
+    { id: 'garden-guard', center: [-310, -446.5], half: [5.6, 7.2] },
     // The hens have scratched the ground bare round their coop (world/chickens/coop.ts).
     { id: 'chicken-yard', center: [-167.8, -534], half: [3.2, 2.8] },
   ],

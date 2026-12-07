@@ -62,7 +62,7 @@ export const ANIMALS: Record<AnimalId, AnimalSpec> = {
     },
   },
   horse: {
-    id: 'horse', name: 'Horse', blurb: 'Ride the north-hay horse. Gallop and jump.', den: 'horse-herd', ride: 'horse',
+    id: 'horse', name: 'Horse', blurb: 'Ride a horse in the west field. Gallop and jump.', den: 'horse-herd', ride: 'horse',
     eye: 2.2, camDist: 6,
     verbs: { jump: 'jump', low: 'walk on', fast: 'gallop', sense: 'whinny' },
     body: {
