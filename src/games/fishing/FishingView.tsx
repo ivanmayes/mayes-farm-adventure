@@ -223,6 +223,11 @@ function RackAndSign({ hm, spot }: { hm: Heightmap; spot: PondSpot }) {
     g.position.set(spot.rack.x, sampleHeight(hm, spot.rack.x, spot.rack.z), spot.rack.z)
     g.rotation.y = yaw
     g.add(piece(gear, 'rack'))
+    // A tackle box and bait bucket just past the end of the rail.
+    const tackle = piece(gear, 'tackle')
+    tackle.position.set(-0.05, 0, 1.0)
+    tackle.rotation.y = 0.3
+    g.add(tackle)
     const s = new THREE.Group()
     s.position.set(spot.sign.x, sampleHeight(hm, spot.sign.x, spot.sign.z), spot.sign.z)
     s.rotation.y = yaw

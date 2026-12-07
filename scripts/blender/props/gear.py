@@ -13,6 +13,8 @@ Contract with src/games/fishing/FishingView.tsx (glTF axes, metres):
   post           a round post 1 high (scaled), base at y = 0.
   rack           the two-post rod rack, base at y = 0 (rail along z at y 1.15).
   sign           the sign post, base at y = 0; sign_board is its board (the game colours it).
+  tackle         a green tackle box and a bait bucket side by side, ~0.45 m across, origin at the
+                 foot centre, fronts facing +z (static, set beside each rack)
 
 usage: python scripts/blender/props/gear.py public/models/props/gear.glb [preview.png]
 """
@@ -443,9 +445,58 @@ def sign():
     return root
 
 
+def tackle():
+    root = empty('tackle')
+    paintm = material('tackle_paint', 0.45, 0.2)
+    metal = material('tackle_metal', 0.35, 0.8)
+    parts = []
+    bx = -0.14
+    base = board('tb_base', 0.34, 0.15, 0.19, (bx, 0.075, 0), 0.012, 2)
+    lid = board('tb_lid', 0.35, 0.05, 0.2, (bx, 0.175, 0), 0.016, 2)
+    for o, c in ((base, hexc('#2f6b3a')), (lid, hexc('#3c8048'))):
+        o.data.materials.append(paintm)
+        paint(o, lambda p, n, c=c: mix(c, hexc('#1e4426'), 0.25 * fbm(p.x * 30, p.y * 30, p.z * 30) + 0.3 * (p.y < 0.01)))
+        parts.append(o)
+    # a scuffed sticker on the front
+    st = board('tb_sticker', 0.12, 0.05, 0.004, (bx, 0.08, 0.096), 0.002, 1)
+    st.data.materials.append(paintm)
+    paint(st, lambda p, n: hexc('#f0c040') if p.x < bx + 0.02 else hexc('#e8e2d0'))
+    parts.append(st)
+    for sx in (-0.11, 0.11):  # latches
+        l = board('tb_latch', 0.035, 0.05, 0.012, (bx + sx, 0.15, 0.1), 0.003, 1)
+        l.data.materials.append(metal)
+        paint(l, lambda p, n: hexc('#b8bcc0'))
+        parts.append(l)
+    h = torus((bx, 0.2, 0), 0.06, 0.009, 16, 6)  # handle: an arch over the lid along x
+    bm = bmesh.new(); bm.from_mesh(h.data)
+    bmesh.ops.delete(bm, geom=[v for v in bm.verts if v.co.z < 0.205], context='VERTS')
+    bm.to_mesh(h.data); bm.free()
+    h.data.materials.append(metal)
+    paint(h, lambda p, n: hexc('#2a2a2a'))
+    parts.append(h)
+    # bait bucket: tapered pail, a lid, a wire bail
+    prof = [(0.0, 0.0), (0.1, 0.0), (0.105, 0.01), (0.1105, 0.105), (0.111, 0.11), (0.1155, 0.17), (0.116, 0.175), (0.122, 0.25), (0.127, 0.26), (0.118, 0.265), (0.0, 0.27)]
+    rings = [[(0.2 + r * math.cos(a), y, r * math.sin(a)) for a in [k * 2 * math.pi / 24 for k in range(24)]] for r, y in prof if r > 0]
+    bk = new_obj('bucket', loft(rings, True, True), smooth=True)
+    bk.data.materials.append(paintm)
+    paint(bk, lambda p, n: hexc('#2b6fb0') if 0.108 < p.y < 0.172 else mix(hexc('#ece7da'), hexc('#c9c3b2'), 0.3 * fbm(p.x * 25, p.y * 25, p.z * 25)))
+    parts.append(bk)
+    bail = []
+    for k in range(13):
+        a = math.pi * k / 12
+        bail.append((0.2 + 0.13 * math.cos(a), 0.24 + 0.11 * math.sin(a), 0.0))
+    b = new_obj('bail', loft([[(x + 0.004 * math.cos(t), y + 0.004 * math.sin(t), z + 0.004 * math.sin(t)) for t in [j * 2 * math.pi / 5 for j in range(5)]] for x, y, z in bail], False, False))
+    b.data.materials.append(metal)
+    paint(b, lambda p, n: hexc('#8a8a8a'))
+    parts.append(b)
+    o = join(parts, 'tackle_mesh')
+    o.parent = root
+    return root
+
+
 def main():
     reset('props_gear')
-    roots = [rod_section(i) for i in range(SEGMENTS)] + [bobber()] + [plank(i) for i in range(3)] + [beam(), post(), rack(), sign()]
+    roots = [rod_section(i) for i in range(SEGMENTS)] + [bobber()] + [plank(i) for i in range(3)] + [beam(), post(), rack(), sign(), tackle()]
     for r in roots:
         for c in r.children:
             if c.type == 'MESH':
