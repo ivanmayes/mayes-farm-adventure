@@ -79,6 +79,11 @@ export interface ActivitySpec {
   resultBadge?: (run: Run, result: Result) => 'gold' | 'silver' | 'bronze' | null
   /** One-press retry: while the result card is up, E / Y starts the same game again, no start card. */
   quickRetry?: boolean
+  /**
+   * Up to 3 stat tiles for the results card ("Best streak 7", "Flips 12", "Top speed 31 km/h").
+   * Pick the numbers a kid would brag about; the score itself is already the big number.
+   */
+  resultStats?: (run: Run, result: Result) => ResultStat[]
   /** Always called when the run ends: finished, out of time, failed or cancelled. Clean up here. */
   onEnd?: (run: Run, result: Result | null) => void
 }
@@ -110,6 +115,9 @@ export interface Run {
   /** Free space for the game's own state. */
   data: Record<string, unknown>
 }
+
+/** One stat tile on the results card. */
+export interface ResultStat { label: string; value: string | number }
 
 export interface Result {
   /** Seconds for 'time', points for 'points'. */
@@ -169,7 +177,7 @@ export interface ActivityHud {
   briefing: string | null
   /** Bumped when the card's option row changes, so the card redraws. */
   cardTick: number
-  result: (Result & { name: string; blurb: string; note?: string; badge?: 'gold' | 'silver' | 'bronze' | null; retry?: boolean }) | null
+  result: (Result & { id: string; name: string; blurb: string; note?: string; badge?: 'gold' | 'silver' | 'bronze' | null; retry?: boolean; stats: ResultStat[] }) | null
 }
 
 export const useActivityHud = create<ActivityHud>(() => ({
@@ -537,6 +545,24 @@ export function dismissResult() {
   useActivityHud.setState({ result: null })
 }
 
+/**
+ * The results card's Again button: games with quickRetry start again at once (E / Y does
+ * the same, in Games.tsx); others start at once if you're still at the start ring, else
+ * their start card opens.
+ */
+export function playAgain(from?: { x: number; z: number }) {
+  const r = useActivityHud.getState().result
+  if (!r || run) return
+  const spec = specs.get(r.id)
+  if (!spec) return dismissResult()
+  if (r.retry && retryActivity()) return
+  const at = startOf(spec)
+  const near = at && from && Math.hypot(from.x - at.x, from.z - at.z) <= at.radius + 3
+  useActivityHud.setState({ result: null })
+  if (near) startActivity(spec.id)
+  else openBriefing(spec.id)
+}
+
 function end(completed: boolean) {
   if (!run || run.phase === 'done') return
   const r = run
@@ -559,7 +585,10 @@ function end(completed: boolean) {
   r.spec.onEnd?.(r, result)
   useActivityHud.setState({
     id: null, phase: null, score: r.score, best: result.best, status: '', mission: null, meter: null, controls: [], chase: '', chaseWon: false,
-    result: { ...result, name: r.spec.name, blurb: r.spec.blurb, note: r.spec.resultNote?.(r, result), badge: r.spec.resultBadge?.(r, result) ?? null, retry: !!r.spec.quickRetry },
+    result: {
+      ...result, id: r.spec.id, name: r.spec.name, blurb: r.spec.blurb, note: r.spec.resultNote?.(r, result), badge: r.spec.resultBadge?.(r, result) ?? null,
+      retry: !!r.spec.quickRetry, stats: (r.spec.resultStats?.(r, result) ?? []).slice(0, 3),
+    },
   })
   emitGameEvent('activity:end', { id: r.spec.id, value, completed, newBest, level: r.level })
   const party = !completed ? null : result.record ? 'record' : result.personalBest && result.rank !== null && result.rank <= 3 ? 'podium' : result.personalBest || newBest ? 'best' : null

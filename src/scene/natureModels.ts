@@ -1,6 +1,8 @@
 import * as THREE from 'three'
 
 /** Built by scripts/build-env-models.ts from the Quaternius Stylized Nature MegaKit (CC0). */
+import { WIND_GLSL, WIND_UNIFORMS } from '../world/wind'
+
 export const NATURE_URL = `${import.meta.env.BASE_URL}models/env/nature.glb`
 
 export interface ModelPart {
@@ -35,7 +37,7 @@ function toFloat(geo: THREE.BufferGeometry) {
 const materialCache = new Map<THREE.Material, THREE.Material>()
 
 /** Shared wind clock for every swaying plant. Advance `time.value` once per frame. */
-export const WIND = { time: { value: 0 } }
+export const WIND = { time: WIND_UNIFORMS.uWindTime }
 
 /**
  * Sways a plant material in the wind: vertices bend more the higher they sit
@@ -44,9 +46,9 @@ export const WIND = { time: { value: 0 } }
  */
 export function addWind(mat: THREE.Material, amount: number) {
   mat.onBeforeCompile = (shader) => {
-    shader.uniforms.uWindTime = WIND.time
+    Object.assign(shader.uniforms, WIND_UNIFORMS)
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nuniform float uWindTime;')
+      .replace('#include <common>', `#include <common>\n${WIND_GLSL}`)
       .replace(
         '#include <begin_vertex>',
         `#include <begin_vertex>
@@ -56,11 +58,14 @@ export function addWind(mat: THREE.Material, amount: number) {
           #else
             vec3 wOrigin = vec3(0.0);
           #endif
+          // The shared farm wind (world/wind.ts): a lean downwind that swells as each gust front
+          // rolls through, plus a flutter. Model space is near enough world space (plants only turn about y).
           float wPhase = uWindTime * 1.3 + wOrigin.x * 0.045 + wOrigin.z * 0.03;
-          float gust = 0.65 + 0.35 * sin(uWindTime * 0.31 + wOrigin.x * 0.004);
-          float bend = max(transformed.y, 0.0) * ${amount.toFixed(4)} * gust;
-          transformed.x += (sin(wPhase + transformed.y * 0.7) * 0.7 + 0.5) * bend;
-          transformed.z += sin(wPhase * 1.37 + transformed.x * 0.9) * bend * 0.5;
+          float gust = windGust(wOrigin.xz);
+          float bend = max(transformed.y, 0.0) * ${amount.toFixed(4)} * (0.55 + 0.9 * gust) * (0.6 + 0.5 * uWindStrength);
+          float sway = sin(wPhase + transformed.y * 0.7) * 0.55;
+          transformed.x += (uWindDir.x * (0.6 + gust * 0.5) + sway * 0.6) * bend;
+          transformed.z += (uWindDir.y * (0.6 + gust * 0.5) + sin(wPhase * 1.37 + transformed.x * 0.9) * 0.3) * bend;
         }`,
       )
     // Keep cut-out leaves solid with distance: mipmapping averages each leaf's

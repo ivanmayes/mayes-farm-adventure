@@ -108,6 +108,22 @@ export const hud = () => useHud.getState()
 // The "H controls · Tab map" hint leaves on its own after a while.
 if (!TEST && typeof window !== 'undefined') setTimeout(() => useHud.setState({ helpSeen: true }), 25_000)
 
+/** Pause menu (Esc, pad Start): the world stops and the menu takes the controls. */
+export const usePause = create<{ open: boolean; page: 'main' | 'controls' | 'settings' }>(() => ({ open: false, page: 'main' }))
+
+export function openPause(page: 'main' | 'controls' | 'settings' = 'main') {
+  if (useHud.getState().mapOpen) toggleMap(false)
+  if (document.pointerLockElement) document.exitPointerLock()
+  usePause.setState({ open: true, page })
+  // Tests keep the loop under their own control (advanceTime), so only pause it for real play.
+  useWorld.setState({ uiBlocking: true, paused: !TEST })
+}
+
+export function closePause() {
+  usePause.setState({ open: false, page: 'main' })
+  useWorld.setState({ uiBlocking: false, paused: false })
+}
+
 /** Opens or closes the full map (Tab, pad Select, the minimap button). */
 export function toggleMap(open = !useHud.getState().mapOpen) {
   if (open && document.pointerLockElement) document.exitPointerLock()
