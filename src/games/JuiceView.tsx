@@ -1,15 +1,15 @@
 import { useMemo } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
-import { juiceState, tickJuice, type Popup } from './fx'
+import { MAX_PARTICLES, juiceState, tickJuice, type ParticleKind, type Popup } from './fx'
 
 /**
- * Draws the shared juice kit (fx.ts `juice`): flying clods and sparkles as two
- * instanced meshes, flat shockwave rings, "+10" pop-up sprites, and the FOV
+ * Draws the shared juice kit (fx.ts `juice`): clods, sparkles (and trail streaks),
+ * dust puffs, and water drops and bubbles as four instanced meshes, flat shockwave rings, "+10" pop-up sprites, and the FOV
  * punch (added on top of whatever FOV the camera has, so the drone's own FOV
  * easing still works). Mounted once by <Games/>.
  */
-const CAP = 240
+const CAP = MAX_PARTICLES
 const RINGS = 12
 const POPUPS = 8
 
@@ -26,6 +26,10 @@ export function JuiceView() {
     const clods = mk(new THREE.DodecahedronGeometry(1, 0), new THREE.MeshStandardMaterial({ roughness: 1, flatShading: true }))
     clods.castShadow = true
     const sparks = mk(new THREE.OctahedronGeometry(1, 0), new THREE.MeshBasicMaterial({ toneMapped: false }))
+    // Dust: soft, see-through blobs that don't hide each other's edges.
+    const dust = mk(new THREE.IcosahedronGeometry(1, 1), new THREE.MeshLambertMaterial({ transparent: true, opacity: 0.55, depthWrite: false }))
+    dust.renderOrder = 1
+    const water = mk(new THREE.IcosahedronGeometry(1, 1), new THREE.MeshStandardMaterial({ roughness: 0.15, metalness: 0, transparent: true, opacity: 0.7 }))
     const ringGeo = new THREE.RingGeometry(0.82, 1, 40).rotateX(-Math.PI / 2)
     const rings = Array.from({ length: RINGS }, () => {
       const m = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide }))
@@ -44,28 +48,36 @@ export function JuiceView() {
       sp.renderOrder = 10
       return { sp, canvas, tex, id: 0 }
     })
-    return { clods, sparks, rings, popups, o: new THREE.Object3D(), c: new THREE.Color(), fovAdded: 0 }
+    return { clods, sparks, dust, water, rings, popups, o: new THREE.Object3D(), c: new THREE.Color(), fovAdded: 0 }
   }, [])
 
   useFrame((_, rawDt) => {
     const dt = Math.min(rawDt, 1 / 20)
     tickJuice(dt)
-    const { clods, sparks, o, c } = parts
-    let nc = 0, ns = 0
+    const { clods, sparks, dust, water, o, c } = parts
+    const meshFor: Record<ParticleKind, THREE.InstancedMesh> = { clod: clods, spark: sparks, streak: sparks, dust, drop: water, bubble: water }
+    const n = new Map<THREE.InstancedMesh, number>([[clods, 0], [sparks, 0], [dust, 0], [water, 0]])
     for (const p of juiceState.particles) {
-      const im = p.kind === 'clod' ? clods : sparks
-      const i = p.kind === 'clod' ? nc++ : ns++
+      const im = meshFor[p.kind]
+      const i = n.get(im)!
+      n.set(im, i + 1)
       const k = p.age / p.life
-      const s = p.kind === 'clod' ? p.size * Math.min(1, (p.life - p.age) * 3) : p.size * (1 - k) * (0.8 + 0.4 * Math.sin(p.age * 40))
+      const s = p.kind === 'clod' ? p.size * Math.min(1, (p.life - p.age) * 3)
+        : p.kind === 'dust' ? p.size * (0.6 + 1.6 * k) * (1 - k * k)
+        : p.kind === 'drop' || p.kind === 'bubble' ? p.size * Math.min(1, (p.life - p.age) * 6)
+        : p.kind === 'streak' ? p.size * (1 - k)
+        : p.size * (1 - k) * (0.8 + 0.4 * Math.sin(p.age * 40))
       o.position.set(p.x, p.y, p.z)
       o.rotation.set(p.spin, p.spin * 0.7, 0)
       o.scale.setScalar(Math.max(0.001, s))
+      // Falling drops stretch along their fall.
+      if (p.kind === 'drop') { o.rotation.set(0, 0, 0); o.scale.y *= 1.8 }
       o.updateMatrix()
       im.setMatrixAt(i, o.matrix)
       im.setColorAt(i, c.set(p.colour))
     }
-    for (const [im, n] of [[clods, nc], [sparks, ns]] as const) {
-      im.count = n
+    for (const [im, count] of n) {
+      im.count = count
       im.instanceMatrix.needsUpdate = true
       if (im.instanceColor) im.instanceColor.needsUpdate = true
     }
@@ -110,6 +122,8 @@ export function JuiceView() {
     <>
       <primitive object={parts.clods} />
       <primitive object={parts.sparks} />
+      <primitive object={parts.dust} />
+      <primitive object={parts.water} />
       {parts.rings.map((m, i) => <primitive key={`r${i}`} object={m} />)}
       {parts.popups.map((p, i) => <primitive key={`p${i}`} object={p.sp} />)}
     </>

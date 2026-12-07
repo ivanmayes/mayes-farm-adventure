@@ -9,7 +9,8 @@ import { layout } from '../world/layout'
 import { fieldBounds, fieldDistance, fieldLocalToWorld, mulberry32, smoothstep } from '../world/geometry'
 import { getWater } from '../world/water'
 import { roadField, EDGE_IN, EDGE_OUT, TRACK_MAX, ROAD_RES } from '../world/roads'
-import { useTime } from '../world/time'
+import { GROUND_TINT, useTime } from '../world/time'
+import { WEATHER_UNIFORMS } from '../world/sky'
 import { WIND_GLSL, WIND_UNIFORMS } from '../world/wind'
 import { registerGameState } from '../debug/testHooks'
 
@@ -237,6 +238,8 @@ uniform sampler2D uGround;
 uniform vec4 uTerrain; // sizeX, sizeZ, width, depth
 uniform float uTime;
 uniform vec3 uSeason;
+uniform float uSnowCover;
+uniform float uWet;
 uniform vec2 uOrigin;
 uniform vec2 uForward;
 attribute float aShade;
@@ -268,7 +271,7 @@ function grassMaterial(placement: string, uniforms: Record<string, THREE.IUnifor
   // Both layers share this onBeforeCompile source, so key the program on the placement code too.
   mat.customProgramCacheKey = () => `grass:${placement}`
   mat.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, uniforms, WIND_UNIFORMS, plantClear)
+    Object.assign(shader.uniforms, uniforms, WIND_UNIFORMS, plantClear, { uSnowCover: WEATHER_UNIFORMS.uSnowCover, uWet: WEATHER_UNIFORMS.uWet })
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>\n${SHARED_GLSL}\n${WIND_GLSL}\n${PLANT_CLEAR_GLSL}\nattribute vec2 aCell;`)
       .replace(
@@ -276,6 +279,8 @@ function grassMaterial(placement: string, uniforms: Record<string, THREE.IUnifor
         /* glsl */ `
         vec2 wxz; float size; float turn; float hay;
         ${placement}
+        // Snow (world/sky.ts) buries the grass: shorter blades, white tips.
+        size *= 1.0 - 0.7 * uSnowCover;
         vec4 gnd = gSample(uGround, wxz);
         float cs = cos(turn), sn = sin(turn);
         vec3 p = position;
@@ -303,6 +308,8 @@ function grassMaterial(placement: string, uniforms: Record<string, THREE.IUnifor
         vGrassColor = mix(root, tip, shade);
         // A gust lays the blades over and they catch the light: the pale wave you see crossing a field.
         vGrassColor *= 1.0 + 0.22 * gust * shade;
+        vGrassColor *= 1.0 - 0.18 * uWet;
+        vGrassColor = mix(vGrassColor, vec3(0.8, 0.83, 0.88), uSnowCover * (0.3 + 0.5 * shade));
         if (aShade > 1.05) vGrassColor = g * vec3(1.05, 0.85, 0.55) * 0.9;
         `,
       )
@@ -369,7 +376,7 @@ export function Grass({ hm }: { hm: Heightmap }) {
   const season = useTime((s) => s.season)
   useEffect(() => {
     // Same tint the terrain gets, so blades stay matched to the ground.
-    const [r, g, b] = { summer: [1, 1, 1], fall: [1.07, 0.98, 0.8], winter: [1.18, 0.92, 0.6] }[season]
+    const [r, g, b] = GROUND_TINT[season]
     uniforms.uSeason.value.set(r, g, b)
   }, [season, uniforms])
 

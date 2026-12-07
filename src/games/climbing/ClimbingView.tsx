@@ -1,5 +1,5 @@
 /**
- * The west bluff's climbing face in the scene: the limestone wall (a mesh over the stretched
+ * The climbing bluff's face in the scene: the limestone wall (a mesh over the stretched
  * terrain, beds that stick out as ledges), the holds of every route, top-rope anchors and ropes,
  * fossils, the phoebe nest, the ridge cairn, route signs, the aim rings and the jump gauge.
  * Everything is built from face.ts / routes.ts, so the holds sit on the rock the climber touches.
@@ -18,6 +18,9 @@ import { routes, routePoint, routeNormal, routeStart, GRADE_COLOUR, type HoldTyp
 import { climber } from './climber'
 import { JUMP_WINDOW } from './climb'
 import { BLUFF_RUN, CAIRN, bluffLog, useBluffLog, useClimbReady } from './climbingGames'
+import { tickRaise } from './raise'
+import { ClimbHelp } from './ClimbHelp'
+import { useStretch } from '../../world/bluffStretch'
 
 const STEP_S = 0.6
 const STEP_Y = 0.45
@@ -137,8 +140,42 @@ function Holds() {
       {groups.map((g, k) => (
         <instancedMesh key={g.type} ref={(m) => { refs.current[k] = m }} args={[g.geo, mat, Math.max(1, g.list.length)]} count={g.list.length} castShadow receiveShadow />
       ))}
+      <Footholds mat={mat} />
     </>
   )
+}
+
+/** Footholds: little chalked edges the feet step onto (routes.ts footholds). */
+function Footholds({ mat }: { mat: THREE.Material }) {
+  const list = useMemo(() => routes.flatMap((r) => r.feet.filter((f) => f.chip).map((f) => ({ r, f }))), [])
+  const geo = useMemo(() => {
+    const g = new THREE.BoxGeometry(0.13, 0.035, 0.07)
+    g.translate(0, 0, 0.03)
+    return g.toNonIndexed()
+  }, [])
+  const ref = useRef<THREE.InstancedMesh>(null)
+  useEffect(() => {
+    const mesh = ref.current
+    if (!mesh) return
+    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), n = new THREE.Vector3(), s = new THREE.Vector3(1, 1, 1)
+    const c = new THREE.Color()
+    list.forEach(({ r, f }, k) => {
+      routePoint(r, f.u, f.y, 0, p)
+      routeNormal(r, n)
+      q.setFromUnitVectors(new THREE.Vector3(0, 0, 1), n)
+      const rr = mulberry32(k * 17 + r.seed)
+      s.set(0.8 + rr() * 0.5, 0.8 + rr() * 0.4, 1)
+      m.compose(p, q, s)
+      mesh.setMatrixAt(k, m)
+      c.set('#d9d1c0').lerp(new THREE.Color(GRADE_COLOUR[r.grade]), 0.12)
+      mesh.setColorAt(k, c)
+    })
+    mesh.instanceMatrix.needsUpdate = true
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true
+    mesh.computeBoundingSphere()
+  }, [list])
+  useEffect(() => () => geo.dispose(), [geo])
+  return <instancedMesh ref={ref} args={[geo, mat, Math.max(1, list.length)]} count={list.length} receiveShadow />
 }
 
 /** Fossils (crinoid stems: a stack of little discs), the phoebe nest, the bolts at each top. */
@@ -374,15 +411,23 @@ function Live({ hm }: { hm: Heightmap }) {
 
 export function ClimbingView({ hm }: { hm: Heightmap }) {
   const version = useClimbReady((s) => s.version)
+  // The wall, holds and the rest only exist while the bluff is raised for a climb (raise.ts).
+  const raised = useStretch((s) => (s.on ? s.version : 0))
+  useFrame(() => tickRaise())
   if (!version || !face.ready || !routes.length) return null
   return (
     <group key={version}>
-      <Wall hm={hm} />
-      <Holds />
-      <Details />
       <Signs hm={hm} />
-      <Cairn hm={hm} />
-      <Live hm={hm} />
+      {raised > 0 && (
+        <group key={raised}>
+          <Wall hm={hm} />
+          <Holds />
+          <Details />
+          <Cairn hm={hm} />
+          <Live hm={hm} />
+          <ClimbHelp />
+        </group>
+      )}
     </group>
   )
 }

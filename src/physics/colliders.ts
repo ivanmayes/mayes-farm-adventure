@@ -9,7 +9,9 @@ import type RAPIER from '@dimforge/rapier3d-compat'
 import type { Heightmap } from '../terrain/heightmap'
 import { sampleHeight } from '../terrain/heightmap'
 import { layout, type BuildingKind } from '../world/layout'
-import { buildingScale, footprint, groundUnder } from '../scene/Buildings'
+import { buildingScale, groundRadius, groundUnder, padSize } from '../scene/Buildings'
+import lodge from '../world/lodgeColliders.json'
+import sheds from '../world/shedsColliders.json'
 import { treeSpots } from '../scene/Trees'
 import { placeTrees } from '../scene/Forest'
 import { bluffRocks } from '../scene/Bluffs'
@@ -35,41 +37,12 @@ export const GROUP_DRONE = 0x0008
 export const groups = (member: number, filter: number) => (member << 16) | filter
 
 /** Simple boxes per building kind, in the building's local frame (before its scale): [cx, cy, cz, hx, hy, hz]. */
-const BUILDING_BOXES: Record<Exclude<BuildingKind, 'silo' | 'grainBin' | 'hayBarn' | 'workshop'>, [number, number, number, number, number, number][]> = {
+const BUILDING_BOXES: Record<Exclude<BuildingKind, 'silo' | 'grainBin' | 'hayBarn' | 'workshop' | 'farmhouse' | 'shed' | 'poleShed'>, [number, number, number, number, number, number][]> = {
   barn: [
     [0, 3, 0, 7, 3, 13], // walls
     [0, 8.5, 0, 5.2, 2.5, 13.3], // gambrel roof, upper part
   ],
-  // Hollow: four walls with the porch door in the east one, so you can walk into the great room.
-  farmhouse: [
-    [-4.4, 3.4, 0, 0.1, 3.2, 6.5], // west wall
-    [4.4, 3.4, -3.6, 0.1, 3.2, 2.85], // east wall, north of the door
-    [4.4, 3.4, 3.6, 0.1, 3.2, 2.85], // east wall, south of the door
-    [4.4, 4.65, 0, 0.1, 1.95, 0.75], // over the door
-    [0, 3.4, -6.4, 4.5, 3.2, 0.1], // north end
-    [0, 3.4, 6.4, 4.5, 3.2, 0.1], // south end
-    [0, 3.2, 3.6 + 0.15, 1.2, 3.2, 0.4], // fireplace and chimney breast
-    [0, 0.45, 3.6 - 0.55, 1.4, 0.25, 0.35], // hearth step
-    [-3.95, 0.65, -4.4, 0.33, 0.45, 1.7], // kitchen cabinets, west wall
-    [-2.1, 0.65, -5.95, 1.5, 0.45, 0.33], // kitchen cabinets, north end
-    [0, 0.45, 2.2 + 0.0, 1.15, 0.25, 0.48], // couch
-    [0, 3.2, -4.55, 4.3, 0.13, 1.8], // loft floor
-    [-1.2, 0.5, -0.6, 0.7, 0.3, 0.7], // table
-    [0, 7.8, 0, 3, 1.4, 7], // roof
-    [4.5 + 1.6, 0.2, 0, 1.6, 0.2, 5.5], // porch deck, low enough to step onto
-  ],
-  shed: [
-    [0, 2.75, 0, 8, 2.75, 15],
-    [0, 6.2, 0, 5, 0.8, 15.5],
-  ],
   coop: [[0, 1.1, 0, 1.5, 1.1, 2]],
-  // Open to the south: back and side walls plus the roof.
-  poleShed: [
-    [0, 1.8, -2.92, 5, 1.8, 0.08],
-    [-4.92, 1.8, 0, 0.08, 1.8, 3],
-    [4.92, 1.8, 0, 0.08, 1.8, 3],
-    [0, 3.95, 0.1, 5.3, 0.1, 3.45],
-  ],
 }
 
 export interface StaticWorld {
@@ -83,6 +56,8 @@ export interface StaticWorld {
   streamAround(points: { x: number; z: number }[]): void
   /** Tree and rock colliders in the physics world right now. */
   streamed(): number
+  /** Rebuild the ground collider from the heightmap (after a change to hm.heights, e.g. the climbing bluff's raise). */
+  refreshTerrain(): void
 }
 
 /**
@@ -120,20 +95,42 @@ export function buildStaticColliders(R: Rapier, world: RAPIER.World, hm: Heightm
   // Terrain. Rapier wants heights column-major with rows along z:
   // index = xIndex * depth + zIndex. Ours is row-major (z rows), so transpose.
   const { width, depth, sizeX, sizeZ } = hm.meta
-  const h = new Float32Array(width * depth)
-  for (let r = 0; r < depth; r++) for (let c = 0; c < width; c++) h[c * depth + r] = hm.heights[r * width + c]
-  add('terrain', R.ColliderDesc.heightfield(depth - 1, width - 1, h, { x: sizeX, y: 1, z: sizeZ }))
+  const terrainDesc = () => {
+    const h = new Float32Array(width * depth)
+    for (let r = 0; r < depth; r++) for (let c = 0; c < width; c++) h[c * depth + r] = hm.heights[r * width + c]
+    return R.ColliderDesc.heightfield(depth - 1, width - 1, h, { x: sizeX, y: 1, z: sizeZ }).setCollisionGroups(g).setFriction(0.8)
+  }
+  let terrain = world.createCollider(terrainDesc(), body)
+  counts.terrain = 1
+  const refreshTerrain = () => {
+    world.removeCollider(terrain, false)
+    terrain = world.createCollider(terrainDesc(), body)
+  }
 
   // Buildings.
   const q = new THREE.Quaternion()
   const v = new THREE.Vector3()
   for (const b of layout.buildings) {
     const [sx, s, sz] = buildingScale(b)
-    const y = groundUnder(hm, b, footprint[b.kind])
+    const y = groundUnder(hm, b, groundRadius(b))
     q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), b.rotation)
-    // Foundation skirt: top sits 0.1 m above the building's floor level.
-    add('building', R.ColliderDesc.cuboid((footprint[b.kind] * 1.3 * sx) / 2, 1.1 * s, (footprint[b.kind] * 1.3 * sz) / 2)
-      .setTranslation(b.position[0], y - (b.kind === 'hayBarn' || b.kind === 'workshop' ? 1.12 : 1 * s), b.position[1]).setRotation(q))
+    const real = b.kind === 'hayBarn' || b.kind === 'workshop' || b.kind === 'farmhouse' || b.kind === 'shed' || b.kind === 'poleShed'
+    // Foundation skirt: top sits 0.1 m above the building's floor level (just under it for the real-size ones).
+    const [pw, pl] = padSize(b)
+    add('building', R.ColliderDesc.cuboid(pw / 2, 1.1 * (real ? 1 : s), pl / 2)
+      .setTranslation(b.position[0], y - (real ? 1.12 : 1 * s), b.position[1]).setRotation(q))
+    if (b.kind === 'farmhouse' || b.kind === 'shed' || b.kind === 'poleShed') {
+      // The lodge and sheds: boxes written by their Blender scripts, some tilted (roof slopes).
+      const e = new THREE.Euler(), bq = new THREE.Quaternion()
+      const list = b.kind === 'farmhouse' ? lodge.boxes : b.kind === 'shed' ? sheds.machine_shed : sheds.pole_shed
+      for (const box of list as number[][]) {
+        const [cx, cy, cz, hx, hy, hz, rx = 0, ry = 0, rz = 0] = box
+        v.set(cx, cy, cz).applyQuaternion(q)
+        bq.setFromEuler(e.set(rx, ry, rz)).premultiply(q)
+        add('building', R.ColliderDesc.cuboid(hx, hy, hz).setTranslation(b.position[0] + v.x, y + v.y, b.position[1] + v.z).setRotation(bq))
+      }
+      continue
+    }
     if (b.kind === 'silo' || b.kind === 'grainBin') {
       const [r, hh] = b.kind === 'silo' ? [3, 9] : [5.6, 4]
       add('building', R.ColliderDesc.cylinder(hh * s, r * s).setTranslation(b.position[0], y + hh * s, b.position[1]))
@@ -284,5 +281,5 @@ export function buildStaticColliders(R: Rapier, world: RAPIER.World, hm: Heightm
       streamed += c.live.length
     }
   }
-  return { body, counts, streamAround, streamed: () => (opts.stream ? streamed : (counts.tree ?? 0) + (counts.rock ?? 0)) }
+  return { body, counts, streamAround, refreshTerrain, streamed: () => (opts.stream ? streamed : (counts.tree ?? 0) + (counts.rock ?? 0)) }
 }

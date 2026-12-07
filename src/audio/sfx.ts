@@ -202,6 +202,41 @@ export const sfx = {
     const c = audio('whoosh')
     if (c) burst(c, c.currentTime, 'bandpass', 500, 2200, 0.25, 0.05 + 0.08 * k, 1.2)
   },
+  /**
+   * A footstep. Grass is a soft brush, gravel a short crunch, dirt a dull pat, water a
+   * slosh. k 0..1 is how hard the foot comes down (speed; crouching is quieter). The
+   * pitch wanders a little so a run doesn't sound like a metronome.
+   */
+  step(surface: 'grass' | 'gravel' | 'dirt' | 'mud' | 'water', k = 0.5) {
+    const c = audio('step')
+    if (!c) return
+    const t = c.currentTime, v = 0.85 + Math.random() * 0.3
+    if (surface === 'gravel') {
+      burst(c, t, 'bandpass', 2400 * v, 1200 * v, 0.09, 0.025 + 0.05 * k, 1.1)
+      burst(c, t + 0.015, 'highpass', 3200 * v, 2000 * v, 0.06, 0.012 + 0.025 * k, 0.8)
+    } else if (surface === 'water') {
+      burst(c, t, 'lowpass', 1600 * v, 400, 0.16, 0.03 + 0.05 * k, 0.8)
+    } else if (surface === 'mud' || surface === 'dirt') {
+      burst(c, t, 'lowpass', 700 * v, 200, 0.08, 0.03 + 0.05 * k, 0.9)
+    } else {
+      burst(c, t, 'bandpass', 1100 * v, 500 * v, 0.08, 0.018 + 0.04 * k, 0.7)
+    }
+    tone(c, t, 'sine', 95 * v, 55, 0.06, 0.012 + 0.03 * k, 0.003)
+  },
+  /** A bubble rising: a quick upward blip. */
+  bubble() {
+    const c = audio('bubble')
+    if (!c) return
+    const f = 500 + Math.random() * 500
+    tone(c, c.currentTime, 'sine', f, f * 2.2, 0.06, 0.02, 0.002)
+  },
+  /** A water drop landing. */
+  drip() {
+    const c = audio('drip')
+    if (!c) return
+    const f = 1300 + Math.random() * 700
+    tone(c, c.currentTime, 'sine', f, f * 0.55, 0.07, 0.015, 0.002)
+  },
   /** Into the water; size 0..1 (a pebble's plip to a cannonball). */
   splash(size = 0.5) {
     const c = audio('splash')
@@ -638,7 +673,7 @@ export const boing = (impact: number) => sfx.boing(impact)
  * loop(name, level) every frame with a level 0..1; 0 fades it out. Built once,
  * then only the volume (and tone) moves, so it costs nothing to hold.
  */
-type LoopName = 'dig' | 'hum'
+type LoopName = 'dig' | 'hum' | 'wind'
 const loops = new Map<LoopName, { gain: GainNode; filter: BiquadFilterNode }>()
 export function loop(name: LoopName, level: number) {
   let l = loops.get(name)
@@ -650,9 +685,9 @@ export function loop(name: LoopName, level: number) {
     src.buffer = noiseBuffer(c)
     src.loop = true
     const filter = c.createBiquadFilter()
-    filter.type = name === 'dig' ? 'bandpass' : 'lowpass'
-    filter.frequency.value = name === 'dig' ? 500 : 140
-    filter.Q.value = name === 'dig' ? 0.9 : 0.7
+    filter.type = name === 'dig' || name === 'wind' ? 'bandpass' : 'lowpass'
+    filter.frequency.value = name === 'dig' ? 500 : name === 'wind' ? 400 : 140
+    filter.Q.value = name === 'dig' ? 0.9 : name === 'wind' ? 0.6 : 0.7
     const gain = c.createGain()
     gain.gain.value = 0
     src.connect(filter).connect(gain).connect(c.destination)
@@ -672,7 +707,9 @@ export function loop(name: LoopName, level: number) {
   const c = l.gain.context
   const muted = typeof localStorage !== 'undefined' && localStorage.getItem(MUTE_KEY) === '1'
   const k = muted ? 0 : Math.max(0, Math.min(1, level))
-  const peak = name === 'dig' ? 0.07 : 0.09
-  if (Math.abs(l.gain.gain.value - k * peak) > 0.001) l.gain.gain.setTargetAtTime(k * peak, c.currentTime, 0.08)
+  const peak = name === 'dig' ? 0.07 : name === 'wind' ? 0.08 : 0.09
+  if (Math.abs(l.gain.gain.value - k * peak) > 0.001) l.gain.gain.setTargetAtTime(k * peak, c.currentTime, name === 'wind' ? 0.25 : 0.08)
   if (name === 'dig') l.filter.frequency.setTargetAtTime(320 + k * 520, c.currentTime, 0.1)
+  // Wind past your ears: brighter as you go faster.
+  if (name === 'wind') l.filter.frequency.setTargetAtTime(300 + k * 1500, c.currentTime, 0.25)
 }

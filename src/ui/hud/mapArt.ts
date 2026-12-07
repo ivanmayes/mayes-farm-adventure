@@ -1,4 +1,5 @@
 import type { Heightmap } from '../../terrain/heightmap'
+import lodge from '../../world/lodgeColliders.json'
 import { COOP } from '../../world/chickens/coop'
 import { sampleCreekBed, sampleGround } from '../../terrain/heightmap'
 import { layout, CREEK_WATER_FLOW, type Vec2 } from '../../world/layout'
@@ -366,10 +367,13 @@ function* paint(hm: Heightmap): Generator<void, MapArt> {
     ctx.translate(cx, cy)
     ctx.rotate(-b.rotation)
     ctx.fillStyle = b.roof ?? (b.kind === 'farmhouse' || b.kind === 'coop' ? `rgb(${C.roof})` : `rgb(${C.roofGrey})`)
-    ctx.fillRect((-w * s) / 2, (-h * s) / 2, w * s, h * s)
     ctx.strokeStyle = 'rgba(40, 24, 14, 0.8)'
     ctx.lineWidth = 1
-    ctx.strokeRect((-w * s) / 2, (-h * s) / 2, w * s, h * s)
+    // The lodge house: its real wall outlines (main block, workshop wing, porch) from its Blender script.
+    const rects = b.kind === 'farmhouse' ? lodge.footprint.map(([x0, z0, x1, z1]) => [x0, z0, x1 - x0, z1 - z0])
+      : [[-w / 2, -h / 2, w, h]]
+    for (const r of rects) ctx.fillRect(r[0] * s, r[1] * s, r[2] * s, r[3] * s)
+    for (const r of rects) ctx.strokeRect(r[0] * s, r[1] * s, r[2] * s, r[3] * s)
     ctx.restore()
   }
 

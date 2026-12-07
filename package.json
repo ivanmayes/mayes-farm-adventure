@@ -26,6 +26,7 @@
     "check:trampoline": "node tools/run-in-vite.mjs tools/check-trampoline.ts",
     "models:mannequin": "tsx scripts/build-mannequin.ts",
     "models:props": "bash scripts/blender/props/build.sh",
+    "models:buildings": "bash scripts/blender/buildings/build.sh",
     "check:games": "node tools/run-in-vite.mjs tools/check-games.ts",
     "check:animals": "node tools/run-in-vite.mjs tools/check-animals.ts",
     "check:fishing": "node tools/run-in-vite.mjs tools/check-fishing.ts",
@@ -47,7 +48,8 @@
     "check:eggs": "node tools/run-in-vite.mjs tools/check-eggs.ts",
     "check:climbing": "node tools/run-in-vite.mjs tools/check-climbing.ts",
     "bluff:faces": "tsx scripts/bluff-faces.ts",
-    "check:chickens": "node tools/run-in-vite.mjs tools/check-chickens.ts"
+    "check:chickens": "node tools/run-in-vite.mjs tools/check-chickens.ts",
+    "check:lodge": "node tools/run-in-vite.mjs tools/check-lodge.ts"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "0.19.2",

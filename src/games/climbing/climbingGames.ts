@@ -1,6 +1,6 @@
 /**
- * Bluff climbing on the west bluff: one game per route (a start ring at its foot, time to the top,
- * best per level) and the Bluff Run (from the creek bend, up Phoebe Ledge, along the top to the
+ * Bluff climbing on the big bluff in the north woods: one game per route (a start ring at its foot, time to the top,
+ * best per level) and the Bluff Run (from the pasture corner, up Phoebe Ledge, along the top to the
  * cairn). The routes, rules and body are in routes.ts, climb.ts and climber.ts; the rock, holds and
  * rope are drawn by ClimbingView.tsx.
  */
@@ -14,6 +14,8 @@ import { player } from '../../player/motor'
 import { sfx } from '../../audio/sfx'
 import { registerGameState } from '../../debug/testHooks'
 import { initFace } from './face'
+import { initRaise, raiseBluff } from './raise'
+import { setStretched, useStretch } from '../../world/bluffStretch'
 import { buildRoutes, routeById, routeNormal, routePoint, routeStart, GRADE_NAME, type Route } from './routes'
 import { climber, climberName, endClimb, initClimber, startClimb } from './climber'
 import { parTime, stars, type ClimbEvent, type ClimbLevel, type ClimbState } from './climb'
@@ -62,8 +64,8 @@ export const CLIMB_CONTROLS: GameControl[] = [
   { key: 'hold Backspace', pad: 'hold B', label: 'let go' },
 ]
 
-/** The Bluff Run: from the creek bend up to the cairn on the ridge. */
-export const BLUFF_RUN = { start: { x: -142, z: -164 }, route: 'phoebe', cairn: { x: -300, z: 12 } }
+/** The Bluff Run: from the corner of the east pasture, through the woods, up Phoebe Ledge, to the cairn on top. */
+export const BLUFF_RUN = { start: { x: 468, z: 138 }, route: 'phoebe', cairn: { x: 556, z: 44 } }
 
 /** Where the ridge cairn is (it grows a stone each time you top out). */
 export const CAIRN = BLUFF_RUN.cairn
@@ -150,7 +152,7 @@ function climbStatus(run: Run) {
   const d = run.data.climb as ClimbRunData
   const s = climber.state
   if (d.bluffRun && d.bluffRun.stage !== 'climb') {
-    const t = d.bluffRun.stage === 'toWall' ? 'Run to Phoebe Ledge' : 'Run to the cairn on the ridge'
+    const t = d.bluffRun.stage === 'toWall' ? 'Run to Phoebe Ledge' : 'Run to the cairn on top'
     return t
   }
   if (!s) return ''
@@ -174,9 +176,14 @@ function resultNote(run: Run) {
 
 export function registerClimbing(hm: Heightmap): () => void {
   loadLog()
+  // The face and the routes are measured on the raised bluff; the open world then gets the real one back.
+  const wasOn = useStretch.getState().on
+  setStretched(hm, true)
   initFace(hm)
   initClimber(hm)
   const routes = buildRoutes()
+  if (!wasOn) setStretched(hm, false)
+  initRaise(hm)
   useClimbReady.setState((s) => ({ version: s.version + 1 }))
   const offs: (() => void)[] = []
   routes.forEach((route) => {
@@ -212,7 +219,7 @@ export function registerClimbing(hm: Heightmap): () => void {
     offs.push(registerActivity({
       id: 'bluff-run',
       name: 'Bluff Run',
-      blurb: 'From the creek bend, up Phoebe Ledge, along the top to the ridge cairn.',
+      blurb: 'From the pasture corner, through the woods, up Phoebe Ledge, then along the top to the cairn.',
       start: { x: BLUFF_RUN.start.x, z: BLUFF_RUN.start.z, radius: 2.5 },
       leaveRadius: 260,
       scoring: 'time',
@@ -222,10 +229,11 @@ export function registerClimbing(hm: Heightmap): () => void {
       goal: 'Run to the bluff, climb Phoebe Ledge, then run to the cairn. Beat your best time.',
       rules: [
         'Follow the glowing post to the foot of Phoebe Ledge: you grab on by yourself.',
-        'Climb to the top, then follow the post to the stone cairn on the ridge.',
+        'Climb to the top, then follow the post to the stone cairn on top.',
         'No flying!',
       ],
       onStart: (run) => {
+        raiseBluff(true)
         run.data.climb = { route: phoebe, level: climbLevel(), topAt: null, statusT: 0, bluffRun: { stage: 'toWall' }, high: 0, mission: MISSIONS.run } satisfies ClimbRunData
         setStatus(climbStatus(run))
       },
@@ -242,6 +250,7 @@ export function registerClimbing(hm: Heightmap): () => void {
   })))
 
   function begin(run: Run, route: Route) {
+    raiseBluff(true)
     run.data.climb = { route, level: climbLevel(), topAt: null, statusT: 0, high: 0, mission: MISSIONS[route.id] ?? MISSIONS.notch } satisfies ClimbRunData
     startClimb(route, climbLevel())
     climber.locked = true
@@ -274,8 +283,8 @@ export function registerClimbing(hm: Heightmap): () => void {
       setStatus(climbStatus(run))
       const s = climber.state ?? climber.lastState
       if (s) setMission({ text: d.mission.text, done: d.mission.progress(s, d.route, d.level), total: d.mission.total })
-      // The grip bar: red and hot when it's nearly gone.
-      setMeter(climber.state && climber.on ? { fill: climber.state.grip / 100, label: climber.state.grip < 25 ? 'Grip! Rest or chalk up' : 'Grip', hot: climber.state.grip < 25 } : null)
+      // Grip shows on the ring beside the climber (src/ui/ClimbHud.tsx), not the panel's bar.
+      setMeter(null)
     }
   }
 

@@ -129,8 +129,10 @@ export const layout: FarmLayout = {
     // Big barn: a tall open pole barn with a mauve metal roof on a gravel pad, set diagonally, its
     // southeast gable end open toward the workshop (Ivan, 2026-12-07). Real size: world/bigBuildings.ts.
     { id: 'barn', kind: 'hayBarn', position: [-165.9, -600.4], rotation: 0.798, roof: '#7a6260' },
-    // Lodge house: cross-gabled, about 21 m E-W by 26 m N-S with its wings; one box for now (porch faces east).
-    { id: 'house', kind: 'farmhouse', position: [-126.4, -519], rotation: 0, scale: 1.3, roof: '#80625c' },
+    // Lodge house: modelled at real size in Blender (scripts/blender/buildings/lodge.py) from Ivan's room
+    // layout and photos: log walls, east-west main gable crossed by the great room gable, porch south,
+    // covered workshop north. The model's own frame: x east, z south, origin here.
+    { id: 'house', kind: 'farmhouse', position: [-126.4, -519], rotation: 0, roof: '#80625c' },
     // Workshop: an open, empty metal warehouse, about 16 x 17 m to the roof edges in the sharp aerial,
     // ridge east-west, big door in the west end (Ivan, 2026-12-07). Real size: world/bigBuildings.ts.
     { id: 'shop', kind: 'workshop', position: [-73, -537.9], rotation: -1.4, roof: '#76655f' },
@@ -140,9 +142,7 @@ export const layout: FarmLayout = {
     // Machine shed: long galvanised roof, about 30 x 10.5 m.
     { id: 'machine-shed', kind: 'shed', position: [145.3, -581.1], rotation: 1.97, size: [10.5, 29.9], roof: '#c9c5ba' },
     // (The "hay shed" read from the old USGS photo at (207,-626) is just trees in the sharp tiles.)
-    // Dark board pole shed at the west end of the gravel yard, open to the south (Ivan's photos,
-    // farm-refs/driveway-gravel); placed on its roof and back-wall shadow in the sharp aerial (Ivan, 2026-12-06).
-    { id: 'pole-shed', kind: 'poleShed', position: [-141, -544.6], rotation: -0.25 },
+    // (The pole shed at the west end of the gravel yard was taken out at Ivan's ask, 2026-12-07.)
   ],
 
   ponds: [

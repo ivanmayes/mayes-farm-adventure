@@ -90,6 +90,17 @@ export function newClimb(route: Route, level: ClimbLevel): ClimbState {
 export const other = (h: Hand): Hand => (h === 'l' ? 'r' : 'l')
 export const holdOf = (s: ClimbState, h: Hand): Hold => s.route.holds[s[h]]
 
+/** Every hold one hand can go to next: 1 a reach, 2 only with a jump (for the reach glow). */
+export function reachable(s: ClimbState, out: Uint8Array) {
+  out.fill(0)
+  if (s.done || s.falling > 0 || s.busy > 0) return out
+  for (let i = 0; i < s.route.holds.length; i++) {
+    const a = reach(s, 'l', i), b = reach(s, 'r', i)
+    out[i] = a === 1 || b === 1 ? 1 : a || b ? 2 : 0
+  }
+  return out
+}
+
 /** Can `hand` reach hold i from where the other hand is? 0 no, 1 yes, 2 only with a jump. */
 export function reach(s: ClimbState, hand: Hand, i: number) {
   if (i === s.l || i === s.r) return 0

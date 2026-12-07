@@ -35,6 +35,10 @@ export async function openAt(page: Page, x: number, z: number, yawDeg = 0) {
 export interface PlayerState {
   position: [number, number, number]
   aboveGround: number
+  /** Motor velocity, m/s (x, y, z). */
+  velocity: [number, number, number]
+  /** Game feel totals (src/player/characterJuice.ts). */
+  juice: { steps: number; landings: number; hardLandings: number; splashes: number; takeoffs: number; boosts: number; squash: number; lastKick: number; praise: string[]; jumps: number; lastLandSpeed: number }
   speed: number
   grounded: boolean
   swimming: boolean

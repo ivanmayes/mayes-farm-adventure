@@ -2,7 +2,7 @@
  * Icon paths from Lucide (https://lucide.dev, ISC licence), 24 x 24, drawn as 2 px strokes.
  * Generated: circles, rects and lines are converted to path data so canvas Path2D can draw them too.
  */
-export type IconName = 'paw-print' | 'house' | 'warehouse' | 'fish' | 'waves' | 'mountain' | 'star' | 'flag' | 'map-pin' | 'tractor' | 'car-front' | 'target' | 'trophy' | 'drone' | 'footprints' | 'wheat' | 'trees' | 'chevrons-up' | 'droplet' | 'hammer' | 'timer' | 'tree-deciduous' | 'x' | 'plus' | 'minus' | 'map' | 'keyboard' | 'lock' | 'zap' | 'sun' | 'moon' | 'locate-fixed' | 'play' | 'settings' | 'compass' | 'route'
+export type IconName = 'paw-print' | 'house' | 'warehouse' | 'fish' | 'waves' | 'mountain' | 'star' | 'flag' | 'map-pin' | 'tractor' | 'car-front' | 'target' | 'trophy' | 'drone' | 'footprints' | 'wheat' | 'trees' | 'chevrons-up' | 'droplet' | 'hammer' | 'timer' | 'tree-deciduous' | 'x' | 'plus' | 'minus' | 'map' | 'keyboard' | 'lock' | 'zap' | 'sun' | 'moon' | 'locate-fixed' | 'play' | 'settings' | 'compass' | 'route' | 'cloud' | 'cloud-rain' | 'cloud-lightning' | 'cloud-fog' | 'snowflake'
 
 export const ICONS: Record<IconName, string[]> = {
   'paw-print': ["M9.0 4.0a2.0 2.0 0 1 0 4.0 0a2.0 2.0 0 1 0 -4.0 0", "M16.0 8.0a2.0 2.0 0 1 0 4.0 0a2.0 2.0 0 1 0 -4.0 0", "M18.0 16.0a2.0 2.0 0 1 0 4.0 0a2.0 2.0 0 1 0 -4.0 0", "M9 10a5 5 0 0 1 5 5v3.5a3.5 3.5 0 0 1-6.84 1.045q-.64-2.065-2.7-2.705A3.5 3.5 0 0 1 5.5 10Z"],
@@ -34,6 +34,11 @@ export const ICONS: Record<IconName, string[]> = {
   'keyboard': ["M10 8h.01", "M12 12h.01", "M14 8h.01", "M16 12h.01", "M18 8h.01", "M6 8h.01", "M7 16h10", "M8 12h.01", "M4.0 4.0h16.0a2.0 2.0 0 0 1 2.0 2.0v12.0a2.0 2.0 0 0 1 -2.0 2.0h-16.0a2.0 2.0 0 0 1 -2.0 -2.0v-12.0a2.0 2.0 0 0 1 2.0 -2.0z"],
   'lock': ["M5.0 11.0h14.0a2.0 2.0 0 0 1 2.0 2.0v7.0a2.0 2.0 0 0 1 -2.0 2.0h-14.0a2.0 2.0 0 0 1 -2.0 -2.0v-7.0a2.0 2.0 0 0 1 2.0 -2.0z", "M7 11V7a5 5 0 0 1 10 0v4"],
   'zap': ["M15.914 4a1.5 1.5 0 0 0-2.474-1.561l-9 9A1.5 1.5 0 0 0 5.5 14h4.002a.5.5 0 0 1 .471.666L8.086 20a1.5 1.5 0 0 0 2.475 1.56l9-9A1.5 1.5 0 0 0 18.5 10h-3.997a.5.5 0 0 1-.472-.667z"],
+  'cloud': ["M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"],
+  'cloud-rain': ["M4 14.899A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 2.5 8.242", "M16 14v6", "M8 14v6", "M12 16v6"],
+  'cloud-lightning': ["M6 16.326A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 .5 8.973", "m13 12-3 5h4l-3 5"],
+  'cloud-fog': ["M4 14.899A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 2.5 8.242", "M16 17H7", "M17 21H9"],
+  'snowflake': ["m10 20-1.25-2.5L6 18", "M10 4 8.75 6.5 6 6", "m14 20 1.25-2.5L18 18", "m14 4 1.25 2.5L18 6", "m17 21-3-6h-4", "m17 3-3 6 1.5 3", "M2 12h6.5L10 9", "m20 10-1.5 2 1.5 2", "M22 12h-6.5L14 15", "m4 10 1.5 2L4 14", "m7 21 3-6-1.5-3", "m7 3 3 6h4"],
   'sun': ["M8.0 12.0a4.0 4.0 0 1 0 8.0 0a4.0 4.0 0 1 0 -8.0 0", "M12 2v2", "M12 20v2", "m4.93 4.93 1.41 1.41", "m17.66 17.66 1.41 1.41", "M2 12h2", "M20 12h2", "m6.34 17.66-1.41 1.41", "m19.07 4.93-1.41 1.41"],
   'moon': ["M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401"],
   'locate-fixed': ["M2 12L5 12", "M19 12L22 12", "M12 2L12 5", "M12 19L12 22", "M5.0 12.0a7.0 7.0 0 1 0 14.0 0a7.0 7.0 0 1 0 -14.0 0", "M9.0 12.0a3.0 3.0 0 1 0 6.0 0a3.0 3.0 0 1 0 -6.0 0"],

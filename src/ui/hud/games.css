@@ -1247,3 +1247,56 @@ button.minigame-key:hover {
   color: var(--cream-soft);
 }
 .records-unlock.is-got { background: var(--gold); color: var(--umber); }
+
+/* ---- Climbing (src/ui/ClimbHud.tsx): grip ring by the climber, height bar on the right ---- */
+.climb-grip {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 64px;
+  height: 64px;
+  pointer-events: none;
+  transition: opacity 0.2s;
+  --grip: var(--cream);
+}
+.climb-grip[data-tone='mid'] { --grip: #f0a43a; }
+.climb-grip[data-tone='low'] { --grip: #e2553a; }
+.climb-grip[data-tone='low'] svg { animation: climb-grip-pulse 0.6s ease-in-out infinite; }
+.climb-grip[data-tone='rest'] { --grip: #7fd1ff; }
+.climb-grip svg { display: block; filter: drop-shadow(0 2px 4px rgb(20 12 4 / 0.45)); }
+.climb-grip-track { fill: rgb(30 20 10 / 0.55); stroke: rgb(255 255 255 / 0.18); stroke-width: 6; }
+.climb-grip-arc { fill: none; stroke: var(--grip); stroke-width: 6; stroke-linecap: round; transition: stroke 0.2s; }
+.climb-grip-word {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font: 800 15px/1 'Nunito', system-ui, sans-serif;
+  color: var(--grip);
+  text-shadow: 0 1px 2px rgb(0 0 0 / 0.6);
+}
+@keyframes climb-grip-pulse { 50% { transform: scale(1.14); } }
+@media (prefers-reduced-motion: reduce) { .climb-grip[data-tone='low'] svg { animation: none; } }
+
+.climb-height {
+  position: absolute;
+  right: calc(24px * var(--hud-scale, 1));
+  /* Below the minimap, clock and goal column. */
+  top: 62%;
+  transform: translateY(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 8px;
+  border-radius: 14px;
+  background: var(--umber-deep);
+  color: var(--cream);
+  font: 700 12px/1 'Nunito', system-ui, sans-serif;
+  pointer-events: none;
+}
+.climb-height-track { position: relative; width: 10px; height: 30vh; border-radius: 5px; background: rgb(255 255 255 / 0.14); }
+.climb-height-fill { position: absolute; left: 0; right: 0; bottom: 0; border-radius: 5px; background: linear-gradient(#f3c55c, #e59a2f); }
+.climb-height-rest { position: absolute; left: -5px; width: 20px; height: 3px; border-radius: 2px; background: #7fd1ff; transform: translateY(50%); }
+.climb-height-you { position: absolute; left: 50%; width: 16px; height: 16px; border-radius: 50%; background: var(--cream); border: 3px solid #e59a2f; transform: translate(-50%, 50%); }
+.climb-height-you span { position: absolute; right: 22px; top: 50%; transform: translateY(-50%); white-space: nowrap; font-size: 13px; }

@@ -1,8 +1,9 @@
 /**
- * The climbing routes on the west bluff. Each is a strip of the face (src/games/climbing/face.ts)
+ * The climbing routes on the climbing bluff (north of the east pasture). Each is a strip of the face (src/games/climbing/face.ts)
  * about 6 m wide with holds laid out by a seeded generator to suit its grade, then checked to be
  * climbable (a search over hand positions with the same reach rules the climber uses). Spots are the
- * ones from the pitch (Ivan approved the plan 2026-12-06): The Notch is the real gully in the wall.
+ * ones from the pitch (Ivan approved the plan 2026-12-06), moved with the game to Ivan's pin on 2026-12-07:
+ * Phoebe Ledge is at the pin, Big Face on the tallest rock just south, The Notch in the low dip.
  *
  * Holds are in route coordinates: u metres to the climber's right of the route's centre line,
  * y metres up from the foot of the face.
@@ -29,11 +30,11 @@ export interface RouteDef {
 }
 
 export const ROUTES: RouteDef[] = [
-  { id: 'notch', name: 'The Notch', grade: 'green', at: [-262, -25], seed: 3, blurb: 'The gully in the wall. Big holds and lots of rests: learn to climb here.' },
-  { id: 'phoebe', name: 'Phoebe Ledge', grade: 'blue', at: [-249, -2], seed: 11, nest: true, cruxes: [12.5], blurb: 'Six rest ledges, a loose block, and a phoebe nest under the top.' },
-  { id: 'crinoid', name: 'Crinoid Wall', grade: 'blue', at: [-238, 30], seed: 21, blurb: 'Steep and pocketed. Fossils hide in the pockets.' },
-  { id: 'cedar', name: 'Cedar Root', grade: 'red', at: [-214, 75], seed: 31, cruxes: [9, 17], blurb: 'Small crimps all the way. Top out on the roots of the cedar.' },
-  { id: 'bigface', name: 'Big Face', grade: 'black', at: [-344, -122], seed: 41, cruxes: [7, 14, 21], blurb: 'The tallest part of the bluff. Few rests and three jumps.' },
+  { id: 'notch', name: 'The Notch', grade: 'green', at: [512.7, 17], seed: 3, blurb: 'The low dip in the wall. Big holds and lots of rests: learn to climb here.' },
+  { id: 'phoebe', name: 'Phoebe Ledge', grade: 'blue', at: [518.6, 43], seed: 11, nest: true, cruxes: [12.5], blurb: 'Six rest ledges, a loose block, and a phoebe nest under the top.' },
+  { id: 'crinoid', name: 'Crinoid Wall', grade: 'blue', at: [487.4, -19.4], seed: 21, blurb: 'Steep and pocketed. Fossils hide in the pockets.' },
+  { id: 'cedar', name: 'Cedar Root', grade: 'red', at: [484.3, -40.8], seed: 31, cruxes: [9, 17], blurb: 'Small crimps all the way. Top out on the roots of the cedar.' },
+  { id: 'bigface', name: 'Big Face', grade: 'black', at: [521, 63.9], seed: 41, cruxes: [7, 14, 21], blurb: 'The tallest part of the bluff. Few rests and three jumps.' },
 ]
 
 export const GRADE_COLOUR: Record<Grade, string> = { green: '#3c8a4a', blue: '#2f6fb2', red: '#c8442b', black: '#1c1c1c' }
@@ -58,12 +59,44 @@ export interface Route extends RouteDef {
   rests: [number, number][]
   /** Fewest hand moves to the top (with jumps). */
   moves: number
+  /** Small footholds (route coordinates) the feet step onto. Hand holds count as footholds too. */
+  feet: { u: number; y: number; chip?: boolean }[]
 }
 
 export function canReach(from: Hold, to: Hold, dyno = false) {
   if (to.y < from.y - REACH_DOWN) return 0
   const d = Math.hypot(to.u - from.u, to.y - from.y)
   return d <= REACH ? 1 : dyno && d <= DYNO_REACH && to.y > from.y ? 2 : 0
+}
+
+/** The holds of one shortest way up, in the order they're grabbed (the Kid's chalk-dot path), or []. */
+export function solvePath(holds: Hold[], opts: { dyno: boolean; loose: boolean }) {
+  const key = (l: number, r: number) => l * 1000 + r
+  const parent = new Map<number, { from: number; hold: number }>()
+  parent.set(key(0, 1), { from: -1, hold: -1 })
+  let frontier: [number, number][] = [[0, 1]]
+  for (let depth = 1; depth < 400 && frontier.length; depth++) {
+    const next: [number, number][] = []
+    for (const [l, r] of frontier) {
+      for (let i = 0; i < holds.length; i++) {
+        if (i === l || i === r) continue
+        if (!opts.loose && holds[i].type === 'loose') continue
+        for (const hand of [0, 1]) {
+          if (!canReach(holds[hand === 0 ? r : l], holds[i], opts.dyno)) continue
+          if (holds[i].type === 'top') {
+            const path = [i]
+            for (let k = key(l, r); ; ) { const p = parent.get(k)!; if (p.hold < 0) break; path.push(p.hold); k = p.from }
+            return path.reverse()
+          }
+          const pair: [number, number] = hand === 0 ? [i, r] : [l, i]
+          const k = key(...pair)
+          if (!parent.has(k)) { parent.set(k, { from: key(l, r), hold: i }); next.push(pair) }
+        }
+      }
+    }
+    frontier = next
+  }
+  return []
 }
 
 /** Fewest moves from the start pair to a top hold (BFS over hand pairs), or -1. */
@@ -153,6 +186,22 @@ function layout(def: RouteDef, height: number, seed: number): Hold[] {
   return holds
 }
 
+/** Footholds: small edges in two staggered columns up the route, plus every hand hold. Their own seed, so
+ *  the hand holds (and the grade check) never change because of them. */
+function footholds(def: RouteDef, height: number, holds: Hold[]) {
+  const rand = mulberry32(def.seed * 7919 + 3)
+  const feet: { u: number; y: number; chip?: boolean }[] = []
+  let y = 0.25, side = rand() < 0.5 ? -1 : 1
+  while (y < height - 0.6) {
+    feet.push({ u: side * (0.18 + rand() * 0.3), y, chip: true })
+    if (rand() < 0.55) feet.push({ u: -side * (0.18 + rand() * 0.3), y: y + 0.08 + rand() * 0.12, chip: true })
+    y += 0.3 + rand() * 0.14
+    side = -side
+  }
+  for (const h of holds) if (h.type !== 'top' && h.type !== 'loose') feet.push({ u: h.u, y: h.y })
+  return feet
+}
+
 export const routes: Route[] = []
 
 /** Build every route on the face (initFace first). Each layout is regenerated until it is climbable as its grade promises. */
@@ -174,7 +223,7 @@ export function buildRoutes(): Route[] {
     }
     const rests: [number, number][] = [[0, 1]]
     for (let i = 2; i < holds.length - 1; i++) if (holds[i].type === 'ledge' && holds[i + 1].type === 'ledge') rests.push([i, i + 1])
-    routes.push({ ...def, s, dir, height, holds, rests, moves })
+    routes.push({ ...def, s, dir, height, holds, rests, moves, feet: footholds(def, height, holds) })
   }
   return routes
 }

@@ -1,9 +1,9 @@
 /**
- * Headless check of bluff climbing on the real farm data: the stretched west bluff (height,
+ * Headless check of bluff climbing on the real farm data: the stretched climbing bluff in the north woods (height,
  * rock never under the terrain), every route built and climbable as its grade promises, the
  * rules (grip, rests, top rope, jumps, loose blocks, chalk) and every route's game played to the
  * top by a bot on both levels, through the activity framework and the character motor, ending
- * stood on top. Also the Bluff Run from the creek.
+ * stood on top. Also the Bluff Run from the pasture, and the west bluff left at its real height.
  *   npm run check:climbing
  */
 import R from '@dimforge/rapier3d-compat'
@@ -11,7 +11,7 @@ import * as THREE from 'three'
 import { readFileSync } from 'node:fs'
 import { decodeHeights, sampleHeight, slopeDegrees } from '../src/terrain/heightmap.ts'
 import { prepareWater } from '../src/world/water.ts'
-import { stretchBluffs, STRETCH } from '../src/world/bluffStretch.ts'
+import { stretchBluffs, STRETCH, raiseAt, setStretched, useStretch } from '../src/world/bluffStretch.ts'
 import { levelBuildingPads } from '../src/world/pads.ts'
 import { buildStaticColliders } from '../src/physics/colliders.ts'
 import { treeSpots } from '../src/scene/Trees.tsx'
@@ -29,6 +29,7 @@ const { face, facePoint } = await import('../src/games/climbing/face.ts')
 const { routes, solve, routeStart, routePoint } = await import('../src/games/climbing/routes.ts')
 const C = await import('../src/games/climbing/climb.ts')
 const { climber, tickClimber, NO_CLIMB_INPUT } = await import('../src/games/climbing/climber.ts')
+const { tickRaise } = await import('../src/games/climbing/raise.ts')
 const { registerClimbing, CLIMB_DIFFICULTY, BLUFF_RUN, CAIRN, bluffLog } = await import('../src/games/climbing/climbingGames.ts')
 
 await R.init()
@@ -38,8 +39,11 @@ const hm = { meta, heights: decodeHeights(meta, new Uint16Array(b.buffer, b.byte
 ;(hm as { treeCover?: Float32Array }).treeCover = Float32Array.from(readFileSync('public/terrain/trees.bin'), (v) => v / 255)
 treeSpots(hm); bluffRocks(hm); stretchBluffs(hm); prepareWater(hm); levelBuildingPads(hm)
 const world = new R.World({ x: 0, y: -9.81, z: 0 })
-buildStaticColliders(R, world, hm)
+const sw = buildStaticColliders(R, world, hm)
+// The climbing bluff rises and falls during play: the physics ground follows (as Player.tsx does).
+useStretch.subscribe(() => sw.refreshTerrain())
 world.step()
+const real = hm.heights.slice()
 
 let failed = 0
 const check = (ok: boolean, what: string) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if (!ok) failed++ }
@@ -47,9 +51,18 @@ const dt = 1 / 60
 
 const off = registerClimbing(hm)
 
+// ---- Raised only during a climb (Ivan, 2026-12-07) ----
+{
+  let same = true
+  for (let i = 0; i < real.length; i++) if (Math.abs(hm.heights[i] - real[i]) > 1e-3) { same = false; break }
+  check(same && !useStretch.getState().on, 'the open world keeps the real bluff (nothing raised after loading)')
+  setStretched(hm, true)
+  check(sampleHeight(hm, 535, 43) > sampleHeight({ meta, heights: real } as typeof hm, 535, 43) + 10, 'raised for a climb: the ground behind Phoebe Ledge is 10+ m up')
+}
+
 // ---- The face ----
 {
-  check(face.ready && face.length > 330, `west bluff face traced (${face.length.toFixed(0)} m)`)
+  check(face.ready && face.length > 290, `climbing bluff face traced (${face.length.toFixed(0)} m)`)
   let poke = 0, n = 0, maxH = 0
   for (const c of face.cols) {
     const h = c.top.y - c.foot.y
@@ -58,6 +71,13 @@ const off = registerClimbing(hm)
   }
   check(poke === 0, `the rock is never under the terrain (${poke} of ${n} samples)`)
   check(maxH > 25 && maxH < 40, `stretched x${STRETCH}: tallest face ${maxH.toFixed(1)} m (25..40)`)
+}
+
+// ---- The west bluff stays real (Ivan, 2026-12-07: the stretch spoiled the view, so the game moved) ----
+{
+  let moved = 0
+  for (let x = -460; x <= -120; x += 2) for (let z = -260; z <= 160; z += 2) if (raiseAt(x, z) !== 0) moved++
+  check(moved === 0, `the west bluff is not stretched (${moved} spots raised)`)
 }
 
 // ---- Routes ----
@@ -131,7 +151,7 @@ const off = registerClimbing(hm)
 }
 
 // ---- Every route's game, both levels, played by a bot to the top ----
-const motor = new PlayerMotor(R, world, hm, new THREE.Vector3(-240, sampleHeight(hm, -240, -5) + 0.3, -5))
+const motor = new PlayerMotor(R, world, hm, new THREE.Vector3(506, sampleHeight(hm, 506, 47) + 0.3, 47))
 player.motor = motor
 
 /** One frame like the game: the player (motor or climber), then the activities. */
@@ -174,6 +194,8 @@ for (const r of routes) {
     check(climber.on && climber.locked, `${r.id} ${lv}: on the wall and waiting for Go`)
     const t = botClimb(240)
     const res = A.useActivityHud.getState().result
+    // Two seconds stood still: still up there (not slid back off the lip).
+    for (let i = 0; i < 120; i++) frame()
     const standY = motor.pos.y, ground = sampleHeight(hm, motor.pos.x, motor.pos.z)
     const s = climber.lastState!
     check(!!res?.completed && !climber.on && Math.abs(standY - ground) < 0.4 && ground > r.holds[0].y + r.height * 0.6 + (routePoint(r, 0, 0).y - 1),
@@ -222,6 +244,22 @@ for (const r of routes) {
   const res = A.useActivityHud.getState().result
   check(!!res?.completed && res.name === 'Bluff Run', `Bluff Run finished at the cairn in ${res?.value.toFixed(1)} s`)
   check(bluffLog.tops >= 11, `the cairn grew a stone for every top (${bluffLog.tops})`)
+}
+
+// ---- Walk away after the climbing: it goes back to the real bluff, and you with it ----
+{
+  check(useStretch.getState().on, 'still raised right after the Bluff Run (you are on top)')
+  const yOnTop = motor.pos.y, dyHere = raiseAt(motor.pos.x, motor.pos.z)
+  tickRaise()
+  check(useStretch.getState().on, 'stays raised while you are near the face')
+  // Walk off east, along the top, then far away.
+  motor.teleport(new THREE.Vector3(CAIRN.x + 80, sampleHeight(hm, CAIRN.x + 80, CAIRN.z) + 0.1, CAIRN.z))
+  const dy = raiseAt(motor.pos.x, motor.pos.z), y0 = motor.pos.y
+  tickRaise()
+  let same = true
+  for (let i = 0; i < real.length; i++) if (Math.abs(hm.heights[i] - real[i]) > 1e-3) { same = false; break }
+  check(!useStretch.getState().on && same, `lowered once you walk away; the ground is the survey again (on top it was ${dyHere.toFixed(1)} m up at ${yOnTop.toFixed(1)} m)`)
+  check(Math.abs(motor.pos.y - (y0 - dy)) < 0.05, `and you went down with it (${dy.toFixed(1)} m)`)
 }
 
 off()

@@ -5,7 +5,7 @@ import type { Heightmap } from '../terrain/heightmap'
 import { sampleHeight } from '../terrain/heightmap'
 import { CREEK_TREE_FLOW, layout } from '../world/layout'
 import { mulberry32 } from '../world/geometry'
-import { lightingAt, useTime } from '../world/time'
+import { sky } from '../world/sky'
 
 /**
  * Morning mist: soft, slowly drifting banks of fog that sit low in the creek
@@ -98,7 +98,7 @@ export function Mist({ hm }: { hm: Heightmap }) {
   useEffect(() => () => { geometry.dispose(); material.dispose() }, [geometry, material])
 
   useFrame((_, dt) => {
-    const L = lightingAt(useTime.getState().hour)
+    const L = sky()
     material.uniforms.uTime.value += Math.min(dt, 0.1)
     material.uniforms.uOpacity.value = L.mist * 0.7
     if (mesh.current) mesh.current.visible = L.mist > 0.01

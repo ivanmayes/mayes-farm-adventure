@@ -178,19 +178,25 @@ declare global {
 }
 
 const ringMat = new THREE.MeshBasicMaterial({ color: '#f0c86a', transparent: true, opacity: 0.85, depthWrite: false, side: THREE.DoubleSide })
-const beamMat = new THREE.MeshBasicMaterial({ color: '#f0c86a', transparent: true, opacity: 0.18, depthWrite: false, side: THREE.DoubleSide })
+const BEAM_OPACITY = 0.18
+const beamMat = new THREE.MeshBasicMaterial({ color: '#f0c86a', transparent: true, opacity: BEAM_OPACITY, depthWrite: false, side: THREE.DoubleSide })
+/** A start beam fades out as the camera comes within these metres of its edge (gone inside it). */
+const BEAM_FADE = [0.5, 5] as const
 
 /** A glowing ring and a soft light beam at every activity's start spot (hidden while a game runs). */
 function StartRings({ hm }: { hm: Heightmap }) {
   const group = useRef<THREE.Group>(null)
   const version = useRef(-1)
-  useFrame(({ clock }) => {
+  const beams = useRef<{ mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial; x: number; z: number; top: number; r: number }[]>([])
+  useFrame(({ clock, camera }) => {
     const g = group.current
     if (!g) return
     const acts = listActivities()
     if (version.current !== acts.length) {
       version.current = acts.length
       g.clear()
+      for (const b of beams.current) b.mat.dispose()
+      beams.current = []
       for (const a of acts) {
         const s = ownsRing(a) ? startOf(a) : null
         if (!s) continue
@@ -198,13 +204,23 @@ function StartRings({ hm }: { hm: Heightmap }) {
         const ring = new THREE.Mesh(new THREE.RingGeometry(s.radius - 0.18, s.radius, 48), ringMat)
         ring.rotation.x = -Math.PI / 2
         ring.position.set(s.x, y + 0.06, s.z)
-        const beam = new THREE.Mesh(new THREE.CylinderGeometry(s.radius * 0.95, s.radius, 3, 32, 1, true), beamMat)
+        // Each beam fades on its own when the camera is in or next to it (a start ring by a spawn point).
+        const mat = beamMat.clone() as THREE.MeshBasicMaterial
+        const beam = new THREE.Mesh(new THREE.CylinderGeometry(s.radius * 0.95, s.radius, 3, 32, 1, true), mat)
         beam.position.set(s.x, y + 1.5, s.z)
+        beams.current.push({ mesh: beam, mat, x: s.x, z: s.z, top: y + 3, r: s.radius })
         g.add(ring, beam)
       }
     }
     g.visible = !activeRun()
     ringMat.opacity = 0.6 + 0.3 * Math.sin(clock.elapsedTime * 3)
+    for (const b of beams.current) {
+      // Gone with the camera inside the beam, back to full a few metres out (or from above it).
+      const d = Math.hypot(camera.position.x - b.x, camera.position.z - b.z) - b.r
+      const k = camera.position.y > b.top + 1 ? 1 : THREE.MathUtils.smoothstep(d, BEAM_FADE[0], BEAM_FADE[1])
+      b.mat.opacity = BEAM_OPACITY * k
+      b.mesh.visible = k > 0.01
+    }
   })
   return <group ref={group} />
 }

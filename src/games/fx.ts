@@ -91,7 +91,12 @@ export function setReducedMotion(on: boolean) {
 }
 const motion = () => (juiceSettings.reducedMotion ? 0 : juiceSettings.strength)
 
-export type ParticleKind = 'clod' | 'spark'
+/**
+ * clod: dirt that flies and bounces. spark: bright bits that twinkle out.
+ * dust: a soft puff that swells, drifts up and fades. drop: a water droplet that falls.
+ * bubble: rises with a wobble. streak: hangs where it was left and shrinks (motion trails).
+ */
+export type ParticleKind = 'clod' | 'spark' | 'dust' | 'drop' | 'bubble' | 'streak'
 export interface Particle { kind: ParticleKind; x: number; y: number; z: number; vx: number; vy: number; vz: number; age: number; life: number; size: number; colour: string; floor: number; spin: number }
 export interface JuiceRing { x: number; y: number; z: number; radius: number; colour: string; age: number; life: number }
 export interface Popup { x: number; y: number; z: number; text: string; sub: string; colour: string; age: number; id: number }
@@ -104,9 +109,9 @@ export const juiceState = {
   /** Degrees of FOV punch still to play out. */
   fov: 0,
   /** Totals fired (tests read them). */
-  count: { clod: 0, spark: 0, ring: 0, popup: 0, flash: 0, praise: 0, shake: 0, fov: 0, droplets: 0 },
+  count: { clod: 0, spark: 0, dust: 0, drop: 0, bubble: 0, streak: 0, ring: 0, popup: 0, flash: 0, praise: 0, shake: 0, fov: 0, droplets: 0 },
 }
-const MAX_PARTICLES = 240
+export const MAX_PARTICLES = 400
 let popupId = 0
 
 function spawn(kind: ParticleKind, x: number, y: number, z: number, n: number, speed: number, colour: string) {
@@ -125,6 +130,25 @@ function spawn(kind: ParticleKind, x: number, y: number, z: number, n: number, s
     })
   }
   juiceState.count[kind] += count
+}
+
+/** One particle with its own velocity (trails, splashes thrown one way). Scaled by the settings like the rest. */
+function emit(kind: ParticleKind, x: number, y: number, z: number, vx: number, vy: number, vz: number, size: number, life: number, colour: string, floor = y - 0.05) {
+  if (juiceSettings.strength <= 0) return
+  if (juiceState.particles.length >= MAX_PARTICLES) juiceState.particles.shift()
+  const k = Math.min(1.2, juiceSettings.strength) * (juiceSettings.reducedMotion ? 0.7 : 1)
+  juiceState.particles.push({ kind, x, y, z, vx, vy, vz, age: 0, life, size: size * k, colour, floor, spin: Math.random() * 10 })
+  juiceState.count[kind]++
+}
+
+/** n particles of a kind thrown outward from a point: speed sideways, rise upward. */
+function scatter(kind: ParticleKind, x: number, y: number, z: number, n: number, speed: number, rise: number, size: number, life: number, colour: string, floor = y - 0.05) {
+  const count = Math.round(n * (juiceSettings.reducedMotion ? 0.5 : 1) * Math.min(1.2, juiceSettings.strength))
+  for (let i = 0; i < count; i++) {
+    const a = Math.random() * Math.PI * 2, r = speed * (0.35 + Math.random() * 0.8)
+    emit(kind, x + Math.cos(a) * 0.08, y, z + Math.sin(a) * 0.08, Math.cos(a) * r, rise * (0.5 + Math.random()), Math.sin(a) * r,
+      size * (0.7 + Math.random() * 0.6), life * (0.75 + Math.random() * 0.5), colour, floor)
+  }
 }
 
 /** Flash, tint and praise live in DOM overlays over the canvas. */
@@ -228,6 +252,23 @@ export const juice = {
   clods(x: number, y: number, z: number, n = 8, colour = '#7a5232', speed = 1.8) {
     if (juiceSettings.strength > 0) spawn('clod', x, y, z, n, speed, colour)
   },
+  /** A soft dust puff: n blobs pushed out at `speed`, drifting up. Footsteps, landings, take-offs. */
+  dust(x: number, y: number, z: number, n = 5, colour = '#b59a76', speed = 0.8, size = 0.12) {
+    scatter('dust', x, y, z, n, speed, 0.35, size, 0.7, colour)
+  },
+  /** Water droplets thrown up and out (a splash, a wake; drips: speed 0, rise 0, floor the ground). They vanish at `floor`. */
+  drops(x: number, y: number, z: number, n = 8, speed = 1.5, rise = 3, floor = y - 0.05, colour = '#dcecf2') {
+    scatter('drop', x, y, z, n, speed, rise, 0.035, 1.4, colour, floor)
+  },
+  /** Bubbles coming up from under the surface (they pop at `surface`). */
+  bubbles(x: number, y: number, z: number, n = 2, surface = y + 0.3) {
+    const count = Math.max(1, Math.round(n * Math.min(1.2, juiceSettings.strength)))
+    for (let i = 0; i < count; i++) emit('bubble', x + (Math.random() - 0.5) * 0.3, y, z + (Math.random() - 0.5) * 0.3, 0, 0.5 + Math.random() * 0.3, 0, 0.025 + Math.random() * 0.02, 1.2, '#eaf6fa', surface)
+  },
+  /** One bit of a motion trail left in the air at a point; it shrinks away over `life`. */
+  streak(x: number, y: number, z: number, colour = '#f4f8ff', size = 0.035, life = 0.3) {
+    emit('streak', x, y, z, 0, 0, 0, size, life, colour)
+  },
   /** "+10" in the world, rising and fading; sub is a smaller line under it. */
   popup(x: number, y: number, z: number, text: string, sub = '', colour = '#ffffff') {
     juiceState.count.popup++
@@ -280,9 +321,20 @@ export function tickJuice(dt: number) {
     const p = ps[i]
     p.age += dt
     if (p.age >= p.life) { ps.splice(i, 1); continue }
-    p.vy -= (p.kind === 'spark' ? 3 : 9.8) * dt
+    if (p.kind === 'dust') {
+      // Air drag stops the puff quickly; it keeps drifting up a little.
+      const drag = Math.exp(-dt * 4)
+      p.vx *= drag; p.vz *= drag; p.vy = p.vy * drag + 0.15 * dt
+    } else if (p.kind === 'bubble') {
+      p.vx = Math.sin(p.spin * 1.7) * 0.15
+      if (p.y >= p.floor) { p.age = p.life; }
+    } else if (p.kind !== 'streak') {
+      p.vy -= (p.kind === 'spark' ? 3 : 9.8) * dt
+    }
     p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt
     if (p.kind === 'clod' && p.y < p.floor) { p.y = p.floor; p.vx *= 0.3; p.vz *= 0.3; p.vy = Math.abs(p.vy) * 0.35 }
+    // Drops die where they come back down (the water or the ground they came from).
+    if (p.kind === 'drop' && p.y < p.floor && p.vy < 0) p.age = p.life
     if (p.kind === 'spark') { p.vx *= 1 - dt * 2; p.vz *= 1 - dt * 2 }
     p.spin += dt * 8
   }

@@ -9,12 +9,14 @@
  */
 import * as THREE from 'three'
 import type { Heightmap } from '../../terrain/heightmap'
-import { sampleHeight } from '../../terrain/heightmap'
+import { sampleHeight, slopeDegrees } from '../../terrain/heightmap'
 import { player } from '../../player/motor'
 import { characterById } from '../../player/characters'
 import { world } from '../../world/store'
 import { aimHold, catchDyno, fall, newClimb, stepClimb, tryMove, useChalk, type ClimbEvent, type ClimbLevel, type ClimbState, type Hand } from './climb'
-import { routeNormal, routePoint, routeStart, type Route } from './routes'
+import { routeNormal, routePoint, routeStart, type Route, type HoldType } from './routes'
+/** How a hand holds on: a hold's shape, round the rope, or open (reaching). */
+export type GripKind = HoldType | 'rope' | 'open'
 
 export interface ClimbInput {
   /** Stick / WASD: which way to reach (x right, y up). */
@@ -57,6 +59,10 @@ export const climber = {
   body: {
     pelvis: new THREE.Vector3(), out: new THREE.Vector3(1, 0, 0), facing: 0, onWall: 0,
     handL: new THREE.Vector3(), handR: new THREE.Vector3(), footL: new THREE.Vector3(), footR: new THREE.Vector3(),
+    /** How each hand holds on (climbPose.ts closes the fingers to suit). */
+    gripL: 'open' as GripKind, gripR: 'open' as GripKind,
+    /** Feet standing on a foothold (toes on it) rather than smearing or stepping. */
+    footOnL: false, footOnR: false,
     /** Where the rope ties in (the harness), world. */
     harness: new THREE.Vector3(),
   },
@@ -216,6 +222,10 @@ function beginTopout() {
   let back = 0.5
   while (back < 12 && sampleHeight(hm!, rim.x - n.x * back, rim.z - n.z * back) < rim.y - 0.6) back += 0.25
   back += 1.2
+  // And on until the ground is flat enough to stand on: the 2 m ground rolls down into the lip, and a
+  // climber set down on that slope slides straight back off the top.
+  back = Math.max(back, 3.5)
+  while (back < 16 && slopeDegrees(hm!, rim.x - n.x * back, rim.z - n.z * back, 1.5) > 22) back += 0.25
   const x = rim.x - n.x * back, z = rim.z - n.z * back
   climber.stand.set(x, sampleHeight(hm!, x, z) + 0.05, z)
   climber.standBack = back
@@ -246,7 +256,8 @@ function placeBody(dt: number) {
   arcR = stepLimb(climber.hands.r, dt)
   const hl = climber.hands.l, hr = climber.hands.r
   let pu = (hl.u + hr.u) / 2
-  let py = Math.min((hl.y + hr.y) / 2 - 0.95 * k, Math.min(hl.y, hr.y) - 0.5 * k)
+  // Hips under the hands, but never so low that the higher hand is out of the arm's reach.
+  let py = Math.max(Math.min((hl.y + hr.y) / 2 - 0.95 * k, Math.min(hl.y, hr.y) - 0.5 * k), Math.max(hl.y, hr.y) - 1.0 * k)
   let poff = 0.34 * k
   if (s.dyno) {
     // Loading the jump: sink and lean back, deeper as the gauge fills.
@@ -278,14 +289,25 @@ function placeBody(dt: number) {
   P.u = smoothTo(P.u, pu, rate)
   P.y = smoothTo(P.y, py, rate)
   P.off = smoothTo(P.off, poff, climber.phase === 'topout' ? 40 : 6)
-  // Feet: step one at a time when the body has moved away from them.
+  // Feet: step one at a time when the body has moved away from them, onto the nearest foothold.
   const fy = Math.max(0.08, P.y - 0.78 * k)
   for (const h of ['l', 'r'] as Hand[]) {
     const f = climber.feet[h]
     const wu = P.u + (h === 'l' ? -0.22 : 0.22) * k
     const other = climber.feet[h === 'l' ? 'r' : 'l']
     const far = Math.hypot(f.tu - wu, f.ty - fy) > 0.42 * k
-    if (far && f.t >= 1 && other.t >= 1) startLimb(f, wu, fy + (fy > 0.1 ? 0.12 : 0), 0.28, 0.12)
+    if (far && f.t >= 1 && other.t >= 1) {
+      const want = { u: wu, y: fy + (fy > 0.1 ? 0.12 : 0) }
+      let best: { u: number; y: number } | null = null, bd = 0.4 * k
+      for (const fh of r.feet) {
+        // Not the one the other foot is on, and not above the hips.
+        if (Math.abs(fh.u - other.tu) < 0.12 && Math.abs(fh.y - other.ty) < 0.12) continue
+        if ((h === 'l' ? fh.u > P.u + 0.1 : fh.u < P.u - 0.1) || fh.y > P.y - 0.45 * k) continue
+        const d = Math.hypot(fh.u - want.u, (fh.y - want.y) * 1.3)
+        if (d < bd) { bd = d; best = fh }
+      }
+      startLimb(f, best ? best.u : want.u, best ? best.y : want.y, 0.28, 0.12)
+    }
   }
   const arcFL = stepLimb(climber.feet.l, dt), arcFR = stepLimb(climber.feet.r, dt)
 
@@ -308,7 +330,19 @@ function placeBody(dt: number) {
     routePoint(r, hl.u, hl.y, 0.05 + arcL, b.handL)
     routePoint(r, hr.u, hr.y, 0.05 + arcR, b.handR)
   }
+  // How each hand holds on: round the rope when lowering, open on the way to a hold, else the hold's shape.
+  const gripOf = (h: Hand, limb: Limb): GripKind => {
+    if (lowering) return 'rope'
+    if (climber.phase === 'topout') return climber.phaseT / TOPOUT_TIME > 0.5 ? 'open' : 'ledge'
+    if (limb.t < 0.85) return 'open'
+    const i = s[h]
+    return i >= 0 ? H[i].type : 'open'
+  }
+  b.gripL = gripOf('l', hl)
+  b.gripR = gripOf('r', hr)
   const fl = climber.feet.l, fr = climber.feet.r
+  b.footOnL = climber.phase === 'climb' && !lowering && fl.t >= 1
+  b.footOnR = climber.phase === 'climb' && !lowering && fr.t >= 1
   if (climber.phase === 'lower' && P.y < 1.2 * k) {
     // Walking down the last bit.
     routePoint(r, fl.u, Math.max(0, P.y - 0.85 * k), 0.15, b.footL)
@@ -350,6 +384,8 @@ export function climberSnapshot() {
     height: s && climber.route ? +Math.max(climber.route.holds[s.l].y, climber.route.holds[s.r].y).toFixed(1) : null,
     hands: s ? [s.l, s.r] : null,
     dyno: s?.dyno ? +s.dyno.p.toFixed(2) : null,
+    /** World positions of the hands and feet, and how each hand holds on. */
+    limbs: climber.on ? { handL: climber.body.handL.toArray().map((v) => +v.toFixed(2)), handR: climber.body.handR.toArray().map((v) => +v.toFixed(2)), footL: climber.body.footL.toArray().map((v) => +v.toFixed(2)), footR: climber.body.footR.toArray().map((v) => +v.toFixed(2)), out: climber.body.out.toArray().map((v) => +v.toFixed(3)), grip: [climber.body.gripL, climber.body.gripR] } : null,
     aim: { ...climber.aim },
   }
 }

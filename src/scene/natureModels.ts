@@ -122,6 +122,7 @@ function prepMaterial(src: THREE.Material, leaf: boolean) {
  * instance in Forest.tsx instead.
  */
 const SEASON_TINT: Record<string, Record<string, [number, number, number]>> = {
+  spring: { grass: [0.92, 1.08, 0.86], leaves: [1.0, 1.1, 0.82] },
   summer: {},
   fall: { grass: [1.1, 0.98, 0.78], leaves: [1.25, 1.0, 0.65] },
   winter: { grass: [1.15, 0.92, 0.66], leaves: [1.2, 0.85, 0.55] },
