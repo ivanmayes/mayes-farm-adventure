@@ -3,7 +3,7 @@ import { advance, openAt, playerState, state } from './game'
 
 /** The pause menu (Esc / pad Start), its settings, and the game-aware map card. */
 
-const BTN = { A: 0, B: 1, START: 9, DOWN: 13, RIGHT: 15 }
+const BTN = { A: 0, B: 1, LB: 4, RB: 5, START: 9, DOWN: 13, RIGHT: 15 }
 
 async function installPad(page: Page) {
   await page.addInitScript(() => {
@@ -155,4 +155,24 @@ test('start screen: Play is focused, arrows pick the player, Enter plays; ?play 
   await page.goto('/?test&title&play#at=-137,-534,90')
   await expect(page.locator('canvas[data-ready="1"]')).toBeVisible({ timeout: 60_000 })
   await expect(page.locator('.start-screen')).toHaveCount(0)
+})
+
+test('start screen with a controller: pad hints, RB picks the next player, A plays', async ({ page }) => {
+  await installPad(page)
+  await page.goto('/?test&title#at=-137,-534,90')
+  await expect(page.locator('canvas[data-ready="1"]')).toBeVisible({ timeout: 60_000 })
+  const screen = page.locator('.start-screen')
+  await expect(screen).toBeVisible()
+  // A pad is plugged in, so its buttons are shown before it's even used.
+  await expect(screen.locator('.pause-keys')).toContainText('play')
+  await expect(screen.locator('.pause-keys .pad-glyph').first()).toBeVisible()
+  const picker = screen.getByRole('radiogroup', { name: 'Player' })
+  const first = await picker.locator('[aria-checked="true"] .player-name').innerText()
+  await tap(page, BTN.RB)
+  await expect(picker.locator('[aria-checked="true"] .player-name')).not.toHaveText(first)
+  await tap(page, BTN.LB)
+  await expect(picker.locator('[aria-checked="true"] .player-name')).toHaveText(first)
+  await tap(page, BTN.A) // Play has focus
+  await expect(screen).toHaveCount(0)
+  await expect(page.locator('.minimap')).toBeVisible()
 })

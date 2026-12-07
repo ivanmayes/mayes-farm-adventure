@@ -4,7 +4,7 @@ import { usePause, closePause, toggleMap } from './hudStore'
 import { useSettings, DEFAULTS, type Settings } from './settings'
 import { useMenuNav } from './menuNav'
 import { TEST_MODE } from '../../debug/testHooks'
-import { PlayerPicker } from './PlayerPicker'
+import { PlayerPicker, nudgePicker } from './PlayerPicker'
 import { PadGlyph } from './MapScreen'
 import { Icon } from './Icon'
 import { openRecords } from '../RecordsRoom'
@@ -24,7 +24,11 @@ export function PauseMenu() {
     if (usePause.getState().page !== 'main') usePause.setState({ page: 'main' })
     else closePause()
   }
-  const pad = useMenuNav(root, { onBack: back, onStart: closePause })
+  const pad = useMenuNav(root, {
+    onBack: back,
+    onStart: closePause,
+    onBumper: (d) => { if (usePause.getState().page === 'player') nudgePicker(root.current, d) },
+  })
 
   // Focus the first item whenever the page changes, so keys and the pad start somewhere.
   // On a sub page that's its first row; back on the menu it's the item you came from.
@@ -43,7 +47,7 @@ export function PauseMenu() {
   const respawn = () => { closePause(); useWorld.getState().reset() }
 
   return (
-    <div className="pause" role="dialog" aria-modal="true" aria-label="Paused" ref={root}>
+    <div className={`pause ${page === 'player' ? 'pause--live' : ''}`} role="dialog" aria-modal="true" aria-label="Paused" ref={root}>
       <nav className="pause-menu" aria-label="Menu">
         <h2 className="pause-title">Paused</h2>
         <button data-nav className="pause-item" onClick={closePause}><Icon name="play" size={18} /> Keep playing</button>
@@ -68,6 +72,7 @@ export function PauseMenu() {
         {pad ? (
           <>
             <span><PadGlyph b="A" /> choose</span>
+            {page === 'player' && <span><PadGlyph b="LB" /><PadGlyph b="RB" /> player</span>}
             <span><PadGlyph b="B" /> back</span>
             <span><PadGlyph b="Start" /> resume</span>
           </>

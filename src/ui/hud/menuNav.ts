@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type RefObject } from 'react'
-import { BTN, heldNow, readPad } from './mapPad'
+import { BTN, firstPad, heldNow, readPad } from './mapPad'
 import { lastInputWasPad } from '../../controls/input'
 
 /**
@@ -7,12 +7,13 @@ import { lastInputWasPad } from '../../controls/input'
  * Focus stops are the elements with `data-nav` inside `root`:
  *   ↑ ↓ / d-pad / left stick: move focus (repeats while the stick is held)
  *   ← → / d-pad / stick: send a 'nudge' event (detail -1 | 1) to the focused stop
- *   Enter / A: click it.  Esc / B: onBack.  pad Start: onStart.
+ *   Enter / A: click it.  Esc / B: onBack.  pad Start: onStart.  LB / RB: onBumper(-1 | 1).
  * Runs its own pad loop, since the game's input is paused while a menu is open.
  * Returns whether to show controller hints.
  */
-export function useMenuNav(root: RefObject<HTMLElement | null>, opts: { onBack?: () => void; onStart?: () => void }) {
-  const [pad, setPad] = useState(() => lastInputWasPad())
+export function useMenuNav(root: RefObject<HTMLElement | null>, opts: { onBack?: () => void; onStart?: () => void; onBumper?: (dir: 1 | -1) => void }) {
+  // Controller hints as soon as a pad is plugged in, not only after it's been used.
+  const [pad, setPad] = useState(() => lastInputWasPad() || !!firstPad())
   const padRef = useRef(pad)
   padRef.current = pad
   const o = useRef(opts)
@@ -53,6 +54,8 @@ export function useMenuNav(root: RefObject<HTMLElement | null>, opts: { onBack?:
       if (P.has(BTN.START)) { o.current.onStart?.(); return }
       if (P.has(BTN.B)) { o.current.onBack?.(); return }
       if (P.has(BTN.A)) (document.activeElement as HTMLElement | null)?.click()
+      if (P.has(BTN.LB)) o.current.onBumper?.(-1)
+      if (P.has(BTN.RB)) o.current.onBumper?.(1)
       const v = P.has(BTN.DOWN) ? 1 : P.has(BTN.UP) ? -1 : 0
       const sv = f.ly > 0.6 ? 1 : f.ly < -0.6 ? -1 : 0
       if (v) move(v as 1 | -1)

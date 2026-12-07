@@ -1287,3 +1287,10 @@
 @media (prefers-reduced-motion: reduce) {
   .start-screen { animation-duration: 1ms; }
 }
+
+/* On the player page the world keeps drawing; a live backdrop blur costs a full-screen pass every frame. */
+.pause.pause--live {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  background: linear-gradient(90deg, rgb(34 29 20 / 0.92) 0 min(420px, 46vw), rgb(34 29 20 / 0.35) min(1000px, 70vw), transparent);
+}
