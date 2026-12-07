@@ -3,8 +3,6 @@
  * ~/Github/farm-refs/<category>/ on his Mac) and the sharp satellite mosaic:
  *
  *  - the power line on wooden poles along the driveway up to the house (driveway-gravel),
- *  - the white crushed-rock pile in the gravel yard the kids dig in (driveway-gravel),
- *  - red hay gear parked by the pole shed (seen behind the tractor in tractor/*),
  *  - silver pipe-panel lots around the big barn and west of it (seen behind the tractor;
  *    the fence lines are traced from the mosaic, ~3 m accuracy; which lot is the horses'
  *    and which the bull's is a guess until Ivan says).
@@ -56,28 +54,7 @@ export function powerPoles(hm: Heightmap): { x: number; z: number; y: number; an
   })
 }
 
-// ---------------------------------------------------------------- gravel pile
-
-/** The white crushed-rock pile in the yard by the shop (driveway-gravel/*_16, _17). */
-export const GRAVEL_PILE = { at: [-100, -545] as Vec2, radius: 3.1, height: 2.2 }
-
-/** Base height of the gravel pile: the average ground under its rim, so a slope doesn't bury it. */
-export function gravelPileBase(hm: Heightmap) {
-  const { radius: r, at } = GRAVEL_PILE
-  let sum = 0
-  for (let k = 0; k < 8; k++) sum += sampleHeight(hm, at[0] + Math.cos(k * Math.PI / 4) * r, at[1] + Math.sin(k * Math.PI / 4) * r)
-  return sum / 8 - 0.15
-}
-
-// ---------------------------------------------------------------- pole shed and hay gear
-
-/** Dark board pole shed, open to the south, between the drive and the yard lane (aerial; driveway-gravel/*_18). */
-export const POLE_SHED = { at: [-141, -544.6] as Vec2, rotation: -0.25, width: 10, depth: 6, height: 3.6 }
-
-export const HAY_GEAR: { kind: 'rake' | 'mower'; at: Vec2; rotation: number }[] = [
-  { kind: 'rake', at: [-121.5, -544.5], rotation: Math.PI / 2 },
-  { kind: 'mower', at: [-112.6, -545.5], rotation: 0.2 },
-]
+// (The gravel pile, the old pole shed and the hay rake and mower in the yard were cleared out at Ivan's ask, 2026-12-07.)
 
 // ---------------------------------------------------------------- pipe-panel lots
 
