@@ -221,7 +221,7 @@ function Toasts() {
     <ol className="toasts" aria-live="polite">
       {toasts.map((t) => (
         <li key={t.id} className={`toast toast-${t.tone}`}>
-          <span className="toast-icon" aria-hidden><Icon name={t.tone === 'goal' ? 'star' : t.tone === 'found' ? 'map-pin' : 'zap'} size={16} /></span>
+          <span className="toast-icon" aria-hidden><Icon name={t.tone === 'goal' ? 'star' : t.tone === 'found' ? 'map-pin' : t.tone === 'spotted' ? 'paw-print' : 'zap'} size={16} /></span>
           <span className="toast-text">
             <strong>{t.title}</strong>
             {t.detail && <span>{t.detail}</span>}
