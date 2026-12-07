@@ -40,6 +40,12 @@ export const MOVE = {
   maxSlopeDeg: 33,
   /** Extra push along the facing when you jump (a fox pounce, a horse clearing a log). */
   jumpForward: 0,
+  /**
+   * Big animals can't turn on the spot at speed: the most they turn (radians a
+   * second) at full gallop; slower, they turn quicker. 0 = turn freely (you).
+   * Pulling hard against the way you're going also slows you down.
+   */
+  turnAtSpeed: 0,
 }
 
 export type MoveSpec = typeof MOVE
@@ -406,8 +412,22 @@ export class PlayerMotor {
     }
     if (!this.flying && !this.swimming && this.waterDepth > M.wadeDepth) target *= 0.6
 
-    const dirX = mag > 1e-3 ? inp.wishX / mag : 0
-    const dirZ = mag > 1e-3 ? inp.wishZ / mag : 0
+    let dirX = mag > 1e-3 ? inp.wishX / mag : 0
+    let dirZ = mag > 1e-3 ? inp.wishZ / mag : 0
+    const h = Math.hypot(this.vel.x, this.vel.z)
+    if (M.turnAtSpeed && this.grounded && !this.swimming && mag > 1e-3 && h > 2) {
+      // A galloping horse swings round in an arc: limit how far the wish can be from where it's heading.
+      const k = THREE.MathUtils.clamp((h - 2) / Math.max(1, M.sprint - 2), 0, 1)
+      const rate = THREE.MathUtils.lerp(7, M.turnAtSpeed, k)
+      const head = Math.atan2(this.vel.x, this.vel.z)
+      const want = Math.atan2(dirX, dirZ)
+      const diff = Math.atan2(Math.sin(want - head), Math.cos(want - head))
+      const turn = THREE.MathUtils.clamp(diff, -rate * dt, rate * dt)
+      dirX = Math.sin(head + turn)
+      dirZ = Math.cos(head + turn)
+      // Hauling round hard checks the pace.
+      target *= 1 - 0.45 * Math.min(1, Math.abs(diff) / (Math.PI / 2)) * k
+    }
     if (this.ballistic) {
       // Flying off the swing: the stick adds a small steer on top of the launch speed.
       const bx = this.vel.x - this.steer.x, bz = this.vel.z - this.steer.z
@@ -451,7 +471,9 @@ export class PlayerMotor {
         if (M.jumpForward) {
           // Pounce / leap: push along the way you're going (or facing, standing still).
           const h = Math.hypot(this.vel.x, this.vel.z)
-          if (h > 0.5) { this.vel.x += (this.vel.x / h) * M.jumpForward; this.vel.z += (this.vel.z / h) * M.jumpForward }
+          // From low (a fox stalking), it's a tall short hop: up and over, nose down.
+          const push = M.jumpForward * (this.crouching ? 0.4 : 1)
+          if (h > 0.5) { this.vel.x += (this.vel.x / h) * push; this.vel.z += (this.vel.z / h) * push }
         }
         this.jumpedAt = this.time
         this.grounded = false

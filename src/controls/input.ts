@@ -48,6 +48,8 @@ export interface InputFrame {
   /** Held: up/down for flying and swimming, sprint/boost. */
   up: boolean
   down: boolean
+  /** Held: an animal's low verb only (C / Ctrl, pad X or d-pad down). Unlike down, not Q / pad B, which are the animal's sense. */
+  low: boolean
   sprint: boolean
   /** Held: steady a scope (hold your breath): Shift, or L3 on a pad (LT is aim there). */
   steady: boolean
@@ -252,6 +254,7 @@ export function readInput(dt: number): InputFrame {
     lookY: lookDY,
     up: k.has('Space') || k.has('KeyE'),
     down: k.has('KeyQ') || k.has('KeyC') || k.has('ControlLeft'),
+    low: k.has('KeyC') || k.has('ControlLeft'),
     sprint: k.has('ShiftLeft') || k.has('ShiftRight'),
     steady: k.has('ShiftLeft') || k.has('ShiftRight'),
     zoom: wheel,
@@ -300,7 +303,7 @@ export function readInput(dt: number): InputFrame {
     const b = pad ? pad.buttons.map((x) => x.pressed) : []
     if (pad && b.some(Boolean)) usingPad = true
     prevButtons = b
-    return { ...f, moveX: 0, moveY: 0, lookX: 0, lookY: 0, up: false, down: false, sprint: false, steady: false, zoom: 0, throttle: 0, brake: 0, steer: 0, handbrake: false, horn: false, letGo: false }
+    return { ...f, moveX: 0, moveY: 0, lookX: 0, lookY: 0, up: false, down: false, low: false, sprint: false, steady: false, zoom: 0, throttle: 0, brake: 0, steer: 0, handbrake: false, horn: false, letGo: false }
   }
   padName = pad ? pad.id.replace(/\(.*?\)/g, '').trim() || 'Controller' : ''
   if (pad) {
@@ -338,6 +341,7 @@ export function readInput(dt: number): InputFrame {
     f.lookY += curve(ry) * 2.4 * dt
     if (b[PAD.A]) f.up = true
     if (b[PAD.B] || b[PAD.DOWN]) f.down = true
+    if (b[PAD.X] || b[PAD.DOWN]) f.low = true
     if (b[PAD.L3] || b[PAD.LT] || (pad.buttons[PAD.LT]?.value ?? 0) > 0.4) f.sprint = true
     if (b[PAD.L3]) f.steady = true
     if (b[PAD.LB]) f.zoom -= dt * 8

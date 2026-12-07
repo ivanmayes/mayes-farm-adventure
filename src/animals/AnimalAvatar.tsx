@@ -15,6 +15,8 @@ import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js
 import type { AnimalId } from './animals'
 import { createEagle, EAGLE_URL } from './eagleModel'
 import { createSnake, SNAKE_URL } from './snakeModel'
+import { animalFootsteps } from './sounds'
+import { animalJuice, animalMotion } from './juice'
 import { angus, animalModelUrl as url } from '../scene/Animals'
 
 /** Skinned models: length nose to tail (m), and the speeds their walk and gallop clips were made for. */
@@ -39,6 +41,8 @@ export interface AvatarFrame {
   facing: number
   /** Horizontal speed, m/s. */
   speed: number
+  /** Vertical speed, m/s (up positive). */
+  vy: number
   grounded: boolean
   swimming: boolean
   /** The low verb is on (fox stalk, bear standing, snake coiled). */
@@ -59,10 +63,40 @@ interface Skinned {
   mixer: THREE.AnimationMixer
   actions: Map<string, THREE.AnimationAction>
   current: string
+  /** Riding animals: the mid-back bone and the top of the back above it, in model space at rest. */
+  saddle: { bone: THREE.Object3D; boneRest: THREE.Vector3; top: THREE.Vector3 } | null
 }
 
-/** Set while <AnimalAvatar/> is mounted. */
-export const animalView: { update: ((dt: number, f: AvatarFrame | null) => void) | null; clip: string } = { update: null, clip: '' }
+/**
+ * Where a rider sits on a horse or bull: the top of the back above the Torso bone,
+ * found once from the mesh at rest (the highest vertex in a small patch around the
+ * bone). Model space, before the model is scaled.
+ */
+function findSaddle(model: THREE.Object3D, length: number): Skinned['saddle'] {
+  const bone = model.getObjectByName('Torso')
+  if (!bone) return null
+  model.updateMatrixWorld(true)
+  const boneRest = bone.getWorldPosition(new THREE.Vector3())
+  const w = length * 0.06
+  const v = new THREE.Vector3()
+  let top = -Infinity
+  model.traverse((o) => {
+    const m = o as THREE.SkinnedMesh
+    if (!m.isSkinnedMesh) return
+    const pos = m.geometry.getAttribute('position')
+    for (let i = 0; i < pos.count; i++) {
+      // Skinned: the node's own transform isn't what's drawn; pose the vertex through its bones.
+      m.getVertexPosition(i, v).applyMatrix4(m.matrixWorld)
+      if (Math.abs(v.x - boneRest.x) < w && Math.abs(v.z - boneRest.z) < w) top = Math.max(top, v.y)
+    }
+  })
+  if (!isFinite(top)) return null
+  return { bone, boneRest, top: new THREE.Vector3(boneRest.x, top, boneRest.z) }
+}
+
+/** Set while <AnimalAvatar/> is mounted. saddle: world point where a rider's hips go (horse, bull), else null. */
+export const animalView: { update: ((dt: number, f: AvatarFrame | null) => void) | null; clip: string; saddle: THREE.Vector3 | null } = { update: null, clip: '', saddle: null }
+const saddleWorld = new THREE.Vector3(), saddleTmp = new THREE.Vector3()
 
 function skinnedFor(f: AvatarFrame): SkinnedName {
   if (f.id === 'fox') return 'Fox'
@@ -94,6 +128,7 @@ export function AnimalAvatar() {
       model.updateMatrixWorld(true)
       const box = new THREE.Box3().setFromObject(model, true)
       const size = box.getSize(new THREE.Vector3())
+      const saddle = n === 'Fox' || n === 'Bear' ? null : findSaddle(model, Math.max(size.x, size.z))
       const scale = SKINNED[n].length / Math.max(size.x, size.z)
       model.scale.setScalar(scale)
       model.position.y = -box.min.y * scale
@@ -110,7 +145,7 @@ export function AnimalAvatar() {
         const a = actions.get(once)
         if (a) { a.setLoop(THREE.LoopOnce, 1); a.clampWhenFinished = true }
       }
-      out[n] = { root, pivot, mixer, actions, current: '' }
+      out[n] = { root, pivot, mixer, actions, current: '', saddle }
     })
     return out
   }, [gltfs])
@@ -146,7 +181,10 @@ export function AnimalAvatar() {
       s.current = next.getClip().name
     }
     animalView.update = (dt, f) => {
+      animalJuice(dt, f)
+      animalView.saddle = null
       if (!f) { show(null); return }
+      animalFootsteps(dt, f)
       if (f.id === 'eagle') {
         show(eagle.root)
         eagle.root.position.copy(f.pos)
@@ -173,6 +211,8 @@ export function AnimalAvatar() {
       s.pivot.position.z = -spec.length * 0.32
       s.pivot.children[0].position.z = spec.length * 0.32
       s.pivot.rotation.x = THREE.MathUtils.lerp(s.pivot.rotation.x, want, 1 - Math.exp(-10 * dt))
+      // Lean into turns (juice.ts works it out from the turn rate and speed).
+      s.pivot.rotation.z = animalMotion.lean
       if (!f.grounded && !f.swimming && f.sinceJump < 1.2 && s.actions.has('Gallop_Jump')) play(s, 'Gallop_Jump', 1.2, 0.08)
       else if (!f.grounded && !f.swimming) play(s, 'Gallop', 0.6)
       else if (f.speed < 0.25) {
@@ -182,8 +222,15 @@ export function AnimalAvatar() {
       else if (f.speed < spec.walk * 2.2) play(s, 'Walk', THREE.MathUtils.clamp(f.speed / spec.walk, 0.5, 2))
       else play(s, 'Gallop', THREE.MathUtils.clamp(f.speed / spec.run, 0.6, 1.8))
       s.mixer.update(dt)
+      if (s.saddle) {
+        // The saddle rides the back bone (gallop bob, rearing, leaning), lifted to the top of the back.
+        s.root.updateMatrixWorld(true)
+        const model = s.pivot.children[0]
+        const lift = model.localToWorld(saddleTmp.copy(s.saddle.top)).sub(model.localToWorld(saddleWorld.copy(s.saddle.boneRest)))
+        animalView.saddle = s.saddle.bone.getWorldPosition(saddleWorld).add(lift)
+      }
     }
-    return () => { animalView.update = null }
+    return () => { animalView.update = null; animalView.saddle = null }
   }, [skinned, eagle, snake])
 
   return (

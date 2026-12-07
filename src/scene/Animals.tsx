@@ -82,7 +82,30 @@ export function nearestRideable(kinds: readonly string[], x: number, z: number, 
   return best
 }
 
+/**
+ * A whinny answered: herd animals of these kinds within `within` m stop grazing and
+ * walk over (staying in their own field). Returns how many come.
+ */
+export function callHerd(kinds: readonly string[], x: number, z: number, within: number): number {
+  let n = 0
+  for (const r of herdAnimals) {
+    const a = r as Animal
+    if (a.claimed || !kinds.includes(a.kind) || !a.mixer) continue
+    const d = Math.hypot(a.root.position.x - x, a.root.position.z - z)
+    if (d > within || d < 4) continue
+    const k = 3 / d
+    a.target = [x + (a.root.position.x - x) * k, z + (a.root.position.z - z) * k]
+    a.state = 'walk'
+    a.timer = 25
+    a.callT = 1
+    n++
+  }
+  return n
+}
+
 interface Animal extends Rideable {
+  /** Set by callHerd: the walk over starts at once (Animals' frame picks up the clip). */
+  callT?: number
   kind: Kind
   herd: Herd
   root: THREE.Group
@@ -243,6 +266,7 @@ export function Animals({ hm }: { hm: Heightmap }) {
       a.root.visible = dCam < LOD_DIST
 
       a.timer -= dt
+      if (a.callT) { a.callT = 0; play(a, 'Walk', 0.3) }
       if (a.state === 'walk') {
         const dx = a.target[0] - pos.x, dz = a.target[1] - pos.z
         const dist = Math.hypot(dx, dz)

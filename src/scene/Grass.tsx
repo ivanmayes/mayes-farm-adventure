@@ -1,4 +1,5 @@
 import { useEffect, useMemo } from 'react'
+import { PLANT_CLEAR_GLSL, plantClear, updatePlantClear } from './plantClear'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { bareTracks } from '../games/race/courses'
@@ -270,9 +271,9 @@ function grassMaterial(placement: string, uniforms: Record<string, THREE.IUnifor
   // Both layers share this onBeforeCompile source, so key the program on the placement code too.
   mat.customProgramCacheKey = () => `grass:${placement}`
   mat.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, uniforms, WIND_UNIFORMS, { uSnowCover: WEATHER_UNIFORMS.uSnowCover, uWet: WEATHER_UNIFORMS.uWet })
+    Object.assign(shader.uniforms, uniforms, WIND_UNIFORMS, plantClear, { uSnowCover: WEATHER_UNIFORMS.uSnowCover, uWet: WEATHER_UNIFORMS.uWet })
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', `#include <common>\n${SHARED_GLSL}\n${WIND_GLSL}\nattribute vec2 aCell;`)
+      .replace('#include <common>', `#include <common>\n${SHARED_GLSL}\n${WIND_GLSL}\n${PLANT_CLEAR_GLSL}\nattribute vec2 aCell;`)
       .replace(
         '#include <begin_vertex>',
         /* glsl */ `
@@ -288,8 +289,12 @@ function grassMaterial(placement: string, uniforms: Record<string, THREE.IUnifor
         float gust = windGust(wxz);
         float flutter = sin(uTime * 3.1 + wxz.x * 1.7 + wxz.y * 1.3);
         float bend = aShade * aShade * (0.12 + 0.22 * uWindStrength + 0.42 * gust + 0.06 * flutter);
+        // Pushed aside and flattened round you and on the camera's line (scene/plantClear.ts).
+        vec2 away;
+        float clearKeep = plantClear(wxz, away);
         vec3 transformed = vec3(wxz.x + p.x * size + bend * 0.62 * size * uWindDir.x, 0.0, wxz.y + p.z * size + bend * 0.62 * size * uWindDir.y);
-        transformed.y = gSample(uHeight, wxz).x - 0.04 + p.y * size * (1.0 - 0.25 * bend);
+        transformed.y = gSample(uHeight, wxz).x - 0.04 + p.y * size * (1.0 - 0.25 * bend) * clearKeep;
+        transformed.xz += away * aShade * size * 0.6;
         // Terrain colour (bytes hold sqrt of linear), tips lighter and a bit drier; hay goes straw-gold.
         vec3 g = gnd.rgb * gnd.rgb * uSeason;
         vec3 straw = vec3(0.42, 0.33, 0.12);
@@ -463,7 +468,8 @@ export function Grass({ hm }: { hm: Heightmap }) {
   )
 
   const fwd = useMemo(() => new THREE.Vector3(), [])
-  useFrame(({ camera }, dt) => {
+  useFrame(({ camera, clock }, dt) => {
+    updatePlantClear(clock.elapsedTime)
     uniforms.uTime.value += Math.min(dt, 0.1)
     uniforms.uOrigin.value.set(Math.floor(camera.position.x / NEAR_CELL), Math.floor(camera.position.z / NEAR_CELL))
     camera.getWorldDirection(fwd)

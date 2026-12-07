@@ -136,8 +136,14 @@ function draw(slot: { canvas: HTMLCanvasElement; tex: THREE.CanvasTexture }, p: 
   g.clearRect(0, 0, 256, 128)
   g.textAlign = 'center'
   g.lineJoin = 'round'
-  g.font = '900 64px Nunito, system-ui, sans-serif'
-  g.lineWidth = 12
+  // Shrink long words to fit the 256 px canvas (an animal's name: "White-tailed deer").
+  let size = 64
+  g.font = `900 ${size}px Nunito, system-ui, sans-serif`
+  while (size > 26 && g.measureText(p.text).width > 232) {
+    size -= 4
+    g.font = `900 ${size}px Nunito, system-ui, sans-serif`
+  }
+  g.lineWidth = Math.round(12 * size / 64)
   g.strokeStyle = '#3a2412'
   const y = p.sub ? 66 : 84
   g.strokeText(p.text, 128, y)

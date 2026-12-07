@@ -1,6 +1,9 @@
 import { Suspense, useEffect, useMemo, useRef } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import { useGLTF } from '@react-three/drei'
+import { startAnimalSounds } from '../animals/sounds'
+import { startAnimalJuice } from '../animals/juice'
+import { startAnimalSenses } from '../animals/senses'
 import { useRapier } from '@react-three/rapier'
 import * as THREE from 'three'
 import { modelPart } from '../scene/modelPart'
@@ -53,6 +56,9 @@ export function Games({ hm }: { hm: Heightmap }) {
     initProjectiles(rapier, world, hm, () => (pilot.active && pilot.sim ? pilot.sim.collider : player.motor?.collider))
   }, [rapier, world, hm])
   useEffect(() => registerCatalog(hm), [hm])
+  useEffect(() => startAnimalSounds(), [])
+  useEffect(() => startAnimalJuice(), [])
+  useEffect(() => startAnimalSenses(), [])
   // Board celebrations go off where you are (or your vehicle / drone).
   useEffect(() => setCelebrationAnchor(() => {
     const p = (pilot.active && pilot.sim ? pilot.sim.pos : null) ?? garage.driving?.pos ?? player.motor?.pos
