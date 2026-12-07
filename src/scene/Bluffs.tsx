@@ -53,6 +53,9 @@ function placeBluffRocks(hm: Heightmap) {
       e.set((rand() - 0.5) * 0.3, Math.atan2(gx, gz) + (rand() - 0.5) * 0.6, (rand() - 0.5) * 0.3)
       q.setFromEuler(e)
       const y = sampleHeight(hm, bx, bz) + sy * (steep ? 0.1 : 0.25)
+      // The faces themselves are now the lidar-traced ledges (BluffLedges.tsx): keep one outcrop in
+      // seven there, as a big block. A position hash, not rand(), so the talus stays where it was.
+      if (steep && Math.abs(Math.sin(px * 12.9898 + pz * 78.233) * 43758.5453) % 1 > 0.15) continue
       matrices.push(m.compose(new THREE.Vector3(bx, y, bz), q, new THREE.Vector3(sx, sy, sz)).clone())
       colors.push(light.clone().lerp(dark, rand()))
     }

@@ -9,6 +9,7 @@ import { fieldBounds, fieldDistance, fieldLocalToWorld, mulberry32, smoothstep }
 import { getWater } from '../world/water'
 import { roadField, EDGE_IN, EDGE_OUT, TRACK_MAX, ROAD_RES } from '../world/roads'
 import { useTime } from '../world/time'
+import { WIND_GLSL, WIND_UNIFORMS } from '../world/wind'
 import { registerGameState } from '../debug/testHooks'
 
 /**
@@ -266,9 +267,9 @@ function grassMaterial(placement: string, uniforms: Record<string, THREE.IUnifor
   // Both layers share this onBeforeCompile source, so key the program on the placement code too.
   mat.customProgramCacheKey = () => `grass:${placement}`
   mat.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, uniforms)
+    Object.assign(shader.uniforms, uniforms, WIND_UNIFORMS)
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', `#include <common>\n${SHARED_GLSL}\nattribute vec2 aCell;`)
+      .replace('#include <common>', `#include <common>\n${SHARED_GLSL}\n${WIND_GLSL}\nattribute vec2 aCell;`)
       .replace(
         '#include <begin_vertex>',
         /* glsl */ `
@@ -278,11 +279,11 @@ function grassMaterial(placement: string, uniforms: Record<string, THREE.IUnifor
         float cs = cos(turn), sn = sin(turn);
         vec3 p = position;
         p.xz = mat2(cs, -sn, sn, cs) * p.xz;
-        // Wind: gusts roll across the field; tips move most.
-        float gust = sin(uTime * 1.3 + wxz.x * 0.11 + wxz.y * 0.07) * 0.5 + 0.5;
+        // Wind (world/wind.ts): gust fronts roll across the field downwind; tips move most.
+        float gust = windGust(wxz);
         float flutter = sin(uTime * 3.1 + wxz.x * 1.7 + wxz.y * 1.3);
-        float bend = aShade * aShade * (0.18 + 0.32 * gust + 0.06 * flutter);
-        vec3 transformed = vec3(wxz.x + p.x * size + bend * 0.55 * size, 0.0, wxz.y + p.z * size + bend * 0.3 * size);
+        float bend = aShade * aShade * (0.12 + 0.22 * uWindStrength + 0.42 * gust + 0.06 * flutter);
+        vec3 transformed = vec3(wxz.x + p.x * size + bend * 0.62 * size * uWindDir.x, 0.0, wxz.y + p.z * size + bend * 0.62 * size * uWindDir.y);
         transformed.y = gSample(uHeight, wxz).x - 0.04 + p.y * size * (1.0 - 0.25 * bend);
         // Terrain colour (bytes hold sqrt of linear), tips lighter and a bit drier; hay goes straw-gold.
         vec3 g = gnd.rgb * gnd.rgb * uSeason;
@@ -295,6 +296,8 @@ function grassMaterial(placement: string, uniforms: Record<string, THREE.IUnifor
         vec3 root = g * 0.45;
         vec3 tip = g * mix(vec3(1.15, 1.45, 0.85), vec3(1.35, 1.2, 0.75), hay);
         vGrassColor = mix(root, tip, shade);
+        // A gust lays the blades over and they catch the light: the pale wave you see crossing a field.
+        vGrassColor *= 1.0 + 0.22 * gust * shade;
         if (aShade > 1.05) vGrassColor = g * vec3(1.05, 0.85, 0.55) * 0.9;
         `,
       )
