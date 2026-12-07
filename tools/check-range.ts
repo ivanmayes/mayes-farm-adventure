@@ -5,7 +5,7 @@
  * ground, round 2, the end and quitting.
  *   npm run check:range
  */
-import { ringPoints, Streak, ribbonFor, nextRibbon, PYRAMID, fallsWith, HELPERS, RIBBONS } from '../src/games/range/rules.ts'
+import { ringPoints, Streak, HOT, ribbonFor, nextRibbon, PYRAMID, fallsWith, HELPERS, RIBBONS } from '../src/games/range/rules.ts'
 
 let failed = 0
 const check = (ok: boolean, what: string) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if (!ok) failed++ }
@@ -21,7 +21,11 @@ const mults: number[] = []
 for (let i = 0; i < 6; i++) { s.hit(); mults.push(s.multiplier) }
 check(mults.join(',') === '1,1,1,1,2,2', `streak doubles from the 5th hit (${mults})`)
 s.miss()
-check(s.count === 0 && s.multiplier === 1, 'a miss resets the streak')
+check(s.multiplier === 2, 'a miss during a Hot shot does not break it')
+s.tick(HOT.time + 0.1)
+check(s.count === 0 && s.multiplier === 1 && s.fill === 0, `the Hot shot runs out after ${HOT.time} s and the meter starts again`)
+s.hit(); s.hit(); s.miss()
+check(s.count === 0, 'a miss resets the streak')
 
 check(ribbonFor(299) === null, '299 points: no ribbon yet')
 check(ribbonFor(300)?.name === 'White ribbon', '300 points: white ribbon')
@@ -60,6 +64,7 @@ const mem = new Map<string, string>()
 ;(globalThis as unknown as { performance: unknown }).performance ??= { now: () => Date.now() }
 
 const { startActivity, tickActivities, activityState, quitActivity, useActivityHud } = await import('../src/games/activities.ts')
+const { juiceState } = await import('../src/games/fx.ts')
 const { initProjectiles, tickProjectiles, launch, liveProjectiles } = await import('../src/games/projectiles.ts')
 const { tickTargets, getTarget, listTargets } = await import('../src/games/targets.ts')
 const { aimState, updateAim } = await import('../src/games/aim.ts')
@@ -172,7 +177,14 @@ for (const i of [1, 2]) {
   gains.push(activityState().running!.score - s0)
 }
 check(gains[0] === 20 && gains[1] === 40, `4th hit +${gains[0]}, 5th hit doubled +${gains[1]}`)
-tick(2)
+check(rangeState()!.hot > 0 && useActivityHud.getState().meter?.hot === true, `the 5th hit starts a Hot shot (${rangeState()!.hot} s, meter ${JSON.stringify(useActivityHud.getState().meter)})`)
+check(juiceState.count.praise > 0 && juiceState.count.fov > 0, 'Hot shot: praise and a FOV punch')
+tick(HOT.time + 0.2)
+check(rangeState()!.hot === 0 && rangeState()!.streak === 0 && useActivityHud.getState().meter?.hot === false, 'the Hot shot runs out')
+{
+  const b = getTarget('range:balloon:3')!
+  if (b.up) { shootAt(b.x, b.y, b.z); tick(1) }
+}
 
 // A pellet that sinks in water is a miss too (the range has no pond, but stray shots can find one).
 shootAt(RANGE.x, spots.start.y + 2, RANGE.z - 20)
@@ -203,6 +215,11 @@ for (let i = 0; i < 8; i++) { updateAim(0.35, { aim: true, fireHeld: false, fire
 check(aimState.tool!.ammo === 0 && rangeState()!.darts === 0, `six darts and it's empty (${aimState.tool!.ammo})`)
 tick(1.6)
 check(aimState.tool!.ammo === 6 && rangeState()!.darts === 6, `reloaded after 1.5 s (${aimState.tool!.ammo})`)
+
+// Juice: the bullseye rang (gold shock ring), boards chipped, cans and balloons sparkled; the round has a mission chip.
+check(juiceState.count.ring > 0 && juiceState.count.clod > 0 && juiceState.count.spark > 0 && juiceState.count.popup > 0,
+  `hits throw debris, rings and pop-up points (${JSON.stringify(juiceState.count)})`)
+check(!!useActivityHud.getState().mission && !!rangeState()!.mission, `round 1 has a mission: ${rangeState()!.mission}`)
 
 // Critters: one at a time flips up somewhere downrange, drops when you're too slow, scores when hit.
 {
