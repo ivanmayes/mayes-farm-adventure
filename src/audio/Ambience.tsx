@@ -61,7 +61,7 @@ class Soundscape {
     rush.loop = true
     const rHi = ctx.createBiquadFilter()
     rHi.type = 'highpass'; rHi.frequency.value = 2200
-    const rHiGain = ctx.createGain(); rHiGain.gain.value = 0.35
+    const rHiGain = ctx.createGain(); rHiGain.gain.value = 0.15
     const rMid = ctx.createBiquadFilter()
     rMid.type = 'bandpass'; rMid.frequency.value = 900; rMid.Q.value = 1.4
     const chop = ctx.createOscillator(); chop.frequency.value = 3.3
@@ -233,8 +233,8 @@ export function Ambience({ hm }: { hm: Heightmap }) {
     const L = lightingAt(hour)
     const day = 1 - L.night
     const woods = cover(x, z) >= 2 ? 1 : 0.4
-    s.set(s.creek, 0.35 * Math.max(0, 1 - Math.max(0, best) / 70) ** 2)
-    s.set(s.riffle, 0.4 * Math.max(0, 1 - Math.max(0, rBest) / 45) ** 2)
+    s.set(s.creek, 0.22 * Math.max(0, 1 - Math.max(0, best) / 70) ** 2)
+    s.set(s.riffle, 0.12 * Math.max(0, 1 - Math.max(0, rBest) / 30) ** 2)
     if (rBest < 60) {
       // Camera right vector in xz, from its forward direction.
       camera.getWorldDirection(fwd)
