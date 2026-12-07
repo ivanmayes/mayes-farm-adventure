@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import type { Heightmap } from '../terrain/heightmap'
+import * as THREE from 'three'
 import { getWater } from '../world/water'
+import { creekFeatures } from '../world/creekFeatures'
 import { lightingAt, useTime } from '../world/time'
 import { TEST_MODE } from '../debug/testHooks'
 import { coverGrid } from '../scene/WoodsFloor'
@@ -40,6 +42,9 @@ class Soundscape {
   wind = this.ctx.createGain()
   insects = this.ctx.createGain()
   birds = this.ctx.createGain()
+  /** White water at a riffle or ford: a brighter splashing rush, panned towards it. */
+  riffle = this.ctx.createGain()
+  rifflePan = this.ctx.createStereoPanner()
   private nextBird = 0
   birdRate = 0
 
@@ -48,6 +53,26 @@ class Soundscape {
     this.master.connect(ctx.destination)
     for (const g of [this.creek, this.wind, this.insects, this.birds]) { g.gain.value = 0; g.connect(this.master) }
     this.birds.gain.value = 0.5
+    this.riffle.gain.value = 0
+    this.riffle.connect(this.rifflePan).connect(this.master)
+    // Riffle: hissing high band plus a mid band that chops quickly, like water tumbling over stones.
+    const rush = ctx.createBufferSource()
+    rush.buffer = noiseBuffer(ctx, 5, false)
+    rush.loop = true
+    const rHi = ctx.createBiquadFilter()
+    rHi.type = 'highpass'; rHi.frequency.value = 2200
+    const rHiGain = ctx.createGain(); rHiGain.gain.value = 0.35
+    const rMid = ctx.createBiquadFilter()
+    rMid.type = 'bandpass'; rMid.frequency.value = 900; rMid.Q.value = 1.4
+    const chop = ctx.createOscillator(); chop.frequency.value = 3.3
+    const chopDepth = ctx.createGain(); chopDepth.gain.value = 380
+    chop.connect(chopDepth).connect(rMid.frequency)
+    const chop2 = ctx.createOscillator(); chop2.frequency.value = 5.1
+    const chop2Depth = ctx.createGain(); chop2Depth.gain.value = 220
+    chop2.connect(chop2Depth).connect(rMid.frequency)
+    rush.connect(rHi).connect(rHiGain).connect(this.riffle)
+    rush.connect(rMid).connect(this.riffle)
+    rush.start(); chop.start(); chop2.start()
     // Creek: two bands of noise, the higher one wobbling like water over gravel.
     const water = ctx.createBufferSource()
     water.buffer = noiseBuffer(ctx, 4, false)
@@ -180,6 +205,8 @@ export function Ambience({ hm }: { hm: Heightmap }) {
   }, [])
 
   const acc = useRef(0)
+  const riffles = useMemo(() => creekFeatures(hm).riffles, [hm])
+  const fwd = useMemo(() => new THREE.Vector3(), [])
   useFrame(({ camera }, dt) => {
     const s = sound.current
     if (!s) return
@@ -196,11 +223,25 @@ export function Ambience({ hm }: { hm: Heightmap }) {
         if (d < best) best = d
       }
     }
+    // Nearest white water, and which side of you it is on.
+    let rBest = Infinity, rx = 0, rz = 0
+    for (const r of riffles) {
+      const d = Math.hypot(r.x - x, r.z - z) - r.width / 2
+      if (d < rBest) { rBest = d; rx = r.x; rz = r.z }
+    }
     const { hour, season } = useTime.getState()
     const L = lightingAt(hour)
     const day = 1 - L.night
     const woods = cover(x, z) >= 2 ? 1 : 0.4
     s.set(s.creek, 0.35 * Math.max(0, 1 - Math.max(0, best) / 70) ** 2)
+    s.set(s.riffle, 0.4 * Math.max(0, 1 - Math.max(0, rBest) / 45) ** 2)
+    if (rBest < 60) {
+      // Camera right vector in xz, from its forward direction.
+      camera.getWorldDirection(fwd)
+      const ax = rx - x, az = rz - z, len = Math.hypot(ax, az) || 1
+      const pan = ((-fwd.z) * ax + fwd.x * az) / (len * (Math.hypot(fwd.x, fwd.z) || 1))
+      s.rifflePan.pan.setTargetAtTime(Math.max(-0.8, Math.min(0.8, pan * 0.8)), s.ctx.currentTime, 0.3)
+    }
     s.set(s.wind, 0.05 + 0.04 * (season === 'winter' ? 1 : 0))
     s.set(s.insects, season === 'winter' ? 0 : L.night * (season === 'summer' ? 1 : 0.5))
     s.birdRate = day * woods * (season === 'winter' ? 0.35 : 1)
