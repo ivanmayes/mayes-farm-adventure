@@ -117,7 +117,7 @@ function bumpPenalty(run: Run, sim: DroneSim, assist: Assist) {
 
 function timeTrial(hm: Heightmap, spec: DroneCourseSpec, assist: Assist): ActivitySpec {
   const pro = assist === 'pro'
-  const course = droneCourse(spec, RING_RADIUS[assist])
+  const course = droneCourse(spec, RING_RADIUS[assist], hm)
   const total = course.gates.length
   const id = `drone-${spec.id}`
   return {
@@ -182,7 +182,7 @@ function timeTrial(hm: Heightmap, spec: DroneCourseSpec, assist: Assist): Activi
       run.data.shaves = sim.closeShaves
       if (tickBoosts(sim, dt)) {
         shout('Boost!')
-        sfx.whoosh(0.9)
+        sfx.whoosh(0.45)
         droneEvents.push({ kind: 'boost', x: sim.pos.x, y: sim.pos.y, z: sim.pos.z })
       }
       setMission({ text: droneRun.landing ? 'Land on the pad' : 'Rings', done: droneRun.landing ? total : cr.passed, total })

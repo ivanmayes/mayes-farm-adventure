@@ -53,8 +53,9 @@ export function motorHum(spin: number, boost: boolean) {
   const f = 90 + spin * 2.4
   motor.a.frequency.setTargetAtTime(f, t, 0.05)
   motor.b.frequency.setTargetAtTime(f * 1.013, t, 0.05)
-  motor.filter.frequency.setTargetAtTime(boost ? 2400 : 1100, t, 0.1)
-  motor.gain.gain.setTargetAtTime(Math.min(0.05, 0.015 + spin * 0.0003), t, 0.08)
+  motor.filter.frequency.setTargetAtTime(boost ? 1600 : 1000, t, 0.1)
+  // Ivan 2026-12-07: too loud; about 40% of what it was.
+  motor.gain.gain.setTargetAtTime(Math.min(0.02, 0.006 + spin * 0.00012), t, 0.08)
 }
 
 let wind: { gain: GainNode; filter: BiquadFilterNode } | null = null
@@ -85,7 +86,7 @@ export function windRush(speed: number) {
   }
   const t = c.currentTime, k = Math.min(1, (speed - 3) / 30)
   wind.filter.frequency.setTargetAtTime(300 + k * 1500, t, 0.15)
-  wind.gain.gain.setTargetAtTime(0.05 * k * k + 0.004, t, 0.15)
+  wind.gain.gain.setTargetAtTime(0.02 * k * k + 0.002, t, 0.15)
 }
 
 /** A ring pass: a bright two-note chime, a step higher for each clean ring in a row (up to an octave and a half). */
