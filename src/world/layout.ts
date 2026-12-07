@@ -129,8 +129,10 @@ export const layout: FarmLayout = {
     // Big barn: a tall open pole barn with a mauve metal roof on a gravel pad, set diagonally, its
     // southeast gable end open toward the workshop (Ivan, 2026-12-07). Real size: world/bigBuildings.ts.
     { id: 'barn', kind: 'hayBarn', position: [-165.9, -600.4], rotation: 0.798, roof: '#7a6260' },
-    // Lodge house: cross-gabled, about 21 m E-W by 26 m N-S with its wings; one box for now (porch faces east).
-    { id: 'house', kind: 'farmhouse', position: [-126.4, -519], rotation: 0, scale: 1.3, roof: '#80625c' },
+    // Lodge house: modelled at real size in Blender (scripts/blender/buildings/lodge.py) from Ivan's room
+    // layout and photos: log walls, east-west main gable crossed by the great room gable, porch south,
+    // covered workshop north. The model's own frame: x east, z south, origin here.
+    { id: 'house', kind: 'farmhouse', position: [-126.4, -519], rotation: 0, roof: '#80625c' },
     // Workshop: an open, empty metal warehouse, about 16 x 17 m to the roof edges in the sharp aerial,
     // ridge east-west, big door in the west end (Ivan, 2026-12-07). Real size: world/bigBuildings.ts.
     { id: 'shop', kind: 'workshop', position: [-73, -537.9], rotation: -1.4, roof: '#76655f' },
