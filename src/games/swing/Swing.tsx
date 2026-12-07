@@ -102,7 +102,8 @@ export function Swing({ hm }: { hm: Heightmap }) {
     // Swapped for the Blender parts once they load (SwingModel).
     const ties = new THREE.Group()
     return { ropes, seat, branch, ties, seatMat: null as THREE.Material | null, glowMat: null as THREE.Material | null,
-      bale: null as THREE.Object3D | null, boot: null as THREE.Object3D | null, version: 0 }
+      bale: null as THREE.Object3D | null, boot: null as THREE.Object3D | null, version: 0,
+      flag: null as SwingParts['flag'] }
   }, [pivot, limb])
   const props = useRef<THREE.Group>(null)
   const shown = useRef('')
@@ -184,7 +185,10 @@ type SwingParts = {
   ropes: THREE.Mesh[]; seat: THREE.Mesh; branch: THREE.Mesh; ties: THREE.Group; seatMat: THREE.Material | null; glowMat: THREE.Material | null
   /** Shoe Kick's bale stood on end and a boot, from the Blender props, base at y = 0. */
   bale: THREE.Object3D | null; boot: THREE.Object3D | null; version: number
+  /** The Blender medal flag: pole (y 0..1, stretched), gold ball top, pennant along +x (tinted). */
+  flag?: { pole: Part; top: Part; cloth: Part } | null
 }
+type Part = { geometry: THREE.BufferGeometry; material: THREE.Material }
 
 /** A copy of a model part sitting on y = 0, centred over the origin, scaled by s; meshes marked shared. */
 function standing(src: THREE.Object3D | undefined, s: number, rotate?: (o: THREE.Object3D) => void) {
@@ -219,6 +223,8 @@ function SwingModel({ parts, pivot, limb }: { parts: SwingParts; pivot: { x: num
     const seat = modelPart(gltf.scene, 'seat')
     const branch = modelPart(gltf.scene, 'limb')
     const tie = modelPart(gltf.scene, 'tie')
+    const fp = modelPart(gltf.scene, 'flag_pole'), ft = modelPart(gltf.scene, 'flag_top'), fc = modelPart(gltf.scene, 'flag_cloth')
+    if (fp && ft && fc) { parts.flag = { pole: fp, top: ft, cloth: fc }; parts.version++ }
     const old = { rope: parts.ropes[0].geometry, seat: parts.seat.geometry, branch: parts.branch.geometry }
     if (rope) for (const r of parts.ropes) { r.geometry = rope.geometry; r.material = rope.material; r.castShadow = true }
     if (seat) {
@@ -252,6 +258,7 @@ function SwingModel({ parts, pivot, limb }: { parts: SwingParts; pivot: { x: num
       parts.branch.material = mats.bark
       parts.seatMat = parts.glowMat = null
       parts.ties.clear()
+      if (parts.flag) { parts.flag = null; parts.version++ }
     }
   }, [gltf, parts, pivot, limb])
   return null
@@ -271,6 +278,22 @@ function buildProps(g: THREE.Group, hm: Heightmap, launch: { x: number; z: numbe
   const flag = (dist: number, side: number, colour: string, height: number) => {
     const p = launchPoint(dist)
     const x = p.x + across.x * side, z = p.z + across.z * side, y = ground(x, z)
+    if (parts.flag) {
+      const f = parts.flag
+      const pole = new THREE.Mesh(f.pole.geometry, f.pole.material)
+      pole.position.set(x, y, z)
+      pole.scale.y = height
+      const top = new THREE.Mesh(f.top.geometry, f.top.material)
+      top.position.set(x, y + height, z)
+      const tint = (f.cloth.material as THREE.MeshStandardMaterial).clone()
+      tint.color.set(colour)
+      const cloth = new THREE.Mesh(f.cloth.geometry, tint)
+      cloth.position.set(x, y + height - 0.04, z)
+      cloth.rotation.y = Math.atan2(-launch.z, launch.x) // the pennant streams along the launch line
+      for (const m of [pole, top, cloth]) { m.userData.shared = true; m.castShadow = true }
+      g.add(pole, top, cloth)
+      return
+    }
     const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, height, 6), mats.pole)
     pole.position.set(x, y + height / 2, z)
     const cloth = new THREE.Mesh(new THREE.PlaneGeometry(0.4, 0.26), new THREE.MeshStandardMaterial({ color: colour, side: THREE.DoubleSide, roughness: 0.8 }))
