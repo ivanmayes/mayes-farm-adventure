@@ -94,7 +94,7 @@ export function registerMouseHunt(hm: Heightmap): () => void {
           const hit = mice.find((m) => !m.caught && Math.hypot(m.prop.x - e.x, m.prop.z - e.z) < r)
           if (!hit) return
           fx.pop(hit.prop.x, hit.prop.y + 0.2, hit.prop.z, '#f0c86a')
-          sfx.squeak()
+          sfx.mouseSqueak()
           addPoints(1, 'Got one!')
           // In sight for a moment, hopping up in front of the fox, then off to hide again.
           hit.caught = true

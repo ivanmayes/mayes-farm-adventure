@@ -16,9 +16,9 @@ import { player } from '../../player/motor'
 import { easyPro, medalNote } from './levels'
 import { sfx } from '../../audio/sfx'
 
-/** Ring centres: x, z and height in the farm's elevation units (the nest lip is about 74). */
+/** Ring centres: x, z and height in the farm's elevation units (the nest lip is about 74; the bluff top by ring 1 is about 85 since the climbing stretch). */
 export const RIDGE_RINGS: [number, number, number][] = [
-  [-250, 15, 82], [-245, -30, 74], [-235, -75, 66], [-215, -110, 58],
+  [-250, 15, 92], [-245, -30, 74], [-235, -75, 66], [-215, -110, 58],
   [-190, -140, 47], [-165, -165, 36], [-140, -185, 28], [-110, -190, 24],
 ]
 

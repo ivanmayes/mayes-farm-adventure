@@ -433,8 +433,8 @@ export const sfx = {
 
   // ---- Playable animals (src/animals/sounds.ts) ----
   /** Mouse caught or bolting: a tiny squeak. */
-  squeak() {
-    const c = audio('squeak')
+  mouseSqueak() {
+    const c = audio('mouseSqueak')
     if (!c) return
     const t = c.currentTime
     tone(c, t, 'sine', 3200, 4200, 0.06, 0.03, 0.004)
