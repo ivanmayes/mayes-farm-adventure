@@ -51,6 +51,9 @@ import { Hud, hudReadout } from './ui/Hud'
 import { NavProbe } from './ui/hud/nav'
 import { TestHooks, TEST_MODE, PERF_MODE, OFF } from './debug/testHooks'
 import { PerfOverlay } from './debug/PerfOverlay'
+import { installColorGrade } from './scene/colorGrade'
+
+installColorGrade()
 import { LoadingScreen, LoadProbe } from './ui/LoadingScreen'
 
 /** Writes position/altitude into the HUD a few times a second, without React re-renders. */
@@ -160,7 +163,7 @@ export default function App() {
         dpr={dpr}
         frameloop={TEST_MODE ? 'never' : 'always'}
         camera={{ fov: 60, near: 0.5, far: 4000 }}
-        gl={{ antialias: true, toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: 0.95 }}
+        gl={{ antialias: true, toneMapping: THREE.CustomToneMapping, toneMappingExposure: 0.95 }}
       >
         {!TEST_MODE && !PERF_MODE && <PerformanceMonitor onDecline={() => setDpr(1)} onIncline={() => setDpr(1.5)} />}
         {!TEST_MODE && !PERF_MODE && <AdaptiveDpr pixelated={false} />}
