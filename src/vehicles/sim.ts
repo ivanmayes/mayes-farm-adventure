@@ -259,8 +259,13 @@ export class VehicleSim {
   /** Room for the vehicle at (x, z): dry, not mud, not steep, no tree, rock or building in the way. */
   private clearAt(x: number, z: number, heading: number) {
     const gy = sampleHeight(this.hm, x, z)
-    if (waterLevelAt(x, z) > -Infinity || surfaceAt(x, z, gy) === 'mud' || slopeDegrees(this.hm, x, z, 2) > 18) return false
+    if (waterLevelAt(x, z) > -Infinity || surfaceAt(x, z, gy) === 'mud' || slopeDegrees(this.hm, x, z, 2) > 15) return false
     const half = Math.max(...this.spec.boxes.map(([, , cz, hx, , hz]) => Math.max(hx, Math.abs(cz) + hz)))
+    // No water anywhere under or just around it, or a towed truck rolls straight back into the pond.
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2, r = half + 2
+      if (waterLevelAt(x + Math.cos(a) * r, z + Math.sin(a) * r) > -Infinity) return false
+    }
     const q = new THREE.Quaternion().setFromAxisAngle(UP, heading + Math.PI)
     const hit = this.world.intersectionWithShape({ x, y: gy + 1.2, z }, q, new this.R.Cuboid(half, 0.9, half),
       undefined, undefined, undefined, this.body, (c) => c !== this.ignore && c.shapeType() !== this.R.ShapeType.HeightField)
@@ -369,7 +374,8 @@ export class VehicleSim {
       const handbrake = ctl.handbrake && !w.steer
       c.setWheelEngineForce(i, driven[i] && !handbrake ? drive / nDriven : 0)
       let b = brake / s.wheels.length
-      if (coasting) b = (Math.abs(fwdSpeed) < 0.4 ? s.brakeForce : s.engine.coastBrake) / s.wheels.length // parked: brakes on
+      // Parked (stopped, or nobody in it at all, like a truck just towed onto a bank): brakes on.
+      if (coasting) b = (Math.abs(fwdSpeed) < 0.4 || (!this.occupied && !ctl.throttle && !ctl.brake) ? s.brakeForce : s.engine.coastBrake) / s.wheels.length
       if (handbrake) b = s.handbrakeForce / 2
       if (this.flooded) b = Math.max(b, s.brakeForce / s.wheels.length)
       c.setWheelBrake(i, b * dt)
@@ -439,8 +445,12 @@ export class VehicleSim {
     else if (this.flooded) this.stuck = 'flooded'
     else if (this.deepFor > 0.5) this.stuck = 'deep-water'
     else if (this.stuckFor > 2.5) {
-      if (inContact <= 2 && this.up.y > 0.7) this.stuck = 'high-centered'
-      else if (steepest > 27 || this.steepAhead(fwdSpeed < -0.3 || ctl.brake > ctl.throttle ? -1 : 1) > 27) this.stuck = 'too-steep'
+      // A bluff ledge or face right ahead wins over "high-centred": the nose (a tractor's loader) jammed against rock
+      // with the front wheels up reads as two wheels down, but the cure is to back down, not to rock it.
+      const ahead = this.steepAhead(fwdSpeed < -0.3 || ctl.brake > ctl.throttle ? -1 : 1)
+      if (ahead > 32 || steepest > 32) this.stuck = 'too-steep'
+      else if (inContact <= 2 && this.up.y > 0.7) this.stuck = 'high-centered'
+      else if (steepest > 27 || ahead > 27) this.stuck = 'too-steep'
       else if (this.surface === 'mud' || this.surface === 'water') this.stuck = 'mud'
       else this.stuck = 'spinning'
     } else if (this.stuckFor === 0) this.stuck = ''
