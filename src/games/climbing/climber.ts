@@ -9,7 +9,7 @@
  */
 import * as THREE from 'three'
 import type { Heightmap } from '../../terrain/heightmap'
-import { sampleHeight } from '../../terrain/heightmap'
+import { sampleHeight, slopeDegrees } from '../../terrain/heightmap'
 import { player } from '../../player/motor'
 import { characterById } from '../../player/characters'
 import { world } from '../../world/store'
@@ -216,6 +216,10 @@ function beginTopout() {
   let back = 0.5
   while (back < 12 && sampleHeight(hm!, rim.x - n.x * back, rim.z - n.z * back) < rim.y - 0.6) back += 0.25
   back += 1.2
+  // And on until the ground is flat enough to stand on: the 2 m ground rolls down into the lip, and a
+  // climber set down on that slope slides straight back off the top.
+  back = Math.max(back, 3.5)
+  while (back < 16 && slopeDegrees(hm!, rim.x - n.x * back, rim.z - n.z * back, 1.5) > 22) back += 0.25
   const x = rim.x - n.x * back, z = rim.z - n.z * back
   climber.stand.set(x, sampleHeight(hm!, x, z) + 0.05, z)
   climber.standBack = back

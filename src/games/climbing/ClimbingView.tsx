@@ -1,5 +1,5 @@
 /**
- * The west bluff's climbing face in the scene: the limestone wall (a mesh over the stretched
+ * The climbing bluff's face in the scene: the limestone wall (a mesh over the stretched
  * terrain, beds that stick out as ledges), the holds of every route, top-rope anchors and ropes,
  * fossils, the phoebe nest, the ridge cairn, route signs, the aim rings and the jump gauge.
  * Everything is built from face.ts / routes.ts, so the holds sit on the rock the climber touches.

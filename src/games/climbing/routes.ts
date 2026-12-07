@@ -1,8 +1,9 @@
 /**
- * The climbing routes on the west bluff. Each is a strip of the face (src/games/climbing/face.ts)
+ * The climbing routes on the climbing bluff (north of the east pasture). Each is a strip of the face (src/games/climbing/face.ts)
  * about 6 m wide with holds laid out by a seeded generator to suit its grade, then checked to be
  * climbable (a search over hand positions with the same reach rules the climber uses). Spots are the
- * ones from the pitch (Ivan approved the plan 2026-12-06): The Notch is the real gully in the wall.
+ * ones from the pitch (Ivan approved the plan 2026-12-06), moved with the game to Ivan's pin on 2026-12-07:
+ * Phoebe Ledge is at the pin, Big Face on the tallest rock just south, The Notch in the low dip.
  *
  * Holds are in route coordinates: u metres to the climber's right of the route's centre line,
  * y metres up from the foot of the face.
@@ -29,11 +30,11 @@ export interface RouteDef {
 }
 
 export const ROUTES: RouteDef[] = [
-  { id: 'notch', name: 'The Notch', grade: 'green', at: [-262, -25], seed: 3, blurb: 'The gully in the wall. Big holds and lots of rests: learn to climb here.' },
-  { id: 'phoebe', name: 'Phoebe Ledge', grade: 'blue', at: [-249, -2], seed: 11, nest: true, cruxes: [12.5], blurb: 'Six rest ledges, a loose block, and a phoebe nest under the top.' },
-  { id: 'crinoid', name: 'Crinoid Wall', grade: 'blue', at: [-238, 30], seed: 21, blurb: 'Steep and pocketed. Fossils hide in the pockets.' },
-  { id: 'cedar', name: 'Cedar Root', grade: 'red', at: [-214, 75], seed: 31, cruxes: [9, 17], blurb: 'Small crimps all the way. Top out on the roots of the cedar.' },
-  { id: 'bigface', name: 'Big Face', grade: 'black', at: [-344, -122], seed: 41, cruxes: [7, 14, 21], blurb: 'The tallest part of the bluff. Few rests and three jumps.' },
+  { id: 'notch', name: 'The Notch', grade: 'green', at: [512.7, 17], seed: 3, blurb: 'The low dip in the wall. Big holds and lots of rests: learn to climb here.' },
+  { id: 'phoebe', name: 'Phoebe Ledge', grade: 'blue', at: [518.6, 43], seed: 11, nest: true, cruxes: [12.5], blurb: 'Six rest ledges, a loose block, and a phoebe nest under the top.' },
+  { id: 'crinoid', name: 'Crinoid Wall', grade: 'blue', at: [487.4, -19.4], seed: 21, blurb: 'Steep and pocketed. Fossils hide in the pockets.' },
+  { id: 'cedar', name: 'Cedar Root', grade: 'red', at: [484.3, -40.8], seed: 31, cruxes: [9, 17], blurb: 'Small crimps all the way. Top out on the roots of the cedar.' },
+  { id: 'bigface', name: 'Big Face', grade: 'black', at: [521, 63.9], seed: 41, cruxes: [7, 14, 21], blurb: 'The tallest part of the bluff. Few rests and three jumps.' },
 ]
 
 export const GRADE_COLOUR: Record<Grade, string> = { green: '#3c8a4a', blue: '#2f6fb2', red: '#c8442b', black: '#1c1c1c' }

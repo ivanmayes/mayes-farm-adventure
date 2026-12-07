@@ -1,5 +1,5 @@
 /**
- * Traces the west bluff's rock face from the 1 m lidar crop (data/lidar-1m-west-bluff.*) and writes
+ * Traces the climbing bluff's rock face from the 1 m lidar crop (data/lidar-1m-climb-bluff.*) and writes
  * src/world/bluffFaces.json: a station every ~2 m along the face with its foot, its top edge, the
  * direction the face looks and the real face height. The climbing game (src/games/climbing) builds
  * its wall from it, and src/world/bluffStretch.ts raises the ground behind the top edge from it.
@@ -12,9 +12,13 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 
 interface CropMeta { x0: number; z0: number; width: number; depth: number; cell: number; source: string }
-const meta: CropMeta = JSON.parse(readFileSync('data/lidar-1m-west-bluff.json', 'utf8'))
+// The climbing bluff (Ivan, 2026-12-07): the rock band in the woods north of the east pasture,
+// pinned at 36 04'14.79"N 93 38'23.88"W (game ~520, 49). It moved off the west bluff so the views
+// from the farm stay true; the west bluff is no longer stretched.
+const CROP = 'data/lidar-1m-climb-bluff'
+const meta: CropMeta = JSON.parse(readFileSync(`${CROP}.json`, 'utf8'))
 const terrain = JSON.parse(readFileSync('public/terrain/meta.json', 'utf8'))
-const raw = readFileSync('data/lidar-1m-west-bluff.bin')
+const raw = readFileSync(`${CROP}.bin`)
 const H = new Float32Array(raw.buffer, raw.byteOffset, raw.length / 4)
 const { width: W, depth: D, x0, z0 } = meta
 const BASE: number = terrain.baseHeight
@@ -39,53 +43,39 @@ const h = (x: number, z: number) => {
 const grad = (x: number, z: number, d = 1.5) => [(h(x + d, z) - h(x - d, z)) / (2 * d), (h(x, z + d) - h(x, z - d)) / (2 * d)] as const
 const slope = (x: number, z: number) => (Math.atan(Math.hypot(...grad(x, z, 1))) * 180) / Math.PI
 
-// 1. The rock band: cells steeper than 50 deg; keep the biggest connected piece (the west bluff).
+// 1. The rock band: cells steeper than 50 deg within BAND m of a hand-drawn guide line along the bluff
+//    (north to south). The band splits and thins in places, so it is binned along the guide, not walked.
 const STEEP = 50
-const steep = new Uint8Array(W * D)
-for (let i = 1; i < D - 1; i++) for (let j = 1; j < W - 1; j++) if (slope(x0 + j, z0 + i) > STEEP) steep[i * W + j] = 1
-const label = new Int32Array(W * D).fill(-1)
-let best: number[] = []
-for (let k = 0; k < W * D; k++) {
-  if (!steep[k] || label[k] >= 0) continue
-  const comp: number[] = [k], stack = [k]
-  label[k] = k
-  while (stack.length) {
-    const c = stack.pop()!, ci = Math.floor(c / W), cj = c % W
-    for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++) {
-      const ii = ci + a, jj = cj + b
-      if (ii < 0 || jj < 0 || ii >= D || jj >= W) continue
-      const n = ii * W + jj
-      if (steep[n] && label[n] < 0) { label[n] = k; comp.push(n); stack.push(n) }
-    }
+const BAND = 12
+const GUIDE: [number, number][] = [[465, -86], [470, -75], [486, -30], [508, 0], [521, 45], [534, 75], [545, 110], [553, 140], [570, 160], [592, 205]]
+const GUIDE_S: number[] = [0]
+for (let i = 1; i < GUIDE.length; i++) GUIDE_S.push(GUIDE_S[i - 1] + Math.hypot(GUIDE[i][0] - GUIDE[i - 1][0], GUIDE[i][1] - GUIDE[i - 1][1]))
+/** Metres along the guide and distance from it. */
+function onGuide(x: number, z: number) {
+  let best = { s: 0, d: Infinity }
+  for (let i = 0; i < GUIDE.length - 1; i++) {
+    const [ax, az] = GUIDE[i], [bx, bz] = GUIDE[i + 1], dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz
+    const t = Math.min(1, Math.max(0, ((x - ax) * dx + (z - az) * dz) / l2))
+    const d = Math.hypot(x - ax - dx * t, z - az - dz * t)
+    if (d < best.d) best = { s: GUIDE_S[i] + t * Math.sqrt(l2), d }
   }
-  if (comp.length > best.length) best = comp
+  return best
 }
-const band = best.map((k) => ({ x: x0 + (k % W), z: z0 + Math.floor(k / W), used: false }))
 
-// 2. Walk the band from its north-west end, a station every ~2 m.
-let cur = band.reduce((a, b) => (b.x + b.z * 0.4 < a.x + a.z * 0.4 ? b : a))
-const centre: { x: number; z: number }[] = []
-for (let guard = 0; guard < 2000; guard++) {
-  const near = band.filter((p) => !p.used && Math.hypot(p.x - cur.x, p.z - cur.z) < 3.2)
-  if (!near.length) {
-    // Small gaps (a gully, a ledge less than 50 deg): hop to the nearest unused cell within 14 m.
-    const next = band.filter((p) => !p.used).sort((a, b) => Math.hypot(a.x - cur.x, a.z - cur.z) - Math.hypot(b.x - cur.x, b.z - cur.z))[0]
-    if (!next || Math.hypot(next.x - cur.x, next.z - cur.z) > 14) break
-    cur = next
-    continue
-  }
-  near.forEach((p) => (p.used = true))
-  const cx = near.reduce((s, p) => s + p.x, 0) / near.length, cz = near.reduce((s, p) => s + p.z, 0) / near.length
-  centre.push({ x: cx, z: cz })
-  // Step on: the unused band cell 2-4 m away that keeps going the same way.
-  const prev = centre[centre.length - 2]
-  const dir = prev ? [cx - prev.x, cz - prev.z] : [0, 0]
-  const ahead = band.filter((p) => !p.used && Math.hypot(p.x - cx, p.z - cz) < 6)
-    .sort((a, b) => score(b) - score(a))[0]
-  function score(p: { x: number; z: number }) { return (p.x - cx) * dir[0] + (p.z - cz) * dir[1] - Math.abs(Math.hypot(p.x - cx, p.z - cz) - 3) }
-  if (!ahead) continue
-  cur = { x: ahead.x, z: ahead.z, used: false }
+// 2. A station every 2 m along the guide: the middle of the rock cells in that slice.
+const STEP = 2
+const bins = new Map<number, { x: number; z: number; n: number }>()
+for (let i = 1; i < D - 1; i++) for (let j = 1; j < W - 1; j++) {
+  const x = x0 + j, z = z0 + i
+  if (slope(x, z) <= STEEP) continue
+  const g = onGuide(x, z)
+  if (g.d > BAND) continue
+  const k = Math.floor(g.s / STEP)
+  const b = bins.get(k) ?? { x: 0, z: 0, n: 0 }
+  b.x += x; b.z += z; b.n++
+  bins.set(k, b)
 }
+const centre = [...bins.entries()].sort((a, b) => a[0] - b[0]).filter(([, b]) => b.n >= 1).map(([, b]) => ({ x: b.x / b.n, z: b.z / b.n }))
 
 // 3. Smooth the line, then at each station find the face's foot and top along the fall line.
 const sm = centre.map((_, i) => {
@@ -109,15 +99,24 @@ const stations = sm.map((c) => {
   const fy = h(fx, fz) - BASE, ty = h(tx, tz) - BASE
   return { x: r1(c.x), z: r1(c.z), nx: r3(nx), nz: r3(nz), foot: [r1(fx), r1(fy), r1(fz)], top: [r1(tx), r1(ty), r1(tz)], height: r1(ty - fy) }
 }).filter((s) => s.height > 2)
+// The band bends sharply in places (a corner by the pin): smooth the facing over two stations each way so the
+// wall doesn't twist. Foot and top stay where the lidar put them.
+const nSm = stations.map((_, i) => {
+  let x = 0, z = 0
+  for (let k = Math.max(0, i - 2); k <= Math.min(stations.length - 1, i + 2); k++) { x += stations[k].nx; z += stations[k].nz }
+  const l = Math.hypot(x, z) || 1
+  return [r3(x / l), r3(z / l)]
+})
+stations.forEach((s, i) => { s.nx = nSm[i][0]; s.nz = nSm[i][1] })
 
 let length = 0
 for (let i = 1; i < stations.length; i++) length += Math.hypot(stations[i].x - stations[i - 1].x, stations[i].z - stations[i - 1].z)
 const out = {
-  note: 'Generated by scripts/bluff-faces.ts from data/lidar-1m-west-bluff.*. Do not edit by hand.',
+  note: `Generated by scripts/bluff-faces.ts from ${CROP}.*. Do not edit by hand.`,
   source: meta.source,
-  faces: [{ id: 'west', name: 'West bluff', length: Math.round(length), stations }],
+  faces: [{ id: 'climb', name: 'Climbing bluff', length: Math.round(length), stations }],
 }
 writeFileSync('src/world/bluffFaces.json', JSON.stringify(out))
 const hs = stations.map((s) => s.height).sort((a, b) => a - b)
-console.log(`west bluff: ${stations.length} stations over ${Math.round(length)} m; face height median ${hs[hs.length >> 1]} m, max ${hs[hs.length - 1]} m`)
+console.log(`climbing bluff: ${stations.length} stations over ${Math.round(length)} m; face height median ${hs[hs.length >> 1]} m, max ${hs[hs.length - 1]} m`)
 console.log(`ends: (${stations[0].x}, ${stations[0].z}) to (${stations[stations.length - 1].x}, ${stations[stations.length - 1].z})`)
