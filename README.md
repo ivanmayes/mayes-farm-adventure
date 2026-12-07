@@ -465,12 +465,27 @@ Stylized, with real ground. Most assets are CC0; some wildlife models are CC BY 
   file alone. `lib.py` builds in glTF axes through `P()`; colours are vertex colours, fish skins are
   textures painted texel by texel from the same colour functions. The game falls back to the old
   code-built fish if `fish.glb` is missing.
-- **Time of day**: `[` and `]` move the clock half an hour; `#time=18.5` in the URL sets it.
-  Dawn brings mist to the creek bottoms, dusk brings fireflies. December sun: up about 7:10, down about 5:00.
-- **Seasons**: `Y` cycles summer, fall and winter; `#season=fall` sets it. Fall tints the crowns
-  and drops leaves; winter draws the hardwoods as bare trees (cedars stay green) and browns the grass.
+- **Time of day**: the clock runs by itself (`src/world/sky.ts`): a game day takes 24 real minutes
+  by default (pause menu, Settings, Sky: stopped, 10 min, 24 min or 1 hour) and nights go by 3x faster.
+  `[` and `]` move it half an hour; `#time=18.5` in the URL sets it. The sun follows the season
+  (a December sun is up about 7:10 to 5:00 and low; a July sun 6:05 to 8:25 and nearly overhead).
+  Dawn brings mist to the creek bottoms, dusk brings fireflies; clear nights have stars and a moon.
+- **Weather**: clear, cloudy, rain, storm (lightning, thunder, strong wind), fog, and snow in winter.
+  It changes every few minutes with odds for the season, or stays as picked in Settings; `U` steps
+  to the next one and holds it. Rain wets the ground (mud and ruts darken, puddles with rain rings
+  in the tracks) and it dries after; snow settles on flat ground and melts when it stops.
+  `#weather=rain`, `#wet=1`, `#snowcover=1` set them from the URL.
+  The sky is one dome (`SkyDome.tsx`: clouds, stars, moon) and rain/snow are one instanced draw each
+  (`Precipitation.tsx`). Read the light you see with `sky()`, not `lightingAt()`: it adds the weather.
+- **Mini games and the sky**: during a run the clock stops, the weather holds (rain eases, fog thins,
+  no lightning) and night lifts to a bright moonlight, so targets stay easy to see.
+- **Seasons**: `Y` cycles spring, summer, fall and winter; `#season=fall` sets it. Spring has fresh
+  green leaves with redbud and dogwood in bloom; fall tints the crowns and drops leaves; winter draws
+  the hardwoods as bare trees (cedars stay green) and browns the grass. Settings can move the season
+  on every 2 game days.
+- **?test runs**: the clock stays still and the sky clear unless the URL says otherwise (`#clock=on`).
 - **Sound**: made in the browser with Web Audio, no files: creek water near running creeks,
-  birdsong by day, crickets on summer and fall nights, wind. Starts on the first click; `M` mutes.
+  birdsong by day, crickets on summer and fall nights, wind, rain and thunder. Starts on the first click; `M` mutes.
 - **Performance**: `` ` `` (backquote) or `?perf` shows fps, draw calls and triangles per frame.
   Rough budget on a recent Mac: under ~4.5M triangles and ~500 draw calls.
 - **Ground**: scanned textures from [ambientCG](https://ambientcg.com)

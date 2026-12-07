@@ -5,7 +5,8 @@ import * as THREE from 'three'
 import type { Heightmap } from '../terrain/heightmap'
 import { treeSpots, type TreeSpot } from './Trees'
 import { NATURE_URL, applySeasonToPlants, extractModels, type ModelLods, type ModelPart } from './natureModels'
-import { lightingAt, useTime, type Season } from '../world/time'
+import { useTime, type Season } from '../world/time'
+import { sky } from '../world/sky'
 import { registerGameState } from '../debug/testHooks'
 import { useStretch } from '../world/bluffStretch'
 import { patchSeeThrough } from './seeThrough'
@@ -62,7 +63,11 @@ const SUMMER_TINTS = rgb([[1, 1, 1], [1.12, 1.08, 0.82], [0.88, 1, 0.82], [1.2, 
 const FALL_TINTS = rgb([[1.7, 1.05, 0.55], [1.9, 1.15, 0.5], [1.8, 1.5, 0.55], [2.0, 0.75, 0.42], [1.25, 1.15, 0.7], [1.6, 1.35, 0.5]])
 /** Eastern red cedar: darker, bluer green than the kit's pines. */
 const CEDAR_TINTS = rgb([[0.72, 0.86, 0.72], [0.65, 0.8, 0.7], [0.8, 0.9, 0.7]])
-const SYCAMORE_TINTS = { summer: new THREE.Color(1.15, 1.18, 0.85), fall: new THREE.Color(1.55, 1.3, 0.62) }
+const SYCAMORE_TINTS = { summer: new THREE.Color(1.15, 1.18, 0.85), fall: new THREE.Color(1.55, 1.3, 0.62), spring: new THREE.Color(1.25, 1.3, 0.8) }
+/** Spring: new leaves, lighter and yellower than summer's. */
+const SPRING_TINTS = rgb([[1.08, 1.16, 0.78], [1.18, 1.22, 0.72], [1.0, 1.12, 0.8], [1.25, 1.2, 0.7]])
+/** Ozark spring understory in bloom: redbud pink and dogwood white (a few hardwoods in each wood). */
+const BLOSSOM_TINTS = rgb([[2.5, 1.0, 5.2], [2.3, 0.9, 4.6], [2.3, 1.75, 6.0], [2.2, 1.65, 5.6]])
 const WHITE = new THREE.Color(1, 1, 1)
 export const LEAF_TINTS = SUMMER_TINTS
 /** Bushy crowns are most of the woods; the tall, high-crowned ones are rarer. */
@@ -88,10 +93,11 @@ export interface PlacedTree {
   /** Summer leaf tint. */
   tint: THREE.Color
   fallTint: THREE.Color
+  springTint: THREE.Color
 }
 
 /** Leaf tint for a tree in a season. */
-const tintFor = (t: PlacedTree, season: Season) => (season === 'fall' ? t.fallTint : t.tint)
+const tintFor = (t: PlacedTree, season: Season) => (season === 'fall' ? t.fallTint : season === 'spring' ? t.springTint : t.tint)
 
 /**
  * What a tree looks like in a season. In winter the leafy hardwoods are drawn
@@ -129,6 +135,11 @@ export function placeTrees(spots: TreeSpot[]): PlacedTree[] {
       spread: BROADLEAF.includes(name) || name === SYCAMORE ? 1.4 : 1,
       tint,
       fallTint,
+      springTint: spot.conifer
+        ? tint
+        : name === SYCAMORE
+          ? SYCAMORE_TINTS.spring
+          : BARE.includes(name) ? WHITE : hash(spot.x, spot.z, 6) < 0.12 ? pick(BLOSSOM_TINTS) : pick(SPRING_TINTS),
     }
   })
 }
@@ -288,7 +299,7 @@ function FarCards({ trees, atlas, center, season }: { trees: PlacedTree[]; atlas
   }, [trees, atlas, center, season])
   // The cards were painted in daylight; dim and tint them with the time of day.
   useFrame(() => {
-    const L = lightingAt(useTime.getState().hour)
+    const L = sky()
     const k = (L.sunIntensity / 2.4) * 0.6 + (L.hemiIntensity / 0.9) * 0.4
     ;(material.uniforms.uLight.value as THREE.Color).setRGB(1, 1, 1).lerp(L.sunColor, 0.5).multiplyScalar(k)
   })

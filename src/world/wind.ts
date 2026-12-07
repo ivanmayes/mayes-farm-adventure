@@ -72,6 +72,9 @@ export function windAt(x: number, z: number) {
   return { x: d.x * k, z: d.y * k, gust }
 }
 
+/** Weather's share of the wind (world/sky.ts): 0 calm .. 1 a storm. Added to the strength below. */
+export const weatherWind = { boost: 0 }
+
 /** Advance the wind; call once per frame. */
 export function tickWind(dt: number) {
   const u = WIND_UNIFORMS
@@ -80,5 +83,5 @@ export function tickWind(dt: number) {
   const a = 0.65 + Math.sin(t * 0.011) * 0.35 + Math.sin(t * 0.037) * 0.12
   u.uWindDir.value.x = Math.cos(a)
   u.uWindDir.value.y = -Math.sin(a)
-  u.uWindStrength.value = 0.55 + 0.25 * Math.sin(t * 0.05) + 0.12 * Math.sin(t * 0.13 + 1)
+  u.uWindStrength.value = 0.55 + 0.25 * Math.sin(t * 0.05) + 0.12 * Math.sin(t * 0.13 + 1) + weatherWind.boost * (0.55 + 0.2 * Math.sin(t * 0.31))
 }

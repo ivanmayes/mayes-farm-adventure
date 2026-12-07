@@ -113,7 +113,7 @@ export const WALK_KEYS: [string, string][] = [
   ['E', 'get in / out of a vehicle · ride a horse or the bull'],
   ['B', 'be an animal (fox, eagle, horse, bull, bear, snake) · F back to you'],
   ['V', 'free camera · T tour · R respawn'],
-  ['[ ]  ·  Y', 'time of day · season'],
+  ['[ ]  ·  Y  ·  U', 'time of day · season · weather'],
   ['M  ·  `', 'sound on/off · performance readout'],
   ['Tab', 'map · fast travel'],
   ['K', 'records (every game\'s top scores)'],
@@ -205,7 +205,7 @@ const FREE_KEYS: [string, string][] = [
   ['Scroll', 'change speed'],
   ['V', 'back to the character'],
   ['T', 'start or stop the tour'],
-  ['[ ]  ·  Y', 'time of day · season'],
+  ['[ ]  ·  Y  ·  U', 'time of day · season · weather'],
   ['M  ·  `', 'sound on/off · performance readout'],
   ['Tab', 'map'],
 ]
