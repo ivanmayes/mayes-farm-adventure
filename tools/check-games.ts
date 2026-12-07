@@ -9,6 +9,7 @@ import * as THREE from 'three'
 import { readFileSync } from 'node:fs'
 import { decodeHeights, sampleHeight } from '../src/terrain/heightmap.ts'
 import { prepareWater, waterLevelAt } from '../src/world/water.ts'
+import { stretchBluffs } from '../src/world/bluffStretch.ts'
 import { levelBuildingPads } from '../src/world/pads.ts'
 import { buildStaticColliders } from '../src/physics/colliders.ts'
 import { treeSpots } from '../src/scene/Trees.tsx'
@@ -26,15 +27,16 @@ const { registerActivity, startActivity, tickActivities, addPoints, finishActivi
 const { nearestInteractable } = await import('../src/games/interact.ts')
 const { initProjectiles, launch, tickProjectiles, liveProjectiles } = await import('../src/games/projectiles.ts')
 const { registerTarget, getTarget } = await import('../src/games/targets.ts')
-const { equipTool, updateAim, aimState } = await import('../src/games/aim.ts')
+const { equipTool, updateAim, aimState, scopeMarks } = await import('../src/games/aim.ts')
 const { CourseRun } = await import('../src/games/course.ts')
 const { onGameEvent } = await import('../src/games/events.ts')
+const { fxCount, liveFx } = await import('../src/games/fx.ts')
 
 await R.init()
 const meta = JSON.parse(readFileSync('public/terrain/meta.json', 'utf8'))
 const b = readFileSync('public/terrain/heights.bin')
 const hm = { meta, heights: decodeHeights(meta, new Uint16Array(b.buffer, b.byteOffset, b.length / 2)) }
-treeSpots(hm); bluffRocks(hm); prepareWater(hm); levelBuildingPads(hm)
+treeSpots(hm); bluffRocks(hm); stretchBluffs(hm); prepareWater(hm); levelBuildingPads(hm)
 const world = new R.World({ x: 0, y: -9.81, z: 0 })
 buildStaticColliders(R, world, hm)
 world.step()
@@ -114,6 +116,70 @@ setCardLevel('normal'); check(levelOf(lvSpec) === 'normal', 'clicking a board ro
 closeBriefing()
 check(nearestInteractable(1e4, 1e4) === null, 'no stray rings') // (the test game has no ring)
 
+// ---- Family boards: names, places, records ----
+{
+  const { readBoard, fileScore, OLD_RECORD, BOARD_SIZE, SCORES_KEY, ordinal, lastPlayed } = await import('../src/games/scoreboard.ts')
+  const { useWorld } = await import('../src/world/store.ts')
+  const { CHARACTERS } = await import('../src/player/characters/index.ts')
+  const { boardFor } = await import('../src/games/activities.ts')
+  // An old nameless best becomes an "Old record" row, and a better run takes first place from it.
+  check(readBoard('t', 'pro', 'points', 9)[0]?.name === OLD_RECORD && readBoard('t', 'pro', 'points').length === 0, 'an old best shows as one "Old record" row until a board exists')
+  let f = fileScore('t', 'pro', 'points', 'Cora', 12, 1, 9)
+  check(f.rank === 1 && f.record && f.rows.length === 2 && f.rows[1].name === OLD_RECORD, `beating the old best is a farm record (${JSON.stringify(f.rows.map((r) => r.name))})`)
+  f = fileScore('t', 'pro', 'points', 'Roland', 10, 2)
+  check(f.rank === 2 && !f.record && f.personalBest, 'a second player lands 2nd')
+  f = fileScore('t', 'pro', 'points', 'Roland', 8, 3)
+  check(f.rank === 2 && !f.personalBest && f.rows.filter((r) => r.name === 'Roland').length === 1 && f.rows[1].value === 10, 'a worse run keeps your best and one row per player')
+  f = fileScore('t', 'pro', 'points', 'Roland', 15, 4)
+  check(f.rank === 1 && f.record && f.previous === 10, 'Roland passes Cora: a new record')
+  for (const [i, n] of ['A', 'B', 'C', 'D'].entries()) fileScore('t', 'pro', 'points', n, 1 + i, 10 + i)
+  const rows = readBoard('t', 'pro', 'points')
+  check(rows.length === BOARD_SIZE && !rows.some((r) => r.name === 'A'), `only the top ${BOARD_SIZE} stay (${rows.map((r) => r.name).join(', ')})`)
+  check(fileScore('t', 'pro', 'points', 'Z', 0.5, 20).rank === null, 'a run below the top 5 is not on the board')
+  f = fileScore('tt', null, 'time', 'Cora', 30, 1)
+  f = fileScore('tt', null, 'time', 'Haw', 25, 2)
+  check(f.rank === 1 && f.record && readBoard('tt', null, 'time')[1].name === 'Cora', 'time games: the lower time is first')
+  mem.set(SCORES_KEY('tt', null), '{broken')
+  check(readBoard('tt', null, 'time').length === 0, 'a corrupt board is ignored')
+  check(['1st', '2nd', '3rd', '4th', '11th', '12th', '21st', '22nd'].join() === [1, 2, 3, 4, 11, 12, 21, 22].map(ordinal).join(), 'ordinals read right')
+  // Through the activity layer: the run is filed under the character you play as.
+  const who = CHARACTERS[0]
+  useWorld.setState({ character: who.id })
+  lvl = 'pro'; startActivity('test-levels'); addPoints(50); run(6)
+  const res = useActivityHud.getState().result!
+  check(res.player === who.name && res.rank === 1 && res.record && boardFor(lvSpec, 'pro')[0].name === who.name, `a finished run lands on the family board under ${who.name}`)
+  check(lastPlayed()?.id === 'test-levels' && lastPlayed()?.level === 'pro', 'the Records room will open on the game and level just played')
+  const { unlockedBy } = await import('../src/games/unlocks.ts')
+  check(['scarf-red', 'cape-blue', 'scarf-blue', 'cape-red', 'scarf-gold'].every((id) => unlockedBy(who.name).includes(id)), `records unlock rewards (${unlockedBy(who.name).join(', ')})`)
+  lvl = 'pro'; startActivity('test-levels'); addPoints(60); run(6)
+  check(useActivityHud.getState().result!.unlocked.length === 0, 'an unlock is only announced once')
+  // Every unlock is something the skins code can draw (src/player/characters/cosmetics.ts).
+  const { COSMETIC_IDS } = await import('../src/player/characters/cosmetics.ts')
+  const { UNLOCKS, FREE_UNLOCKS } = await import('../src/games/unlocks.ts')
+  const unknown = [...FREE_UNLOCKS, ...UNLOCKS.map((u) => u.id)].filter((id) => !(COSMETIC_IDS as readonly string[]).includes(id))
+  const unearnable = COSMETIC_IDS.filter((id) => !FREE_UNLOCKS.includes(id) && !UNLOCKS.some((u) => u.id === id))
+  check(!unknown.length && !unearnable.length, `unlock ids match the cosmetics list (unknown: ${unknown.join(',') || '-'}; no way to earn: ${unearnable.join(',') || '-'})`)
+
+  // The chase line: what it takes to pass the leader on this level, then "New record!".
+  mem.set(SCORES_KEY('test-chase', null), JSON.stringify([{ name: 'Cora', value: 20, at: 1 }]))
+  registerActivity({ id: 'test-chase', name: 'Chase', blurb: '', scoring: 'points', duration: 10, countdown: 0, units: 'pts' })
+  startActivity('test-chase')
+  check(useActivityHud.getState().chase === '20 pts to beat Cora', `starts with the leader to chase ("${useActivityHud.getState().chase}")`)
+  addPoints(20)
+  check(useActivityHud.getState().chase === 'Tied with Cora!', 'level with the leader: tied')
+  addPoints(1)
+  check(useActivityHud.getState().chase === 'New record!' && useActivityHud.getState().chaseWon, 'passing the leader flips it to "New record!"')
+  cancelActivity()
+  check(useActivityHud.getState().chase === '', 'the chase line clears when the game ends')
+  registerActivity({ id: 'test-chase-t', name: 'ChaseT', blurb: '', scoring: 'time', duration: 60, countdown: 0 })
+  mem.set(SCORES_KEY('test-chase-t', null), JSON.stringify([{ name: 'Haw', value: 5, at: 1 }]))
+  startActivity('test-chase-t'); run(2)
+  check(/left to beat Haw$/.test(useActivityHud.getState().chase), `time games count down to the record ("${useActivityHud.getState().chase}")`)
+  run(4)
+  check(useActivityHud.getState().chase === 'Keep going!', 'past the record time: keep going')
+  cancelActivity()
+}
+
 // ---- Stones skip on a pond ----
 // The widest pond, so a skipping stone has room.
 const pond = [...layout.ponds].sort((a, b) => b.radius[0] - a.radius[0])[0]
@@ -128,6 +194,50 @@ let plunk = -1
 launch({ kind: 'stone', pos: start, vel: new THREE.Vector3(4, 6, 0), skip: true, onEvent: (e) => { if (e.type === 'water') plunk = e.skips } })
 run(3)
 check(plunk === 0, 'a lobbed stone just plunks in')
+
+// ---- A shot that misses leaves one ring where it first lands; a thrown stone doesn't ----
+{
+  const gx = -140, gz = -470, gy = sampleHeight(hm, gx, gz)
+  const before = fxCount.mark
+  launch({ kind: 'pellet', pos: new THREE.Vector3(gx, gy + 1.5, gz), vel: new THREE.Vector3(12, -2, 0), bounce: 0.2, life: 4 })
+  run(3)
+  const ring = liveFx().find((f) => f.kind === 'mark')
+  check(fxCount.mark === before + 1, `a pellet's miss leaves exactly one landing ring (${fxCount.mark - before})`)
+  check(!!ring && Math.abs(ring.y - sampleHeight(hm, ring.x, ring.z)) < 0.2 && ring.ny > 0.8, 'the ring lies on the ground, facing up')
+  launch({ kind: 'stone', pos: new THREE.Vector3(gx, gy + 1.5, gz), vel: new THREE.Vector3(8, 2, 0) })
+  run(3)
+  check(fxCount.mark === before + 1, 'a thrown stone leaves no ring')
+}
+
+// ---- A scope's distance lines are where the shot really is ----
+{
+  // Well above the farm, so nothing gets in the way.
+  const gx = -140, gz = -470, gy = sampleHeight(hm, gx, gz) + 40
+  const o = new THREE.Vector3(gx, gy, gz)
+  const dir = new THREE.Vector3(0, 0.03, -1).normalize()
+  const marks = scopeMarks(o, dir, 34, 9.81, [10, 20])
+  const seen: (THREE.Vector3 | null)[] = [null, null]
+  const p = launch({ kind: 'pellet', pos: o, vel: dir.clone().multiplyScalar(34), life: 2 })
+  for (let i = 0; i < 480 && p.alive; i++) {
+    const prev = p.pos.clone()
+    const before = Math.hypot(prev.x - gx, prev.z - gz)
+    tickProjectiles(1 / 240)
+    const after = Math.hypot(p.pos.x - gx, p.pos.z - gz)
+    for (const [k, d] of [10, 20].entries()) if (before < d && after >= d) seen[k] = prev.lerp(p.pos, (d - before) / (after - before))
+  }
+  const off = marks.map((m, k) => (m.at && seen[k] ? m.at.distanceTo(seen[k]!) : Infinity))
+  check(off.every((e) => e < 0.05), `scope lines at 10 m and 20 m sit where the pellet passes (${off.map((e) => e.toFixed(3)).join(', ')} m)`)
+
+  // Aiming from the hand at the crosshair 15 m out: with no gravity the shot crosses the camera's line there.
+  const eye = new THREE.Vector3(gx + 0.7, gy + 0.3, gz + 2.5)
+  equipTool({ id: 'scoped', name: 'Scoped', speed: 30, gravity: 0, scope: { zoom: 1.8, marks: [15] }, fire: () => {} })
+  updateAim(1 / 60, { aim: true, fireHeld: false, firePressed: false }, o, dir, eye)
+  const at15 = o.clone().addScaledVector(aimState.dir, eye.clone().addScaledVector(dir, 15).distanceTo(o))
+  check(at15.distanceTo(eye.clone().addScaledVector(dir, 15)) < 0.01, 'a scoped shot from the hand crosses the crosshair 15 m out')
+  check(aimState.marks.length === 1 && aimState.marks[0].at !== null, 'aiming a scoped tool fills in its distance marks')
+  equipTool(null)
+  check(aimState.marks.length === 0, 'putting the tool away clears the marks')
+}
 
 // ---- A stone knocks a can off ----
 const cx = -140, cz = -470
@@ -204,7 +314,7 @@ check(go(0, -45) === 'finish' && cr.done, 'through the last gate finishes')
   const { TRAMPOLINES, matTop } = await import('../src/world/trampolines.ts')
   const tr = TRAMPOLINES[0]
   const trick = (name: string, grade: 'clean' | 'wobbly' | 'flop' = 'clean', points = 100) =>
-    emitGameEvent('trampoline:trick', { id: tr.id, name, grade, dir: 1, flips: name ? 1 : 0, halfTwists: 0, seat: false, points, height: 0 })
+    emitGameEvent('trampoline:trick', { id: tr.id, name, grade, dir: 1, flips: name ? 1 : 0, halfTwists: 0, seat: false, points, height: 0, rot: null })
 
   const offs = [registerTrickStreak(), registerSkyStars(hm), registerCopyMe((p) => p[0])]
   startActivity('trick-streak')
@@ -250,6 +360,45 @@ check(go(0, -45) === 'finish' && cr.done, 'through the last gate finishes')
   for (let r = 0; r < WIN_ROUNDS && activityState().running; r++) for (const name of copyMe.seq.slice()) trick(name)
   check(activityState().running === null && activityState().lastResult?.value === WIN_ROUNDS + 8 && activityState().lastResult?.completed === true, `copy me: ${WIN_ROUNDS} rounds wins, with 2 points per letter left (${activityState().lastResult?.value})`)
   offs.forEach((o) => o())
+}
+
+// ---- Trampoline feel: pumps, milestones, landings, game meters ----
+{
+  const { emitGameEvent } = await import('../src/games/events.ts')
+  const { registerTrampolineJuice, trampJuice, hintFor, PERFECT_PUMP } = await import('../src/games/trampoline/juice.ts')
+  const { juiceState } = await import('../src/games/fx.ts')
+  const { registerTrickStreak } = await import('../src/games/trampoline/trickStreak.ts')
+  const { TRAMPOLINES } = await import('../src/world/trampolines.ts')
+  const { useActivityHud } = await import('../src/games/activities.ts')
+  const tr = TRAMPOLINES[0]
+  const offJ = registerTrampolineJuice(hm)
+  const bounce = (speed: number, pumpLead = -1, impact = speed) => emitGameEvent('trampoline:bounce', { id: tr.id, speed, impact, pumpLead })
+  const c0 = { ...juiceState.count }
+  bounce(8, PERFECT_PUMP / 2); bounce(10, 0.05); bounce(12, 0.08)
+  check(trampJuice.pumpStreak === 3 && juiceState.count.spark > c0.spark && juiceState.count.popup > c0.popup, `three timed pumps: a streak of 3 with sparkles and a "Perfect pump!" pop-up (${trampJuice.pumpStreak})`)
+  bounce(12)
+  check(trampJuice.pumpStreak === 0, 'a high unpumped bounce ends the pump streak')
+  check(trampJuice.reached.has(3) && !trampJuice.reached.has(4), `a 12 m/s bounce (3.3 m) calls out 2 m and 3 m, not 4 m (${[...trampJuice.reached]})`)
+  bounce(15.5)
+  check(trampJuice.reached.has(5), 'near the top bounce: "Sky high!" at 5 m')
+  const flop = { id: tr.id, name: '', grade: 'flop' as const, dir: 1 as const, flips: 1, halfTwists: 0, seat: false, points: 0, height: 3, rot: 'over' as const }
+  emitGameEvent('trampoline:trick', flop)
+  check(trampJuice.lastHint === hintFor(flop) && /sooner/.test(trampJuice.lastHint), `an over-rotated flop gets "let go sooner" (${trampJuice.lastHint})`)
+  check(/longer/.test(hintFor({ ...flop, rot: 'under' })), 'an under-rotated one gets "hold longer"')
+  const praise0 = juiceState.count.praise
+  emitGameEvent('trampoline:trick', { ...flop, name: 'Front flip', grade: 'clean', points: 20, rot: 'under' })
+  check(juiceState.count.praise === praise0 + 1 && trampJuice.cleanRun === 1, 'a clean trick gets praise')
+
+  // Trick streak: the meter fills to x3 and turns hot ("On fire!"); the mission counts different tricks.
+  const offT = registerTrickStreak()
+  startActivity('trick-streak'); run(3.1)
+  const names = ['Front flip', 'Back flip', 'Seat drop', 'Half turn', 'Full turn', 'Front flip', 'Back flip', 'Seat drop', 'Half turn']
+  for (const n of names) emitGameEvent('trampoline:trick', { ...flop, name: n, grade: 'clean', points: 20, height: 1 })
+  const hud = useActivityHud.getState()
+  check(!!hud.meter?.hot && hud.meter.fill >= 1 && hud.mission?.done === hud.mission?.total, `trick streak: meter hot at x3, mission done (${JSON.stringify(hud.meter)} ${JSON.stringify(hud.mission)})`)
+  emitGameEvent('trampoline:trick', { ...flop, height: 1 })
+  check(useActivityHud.getState().meter?.hot === false, 'a flop puts the fire out')
+  cancelActivity(); offT(); offJ()
 }
 
 // ---- Every game in the catalog: nothing to shoot or throw before "Go!" ----

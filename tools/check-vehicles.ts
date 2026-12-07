@@ -8,6 +8,7 @@ import * as THREE from 'three'
 import { readFileSync } from 'node:fs'
 import { decodeHeights, sampleHeight, slopeDegrees } from '../src/terrain/heightmap.ts'
 import { prepareWater, getWater } from '../src/world/water.ts'
+import { stretchBluffs } from '../src/world/bluffStretch.ts'
 import { creekFeatures } from '../src/world/creekFeatures.ts'
 import { buildStaticColliders } from '../src/physics/colliders.ts'
 import { treeSpots } from '../src/scene/Trees.tsx'
@@ -22,6 +23,7 @@ const b = readFileSync('public/terrain/heights.bin')
 const hm = { meta, heights: decodeHeights(meta, new Uint16Array(b.buffer, b.byteOffset, b.length / 2)) }
 treeSpots(hm)
 bluffRocks(hm)
+stretchBluffs(hm)
 prepareWater(hm)
 const world = new R.World({ x: 0, y: -9.81, z: 0 })
 world.timestep = 1 / 60

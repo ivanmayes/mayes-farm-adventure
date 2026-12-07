@@ -26,7 +26,7 @@ import { activeRun, type Difficulty, type GameControl } from '../activities'
 import { frameInput } from '../../controls/frameInput'
 import { sfx } from '../../audio/sfx'
 import { MODES, MODE_ORDER, weightLb, type ModeId, type Species } from './species'
-import { LineSession, OUTCOME_TEXT, SHOW_TIME, type LineState, type Outcome, type SessionEvent, type SessionInput } from './session'
+import { LEAP_TIME, LineSession, OUTCOME_TEXT, type LineState, type Outcome, type SessionEvent, type SessionInput } from './session'
 import { loadJournal, recordCatch, type Journal } from './journal'
 
 /** The rod's keys: the derby's controls strip, and the strip while you fish freely. */
@@ -55,10 +55,26 @@ export interface FishingHud {
   message: string
   messageUntil: number
   journal: Journal
+  /** The fish is making a run (ease off!). */
+  running: boolean
+  /** Metres of line out while a fish fights. */
+  distance: number
+  /** The catch being shown off, for the big card. */
+  caught: Caught | null
+}
+
+export interface Caught {
+  species: Species
+  length: number
+  weight: number
+  newBest: boolean
+  /** Counts in the derby (not a boot or a turtle). */
+  scores: boolean
 }
 
 export const useFishingHud = create<FishingHud>(() => ({
   rod: false, state: 'idle', mode: loadMode(), tension: 0, message: '', messageUntil: 0, journal: loadJournal(loadMode()),
+  running: false, distance: 0, caught: null,
 }))
 
 const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now())
@@ -101,6 +117,18 @@ export const fishing = {
   hudClock: 0,
   /** Where the player stood when casting: a respawn or fast travel away from it ends the line. */
   castFrom: { x: 0, z: 0 },
+  /** The pond whose rack the rod came from (its rack shows empty). */
+  rackFrom: 'house-pond',
+  /** The catch jingle, played once the fish is in your hands. */
+  jingle: null as { at: number; big: boolean } | null,
+  /** Where the caught fish is held up (FishingView draws it there; the camera looks at it). */
+  hold: new THREE.Vector3(),
+}
+
+/** Where you hold the caught fish up: out in front of your chest, at hand height. */
+export function holdPoint(out: THREE.Vector3): THREE.Vector3 {
+  const h = fishing.session.heading
+  return out.set(fishing.at.x + Math.sin(h) * 0.55, playerRequests.hand.y + 0.25, fishing.at.z + Math.cos(h) * 0.55)
 }
 
 function message(text: string, secs: number) {
@@ -123,6 +151,11 @@ function onSessionEvent(e: SessionEvent) {
       break
     case 'hooked':
       sfx.whoosh(0.4)
+      sfx.splash(0.5)
+      break
+    case 'run':
+      sfx.drag()
+      fx.splash(b.x, b.y, b.z, 0.4)
       break
     case 'landed': {
       const weight = weightLb(e.species, e.length)
@@ -131,16 +164,19 @@ function onSessionEvent(e: SessionEvent) {
       const newBest = recordCatch(journal, e.mode, e.species.id, e.length)
       if (shown.mode === e.mode) useFishingHud.setState({ journal })
       fishing.held = { species: e.species, length: e.length }
-      fx.splash(b.x, b.y, b.z, 0.5)
+      // It leaps out of the water into your hands (FishingView), then you hold it up for the card.
+      fx.splash(b.x, b.y, b.z, 0.8)
+      sfx.splash(0.9)
       playClip('PickUp_Table')
-      if (newBest) sfx.fanfare()
-      else sfx.ding()
-      message(`${e.species.name}! ${e.length} in${newBest ? ' · New best!' : ''}`, SHOW_TIME)
+      fishing.jingle = { at: LEAP_TIME, big: newBest }
+      useFishingHud.setState({ caught: { species: e.species, length: e.length, weight, newBest, scores: e.species.scores } })
       emitGameEvent('fishing:catch', { species: e.species.id, length: e.length, weight, newBest })
       break
     }
     case 'end':
       fishing.held = null
+      fishing.jingle = null
+      if (useFishingHud.getState().caught) useFishingHud.setState({ caught: null })
       if (e.outcome === 'snapped') sfx.snap()
       else if (e.outcome !== 'reeledIn') sfx.fail()
       if (e.outcome !== 'reeledIn') message(OUTCOME_TEXT[e.outcome], 1.5)
@@ -205,8 +241,9 @@ export const rodTool: Tool = {
 
 export const rodHeld = () => heldTool() === rodTool
 
-export function takeRod() {
+export function takeRod(from = 'house-pond') {
   if (rodHeld()) return
+  fishing.rackFrom = from
   equipTool(rodTool)
   sfx.pickup()
   useFishingHud.setState({ rod: true })
@@ -244,6 +281,8 @@ export function tickFishing(dt: number, at?: { x: number; z: number }, input?: S
   if (s.lineOut && Math.hypot(fishing.at.x - fishing.castFrom.x, fishing.at.z - fishing.castFrom.z) > 3) endLine('reeledIn')
   if (!s.lineOut) {
     fishing.held = null
+    fishing.jingle = null
+    if (useFishingHud.getState().caught) useFishingHud.setState({ caught: null })
     return syncHud(dt, true)
   }
 
@@ -261,7 +300,19 @@ export function tickFishing(dt: number, at?: { x: number; z: number }, input?: S
     fishing.reelClick -= dt
     if (fishing.reelClick <= 0) { fishing.reelClick = 0.09; sfx.reel(s.fight?.tension ?? 0.5) }
   }
-  if (s.state === 'fight' && fishing.rng() < dt * 2) fx.ripple(s.bobber.x, s.bobber.y, s.bobber.z, 0.3)
+  if (s.state === 'fight' && fishing.rng() < dt * (s.fight!.runLeft > 0 ? 8 : 2)) fx.ripple(s.bobber.x, s.bobber.y, s.bobber.z, 0.3)
+  if (s.state === 'landed') {
+    // Show it off: hold still facing the water, the camera comes round in front.
+    playerRequests.face = s.heading
+    // Aim a little above the fish, so it sits below the catch card.
+    if (s.t >= LEAP_TIME * 0.6) playerRequests.showcase = holdPoint(fishing.hold).setY(fishing.hold.y + 0.3)
+    if (fishing.jingle && s.t >= fishing.jingle.at) {
+      if (fishing.jingle.big) sfx.fanfare()
+      else sfx.caught()
+      if (s.t < LEAP_TIME + 0.4) playClip('Yes')
+      fishing.jingle = null
+    }
+  }
   syncHud(dt, false)
 }
 
@@ -269,10 +320,12 @@ function syncHud(dt: number, idle: boolean) {
   const s = fishing.session
   const h = useFishingHud.getState()
   const tension = s.fight?.tension ?? 0
+  const running = s.state === 'fight' && s.fight!.runLeft > 0
+  const distance = s.state === 'fight' ? Math.round(s.fight!.distance) : 0
   fishing.hudClock += dt
-  if (h.state !== s.state || (!idle && fishing.hudClock >= 0.1 && Math.abs(h.tension - tension) > 0.005)) {
+  if (h.state !== s.state || h.running !== running || (!idle && fishing.hudClock >= 0.1 && (Math.abs(h.tension - tension) > 0.005 || h.distance !== distance))) {
     fishing.hudClock = 0
-    useFishingHud.setState({ state: s.state, tension })
+    useFishingHud.setState({ state: s.state, tension, running, distance })
   }
 }
 

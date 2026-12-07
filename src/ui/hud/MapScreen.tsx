@@ -5,11 +5,12 @@ import { garage } from '../../vehicles/garage'
 import { getMapArt } from './mapArt'
 import { nav, trackedTarget, distTo } from './nav'
 import { useHud, toggleMap, hud } from './hudStore'
-import { drawGoalPin, drawIcon, drawPlacePin, drawPlayer, fitCanvas, fmtDist, INK } from './draw'
+import { drawCourse, drawGoalPin, drawIcon, drawNextGate, drawPlacePin, drawPlayer, fitCanvas, fmtDist, INK } from './draw'
 import { Icon } from './Icon'
 import { startTravel } from './travel'
 import { BTN, firstPad, heldNow, readPad } from './mapPad'
 import { lastInputWasPad } from '../../controls/input'
+import { openRecords } from '../RecordsRoom'
 
 const MIN_ZOOM = 0.4 // css px per metre
 const MAX_ZOOM = 4
@@ -122,6 +123,9 @@ export function MapScreen() {
         drawPlacePin(ctx, p, sx, sy, PIN_R, isFound, hi)
         if (isFound && (v.zoom > 2.4 || hi)) labels.push([p.name, sx, sy + PIN_R + 5, hi])
       }
+      // A race or flight: its line, gates and the next one.
+      const nextGate = drawCourse(ctx, (x, z) => toScreen(x, z, W, H), 1)
+      if (nextGate) drawNextGate(ctx, nextGate[0], nextGate[1], 11)
       // You.
       const [px, py] = toScreen(nav.x, nav.z, W, H)
       ctx.beginPath()
@@ -243,6 +247,7 @@ export function MapScreen() {
       if (e.code === 'Equal' || e.code === 'NumpadAdd') zoomAt(1.35)
       else if (e.code === 'Minus' || e.code === 'NumpadSubtract') zoomAt(1 / 1.35)
       else if (e.code === 'KeyC') recentre()
+      else if (e.code === 'KeyK') { toggleMap(false); openRecords(true) }
       else {
         const step = 80 / view.current.zoom
         const v = view.current
@@ -381,6 +386,7 @@ export function MapScreen() {
         useHud.getState().track({ kind: 'pin', at: toWorld(cx, cy, W, H) })
         setSelected(null)
       }
+      if (P.has(BTN.RIGHT)) { toggleMap(false); openRecords(true); return }
       if (P.has(BTN.R3) || P.has(BTN.L3)) recentre()
       const step = (P.has(BTN.RB) || P.has(BTN.DOWN) ? 1 : 0) - (P.has(BTN.LB) || P.has(BTN.UP) ? 1 : 0)
       if (step) {
@@ -426,6 +432,9 @@ export function MapScreen() {
           <button onClick={() => zoomAt(1 / 1.35)} aria-label="Zoom out"><Icon name="minus" /></button>
           <button onClick={recentre} aria-label="Centre on you"><Icon name="locate-fixed" /></button>
           <button onClick={() => setLegend((l) => !l)} aria-expanded={legend}>Key</button>
+          <button className="map-records" onClick={() => { toggleMap(false); openRecords(true) }} aria-label="Records (K, pad D-pad right)">
+            {padMode ? <kbd className="keycap">→</kbd> : null}Records
+          </button>
           <button className="map-close" onClick={() => toggleMap(false)} aria-label="Close the map (Tab)"><Icon name="x" /></button>
         </div>
       </header>

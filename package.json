@@ -25,6 +25,7 @@
     "check:vehicles": "node tools/run-in-vite.mjs tools/check-vehicles.ts",
     "check:trampoline": "node tools/run-in-vite.mjs tools/check-trampoline.ts",
     "models:mannequin": "tsx scripts/build-mannequin.ts",
+    "models:props": "bash scripts/blender/props/build.sh",
     "check:games": "node tools/run-in-vite.mjs tools/check-games.ts",
     "check:animals": "node tools/run-in-vite.mjs tools/check-animals.ts",
     "check:fishing": "node tools/run-in-vite.mjs tools/check-fishing.ts",
@@ -39,7 +40,13 @@
     "dogfood:range": "node tools/run-in-vite.mjs tools/dogfood-range.ts",
     "dogfood:rocks": "node tools/run-in-vite.mjs tools/dogfood-rocks.ts",
     "check:mole": "node tools/run-in-vite.mjs tools/check-mole.ts",
-    "dogfood:animals": "node tools/run-in-vite.mjs tools/dogfood-animals.ts"
+    "check:race": "node tools/run-in-vite.mjs tools/check-race.ts",
+    "dogfood:animals": "node tools/run-in-vite.mjs tools/dogfood-animals.ts",
+    "check:whack": "node tools/run-in-vite.mjs tools/check-whack.ts",
+    "check:haying": "node tools/run-in-vite.mjs tools/check-haying.ts",
+    "check:eggs": "node tools/run-in-vite.mjs tools/check-eggs.ts",
+    "check:climbing": "node tools/run-in-vite.mjs tools/check-climbing.ts",
+    "bluff:faces": "tsx scripts/bluff-faces.ts"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "0.19.2",

@@ -9,11 +9,13 @@ import type { Heightmap } from '../../terrain/heightmap'
 import { player } from '../../player/motor'
 import { SWING, alongLaunch, bearingDir, restPoint, seatAt, seatVelocity } from '../../world/swings'
 import { sampleHeight } from '../../terrain/heightmap'
-import { amplitude, inReleaseWindow, newSwing, pumpSwing, ropeSlack, stepSwing, type PumpGrade, type SwingLevel } from './pendulum'
+import { PERFECT_PUSH, SWING_TUNING, amplitude, gradeRelease, type ReleaseGrade, inReleaseWindow, newSwing, pumpSwing, ropeSlack, stepSwing, type PumpGrade, type SwingLevel } from './pendulum'
 import { canStartFlip, gradeLanding, newAir, startFlip, stepTrick, type Grade } from '../trampoline/tricks'
 import { emitGameEvent } from '../events'
 import { activeRun, cancelActivity, shout } from '../activities'
 import { sfx } from '../../audio/sfx'
+import { fx, juice, pitchLadder } from '../fx'
+import { playClip } from '../playerApi'
 
 export type SwingMode = 'free' | 'jump' | 'kick'
 
@@ -37,7 +39,12 @@ export interface SwingInput {
 }
 export const NO_SWING_INPUT: SwingInput = { pump: false, release: false, drag: false, jump: false, tuck: false, back: false, stick: 0, getOff: false }
 
-export interface SwingLanding { distance: number; grade: Grade; slack: boolean }
+export interface SwingLanding { distance: number; grade: Grade; slack: boolean; x: number; y: number; z: number; trail: number[] }
+
+/** Most points kept for a flight path (x, y, z each). */
+const TRAIL_MAX = 240
+/** Pro: past this the rope warns you (radians, 4 degrees under the slack line). */
+const SLACK_WARN = SWING_TUNING.slack - (4 * Math.PI) / 180
 
 export const swingRider = {
   state: newSwing(),
@@ -66,6 +73,37 @@ export const swingRider = {
   /** Free swing: E gets you off. */
   onGetOff: null as (() => void) | null,
   stickWas: 0,
+  /** This flight's path, x, y, z flat, from let-go to touchdown (Swing.tsx draws it). */
+  trail: [] as number[],
+  /** Pro: told once per sitting that the rope is going light. */
+  warned: false,
+  /** How the last let-go was timed (null: the rope went slack). */
+  releaseGrade: null as ReleaseGrade | null,
+  /** Perfect pumps in a row this sitting. */
+  pumpStreak: 0,
+  /** Real seconds left of the slow-motion moment after a perfect let-go. */
+  slowMo: 0,
+  /** The last flight had a flip and you landed it (not a flop). */
+  lastFlipLanded: false,
+}
+
+const GOLD = '#ffd45a'
+/** Each perfect pump in a row chimes one note higher. */
+const pumpLadder = pitchLadder(10)
+
+/** How long the let-go slow motion lasts (real seconds) and how slow it starts. */
+const SLOW_MO = { time: 0.55, scale: 0.3 }
+
+/**
+ * Game time per real second right now: slower for a moment after a perfect let-go,
+ * easing back to normal. Player.tsx scales its frame by this; call once a frame.
+ */
+export function swingTimeScale(realDt: number) {
+  const r = swingRider
+  if (r.slowMo <= 0) return 1
+  r.slowMo = Math.max(0, r.slowMo - realDt)
+  const k = r.slowMo / SLOW_MO.time // 1 at the start, 0 at the end
+  return 1 - (1 - SLOW_MO.scale) * k * k
 }
 
 let hm: Heightmap | null = null
@@ -85,7 +123,7 @@ export function seatRider(mode: SwingMode, level: SwingLevel) {
   const r = swingRider
   const state = newSwing()
   state.theta = -BACK_UP
-  Object.assign(r, { state, seated: true, inFlight: false, mode, level, seatedT: 0, air: newAir(), slack: false, kickCooldown: 0 })
+  Object.assign(r, { state, seated: true, inFlight: false, mode, level, seatedT: 0, air: newAir(), slack: false, kickCooldown: 0, warned: false, pumpStreak: 0, slowMo: 0 })
   m.collider.setEnabled(false)
   m.vel.set(0, 0, 0)
   m.flying = m.crouching = false
@@ -124,7 +162,9 @@ export function releaseRider(slack = false) {
   if (!m || !hm || !r.seated) return
   const p = seatAt(hm, r.state.theta)
   const v = seatVelocity(r.state.theta, r.state.omega)
-  const k = slack ? 0.3 : 1
+  const grade = slack ? null : gradeRelease(r.state.theta)
+  const k = slack ? 0.3 : grade === 'perfect' ? PERFECT_PUSH : 1
+  r.releaseGrade = grade
   r.seated = false
   r.inFlight = true
   r.flightT = 0
@@ -138,8 +178,17 @@ export function releaseRider(slack = false) {
   r.releaseSpeed = Math.hypot(v.x, v.y, v.z) * k
   r.releasedAt = r.time
   r.releaseTheta = r.state.theta
-  if (slack) shout('Slack rope! Hold on lower')
+  r.trail = [p.x, p.y, p.z]
+  if (slack) { shout('Slack rope! Hold on lower'); juice.shake(0.05) }
   sfx.whoosh(Math.min(1, r.releaseSpeed / 10))
+  // Let-go: the view kicks out with you; a perfect one sparkles, slows time for a moment and gets a cheer.
+  if (!slack) juice.punchFov(grade === 'perfect' ? 6 : grade === 'good' ? 3.5 : 2)
+  if (grade === 'perfect') {
+    r.slowMo = SLOW_MO.time
+    juice.sparkles(p.x, p.y + 0.4, p.z, 16, GOLD, 3)
+    juice.praise('Perfect let-go!', 0.8, GOLD)
+    sfx.ding(0.8, 1.5)
+  }
 }
 
 /** The rider's feet on the seat: where a kicked boot leaves from. */
@@ -169,12 +218,30 @@ export function tickSwing(dt: number, inp: SwingInput) {
     if ((inp.pump || flick) && !(inp.release && r.mode !== 'kick')) {
       const g = pumpSwing(r.state, r.level)
       if (g !== 'spent') { r.lastPump = { grade: g, at: r.time }; r.pumps++ }
+      if (g === 'perfect') {
+        r.pumpStreak++
+        const seat = seatAt(hm!, r.state.theta)
+        sfx.ding(0.25, pumpLadder.next())
+        juice.sparkles(seat.x, seat.y + 0.3, seat.z, 3 + Math.min(6, r.pumpStreak), GOLD, 1.2)
+        if (r.pumpStreak === 5 || r.pumpStreak === 10) juice.praise(`Pump streak x${r.pumpStreak}!`, 0.45 + r.pumpStreak * 0.03, GOLD)
+      } else if (g !== 'spent') { r.pumpStreak = 0; pumpLadder.miss() }
+      // A good pump you can hear: legs and rope snapping into the push.
+      if (g === 'perfect' || g === 'good') sfx.whoosh(g === 'perfect' ? 0.35 : 0.22)
     }
     const was = Math.sign(r.state.omega)
+    const side = Math.sign(r.state.theta)
     stepSwing(r.state, dt, { drag: inp.drag })
-    // A creak at each end of the swing.
+    // A creak at each end of the swing, and air rushing past at the bottom once you're going.
     const amp = amplitude(r.state)
-    if (was !== 0 && Math.sign(r.state.omega) !== was && amp > 0.15) sfx.creak(Math.min(1, amp / 1.4))
+    if (was !== 0 && Math.sign(r.state.omega) !== was && amp > 0.15) {
+      sfx.creak(Math.min(1, amp / 1.4))
+      // Pro: close to the slack line the rope groans and goes light at the top. Ease off!
+      if (r.level === 'pro' && amp > SLACK_WARN) {
+        sfx.creak(1)
+        if (!r.warned) { r.warned = true; shout('The rope is going light. Ease off!') }
+      }
+    }
+    if (side !== 0 && Math.sign(r.state.theta) !== side && amp > 0.7) sfx.whoosh(Math.min(0.3, (amp - 0.5) * 0.3))
     if (ropeSlack(r.state, r.level)) { releaseRider(true); return }
     if (inp.getOff && r.seatedT > 0.4) { r.onGetOff?.(); return }
     if (inp.release && r.seatedT > 0.4 && releaseOpen()) {
@@ -197,6 +264,7 @@ export function tickSwing(dt: number, inp: SwingInput) {
   const m = motor()
   if (!m) return
   r.flightT += dt
+  if (r.trail.length < TRAIL_MAX * 3) r.trail.push(m.pos.x, m.pos.y, m.pos.z)
   const trick = r.level === 'easy' ? 'little' : 'pro'
   if (inp.jump && canStartFlip(r.air, m.vel.y, r.releaseSpeed)) startFlip(r.air, inp.back ? -1 : 1, m.vel.y)
   stepTrick(r.air, dt, { tuck: inp.tuck, twist: 0 }, trick)
@@ -207,9 +275,22 @@ export function tickSwing(dt: number, inp: SwingInput) {
     r.inFlight = false
     m.ballistic = false
     r.lastDistance = distance
+    r.lastFlipLanded = r.air.dir !== 0 && r.air.spin > Math.PI && grade !== 'flop'
+    if (r.lastFlipLanded) juice.sparkles(m.pos.x, m.pos.y + 1, m.pos.z, 10, GOLD, 2)
     r.air = newAir()
-    sfx.thunk(grade === 'flop' ? 0.9 : 0.5)
-    emitGameEvent('swing:landed', { distance, grade, slack: r.slack })
+    // Touchdown: a thud and a dust puff that grow with the fall, and a roll to soak up a long or messy one.
+    const fall = Math.min(1, Math.abs(m.vel.y) / 12)
+    const feet = m.pos.y
+    sfx.thunk(grade === 'flop' ? 0.9 : 0.45 + 0.4 * fall)
+    if (!m.swimming) {
+      fx.puff(m.pos.x, feet, m.pos.z, 0.45 + 0.6 * fall)
+      fx.puff(m.pos.x - m.vel.x * 0.04, feet, m.pos.z - m.vel.z * 0.04, 0.3 + 0.4 * fall)
+      if (grade === 'flop' || distance >= 6) playClip('Roll')
+      juice.shake(0.02 + 0.06 * fall)
+      juice.clods(m.pos.x, feet + 0.05, m.pos.z, 6 + Math.round(10 * fall), '#6f5a3a', 1.6 + 1.4 * fall)
+      juice.ring(m.pos.x, feet + 0.04, m.pos.z, 0.8 + 0.8 * fall, '#f3ead2')
+    }
+    emitGameEvent('swing:landed', { distance, grade, slack: r.slack, x: m.pos.x, y: feet, z: m.pos.z, trail: r.trail.slice() })
   }
 }
 

@@ -1,0 +1,12 @@
+{
+  "source": "USGS 3DEP 1 m DEM, AR_North_Corridor_B1_2017, tile x44y400 (USGS_one_meter_x44y400_AR_North_Corridor_B1_2017.tif)",
+  "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/AR_North_Corridor_B1_2017/TIFF/USGS_one_meter_x44y400_AR_North_Corridor_B1_2017.tif",
+  "crs": "EPSG:26915",
+  "cell": 1,
+  "x0": -440,
+  "z0": -220,
+  "width": 320,
+  "depth": 390,
+  "units": "metres, absolute elevation (NAVD88); row 0 is the north edge (z = z0), column 0 the west edge (x = x0); game x/z as in public/terrain/meta.json origin",
+  "format": "float32 little-endian, row-major"
+}

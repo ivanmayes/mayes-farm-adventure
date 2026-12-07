@@ -1,11 +1,43 @@
 /**
- * Procedural catches, built from a few primitives (no model files): sunfish
+ * Catches. The real models are built in Blender (scripts/blender/props/fish.py ->
+ * public/models/props/fish.glb, one root per species id, 1 unit long, nose +z) and
+ * cloned from here once loaded. Until then (or if the file is missing) the old
+ * procedural fish below stands in: sunfish
  * are deep and round, bass long with a big mouth, catfish flat-headed with
  * whiskers, plus a snapping turtle and an old boot. Nose along +z, length in
  * metres from the inches caught.
  */
 import * as THREE from 'three'
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js'
 import type { Species } from './species'
+
+export const FISH_URL = '/models/props/fish.glb'
+let models: Map<string, THREE.Object3D> | null = null
+let loading: Promise<void> | null = null
+
+/** Starts loading the Blender catches (once); makeFish uses them as soon as they are in. */
+export function loadFishModels(): Promise<void> {
+  if (!loading) {
+    const loader = new GLTFLoader()
+    loader.setMeshoptDecoder(MeshoptDecoder)
+    loading = loader.loadAsync(FISH_URL).then((gltf) => {
+      const m = new Map<string, THREE.Object3D>()
+      for (const root of gltf.scene.children) {
+        root.traverse((o) => {
+          o.userData.shared = true
+          if ((o as THREE.Mesh).isMesh) o.castShadow = true
+        })
+        m.set(root.name, root)
+      }
+      models = m
+    }).catch((e) => { console.warn('fish models not loaded, using procedural fish', e) })
+  }
+  return loading
+}
+
+/** True once the Blender models are loaded (tests use it). */
+export const fishModelsReady = () => !!models
 
 const mat = (color: string, roughness = 0.55) => new THREE.MeshStandardMaterial({ color, roughness })
 const black = mat('#111', 0.3)
@@ -16,7 +48,7 @@ const IN = 0.0254
 export function disposeFish(fish: THREE.Object3D) {
   fish.traverse((o) => {
     const m = o as THREE.Mesh
-    if (!m.isMesh) return
+    if (!m.isMesh || m.userData.shared) return
     m.geometry.dispose()
     const mat = m.material as THREE.Material
     if (mat !== black && mat !== belly) mat.dispose()
@@ -29,6 +61,14 @@ const DEPTH: Record<string, number> = { bluegill: 0.55, redear: 0.5, bass: 0.3, 
 export function makeFish(s: Species, lengthIn: number): THREE.Group {
   const g = new THREE.Group()
   const L = lengthIn * IN
+  const model = models?.get(s.id)
+  if (model) {
+    const m = model.clone()
+    m.position.set(0, 0, 0)
+    m.scale.setScalar(L)
+    g.add(m)
+    return g
+  }
   const body = mat(s.colour)
   if (s.id === 'boot') {
     const leg = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.22, 0.1), body)

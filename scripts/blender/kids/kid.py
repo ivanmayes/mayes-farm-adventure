@@ -276,11 +276,18 @@ def dom_hue(mask):
     return (np.argmax(hist) + 0.5) / 36
 
 
-def paint(mask, rgb, keep=1.0):
+# KID_MASK=<png>: also write which texels are shirt (R), pants (G) and shoes (B), each holding the cloth's
+# shading (0.75 = the plain colour), so the game can recolour the clothes for outfits (characters/outfit.ts).
+OUTFIT = np.zeros((Hh, W, 3), dtype=np.float32)
+
+
+def paint(mask, rgb, keep=1.0, part=None):
     if not mask.any():
         return
     ref = np.median(val[mask])
     sh = 1 + keep * (val[mask] / max(ref, 1e-4) - 1)
+    if part is not None:
+        OUTFIT[:, :, part][mask] = np.clip(sh * 0.75, 0.04, 1)
     px[mask] = np.clip(np.array(rgb, dtype=np.float32)[None, :] * sh[:, None], 0, 1)
 
 
@@ -312,30 +319,45 @@ print('regions', [int((regmap == i).sum()) for i in range(8)], 'hair px', int(ha
 head_top = max(v.co.z for v in me.vertices); head_z = joint['Head'][0].z
 if CFG.get('hair'):
     paint(hairm, col(CFG['hair']), 1.0)
-    brow = (islmap == face_isl) & head & (sat > 0.5) & (hdist(hh) < 0.07) & (zmap > head_z + 0.45 * (head_top - head_z))
-    paint(brow, [c * 0.75 for c in col(CFG['hair'])], 0.5)
+    # brows and any hair-coloured strokes on the upper face (the lips are lower down and stay)
+    brow = (islmap == face_isl) & head & (sat > 0.38) & (hdist(hh) < 0.12) & (zmap > head_z + 0.45 * (head_top - head_z))
+    # texels just outside the face triangles (the bleed around UV edges) show up as stray red ticks
+    near = brow.copy()
+    for _ in range(14):
+        near = near | np.roll(near, 1, 0) | np.roll(near, -1, 0) | np.roll(near, 1, 1) | np.roll(near, -1, 1)
+    brow = brow | (near & ~eyes & (sat > 0.38) & (hdist(hh) < 0.12))
+    paint(brow, [c * 0.7 for c in col(CFG['hair'])], 0.35)
 if CFG.get('iris'):
     paint(eyes & (sat > 0.35) & (val > 0.3), col(CFG['iris']), 1.0)
 torso = (regmap == 2) | (regmap == 3)
 sh_h = dom_hue(torso & SATM)
 if CFG.get('shirt'):
-    paint((regmap >= 2) & (regmap <= 6) & SATM & (hdist(sh_h) < 0.1), col(CFG['shirt']), 0.9)
+    paint((regmap >= 2) & (regmap <= 6) & SATM & (hdist(sh_h) < 0.1), col(CFG['shirt']), 0.9, 0)
     if CFG.get('heart'):
         paint(torso & SATM & (hdist(sh_h) >= 0.1), col(CFG['heart']), 0.8)
     if CFG.get('long_sleeves'):
-        paint(skin(regmap == 3), col(CFG['shirt']), 0.9)
+        paint(skin(regmap == 3), col(CFG['shirt']), 0.9, 0)
 legs = (regmap == 5) | (regmap == 6)
 pa_h = dom_hue(legs & SATM & (hdist(sh_h) >= 0.1)) if (legs & SATM & (hdist(sh_h) >= 0.1)).any() else dom_hue(legs & SATM)
 if CFG.get('pants'):
-    paint(legs & SATM & (hdist(pa_h) < 0.1), col(CFG['pants']), 0.9)
+    paint(legs & SATM & (hdist(pa_h) < 0.1), col(CFG['pants']), 0.9, 1)
     if CFG.get('trousers'):
-        paint(skin(regmap == 6) & (zmap > float(CFG.get('trouser_z', 0.13))), col(CFG['pants']), 0.9)
+        paint(skin(regmap == 6) & (zmap > float(CFG.get('trouser_z', 0.13))), col(CFG['pants']), 0.9, 1)
 if CFG.get('shoes'):
-    paint((regmap == 7) & SATM, col(CFG['shoes']), 0.9)
+    paint((regmap == 7) & SATM, col(CFG['shoes']), 0.9, 2)
 if CFG.get('skin'):
     k = np.array(col(CFG['skin']), dtype=np.float32)
-    sk = skin(regmap > 0) & ~hairm & ~eyes
+    # only skin-hued pixels, so white socks, collars and teeth stay white
+    sk_h = dom_hue(skin(islmap == face_isl) & head)
+    sk = skin(regmap > 0) & ~hairm & ~eyes & (hdist(sk_h) < 0.07) & (regmap != 7) & (sat > 0.16)
     px[sk] = np.clip(px[sk] * k[None, :], 0, 1)
+if os.environ.get('KID_MASK'):
+    mimg = bpy.data.images.new('OutfitMask', W, Hh, alpha=False, is_data=True)
+    mimg.pixels = np.concatenate([OUTFIT, np.ones((Hh, W, 1), dtype=np.float32)], 2).ravel()
+    mimg.filepath_raw = os.environ['KID_MASK']
+    mimg.file_format = 'PNG'
+    mimg.save()
+    print('outfit mask', os.environ['KID_MASK'], [int((OUTFIT[:, :, i] > 0).sum()) for i in range(3)])
 out_img = bpy.data.images.new('KidTex', W, Hh, alpha=False)
 out_img.pixels = np.concatenate([px, np.ones((Hh, W, 1), dtype=np.float32)], 2).ravel()
 out_img.pack()

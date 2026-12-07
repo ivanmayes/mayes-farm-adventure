@@ -4,6 +4,7 @@
  * hitting the side 2, landing within 1.5 m of it 1.
  */
 import * as THREE from 'three'
+import { juice } from '../fx'
 import type RAPIER from '@dimforge/rapier3d-compat'
 import { activeRun, addPoints, finishActivity, registerActivity, setStatus, shout, type Run } from '../activities'
 import { onGameEvent } from '../events'
@@ -129,14 +130,26 @@ function resolved(run: Run, pts: number) {
   // A boot still flying from a run that was quit doesn't count in the next one.
   if (activeRun() !== run || run.phase !== 'running') return
   d.resolved++
+  const b = baleSpot()
   if (pts === 3) {
     addPoints(3, 'On top! +3')
+    juice.ring(b.x, b.y + BALE.height + 0.02, b.z, 1.1, '#ffd45a')
+    juice.sparkles(b.x, b.y + BALE.height + 0.2, b.z, 16, '#ffd45a', 2.5)
+    juice.clods(b.x, b.y + BALE.height, b.z, 8, '#d9b25a', 1.6)
+    juice.praise('On top!', 0.7, '#ffd45a')
+    juice.shake(0.03)
     if ((swingScene.bale ?? BALE.start) < BALE.max) {
       swingScene.bale = Math.min(BALE.max, (swingScene.bale ?? BALE.start) + BALE.step)
       placeBale()
     }
-  } else if (pts === 2) addPoints(2, 'Hit the bale! +2')
-  else if (pts === 1) addPoints(1, 'Close! +1')
+  } else if (pts === 2) {
+    addPoints(2, 'Hit the bale! +2')
+    juice.clods(b.x, b.y + BALE.height * 0.6, b.z, 10, '#d9b25a', 2)
+    juice.praise('Thwack!', 0.45, '#f3e2b0')
+  } else if (pts === 1) {
+    addPoints(1, 'Close! +1')
+    juice.ring(b.x, b.y + 0.04, b.z, BALE.radius + BALE.near, '#cfe8a0')
+  }
   else shout('Missed')
   if (d.resolved >= BOOTS) d.finishAt = run.elapsed + 0.8
 }

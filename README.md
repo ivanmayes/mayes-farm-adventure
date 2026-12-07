@@ -127,8 +127,11 @@ Rock throwing is on the west bank of the big pond (`src/games/rocks/`, scene in 
 Press E at a pile to pick up five flat stones (skipping) or five big rocks (chucking). Hold right mouse /
 LT to aim (the arc shows where it first meets the water), hold left mouse / RT and let go when the throw
 is full, mouse wheel / LB-RB tilts the stone (about 20 degrees skips best), C / X crouches for a lower
-throw. The "Rock help" sign (E) switches Easy / Normal / Pro. Three games start from the rings on the
-bank: Skip it, Knock the cans and Big splash. The skip board beside them keeps each player's bests in the
+throw. The "Rock help" sign (E) switches Easy / Normal / Pro. Three games start from one ring on the bank, as tabs
+on its card: Skip it, Knock the cans and Big splash. Each run gives a mission for bonus points; Knock the
+cans has a Hot hand meter (3 cans in a row = double points for 8 s). On Easy and Normal, dots on the water
+show where a full throw will skip, and a stone that plunks shouts a tip (`src/games/rocks/rockJuice.ts`
+holds the sounds, particles and praise). The skip board beside them keeps each player's bests in the
 browser (`farm-adventure:board:rocks`), named after the character you play. `npm run check:rocks` checks
 the skip physics, layout, board and games headless; `tests/e2e/rocks.spec.ts` in the browser;
 `npm run dogfood:rocks` (`--assist easy|normal|pro`) plays all three as a bot, an adult and a kid through the
@@ -148,12 +151,40 @@ hawk circles in; dig in or it swoops (no harm, it just sends you under). **Worm 
 beside the den): 90 s to eat as many worms as you can, golden ones count 3, the hawk takes 2.
 `npm run check:mole` checks it all headless; `tests/e2e/mole.spec.ts` plays it.
 
+**Garden Guard** (whack-a-mole, `src/games/whack/`): a garden bed on the north hay field, 60 m
+from the mole's den. Moles pop out of nine mounds; E, a click or pad RT swings the mallet, and
+Space then E slams the ground. Hard hats take two bonks, gold moles are 50, don't bonk the barn
+cat, five in a row grows a big mallet, and a mole you miss takes a carrot. Levels: Little farmer
+(no thieves, long reach), Garden guard, Mole storm. The rules are pure (`rules.ts`), the scene
+is `GardenScene.tsx` and uses the mole from `mole/moleModel.ts`. `layout.bare` keeps grass and
+hay out of the bed. `npm run check:whack` plays whole rounds headless (bot and kid speed);
+`tests/e2e/whack.spec.ts` plays it in the browser.
+
+**Egg Raid** (`src/games/eggs/`): be the snake at the rocks west of the small red barn (the hen
+house). Nest boxes sit on an open lean-to shelf on its west wall, with a ramp up; six more eggs lie
+in ground nests around the yard. Touch an egg to swallow it (Space strikes for a longer reach),
+each one is a lump that slows you 7%, five at most, and they only count once you bring them back
+to the rocks, where the snake grows longer. Hide coiled (C) in the long grass or under the shelf.
+Blue eggs are 2, golden eggs (40 s and 95 s) are 3 and make every chicken run for 8 s, rotten
+eggs make you slow. Levels: Hatchling (one hen that never pecks, the way to an egg shows), Rat
+snake (two hens chase and a peck costs an egg), King of the coop (three hens and a rooster who
+runs you home and takes the lot). Rules are pure and seeded (`rules.ts`), the shelf, nests, grass
+and procedural chickens are `EggScene.tsx`, the shelf colliders `shelf.ts`. `npm run check:eggs`
+checks spots and the shelf on the real physics and plays whole rounds headless (bot and kid);
+`tests/e2e/eggs.spec.ts` plays it in the browser.
+Feel (shared kit in `fx.ts`): each gulp climbs a pitch ladder with shell bits, a ring, a jaw stretch
+and a lump that pops in; hens see in a cone ahead (blind behind and while pecking), so slipping past
+is "Sneaky!"; being spotted stings, chasing hens shed feathers, a peck flashes red; banking chimes
+once per egg up the scale; a golden egg flashes gold and tints the screen while chickens run. One
+mission per round on the chip (3 eggs in one trip, or 3 banked without a peck) is worth +2.
+
 ### Mini games (src/games)
 
 Shared pieces every mini game builds on. Walk into a game's glowing start ring and press E: a card
 shows how to win, the rules and the controls (E / Enter to start, Esc / R to cancel). Then a 3-2-1
 countdown, a panel with the clock, score and your best (saved in the browser, one per difficulty
-level: the card's score board shows each level's best, X or D-pad up/down changes level), a controls strip
+level: the card's score board shows each level's best, X or D-pad up/down changes level; each level keeps a family top 5 by name, and K opens the Records room
+with every game's boards), a controls strip
 bottom left, and a result card at the end. R (pad Start) quits a game and leaves you just outside
 its start ring. **Making a new game: follow [docs/mini-games.md](docs/mini-games.md).**
 
@@ -193,7 +224,7 @@ while it runs you stay the animal (R quits).
 | Horse | gallops at 14 m/s, jumps | The north-hay horses: **Barrel race** (loop three barrels, back over the line) |
 | Bull | charge, buck | Bull ring of bales, middle pasture: **Eight-second rodeo** (lean to stay on) |
 | Bear | climbs slopes up to 40° (not the bluff rock), stands up | Bear den, south woods: **Honey hunt** (sniff out five hives) |
-| Snake | slithers, swims at the surface, coils | Snake rocks by the big barn (the egg game is its own thread) |
+| Snake | slithers, swims at the surface, coils | Snake rocks by the red hen house: **Egg Raid** (2.5 min, steal eggs, bank them at the rocks) |
 
 Bodies are `BodySpec`s in `src/animals/animals.ts`; `motor.setBody()` swaps the collider and the
 movement numbers in place (the human is `HUMAN_BODY`). Models: Fox from the Quaternius Ultimate
@@ -254,10 +285,36 @@ headless, with keyboard-and-mouse limits, lag and shaky timing (`--assist pro`, 
 writes a summary to `dogfood-runs/`. `npm run dogfood -- --game drone-hay` plays it in the browser
 with real keys and a clip (`tests/dogfood/drone.ts`; use the Mac, the cloud renderer crawls).
 
+### Race time trials
+
+Four courses traced on the 0.4 m aerial, each with one start ring: **Hay Field Dash** (305 m lap of
+the hay field, ring at (-88, -383)), **Creek Splash** (656 m down the valley track, through the real
+ford at (-122, -299) and back, ring at (-78, -397)), **Dirt Rally** (two laps of a 659 m dirt loop in
+the big south pasture with kicker ramps, washboard, rollers, a bale wall and an old cattle gate, ring
+at (143, 341)) and **Farm Tour** (2.1 km from the house to the south tip, ring at (-134, -533)). The
+card has a tab per ride (On foot, ATV, Pickup, Tractor; LB / RB) and Easy / Normal / Hard (X, D-pad),
+and every course x ride x level keeps its own best, medal and ghost. Starting fetches the ride to the
+line and puts you in it.
+
+| Keyboard | Controller | Race |
+| --- | --- | --- |
+| W / S, A / D | RT / LT, left stick | gas / brake, steer (on foot: run, always sprinting) |
+| Backspace | D-pad down | back to the last gate (free on Easy, +3 s on Normal, not on Hard) |
+| R | Start | quit |
+
+Gates are wide on Easy and tight on Hard. On Easy in a vehicle the gas is on by itself (steady, hold it to go faster) and a hand on the wheel steers toward the line. The ride vanishes back to where it was after the race. Dad's time (`DADS_TIME` in `medals.ts`, a placeholder until set) is the one to beat after gold. No flying and no fast travel during a race. Medals come from
+`npm run check:race`, whose bot races every course on every ride with the real vehicle and character
+physics (gold = bot x 1.12, silver x 1.2, bronze x 1.45). Code: `src/games/race/` (`courses.ts` lines
+and gates, `props.ts` rally pieces and colliders, `race.ts` the activities, `medals.ts`, `ghost.ts`,
+`RaceView.tsx`); `tests/e2e/race.spec.ts` in the browser.
+
 **Hay Bale Range** (`src/games/range/`, north of the big barn): two 60 s rounds with the slingshot
 (hold to pull, let go to shoot) or the foam blaster (click). Q (pad B) switches
-tool at the line. E at the Helper sign by the line cycles Little kid / Big kid / Grown-up (wider hit
-zones, a longer arc preview, less wind). A bullseye board scores once every 3 s (grey veil while it
+tool at the line. Aiming (right mouse / LT) looks through a scope: 1.8x zoom, a crosshair and a line
+for each distance (10 / 15 / 20 / 25 m) drawn where the shot really is at that distance; put the
+line for the target's distance on it (`src/games/ScopeView.tsx`, any tool can have a `scope`). E at the
+Helper sign cycles Little kid (rangefinder lights the right line) / Big kid (rangefinder) / Grown-up
+(judge the distance yourself); easier levels also get wider hit zones and less wind. A bullseye board scores once every 3 s (grey veil while it
 rests), the blaster holds 6 darts then reloads for 1.5 s, and ribbons are White 300 / Red 800 /
 Blue 1500 / Grand Champion 2500. `npm run check:range`, `tests/e2e/range.spec.ts`,
 `npm run dogfood:range [-- --as kid --level little --tool blaster]` (headless players, summary in `dogfood-runs/`).
@@ -275,6 +332,7 @@ tractor (with a hay spear) by the barn. Walk up to one and press E (controller: 
 | X | X | 2WD / 4WD (truck; front-wheel assist on the tractor; the four-wheeler is always 4WD) |
 | Z | R3 | low / high range (tractor) |
 | L | B | headlights |
+| N | L3 | horn |
 | R | Start | recover: flip it back onto its wheels, or tow it back to the last good spot |
 | Mouse, scroll | Right stick, LB / RB | look around, camera distance |
 
@@ -290,6 +348,15 @@ How they behave (`src/vehicles/`, tuning in `specs.ts`):
 - Getting stuck: the HUD says why (spinning, mud, too steep, high-centred, flooded, rolled over) and
   what to try: 4WD, low range, rocking back and forth, or R to recover. Water deeper than the
   vehicle can wade (0.45 m four-wheeler, 0.75 m truck, 1.05 m tractor) drowns the engine.
+- Feel: each engine has its own voice and pretend gearbox (`drivetrain.ts`, `vehicleAudio.ts`:
+  buzzy four-wheeler, V8 pickup, clattery diesel tractor), shown as a gear and rev counter on the
+  dash; tyres crunch on gravel and squelch in mud. Wheels throw dust, mud, grass and spray and press
+  tracks into soft ground that fade after 90 s; diesels puff black smoke when you floor them
+  (`VehicleEffects.tsx`). The view widens with speed and shakes on rough ground; a controller rumbles.
+- Big moments (`feel.ts`, using the juice kit in `src/games/fx.ts`): landings thud with a dust ring
+  (bigger for hard ones), airtime over 0.6 s gets called out ("Big air 1.4 s!"), powerslides throw
+  arcs of dirt and get named, hitting water fast throws up a splash and drops on the screen, and
+  crashing into something throws debris and ducks the sound.
 - `npm run check:vehicles` runs them headless against the real farm data (parking, top speed,
   braking, reverse, steering, the west bluff, the house pond, a rollover and recovery).
 
@@ -384,6 +451,18 @@ Stylized, with real ground. Most assets are CC0; some wildlife models are CC BY 
   `npm run models:animals` joins each animal into one mesh (one draw call) and keeps
   the grazing, walking and idle clips. Herds and their pastures are in `src/scene/Animals.tsx`.
 - **Farm props** (stock tanks, feed bin, wrapped bales, mailbox) are modelled in code in `src/scene/Props.tsx`.
+- **Game props modelled in Blender** (`scripts/blender/props/`, our own models, no downloads): the
+  fishing catches (`fish.py` -> `public/models/props/fish.glb`: bluegill, redear, bass, catfish,
+  Old Whiskers, snapping turtle, old boot; one root per species id, 1 unit long, nose +z) and Haw's
+  drone (`drone.py` -> `drone.glb`: `body`, `prop_0..3`, `nav_0..3`, `stripe`, `strobe`, nose -z), and the
+  fishing gear (`gear.py` -> `gear.glb`: `rod_seg_0..4` chained on bending joints, `bobber`, `plank_0..2`,
+  `beam`, `post`, `rack`, `sign` + `sign_board` tinted by mode; wood is a tiling grain texture).
+  `npm run models:props [fish|drone|gear]` rebuilds them headless (Python 3.13 + `pip install bpy==5.3.0`)
+  and writes a Cycles preview sheet. The same scripts run inside a desktop Blender (the Blender MCP):
+  `runpy.run_path(<script>)` with `PROPS_OUT` set builds into a scene of its own and leaves the open
+  file alone. `lib.py` builds in glTF axes through `P()`; colours are vertex colours, fish skins are
+  textures painted texel by texel from the same colour functions. The game falls back to the old
+  code-built fish if `fish.glb` is missing.
 - **Time of day**: `[` and `]` move the clock half an hour; `#time=18.5` in the URL sets it.
   Dawn brings mist to the creek bottoms, dusk brings fireflies. December sun: up about 7:10, down about 5:00.
 - **Seasons**: `Y` cycles summer, fall and winter; `#season=fall` sets it. Fall tints the crowns

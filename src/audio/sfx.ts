@@ -98,12 +98,12 @@ export const sfx = {
     if (c) tone(c, c.currentTime, 'square', 990, 990, 0.35, 0.1, 0.003)
   },
   /** A point scored / a gate passed. */
-  ding(k = 0.6) {
+  ding(k = 0.6, pitch = 1) {
     const c = audio('ding')
     if (!c) return
     const t = c.currentTime
-    tone(c, t, 'sine', 1320, 1320, 0.4, 0.12 * k + 0.04, 0.003)
-    tone(c, t, 'sine', 1980, 1980, 0.25, 0.05 * k, 0.003)
+    tone(c, t, 'sine', 1320 * pitch, 1320 * pitch, 0.4, 0.12 * k + 0.04, 0.003)
+    tone(c, t, 'sine', 1980 * pitch, 1980 * pitch, 0.25, 0.05 * k, 0.003)
   },
   /** New best: a little rising arpeggio. */
   fanfare() {
@@ -111,6 +111,38 @@ export const sfx = {
     if (!c) return
     const t = c.currentTime
     ;[523, 659, 784, 1047].forEach((f, i) => tone(c, t + i * 0.11, 'triangle', f, f, i === 3 ? 0.6 : 0.16, 0.13, 0.005))
+  },
+  /**
+   * Race gate: a bell that climbs as you get round (`k` 0..1). Ahead of your best adds a bright
+   * rising note, behind a low one; none without a best.
+   */
+  gate(k = 0, vs: 'ahead' | 'behind' | null = null) {
+    const c = audio('gate')
+    if (!c) return
+    const t = c.currentTime, f = 880 * Math.pow(2, k * 0.75)
+    tone(c, t, 'sine', f, f, 0.45, 0.11, 0.003)
+    tone(c, t, 'sine', f * 2.01, f * 2.01, 0.25, 0.035, 0.003)
+    if (vs === 'ahead') tone(c, t + 0.1, 'triangle', f * 1.5, f * 1.5, 0.3, 0.07, 0.004)
+    if (vs === 'behind') tone(c, t + 0.1, 'triangle', f * 0.5, f * 0.47, 0.32, 0.07, 0.004)
+  },
+  /** A heavy landing off a jump: a low thump and a scuff of dirt. */
+  land(k = 0.6) {
+    const c = audio('land')
+    if (!c) return
+    const t = c.currentTime
+    tone(c, t, 'sine', 120, 38, 0.3, 0.12 + 0.2 * k, 0.004)
+    burst(c, t, 'lowpass', 1400, 300, 0.35, 0.05 + 0.1 * k, 0.7)
+  },
+  /** Across the finish line: a crowd-ish cheer and, after it, a jingle for the medal. */
+  finishLine(medal: 'gold' | 'silver' | 'bronze' | null) {
+    const c = audio('finish')
+    if (!c) return
+    const t = c.currentTime
+    burst(c, t, 'bandpass', 1800, 1200, 1.4, 0.09, 0.8)
+    burst(c, t + 0.15, 'bandpass', 2600, 1700, 1.1, 0.06, 1.2)
+    const notes = medal === 'gold' ? [523, 659, 784, 1047, 1319] : medal === 'silver' ? [523, 659, 784, 988] : medal === 'bronze' ? [392, 523, 659] : [392, 440]
+    notes.forEach((f, i) => tone(c, t + 0.75 + i * 0.12, medal === 'gold' ? 'square' : 'triangle', f, f, i === notes.length - 1 ? 0.8 : 0.18, medal === 'gold' ? 0.06 : 0.1, 0.005))
+    if (medal === 'gold') [1047, 1319, 1568].forEach((f) => tone(c, t + 0.75 + notes.length * 0.12, 'sine', f, f, 1.1, 0.05, 0.01))
   },
   /** Run over without a result: two falling notes. */
   fail() {
@@ -195,6 +227,20 @@ export const sfx = {
     tone(c, t, 'sawtooth', 1800, 220, 0.25, 0.08, 0.002)
     burst(c, t, 'highpass', 4000, 1500, 0.06, 0.1, 0.7)
   },
+  /** A fish running: the reel's drag screaming out, about a second of fast clicks. */
+  drag() {
+    const c = audio('drag')
+    if (!c) return
+    const t = c.currentTime
+    for (let i = 0; i < 26; i++) burst(c, t + i * 0.038, 'bandpass', 4200 - i * 40, 3400, 0.025, 0.07 * (1 - i / 34), 5)
+  },
+  /** A fish in your hands: a happy little rising tune (the fanfare is for a new best). */
+  caught() {
+    const c = audio('caught')
+    if (!c) return
+    const t = c.currentTime
+    ;[392, 523, 659].forEach((f, i) => tone(c, t + i * 0.09, 'triangle', f, f, i === 2 ? 0.4 : 0.12, 0.12, 0.005))
+  },
   /** A fish nibbling the bobber: a tiny water tick. */
   nibble() {
     const c = audio('nibble')
@@ -206,13 +252,15 @@ export const sfx = {
     if (!c) return
     burst(c, c.currentTime, 'bandpass', 700, 300, 0.16, 0.05 * k + 0.02, 1.2)
   },
-  /** Mole: a worm slurped up (golden worms ring higher). */
-  slurp(gold = false) {
+  /** Mole: a worm slurped up (golden worms ring higher); pitch climbs with a streak. */
+  slurp(gold = false, pitch = 1) {
     const c = audio('slurp')
     if (!c) return
     const t = c.currentTime
-    tone(c, t, 'sine', 300, gold ? 1400 : 900, 0.18, 0.09, 0.005)
-    if (gold) tone(c, t + 0.12, 'triangle', 1400, 1800, 0.2, 0.06, 0.005)
+    tone(c, t, 'sine', 300 * pitch, (gold ? 1400 : 900) * pitch, 0.18, 0.09, 0.005)
+    // A little chime on top that climbs with the streak.
+    tone(c, t + 0.08, 'triangle', 1046 * pitch, 1046 * pitch, 0.22, 0.05, 0.004)
+    if (gold) tone(c, t + 0.12, 'triangle', 1400 * pitch, 1800 * pitch, 0.2, 0.06, 0.005)
   },
   /** Mole: nose meets a stone. */
   clink() {
@@ -221,12 +269,67 @@ export const sfx = {
     tone(c, c.currentTime, 'triangle', 2200, 1900, 0.12, 0.06, 0.002)
   },
   /** The hawk calling, far off: a soft falling "kee-eer" (not scary). */
-  screech() {
+  screech(k = 1) {
     const c = audio('screech')
     if (!c) return
     const t = c.currentTime
-    tone(c, t, 'sine', 2400, 1600, 0.5, 0.035, 0.06)
-    tone(c, t, 'triangle', 2420, 1620, 0.5, 0.015, 0.06)
+    tone(c, t, 'sine', 2400, 1600, 0.5, 0.035 * k, 0.06)
+    tone(c, t, 'triangle', 2420, 1620, 0.5, 0.015 * k, 0.06)
+  },
+  /** Bale Dash: a bell for a bale in the row; pitch climbs one note per bale (pitchLadder). */
+  chime(pitch = 1, perfect = false) {
+    const c = audio('chime')
+    if (!c) return
+    const t = c.currentTime
+    tone(c, t, 'sine', 660 * pitch, 660 * pitch, 0.55, 0.1, 0.003)
+    tone(c, t, 'triangle', 1320 * pitch, 1320 * pitch, 0.3, 0.035, 0.003)
+    if (perfect) tone(c, t + 0.09, 'sine', 990 * pitch, 990 * pitch, 0.5, 0.07, 0.003)
+  },
+  /** Climbing: a hand slaps a hold (a soft chalky tap); `pitch` climbs with a clean-move streak. */
+  hold(pitch = 1) {
+    const c = audio('hold')
+    if (!c) return
+    const t = c.currentTime
+    tone(c, t, 'triangle', 260, 140, 0.06, 0.06, 0.002)
+    tone(c, t + 0.01, 'sine', 660 * pitch, 660 * pitch, 0.18, 0.035, 0.004)
+  },
+  /** Garden Guard: a cartoon squeak from a bonked mole; pitch climbs with the streak. */
+  squeak(pitch = 1) {
+    const c = audio('squeak')
+    if (!c) return
+    const t = c.currentTime
+    tone(c, t, 'triangle', 900 * pitch, 1500 * pitch, 0.09, 0.07, 0.003)
+    tone(c, t + 0.08, 'sine', 1500 * pitch, 700 * pitch, 0.14, 0.05, 0.003)
+  },
+  /** Garden Guard: a carrot yanked down into the dirt. */
+  tug() {
+    const c = audio('tug')
+    if (!c) return
+    const t = c.currentTime
+    tone(c, t, 'sine', 520, 140, 0.32, 0.08, 0.01)
+    burst(c, t + 0.18, 'lowpass', 900, 200, 0.2, 0.06, 0.8)
+  },
+  /** Garden Guard: the ground grumbling as the mole rush starts. */
+  rumble() {
+    const c = audio('rumble')
+    if (!c) return
+    const t = c.currentTime
+    burst(c, t, 'lowpass', 260, 90, 1.1, 0.16, 1)
+    tone(c, t, 'sine', 70, 45, 1.0, 0.1, 0.08)
+  },
+  /** Garden Guard: the barn cat's offended "mrrow" (cute, not scary). */
+  mrrow() {
+    const c = audio('mrrow')
+    if (!c) return
+    const t = c.currentTime
+    tone(c, t, 'triangle', 620, 880, 0.12, 0.06, 0.01)
+    tone(c, t + 0.11, 'triangle', 880, 520, 0.3, 0.06, 0.01)
+  },
+  /** Garden Guard: three rising notes as saved carrots are counted. */
+  tally(n = 0) {
+    const c = audio('tally')
+    if (!c) return
+    tone(c, c.currentTime, 'sine', 660 * Math.pow(1.122, n), 660 * Math.pow(1.122, n), 0.16, 0.07, 0.003)
   },
   /** Mole pops out of a molehill. */
   popUp() {
@@ -389,7 +492,132 @@ export const sfx = {
     tone(c, t, 'sawtooth', 220, 235, 0.9, 0.02 * k, 0.1)
     tone(c, t, 'sawtooth', 227, 215, 0.9, 0.02 * k, 0.1)
   },
+  /**
+   * Score boards: a bright chime run with a shimmer. 0 = a new personal best, 1 = a podium place,
+   * 2 = a family record (longer, higher, with a low "ta-da" under it). `pitch` lifts it (a pitch ladder).
+   */
+  cheer(level: 0 | 1 | 2 = 0, pitch = 1) {
+    const c = audio('cheer')
+    if (!c) return
+    const t = c.currentTime
+    const notes = level === 2 ? [784, 988, 1175, 1568, 1976] : level === 1 ? [659, 880, 1109, 1319] : [784, 1047, 1319]
+    notes.forEach((f, i) => {
+      const last = i === notes.length - 1
+      tone(c, t + i * 0.08, 'sine', f * pitch, f * pitch, last ? 0.9 : 0.22, last ? 0.12 : 0.09, 0.004)
+      tone(c, t + i * 0.08, 'triangle', f * 2 * pitch, f * 2 * pitch, 0.15, 0.025, 0.003)
+    })
+    burst(c, t + notes.length * 0.08, 'highpass', 6000, 9000, 0.5 + 0.2 * level, 0.03 + 0.015 * level, 0.8)
+    if (level === 2) {
+      tone(c, t, 'triangle', 262, 262, 0.25, 0.08, 0.01)
+      tone(c, t + 0.3, 'triangle', 392, 392, 0.9, 0.09, 0.01)
+    }
+  },
+  /** Snake swallowing an egg: a soft wet gulp that drops away. */
+  gulp(k = 1, p = 1) {
+    // p: frequency ratio, a step up the pitch ladder for each egg in a row (fx.ts pitchLadder).
+    const c = audio('gulp')
+    if (!c) return
+    const t = c.currentTime
+    tone(c, t, 'sine', 320 * p, 110 * p, 0.22, 0.14 * k, 0.01)
+    tone(c, t + 0.12, 'sine', 180 * p, 70 * p, 0.25, 0.1 * k, 0.02)
+    burst(c, t, 'lowpass', 900, 250, 0.18, 0.04 * k, 2)
+    tone(c, t + 0.16, 'triangle', 880 * p, 880 * p, 0.12, 0.05 * k, 0.004)
+  },
+  /** Spotted! A short rising two-note sting. */
+  sting(k = 1) {
+    const c = audio('sting')
+    if (!c) return
+    const t = c.currentTime
+    tone(c, t, 'square', 660, 660, 0.08, 0.06 * k, 0.003)
+    tone(c, t + 0.08, 'square', 990, 990, 0.16, 0.07 * k, 0.003)
+  },
+  /** A hen muttering: two or three short clucks. */
+  cluck(k = 1) {
+    const c = audio('cluck')
+    if (!c) return
+    const t = c.currentTime
+    const n = 2 + Math.floor(Math.random() * 2)
+    for (let i = 0; i < n; i++) {
+      const f = 520 + Math.random() * 160
+      tone(c, t + i * 0.13, 'square', f * 1.3, f, 0.06, 0.03 * k, 0.003)
+      burst(c, t + i * 0.13, 'bandpass', 1400, 900, 0.05, 0.03 * k, 3)
+    }
+  },
+  /** A hen that's seen you: an alarmed, rising "buh-GAWK!". */
+  squawk(k = 1) {
+    const c = audio('squawk')
+    if (!c) return
+    const t = c.currentTime
+    tone(c, t, 'square', 600, 650, 0.08, 0.04 * k, 0.003)
+    tone(c, t + 0.12, 'sawtooth', 700, 1250, 0.18, 0.05 * k, 0.01)
+    tone(c, t + 0.3, 'sawtooth', 1250, 650, 0.25, 0.045 * k, 0.01)
+    burst(c, t + 0.12, 'bandpass', 2200, 1400, 0.35, 0.05 * k, 2)
+  },
+  /** A hen that's just laid: "bawk bawk bawk ba-GAWK". */
+  bawk(k = 1) {
+    const c = audio('bawk')
+    if (!c) return
+    const t = c.currentTime
+    ;[0, 0.16, 0.32].forEach((d) => tone(c, t + d, 'square', 560, 520, 0.08, 0.035 * k, 0.004))
+    tone(c, t + 0.5, 'square', 520, 560, 0.08, 0.035 * k, 0.004)
+    tone(c, t + 0.62, 'sawtooth', 640, 1150, 0.3, 0.045 * k, 0.01)
+  },
+  /** The rooster: cock-a-doodle-doo. */
+  crow(k = 1) {
+    const c = audio('crow')
+    if (!c) return
+    const t = c.currentTime
+    const notes: [number, number, number, number][] = [[0, 520, 600, 0.14], [0.17, 640, 700, 0.12], [0.32, 700, 760, 0.14], [0.5, 820, 640, 0.75]]
+    for (const [d, f0, f1, len] of notes) {
+      tone(c, t + d, 'sawtooth', f0, f1, len, 0.04 * k, 0.02)
+      burst(c, t + d, 'bandpass', f0 * 2.2, f1 * 2, len, 0.025 * k, 4)
+    }
+  },
 }
 
 /** Older name, kept for the trampoline. */
 export const boing = (impact: number) => sfx.boing(impact)
+
+/**
+ * Sounds that keep going (the mole's digging, the hum underground): call
+ * loop(name, level) every frame with a level 0..1; 0 fades it out. Built once,
+ * then only the volume (and tone) moves, so it costs nothing to hold.
+ */
+type LoopName = 'dig' | 'hum'
+const loops = new Map<LoopName, { gain: GainNode; filter: BiquadFilterNode }>()
+export function loop(name: LoopName, level: number) {
+  let l = loops.get(name)
+  if (!l) {
+    if (level <= 0) return
+    const c = audio(`loop:${name}`)
+    if (!c) return
+    const src = c.createBufferSource()
+    src.buffer = noiseBuffer(c)
+    src.loop = true
+    const filter = c.createBiquadFilter()
+    filter.type = name === 'dig' ? 'bandpass' : 'lowpass'
+    filter.frequency.value = name === 'dig' ? 500 : 140
+    filter.Q.value = name === 'dig' ? 0.9 : 0.7
+    const gain = c.createGain()
+    gain.gain.value = 0
+    src.connect(filter).connect(gain).connect(c.destination)
+    src.start()
+    if (name === 'hum') {
+      // A low steady note under the rumble, like being inside the earth.
+      const o = c.createOscillator()
+      o.frequency.value = 55
+      const og = c.createGain()
+      og.gain.value = 0.35
+      o.connect(og).connect(gain)
+      o.start()
+    }
+    l = { gain, filter }
+    loops.set(name, l)
+  }
+  const c = l.gain.context
+  const muted = typeof localStorage !== 'undefined' && localStorage.getItem(MUTE_KEY) === '1'
+  const k = muted ? 0 : Math.max(0, Math.min(1, level))
+  const peak = name === 'dig' ? 0.07 : 0.09
+  if (Math.abs(l.gain.gain.value - k * peak) > 0.001) l.gain.gain.setTargetAtTime(k * peak, c.currentTime, 0.08)
+  if (name === 'dig') l.filter.frequency.setTargetAtTime(320 + k * 520, c.currentTime, 0.1)
+}

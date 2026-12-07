@@ -9,6 +9,7 @@
  * a heading for one frame with `face` (radians, 0 = +z, like motion facing).
  */
 import * as THREE from 'three'
+import type { VehicleSim } from '../vehicles/sim'
 
 export const playerRequests = {
   clip: '' as string,
@@ -18,6 +19,19 @@ export const playerRequests = {
   hand: new THREE.Vector3(),
   /** Turn to this heading this frame (Player clears it), or null. */
   face: null as number | null,
+  /** Race rules while set: no flying (F, pad Y, double jump), and sprint without holding Shift. */
+  noFly: false,
+  autoSprint: false,
+  /** Put the player in this vehicle (out of any other) on the next frame; Player clears it. */
+  enter: null as VehicleSim | null,
+  /** Get out of whatever vehicle you're in on the next frame (a race's ride going home); Player clears it. */
+  exit: false,
+  /** Show this point off: the camera swings round in front of the player and looks at it, this frame (Player clears it). A caught fish. */
+  showcase: null as THREE.Vector3 | null,
+  /** Turn the third-person camera to this view once (Player clears it): yaw as the camera's, pitch in radians. */
+  view: null as { yaw: number; pitch: number } | null,
+  /** Camera shake, metres; Player.tsx jitters the camera by it and lets it die away. A mallet bonk. */
+  shake: 0,
 }
 
 export function playClip(name: string) {

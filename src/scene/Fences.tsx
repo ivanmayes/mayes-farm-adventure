@@ -1,5 +1,7 @@
-import { useEffect, useMemo } from 'react'
+import { Suspense, useEffect, useMemo } from 'react'
+import { useGLTF } from '@react-three/drei'
 import * as THREE from 'three'
+import { modelPart } from './modelPart'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import type { Heightmap } from '../terrain/heightmap'
 import { sampleHeight } from '../terrain/heightmap'
@@ -12,7 +14,11 @@ import { useTime } from '../world/time'
  * every eighth, four strands of barbed wire, H-braced wooden corners, tube
  * gates where the farm tracks cross, and cattle guards where the gravel road
  * crosses the property line. Gates stand open so you can drive through.
+ * Posts, rails and gates are modelled in Blender (scripts/blender/props/fences.py,
+ * public/models/props/fences.glb); the code shapes below draw until that loads.
  */
+const FENCES_URL = '/models/props/fences.glb'
+useGLTF.preload(FENCES_URL)
 
 const SPAN = 3.5
 const WIRE_HEIGHTS = [0.45, 0.72, 0.99, 1.26]
@@ -111,8 +117,8 @@ function Instanced({ geometry, material, matrices, shadows = true }: { geometry:
   return <primitive object={mesh} />
 }
 
-/** Tube gate hung on a braced post, swung open. */
-function PipeGate({ hm, gap }: { hm: Heightmap; gap: Gap }) {
+/** Tube gate hung on a braced post, swung open. model: the Blender gate (4.6 m long along x, stretched a little to fit). */
+function PipeGate({ hm, gap, model }: { hm: Heightmap; gap: Gap; model?: { geometry: THREE.BufferGeometry; material: THREE.Material } }) {
   const geo = useMemo(() => {
     const len = gap.width - 0.4
     const parts: THREE.BufferGeometry[] = []
@@ -126,9 +132,9 @@ function PipeGate({ hm, gap }: { hm: Heightmap; gap: Gap }) {
   const hinge: Vec2 = [gap.at[0] - Math.cos(gap.angle) * (gap.width / 2 - 0.2), gap.at[1] - Math.sin(gap.angle) * (gap.width / 2 - 0.2)]
   // Swung 75° off the fence line, away from the road.
   const open = gap.angle + 1.3
-  return (
-    <mesh geometry={geo} material={mats.galv} position={[hinge[0], sampleHeight(hm, hinge[0], hinge[1]) + 0.05, hinge[1]]} rotation-y={-open} castShadow />
-  )
+  const at: [number, number, number] = [hinge[0], sampleHeight(hm, hinge[0], hinge[1]) + 0.05, hinge[1]]
+  if (model) return <mesh geometry={model.geometry} material={model.material} position={at} rotation-y={-open} scale-x={(gap.width - 0.4) / GATE_LEN} castShadow />
+  return <mesh geometry={geo} material={mats.galv} position={at} rotation-y={-open} castShadow />
 }
 
 /** Steel pipes across a pit, with concrete sides: livestock won't cross it, wheels will. */
@@ -155,6 +161,9 @@ function CattleGuard({ hm, gap }: { hm: Heightmap; gap: Gap }) {
     </group>
   )
 }
+
+/** Length of the Blender gate (scripts/blender/props/fences.py GATE_LEN). */
+const GATE_LEN = 4.6
 
 export function Fences({ hm }: { hm: Heightmap }) {
   const fl = useMemo(() => fenceLayout(), [])
@@ -208,16 +217,49 @@ export function Fences({ hm }: { hm: Heightmap }) {
   useEffect(() => { mats.wood.color.set(season === 'winter' ? '#6f655a' : '#7b6a55') }, [season])
   useEffect(() => () => { wires.dispose(); wireMat.map?.dispose(); wireMat.dispose() }, [wires, wireMat])
 
-  return (
-    <group>
+  const codeParts = (
+    <>
       <Instanced geometry={geos.stake} material={mats.tpost} matrices={tposts} />
       <Instanced geometry={geos.tip} material={mats.tip} matrices={tposts} shadows={false} />
       <Instanced geometry={geos.wood} material={mats.wood} matrices={woodPosts} />
       <Instanced geometry={geos.rail} material={mats.wood} matrices={rails} />
+      {fl.gaps.map((g, i) => (g.kind === 'gate' ? <PipeGate key={i} hm={hm} gap={g} /> : null))}
+    </>
+  )
+  return (
+    <group>
+      <Suspense fallback={codeParts}>
+        <ModelParts hm={hm} gaps={fl.gaps} tposts={tposts} woodPosts={woodPosts} rails={rails} />
+      </Suspense>
       <mesh geometry={wires} material={wireMat} />
-      {fl.gaps.map((g, i) => (g.kind === 'gate' ? <PipeGate key={i} hm={hm} gap={g} /> : g.kind === 'cattleGuard' ? <CattleGuard key={i} hm={hm} gap={g} /> : null))}
+      {fl.gaps.map((g, i) => (g.kind === 'cattleGuard' ? <CattleGuard key={i} hm={hm} gap={g} /> : null))}
       <CattleGuard hm={hm} gap={DRIVEWAY_GUARD} />
     </group>
+  )
+}
+
+/** The Blender posts, rails and gates, instanced on the same spots as the code ones. */
+function ModelParts({ hm, gaps, tposts, woodPosts, rails }: { hm: Heightmap; gaps: Gap[]; tposts: THREE.Matrix4[]; woodPosts: THREE.Matrix4[]; rails: THREE.Matrix4[] }) {
+  const gltf = useGLTF(FENCES_URL)
+  const season = useTime((s) => s.season)
+  const parts = useMemo(() => {
+    const get = (name: string) => {
+      const p = modelPart(gltf.scene, name)
+      return p ? { geometry: p.geometry, material: (p.material as THREE.MeshStandardMaterial).clone() } : null
+    }
+    return { tpost: get('tpost'), wood: get('wood_post'), rail: get('rail'), gate: get('gate') }
+  }, [gltf])
+  // Winter wood looks a little greyer and wetter.
+  useEffect(() => {
+    for (const p of [parts.wood, parts.rail]) (p?.material as THREE.MeshStandardMaterial | undefined)?.color.set(season === 'winter' ? '#d8d4ce' : '#ffffff')
+  }, [parts, season])
+  return (
+    <>
+      {parts.tpost && <Instanced geometry={parts.tpost.geometry} material={parts.tpost.material} matrices={tposts} />}
+      {parts.wood && <Instanced geometry={parts.wood.geometry} material={parts.wood.material} matrices={woodPosts} />}
+      {parts.rail && <Instanced geometry={parts.rail.geometry} material={parts.rail.material} matrices={rails} />}
+      {gaps.map((g, i) => (g.kind === 'gate' ? <PipeGate key={i} hm={hm} gap={g} model={parts.gate ?? undefined} /> : null))}
+    </>
   )
 }
 

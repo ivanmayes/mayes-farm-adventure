@@ -7,19 +7,22 @@
  */
 import { useEffect, useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
+import { useGLTF } from '@react-three/drei'
 import { useRapier } from '@react-three/rapier'
 import * as THREE from 'three'
 import type { Heightmap } from '../../terrain/heightmap'
 import { sampleHeight } from '../../terrain/heightmap'
-import { DOCK, MODE_SIGN, ROD_RACK, addDockCollider, dockTop } from '../../world/fishingSpot'
+import { DOCK, POND_SPOTS, addDockCollider, dockTop } from '../../world/fishingSpot'
+import type { PondSpot } from '../../world/fishingSpot'
 import { aimState } from '../aim'
 import { playerRequests } from '../playerApi'
-import { fishing, rodHeld, useFishingHud } from './fishing'
-import { NIBBLE_TIME } from './session'
-import { disposeFish, makeFish } from './fishMesh'
+import { fishing, holdPoint, rodHeld, useFishingHud } from './fishing'
+import { LEAP_TIME, NIBBLE_TIME } from './session'
+import { disposeFish, loadFishModels, makeFish } from './fishMesh'
+
+loadFishModels()
 import type { ModeId } from './species'
 
-const wood = new THREE.MeshStandardMaterial({ color: '#8a6a48', roughness: 0.9 })
 const darkWood = new THREE.MeshStandardMaterial({ color: '#5e4630', roughness: 0.95 })
 const rodMat = new THREE.MeshStandardMaterial({ color: '#2f3b2a', roughness: 0.4 })
 const reelMat = new THREE.MeshStandardMaterial({ color: '#c9c3b4', metalness: 0.6, roughness: 0.35 })
@@ -28,11 +31,30 @@ const MODE_COLOUR: Record<ModeId, string> = { helper: '#5bab5b', normal: '#e0b04
 const ROD_LEN = 2.2
 const SEGMENTS = 5
 
+/**
+ * The Blender gear (scripts/blender/props/gear.py): rod_seg_0..4 (each 0..ROD_LEN/5 along +z,
+ * the grip and reel on the first), bobber, plank_0..2, beam, post, rack, sign + sign_board.
+ */
+const GEAR_URL = '/models/props/gear.glb'
+useGLTF.preload(GEAR_URL)
+const useGear = () => useGLTF(GEAR_URL).scene
+
+/** A copy of one named piece of the gear, reset to the origin, casting shadows. */
+function piece(gear: THREE.Object3D, name: string): THREE.Object3D {
+  const src = gear.getObjectByName(name)
+  if (!src) return new THREE.Group()
+  const o = src.clone(true)
+  o.position.set(0, 0, 0)
+  o.rotation.set(0, 0, 0)
+  o.traverse((m) => { if ((m as THREE.Mesh).isMesh) m.castShadow = m.receiveShadow = true })
+  return o
+}
+
 export function FishingView({ hm }: { hm: Heightmap }) {
   return (
     <>
       <Dock hm={hm} />
-      <RackAndSign hm={hm} />
+      {POND_SPOTS.map((spot) => <RackAndSign key={spot.pond} hm={hm} spot={spot} />)}
       <RodAndLine />
     </>
   )
@@ -40,6 +62,7 @@ export function FishingView({ hm }: { hm: Heightmap }) {
 
 /** Planks on stringers and posts, plus the walkable collider. */
 function Dock({ hm }: { hm: Heightmap }) {
+  const gear = useGear()
   const { world, rapier } = useRapier()
   useEffect(() => {
     const c = addDockCollider(rapier, world, hm)
@@ -51,36 +74,53 @@ function Dock({ hm }: { hm: Heightmap }) {
     const len = DOCK.x1 - DOCK.x0
     const plankW = 0.28
     const n = Math.floor(len / (plankW + 0.03))
-    const plank = new THREE.BoxGeometry(plankW, DOCK.thickness * 0.5, DOCK.width)
     for (let i = 0; i < n; i++) {
-      const m = new THREE.Mesh(plank, i % 3 ? wood : darkWood)
-      m.position.set(DOCK.x0 + 0.15 + i * (plankW + 0.03), top - DOCK.thickness * 0.25, DOCK.z)
-      m.castShadow = m.receiveShadow = true
+      // Planks: three weathered variants, a few millimetres of give in height and twist.
+      const m = piece(gear, `plank_${(i * 7) % 3}`)
+      m.position.set(DOCK.x0 + 0.15 + i * (plankW + 0.03), top - 0.004 * ((i * 5) % 3), DOCK.z)
+      m.rotation.y = (((i * 13) % 5) - 2) * 0.004
+      m.scale.set(1, 1, DOCK.width)
       g.add(m)
     }
     for (const side of [-1, 1]) {
-      const beam = new THREE.Mesh(new THREE.BoxGeometry(len, 0.14, 0.1), darkWood)
+      const beam = piece(gear, 'beam')
       beam.position.set((DOCK.x0 + DOCK.x1) / 2, top - DOCK.thickness - 0.07, DOCK.z + side * (DOCK.width / 2 - 0.15))
+      beam.scale.set(len, 1, 1)
       g.add(beam)
       for (let x = DOCK.x0 + 1.5; x <= DOCK.x1 + 0.01; x += 2.5) {
         const ground = sampleHeight(hm, x, DOCK.z)
         const h = top - ground + 0.3
-        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, h, 8), darkWood)
-        post.position.set(x, top - h / 2 + 0.05, DOCK.z + side * (DOCK.width / 2 - 0.1))
-        post.castShadow = true
+        const post = piece(gear, 'post')
+        post.position.set(x, top - h + 0.05, DOCK.z + side * (DOCK.width / 2 - 0.1))
+        post.scale.set(1, h, 1)
         g.add(post)
       }
     }
     return g
-  }, [hm])
+  }, [hm, gear])
   return <primitive object={group} />
 }
 
-function buildRod(): { root: THREE.Group; joints: THREE.Group[]; tip: THREE.Object3D } {
+function buildRod(gear?: THREE.Object3D): { root: THREE.Group; joints: THREE.Group[]; tip: THREE.Object3D } {
   const root = new THREE.Group()
   const joints: THREE.Group[] = []
   let parent: THREE.Object3D = root
   const seg = ROD_LEN / SEGMENTS
+  if (gear?.getObjectByName('rod_seg_0')) {
+    // The Blender rod: one section per joint, so it still bends with the line tension.
+    for (let i = 0; i < SEGMENTS; i++) {
+      const j = new THREE.Group()
+      if (i > 0) j.position.z = seg
+      j.add(piece(gear, `rod_seg_${i}`))
+      parent.add(j)
+      joints.push(j)
+      parent = j
+    }
+    const tip = new THREE.Object3D()
+    tip.position.z = seg
+    parent.add(tip)
+    return { root, joints, tip }
+  }
   for (let i = 0; i < SEGMENTS; i++) {
     const j = new THREE.Group()
     if (i > 0) j.position.z = seg
@@ -104,48 +144,50 @@ function buildRod(): { root: THREE.Group; joints: THREE.Group[]; tip: THREE.Obje
   return { root, joints, tip }
 }
 
-/** The rack with a rod on it (empty while you hold it) and the mode sign, coloured by mode. */
-function RackAndSign({ hm }: { hm: Heightmap }) {
+/** A rack with a rod on it (empty while you hold the rod you took from it) and the mode sign, coloured by mode. */
+function RackAndSign({ hm, spot }: { hm: Heightmap; spot: PondSpot }) {
+  const gear = useGear()
   const rackRod = useRef<THREE.Group>(null)
-  const board = useRef<THREE.MeshStandardMaterial>(null)
+  // The rail runs along the bank; the sign's board faces the water.
+  const yaw = spot.facing + Math.PI / 2
   const parts = useMemo(() => {
     const g = new THREE.Group()
-    const ry = sampleHeight(hm, ROD_RACK.x, ROD_RACK.z)
-    for (const dz of [-0.6, 0.6]) {
-      const post = new THREE.Mesh(new THREE.BoxGeometry(0.09, 1.3, 0.09), darkWood)
-      post.position.set(ROD_RACK.x, ry + 0.65, ROD_RACK.z + dz)
-      post.castShadow = true
-      g.add(post)
-    }
-    const rail = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.08, 1.5), wood)
-    rail.position.set(ROD_RACK.x, ry + 1.15, ROD_RACK.z)
-    g.add(rail)
-    const sy = sampleHeight(hm, MODE_SIGN.x, MODE_SIGN.z)
-    const post = new THREE.Mesh(new THREE.BoxGeometry(0.09, 1.4, 0.09), darkWood)
-    post.position.set(MODE_SIGN.x, sy + 0.7, MODE_SIGN.z)
-    g.add(post)
-    return { g, ry, sy }
-  }, [hm])
-  const rod = useMemo(() => buildRod().root, [])
+    g.position.set(spot.rack.x, sampleHeight(hm, spot.rack.x, spot.rack.z), spot.rack.z)
+    g.rotation.y = yaw
+    g.add(piece(gear, 'rack'))
+    const s = new THREE.Group()
+    s.position.set(spot.sign.x, sampleHeight(hm, spot.sign.x, spot.sign.z), spot.sign.z)
+    s.rotation.y = yaw
+    const sign = piece(gear, 'sign')
+    s.add(sign)
+    // The painted board gets its own material so each sign can show the mode colour.
+    let board: THREE.MeshStandardMaterial | null = null
+    sign.getObjectByName('sign_board')?.traverse((o) => {
+      const m = o as THREE.Mesh
+      if (!m.isMesh) return
+      board = (m.material as THREE.MeshStandardMaterial).clone()
+      m.material = board
+    })
+    return { g, s, board: board as THREE.MeshStandardMaterial | null }
+  }, [hm, spot, yaw, gear])
+  const rod = useMemo(() => buildRod(gear).root, [gear])
   const shownMode = useRef<ModeId | null>(null)
   useFrame(() => {
-    if (rackRod.current) rackRod.current.visible = !rodHeld()
+    if (rackRod.current) rackRod.current.visible = !(rodHeld() && fishing.rackFrom === spot.pond)
     const mode = useFishingHud.getState().mode
-    if (board.current && mode !== shownMode.current) {
+    if (parts.board && mode !== shownMode.current) {
       shownMode.current = mode
-      board.current.color.set(MODE_COLOUR[mode])
+      parts.board.color.set(MODE_COLOUR[mode])
     }
   })
   return (
     <>
-      <primitive object={parts.g} />
-      <group ref={rackRod} position={[ROD_RACK.x + 0.08, parts.ry + 0.05, ROD_RACK.z - 0.4]} rotation={[-1.25, 0, 0]}>
-        <primitive object={rod} />
-      </group>
-      <mesh position={[MODE_SIGN.x, parts.sy + 1.25, MODE_SIGN.z]} castShadow>
-        <boxGeometry args={[0.06, 0.45, 0.8]} />
-        <meshStandardMaterial ref={board} color={MODE_COLOUR.normal} roughness={0.8} />
-      </mesh>
+      <primitive object={parts.g}>
+        <group ref={rackRod} position={[0.08, 0.05, -0.4]} rotation={[-1.25, 0, 0]}>
+          <primitive object={rod} />
+        </group>
+      </primitive>
+      <primitive object={parts.s} />
     </>
   )
 }
@@ -155,7 +197,8 @@ const v = { a: new THREE.Vector3(), b: new THREE.Vector3(), d: new THREE.Vector3
 
 /** The rod in the hand, the line, the bobber, the bite marker and the fish. */
 function RodAndLine() {
-  const rod = useMemo(() => buildRod(), [])
+  const gear = useGear()
+  const rod = useMemo(() => buildRod(gear), [gear])
   const line = useMemo(() => {
     const geo = new THREE.BufferGeometry()
     geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(LINE_PTS * 3), 3))
@@ -164,6 +207,11 @@ function RodAndLine() {
     return l
   }, [])
   const bobber = useMemo(() => {
+    if (gear.getObjectByName('bobber')) {
+      const g = new THREE.Group()
+      g.add(piece(gear, 'bobber'))
+      return g
+    }
     const g = new THREE.Group()
     const top = new THREE.Mesh(new THREE.SphereGeometry(0.05, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#d8322a', roughness: 0.4 }))
     const bot = new THREE.Mesh(new THREE.SphereGeometry(0.05, 14, 8, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#f6f3ea', roughness: 0.4 }))
@@ -171,7 +219,7 @@ function RodAndLine() {
     stem.position.y = 0.065
     g.add(top, bot, stem)
     return g
-  }, [])
+  }, [gear])
   const marker = useMemo(() => {
     const m = new THREE.MeshBasicMaterial({ color: '#f0c86a', depthTest: false })
     const g = new THREE.Group()
@@ -188,7 +236,8 @@ function RodAndLine() {
   useFrame(({ clock }) => {
     const s = fishing.session
     const held = rodHeld()
-    rod.root.visible = held
+    // Put down while you hold the fish up.
+    rod.root.visible = held && !(fishing.held && s.state === 'landed' && s.t >= LEAP_TIME)
     const t = clock.elapsedTime
     const out = s.lineOut && s.state !== 'landed'
     // Where the rod points: at the bobber while the line is out, else where you look.
@@ -257,10 +306,27 @@ function RodAndLine() {
     const obj = shown.current.obj
     if (!obj) return
     if (landed) {
-      // Hanging from the hand, nose up, slowly turning to show it off.
-      obj.position.set(hand.x, hand.y - 0.05, hand.z)
-      obj.rotation.set(-Math.PI / 2, 0, 0)
-      obj.rotateOnWorldAxis(THREE.Object3D.DEFAULT_UP, t * 1.5)
+      const hold = holdPoint(v.p)
+      const k = Math.min(1, s.t / LEAP_TIME)
+      const across = s.heading + Math.PI / 2
+      if (k < 1) {
+        // The leap: out of the water in an arc, flipping, into your hands.
+        const e = 1 - (1 - k) * (1 - k)
+        obj.position.set(
+          THREE.MathUtils.lerp(s.bobber.x, hold.x, e),
+          THREE.MathUtils.lerp(s.bobber.y, hold.y, e) + Math.sin(Math.PI * k) * 1.6,
+          THREE.MathUtils.lerp(s.bobber.z, hold.z, e),
+        )
+        obj.rotation.set(0, s.heading + Math.PI, Math.PI * 2 * k)
+        obj.scale.setScalar(1)
+      } else {
+        // Held up across your chest, side on to the camera, flapping now and then.
+        const flap = Math.max(0, Math.sin(t * 3)) * Math.sin(t * 22) * 0.25
+        obj.position.copy(hold)
+        obj.rotation.set(0, across + flap, Math.sin(t * 1.3) * 0.08)
+        // Small fish are shown off a bit bigger, so you can see what you caught.
+        obj.scale.setScalar(Math.min(2, Math.max(1, 0.32 / (landed.length * 0.0254))))
+      }
     } else {
       obj.position.set(s.bobber.x, s.bobber.y - 0.12, s.bobber.z)
       obj.rotation.set(0, Math.atan2(-v.d.x, -v.d.z) + Math.sin(t * 9) * 0.5, Math.sin(t * 7) * 0.3)

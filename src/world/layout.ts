@@ -32,6 +32,11 @@ export interface Field {
   surface?: boolean
   /** Round bales to scatter (hay / pasture). */
   bales?: number
+  /**
+   * The field's true edge, traced from the aerial, when the rectangle is only a rough fit.
+   * Hay, bales, grazing and the map use it; `center`, `size` and `rotation` stay as the field's rough box.
+   */
+  outline?: Vec2[]
 }
 
 export type BuildingKind = 'farmhouse' | 'barn' | 'silo' | 'shed' | 'grainBin' | 'coop' | 'poleShed'
@@ -86,6 +91,8 @@ export interface FarmLayout {
   fences: { id: string; points: Vec2[] }[]
   /** Open (non-forest) areas outside the boundary, e.g. neighbours' fields. */
   clearings: Vec2[][]
+  /** Patches with no grass or standing hay: a mini game's bed or pad. Centre and half size (x, z), metres. */
+  bare: { id: string; center: Vec2; half: Vec2 }[]
 }
 
 /** Catchment (m²) above which a drainage line holds visible water. */
@@ -100,7 +107,16 @@ export const layout: FarmLayout = {
   farmstead: [-140, -560],
 
   fields: [
-    { id: 'north-hay', center: [80, -470], size: [260, 90], rotation: -0.45, crop: 'hay', surface: false, bales: 18 },
+    // The lens-shaped meadow south of the county road, 11.1 acres, traced from the USGS aerial
+    // (haying thread, 2026-12-06): a narrow west point at the road bend, the wide end below the machine shed.
+    // Its round bales are Bale Dash's (src/games/haying/), so none are scattered here.
+    {
+      id: 'north-hay', center: [80, -470], size: [260, 90], rotation: -0.45, crop: 'hay', surface: false,
+      outline: [
+        [-88, -400], [-57, -436], [-18, -471], [37, -504], [80, -521], [130, -541], [189, -564], [226, -578], [230, -545],
+        [218, -494], [197, -436], [181, -396], [138, -383], [91, -377], [52, -361], [13, -340], [-26, -318], [-73, -313], [-92, -346],
+      ],
+    },
     { id: 'middle-pasture', center: [130, -120], size: [150, 180], rotation: 0.6, crop: 'pasture', surface: false, bales: 6 },
     { id: 'south-hay', center: [300, 230], size: [220, 140], rotation: 0.45, crop: 'hay', surface: false, bales: 14 },
     { id: 'southwest-pasture', center: [-160, 560], size: [260, 140], rotation: 0.1, crop: 'pasture', surface: false, bales: 5 },
@@ -200,4 +216,7 @@ export const layout: FarmLayout = {
   fences: FIELD_FENCES,
 
   clearings: [],
+
+  // Garden Guard's bed and start ring on the north hay field (src/games/whack/rules.ts BED, START).
+  bare: [{ id: 'garden-guard', center: [62, -481.5], half: [5.6, 7.2] }],
 }

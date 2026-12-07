@@ -1,13 +1,47 @@
 /**
- * The storybook mole, built from simple shapes (no model file): a round
- * velvety body about 35 cm long, a pink star snout, big pink digging paws,
+ * The storybook mole. The Blender model (scripts/blender/props/mole.py ->
+ * props/mole.glb) is cloned once it has loaded; until then (or if it is missing)
+ * it is built from simple shapes: a round velvety body about 35 cm long, a pink star snout, big pink digging paws,
  * tiny friendly eyes and a stub of a tail. Faces +z. Shared with the
  * whack-a-mole game ("Garden Guard"), which pops it out of mounds.
  *
- *   const m = buildMole()          // THREE.Group, parts named body / snout / pawL / pawR / tail
+ *   const model = useMoleModel()   // null until the Blender mole is in
+ *   const m = buildMole(model)     // THREE.Group, parts named body / snout / pawL / pawR / tail
  *   animateMole(m, t, { dig: 1 })  // paws paddle, body wiggles
  */
 import * as THREE from 'three'
+import { useEffect, useState } from 'react'
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js'
+
+export const MOLE_URL = '/models/props/mole.glb'
+let model: THREE.Object3D | null = null
+let loading: Promise<THREE.Object3D | null> | null = null
+
+/** Starts loading the Blender mole (once). */
+export function loadMoleModel(): Promise<THREE.Object3D | null> {
+  if (!loading) {
+    const loader = new GLTFLoader()
+    loader.setMeshoptDecoder(MeshoptDecoder)
+    loading = loader.loadAsync(MOLE_URL)
+      .then((gltf) => (model = gltf.scene.getObjectByName('mole') ?? null))
+      .catch((e) => { console.warn('mole model not loaded, using the code mole', e); return null })
+  }
+  return loading
+}
+
+/** The Blender mole once loaded (null before): rebuild with buildMole(model) when it changes. */
+export function useMoleModel(): THREE.Object3D | null {
+  const [m, setM] = useState(model)
+  useEffect(() => { if (!m) loadMoleModel().then(setM) }, [m])
+  return m
+}
+
+/** Fur meshes, for games that recolour the coat (Garden Guard's gold mole). */
+export function isMoleFur(o: THREE.Mesh) {
+  const mat = o.material as THREE.MeshStandardMaterial
+  return mat.name === 'mole_fur' || mat === mats.fur || mat === mats.belly
+}
 
 export const MOLE_LENGTH = 0.35
 
@@ -45,7 +79,8 @@ function paw(side: 1 | -1) {
   return g
 }
 
-export function buildMole(): THREE.Group {
+export function buildMole(src: THREE.Object3D | null = model): THREE.Group {
+  if (src) return fromModel(src)
   const root = new THREE.Group()
   root.name = 'mole'
 
@@ -91,6 +126,22 @@ export function buildMole(): THREE.Group {
   tail.rotation.x = -0.4
   body.add(tail)
 
+  root.userData.base = { pawL: pawL.rotation.clone(), pawR: pawR.rotation.clone() }
+  return root
+}
+
+/** A clone of the Blender mole, with the paws turned out and the tail tipped up like the code mole's. */
+function fromModel(src: THREE.Object3D): THREE.Group {
+  const root = new THREE.Group()
+  root.name = 'mole'
+  for (const c of src.children) root.add(c.clone(true))
+  root.traverse((o) => { if ((o as THREE.Mesh).isMesh) o.castShadow = true })
+  const pawL = root.getObjectByName('pawL')!
+  const pawR = root.getObjectByName('pawR')!
+  pawL.rotation.set(0, 0.35, 0.9)
+  pawR.rotation.set(0, -0.35, -0.9)
+  const tail = root.getObjectByName('tail')
+  if (tail) tail.rotation.x = -0.4
   root.userData.base = { pawL: pawL.rotation.clone(), pawR: pawR.rotation.clone() }
   return root
 }

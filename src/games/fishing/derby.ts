@@ -8,7 +8,7 @@ import { registerInteractable } from '../interact'
 import { activeRun, addPoints, registerActivity, setStatus, shout } from '../activities'
 import { onGameEvent } from '../events'
 import { sfx } from '../../audio/sfx'
-import { DERBY_START, MODE_SIGN, ROD_RACK } from '../../world/fishingSpot'
+import { DERBY_START, POND_SPOTS } from '../../world/fishingSpot'
 import { MODES, derbyInches, speciesById } from './species'
 import { DERBY_ID, FISHING_CONTROLS, FISHING_DIFFICULTY, cycleFishingMode, endLine, fishing, fishingMode, putRodBack, rodHeld, takeRod } from './fishing'
 
@@ -18,20 +18,22 @@ export const DERBY_SECONDS = 180
 export function registerFishing(hm: Heightmap): () => void {
   fishing.hm = hm
   const offs = [
-    registerInteractable({
-      id: 'fishing:rack', x: ROD_RACK.x, z: ROD_RACK.z, radius: 1.5,
-      label: () => (activeRun()?.spec.id === DERBY_ID ? null : rodHeld() ? 'put the rod back' : 'take a fishing rod'),
-      use: () => (rodHeld() ? putRodBack() : takeRod()),
-    }),
-    registerInteractable({
-      id: 'fishing:mode', x: MODE_SIGN.x, z: MODE_SIGN.z, radius: 1.4,
-      label: () => `fishing: ${MODES[fishingMode()].name} (change)`,
-      use: () => {
-        const m = cycleFishingMode()
-        shout(`${MODES[m].name}${m === 'helper' ? ': hooks for you, never snaps' : m === 'pro' ? ': quick hooks, thin line' : ''}`)
-        sfx.tick()
-      },
-    }),
+    ...POND_SPOTS.flatMap((spot) => [
+      registerInteractable({
+        id: `fishing:rack:${spot.pond}`, x: spot.rack.x, z: spot.rack.z, radius: 1.5,
+        label: () => (activeRun()?.spec.id === DERBY_ID ? null : rodHeld() ? 'put the rod back' : 'take a fishing rod'),
+        use: () => (rodHeld() ? putRodBack() : takeRod(spot.pond)),
+      }),
+      registerInteractable({
+        id: `fishing:mode:${spot.pond}`, x: spot.sign.x, z: spot.sign.z, radius: 1.4,
+        label: () => `fishing: ${MODES[fishingMode()].name} (change)`,
+        use: () => {
+          const m = cycleFishingMode()
+          shout(`${MODES[m].name}${m === 'helper' ? ': hooks for you, never snaps' : m === 'pro' ? ': quick hooks, thin line' : ''}`)
+          sfx.tick()
+        },
+      }),
+    ]),
     registerDerby(),
   ]
   return () => offs.forEach((off) => off())

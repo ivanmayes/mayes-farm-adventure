@@ -12,7 +12,7 @@ import type { StuckReason } from '../vehicles/sim'
 export type CameraMode = 'walk' | 'free' | 'tour'
 
 /** What the character is doing, shown in the HUD. */
-export type PlayerStatus = 'idle' | 'swinging' | 'walking' | 'jogging' | 'sprinting' | 'crouching' | 'jumping' | 'falling' | 'wading' | 'swimming' | 'flying' | 'emote' | 'driving' | 'burrowing' | 'scurrying' | 'digging'
+export type PlayerStatus = 'idle' | 'swinging' | 'climbing' | 'walking' | 'jogging' | 'sprinting' | 'crouching' | 'jumping' | 'falling' | 'wading' | 'swimming' | 'flying' | 'emote' | 'driving' | 'burrowing' | 'scurrying' | 'digging'
 
 interface WorldState {
   heightmap: Heightmap | null
@@ -48,7 +48,7 @@ interface WorldState {
   /** The vehicle you're driving, if any. */
   driving: VehicleKind | null
   /** Dashboard for the HUD, written a few times a second while driving. */
-  dash: { speed: number; fourWD: boolean; lowRange: boolean; hasRange: boolean; switchable: boolean; lights: boolean; stuck: StuckReason; surface: string }
+  dash: { speed: number; fourWD: boolean; lowRange: boolean; hasRange: boolean; switchable: boolean; lights: boolean; stuck: StuckReason; surface: string; gear: string; tach: number }
   /** "Get in" hint when you're next to a vehicle. */
   prompt: string
   /** A full-screen HUD panel (the map) has the controls; the game ignores input. */
@@ -119,7 +119,7 @@ export const useWorld = create<WorldState>((set) => ({
   animal: null,
   animalPicker: null,
   driving: null,
-  dash: { speed: 0, fourWD: false, lowRange: false, hasRange: false, switchable: false, lights: false, stuck: '', surface: '' },
+  dash: { speed: 0, fourWD: false, lowRange: false, hasRange: false, switchable: false, lights: false, stuck: '', surface: '', gear: 'N', tach: 0 },
   prompt: '',
   uiBlocking: false,
   travel: { token: 0, x: 0, z: 0, yawDeg: 0 },

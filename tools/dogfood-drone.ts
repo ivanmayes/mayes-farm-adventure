@@ -20,6 +20,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { decodeHeights, type Heightmap } from '../src/terrain/heightmap.ts'
 import { prepareWater } from '../src/world/water.ts'
+import { stretchBluffs } from '../src/world/bluffStretch.ts'
 import { levelBuildingPads } from '../src/world/pads.ts'
 import { buildStaticColliders } from '../src/physics/colliders.ts'
 import { treeSpots } from '../src/scene/Trees.tsx'
@@ -54,7 +55,7 @@ const b = readFileSync('public/terrain/heights.bin')
 const hm: Heightmap = { meta, heights: decodeHeights(meta, new Uint16Array(b.buffer, b.byteOffset, b.length / 2)) }
 if (existsSync('public/terrain/trees.bin')) hm.treeCover = Float32Array.from(readFileSync('public/terrain/trees.bin'), (v) => v / 255)
 if (existsSync('public/terrain/cedar.bin')) hm.cedar = new Uint8Array(readFileSync('public/terrain/cedar.bin'))
-treeSpots(hm); bluffRocks(hm); prepareWater(hm); levelBuildingPads(hm)
+treeSpots(hm); bluffRocks(hm); stretchBluffs(hm); prepareWater(hm); levelBuildingPads(hm)
 const world = new R.World({ x: 0, y: -9.81, z: 0 })
 buildStaticColliders(R, world, hm)
 const sim = new DroneSim(R, world, hm, PAD)
@@ -83,7 +84,7 @@ interface RunResult { course: string; who: string; seed: number; time: number | 
 
 /** One person flying one course. */
 function fly(courseId: string, skill: Skill, seed: number): RunResult {
-  const id = `drone-${courseId}${ASSIST === 'pro' ? '-pro' : ''}`
+  const id = `drone-${courseId}` // one id per game; the level comes from setDroneAssist
   const r = rng(seed * 7919 + courseId.length)
   const maxTurn = skill.name === 'bot' ? 0.08 : skill.name === 'adult' ? 0.05 : 0.035 // rad per frame a hand sweeps the mouse
   const history: Seen[] = []

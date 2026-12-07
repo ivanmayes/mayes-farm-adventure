@@ -139,6 +139,8 @@ export class PlayerMotor {
   private jumpPressedAt = -10
   /** Whether the last bounce already got its pump (early or late). */
   lastPumped = false
+  /** Seconds before the last landing that its pump was pressed (-1: not pumped). Closer is better. */
+  lastPumpLead = -1
 
   readonly hm: Heightmap
   /** What you are: the human or an animal. Change it with setBody(). */
@@ -307,6 +309,7 @@ export class PlayerMotor {
         const fall = Math.max(0, -this.vel.y)
         const pumped = this.time - this.jumpPressedAt < this.pumpWindow
         this.lastPumped = pumped
+        this.lastPumpLead = pumped ? this.time - this.jumpPressedAt : -1
         const { scale, speed } = this.landing
         this.vel.y = this.bounceSpeed = speed ?? Math.max(BOUNCE.min, bounceOff(fall, pumped) * scale)
         this.landing = PLAIN_LANDING

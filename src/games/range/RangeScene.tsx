@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef } from 'react'
+import { Suspense, useEffect, useMemo, useRef } from 'react'
+import { useGLTF } from '@react-three/drei'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import type { Heightmap } from '../../terrain/heightmap'
@@ -6,13 +7,16 @@ import { frameInput } from '../../controls/frameInput'
 import { player } from '../../player/motor'
 import { registerGameState } from '../../debug/testHooks'
 import { getTarget } from '../targets'
-import { balloonId, MARKS_KEPT, rangeSession, rangeState, switchRangeTool, TIN_ID } from './range'
+import { aimState } from '../aim'
+import { liveProjectiles } from '../projectiles'
+import { fx, juice } from '../fx'
+import { balloonId, CLAY_ID, critterId, MARKS_KEPT, rangeSession, rangeState, switchRangeTool, TIN_ID } from './range'
 import { rangeSpots, BOARD_BALE_BACK } from './spots'
 import { useHelper } from './helper'
-import { BOARD, HELPERS, LAYOUT, TIN } from './rules'
+import { BOARD, CLAY, CRITTER, HELPERS, LAYOUT, TIN } from './rules'
 
 /**
- * The Hay Bale Range's props, in the farm's chunky flat-shaded style: a bale
+ * The Hay Bale Range's props (bales, plank and posts modelled in Blender): a bale
  * backstop, bales behind the bullseyes, the can plank on sawhorses, T-posts for
  * the balloons, the clothesline with its pie tin, a wind sock, the helper sign
  * and the firing line. The targets themselves are drawn by <Games/>; this draws
@@ -31,6 +35,35 @@ const mat = {
   sock: new THREE.MeshStandardMaterial({ color: '#f08a24', roughness: 0.7, side: THREE.DoubleSide, flatShading: true }),
   mark: new THREE.MeshBasicMaterial({ color: '#2a1d12' }),
   chalk: new THREE.MeshStandardMaterial({ color: '#f4efe2', roughness: 0.9 }),
+  critter: new THREE.MeshStandardMaterial({ color: '#e8a04a', roughness: 0.85, side: THREE.DoubleSide }),
+  critterSpot: new THREE.MeshBasicMaterial({ color: '#f4efe2' }),
+  clay: new THREE.MeshStandardMaterial({ color: '#ff7a2e', roughness: 0.6, emissive: '#ff5a10', emissiveIntensity: 0.35 }),
+}
+
+/** A sitting rabbit, flat plywood, feet at the origin, CRITTER.height tall. */
+function rabbitShape() {
+  const h = CRITTER.height
+  const body = new THREE.Shape(); body.absellipse(0, 0.28 * h, 0.32 * h, 0.28 * h, 0, Math.PI * 2, false)
+  const head = new THREE.Shape(); head.absellipse(0.08 * h, 0.66 * h, 0.17 * h, 0.15 * h, 0, Math.PI * 2, false)
+  const ear1 = new THREE.Shape(); ear1.absellipse(0.02 * h, 0.88 * h, 0.05 * h, 0.14 * h, 0, Math.PI * 2, false)
+  const ear2 = new THREE.Shape(); ear2.absellipse(0.15 * h, 0.87 * h, 0.05 * h, 0.13 * h, 0, Math.PI * 2, false)
+  return flat([body, head, ear1, ear2])
+}
+
+/** A crow on a stub: flat plywood, feet at the origin. */
+function crowShape() {
+  const h = CRITTER.height
+  const body = new THREE.Shape(); body.absellipse(0, 0.4 * h, 0.3 * h, 0.2 * h, 0, Math.PI * 2, false)
+  const head = new THREE.Shape(); head.absellipse(0.26 * h, 0.58 * h, 0.12 * h, 0.11 * h, 0, Math.PI * 2, false)
+  const beak = new THREE.Shape(); beak.moveTo(0.36 * h, 0.6 * h); beak.lineTo(0.5 * h, 0.56 * h); beak.lineTo(0.36 * h, 0.53 * h)
+  const tail = new THREE.Shape(); tail.moveTo(-0.25 * h, 0.42 * h); tail.lineTo(-0.5 * h, 0.55 * h); tail.lineTo(-0.48 * h, 0.4 * h); tail.lineTo(-0.25 * h, 0.34 * h)
+  const legs = new THREE.Shape(); legs.moveTo(-0.04 * h, 0); legs.lineTo(0.04 * h, 0); legs.lineTo(0.03 * h, 0.25 * h); legs.lineTo(-0.03 * h, 0.25 * h)
+  return flat([body, head, beak, tail, legs])
+}
+
+/** Thin plywood from overlapping outlines (each extruded; overlaps are hidden inside). */
+function flat(shapes: THREE.Shape[]) {
+  return new THREE.ExtrudeGeometry(shapes, { depth: 0.025, bevelEnabled: false, curveSegments: 10 }).translate(0, 0, -0.0125)
 }
 const lineMat = new THREE.LineBasicMaterial({ color: '#efeae0' })
 const stringMat = new THREE.LineBasicMaterial({ color: '#5a5550' })
@@ -41,25 +74,6 @@ const box = (w: number, h: number, d: number, m: THREE.Material, x: number, y: n
   o.rotation.z = rz
   o.castShadow = o.receiveShadow = true
   return o
-}
-
-/** A round bale lying down: `axis` 'x' across the lane, 'z' with its round face to the firing line. */
-function bale(x: number, y: number, z: number, axis: 'x' | 'z') {
-  const { radius: r, length: l } = LAYOUT.backstop
-  const g = new THREE.Group()
-  const body = new THREE.Mesh(new THREE.CylinderGeometry(r, r, l, 16), mat.hay)
-  body.castShadow = body.receiveShadow = true
-  g.add(body)
-  for (const s of [-1, 1]) {
-    const end = new THREE.Mesh(new THREE.CircleGeometry(r * 0.97, 16), mat.hayEnd)
-    end.position.y = s * (l / 2 + 0.003)
-    end.rotation.x = (-s * Math.PI) / 2
-    g.add(end)
-  }
-  if (axis === 'x') g.rotation.z = Math.PI / 2
-  else g.rotation.x = Math.PI / 2
-  g.position.set(x, y + r, z)
-  return g
 }
 
 /** A painted sign: a canvas texture on a board. */
@@ -79,18 +93,69 @@ function signTexture(lines: string[]) {
   return tex
 }
 
+const FARM_PROPS_URL = '/models/props/farmprops.glb'
+const GEAR_URL = '/models/props/gear.glb'
+
+/** A copy of a named model piece at the origin, casting and taking shadows. */
+function piece(scene: THREE.Object3D, name: string) {
+  const src = scene.getObjectByName(name)
+  const o = src ? src.clone(true) : new THREE.Group()
+  o.position.set(0, 0, 0)
+  o.rotation.set(0, 0, 0)
+  o.traverse((m) => { if ((m as THREE.Mesh).isMesh) m.castShadow = m.receiveShadow = true })
+  return o
+}
+
+/**
+ * The range's wood and hay from the Blender models: the round bales (farmprops.glb, 0.75 m
+ * radius, 1.2 m long along x) and the can plank and posts (gear.glb, weathered planks and
+ * round posts). Until they load the range just lacks them.
+ */
+function RangeWood({ spots }: { spots: ReturnType<typeof rangeSpots> }) {
+  const farm = useGLTF(FARM_PROPS_URL).scene
+  const gear = useGLTF(GEAR_URL).scene
+  const g = useMemo(() => {
+    const g = new THREE.Group()
+    const { radius: r, length: l } = LAYOUT.backstop
+    const baleAt = (x: number, y: number, z: number, axis: 'x' | 'z') => {
+      const b = piece(farm, 'bale')
+      b.scale.set(l / 1.2, r / 0.75, r / 0.75)
+      b.position.set(x, y, z)
+      if (axis === 'z') b.rotation.y = Math.PI / 2
+      g.add(b)
+    }
+    for (const b of spots.backstop) baleAt(b.x, b.y, b.z, 'x')
+    for (const b of spots.boards) baleAt(b.x, b.ground, b.z - BOARD_BALE_BACK, 'z')
+    // The can plank: a gear plank turned across the lane.
+    const p = spots.plank, top = spots.plankTop
+    const plank = piece(gear, 'plank_1')
+    plank.rotation.y = Math.PI / 2
+    plank.scale.set(0.26 / 0.28, 0.05 / 0.06, LAYOUT.plank.halfWidth * 2)
+    plank.position.set(p.x, top, p.z)
+    g.add(plank)
+    const post = (x: number, y: number, z: number, h: number, w: number) => {
+      const o = piece(gear, 'post')
+      o.scale.set(w / 0.16, h, w / 0.16)
+      o.position.set(x, y, z)
+      g.add(o)
+    }
+    for (const s of [spots.line.west, spots.line.east]) post(s.x, s.y, s.z, LAYOUT.line.y + 0.15, 0.16)
+    const sg = { x: spots.start.x - 5.5, y: spots.start.y, z: spots.start.z + 3 }
+    for (const s of [-1, 1]) post(sg.x + s * 1.1, sg.y, sg.z + 0.05, 2.3, 0.12)
+    return g
+  }, [farm, gear, spots])
+  return <primitive object={g} />
+}
+
 export function RangeScene({ hm }: { hm: Heightmap }) {
   const spots = useMemo(() => rangeSpots(hm), [hm])
 
   // Everything that doesn't move, built once.
   const statics = useMemo(() => {
     const g = new THREE.Group()
-    for (const b of spots.backstop) g.add(bale(b.x, b.y, b.z, 'x'))
-    for (const b of spots.boards) g.add(bale(b.x, b.ground, b.z - BOARD_BALE_BACK, 'z'))
-    // Plank on two sawhorses.
-    const { halfWidth } = LAYOUT.plank
+    // Bales, the can plank and the wooden posts come from Blender models (<RangeWood/>).
+    // Two sawhorses under the plank.
     const p = spots.plank, top = spots.plankTop
-    g.add(box(halfWidth * 2, 0.05, 0.26, mat.plank, p.x, top - 0.025, p.z))
     for (const sx of [-0.85, 0.85]) {
       const h = top - 0.05 - p.y
       g.add(box(0.08, 0.08, 0.5, mat.wood, p.x + sx, top - 0.09, p.z))
@@ -108,7 +173,6 @@ export function RangeScene({ hm }: { hm: Heightmap }) {
     // Clothesline posts and line.
     const { west, east } = spots.line
     const lineY = (s: { y: number }) => s.y + LAYOUT.line.y
-    for (const s of [west, east]) g.add(box(0.14, LAYOUT.line.y + 0.15, 0.14, mat.wood, s.x, s.y + (LAYOUT.line.y + 0.15) / 2, s.z))
     const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints([
       new THREE.Vector3(west.x, lineY(west), west.z), new THREE.Vector3(east.x, lineY(east), east.z),
     ]), lineMat)
@@ -120,7 +184,6 @@ export function RangeScene({ hm }: { hm: Heightmap }) {
     g.add(box(3.2, 0.03, 0.12, mat.chalk, spots.start.x, spots.start.y + 0.015, spots.start.z - 2.6))
     // Range sign on two posts off the west side of the approach, clear of the lane view.
     const sg = { x: spots.start.x - 5.5, y: spots.start.y, z: spots.start.z + 3 }
-    for (const s of [-1, 1]) g.add(box(0.1, 2.3, 0.1, mat.wood, sg.x + s * 1.1, sg.y + 1.15, sg.z + 0.05))
     const board = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 1.2), new THREE.MeshStandardMaterial({ map: signTexture(['Hay Bale Range']), roughness: 0.8, side: THREE.DoubleSide }))
     board.position.set(sg.x, sg.y + 1.75, sg.z)
     g.add(board)
@@ -183,15 +246,80 @@ export function RangeScene({ hm }: { hm: Heightmap }) {
     return m
   }), [spots])
   const balloonIds = useMemo(() => spots.balloonPosts.map((_, i) => balloonId(i)), [spots])
+  // Plywood critters on a hinge at their feet: they flip up when their turn comes and drop when hit.
+  const critters = useMemo(() => spots.critters.map((c, i) => {
+    const hinge = new THREE.Group()
+    hinge.position.set(c.x, c.y, c.z)
+    const cut = new THREE.Mesh(i % 2 ? crowShape() : rabbitShape(), mat.critter)
+    cut.castShadow = true
+    hinge.add(cut)
+    const spot = new THREE.Mesh(new THREE.CircleGeometry(0.1, 18), mat.critterSpot)
+    spot.position.set(0, CRITTER.height * 0.45, 0.013)
+    hinge.add(spot)
+    hinge.rotation.x = -Math.PI / 2
+    hinge.visible = false
+    return hinge
+  }), [spots])
+  const stumps = useMemo(() => spots.critters.map((c) => {
+    const m = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.24, CRITTER.stump, 10), mat.wood)
+    m.position.set(c.x, c.ground + CRITTER.stump / 2, c.z)
+    m.castShadow = m.receiveShadow = true
+    return m
+  }), [spots])
+  const clay = useMemo(() => {
+    const m = new THREE.Mesh(new THREE.CylinderGeometry(CLAY.radius, CLAY.radius * 0.7, 0.04, 20), mat.clay)
+    m.castShadow = true
+    m.visible = false
+    return m
+  }, [])
+  const trap = useMemo(() => {
+    // The clay trap: a low crate with an arm, off to the west of the lane.
+    const g = new THREE.Group()
+    const crate = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.45, 0.6), mat.wood)
+    crate.position.y = 0.22
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.05, 0.08), mat.tin)
+    arm.position.set(0.35, 0.5, 0)
+    arm.rotation.z = 0.35
+    g.add(crate, arm)
+    g.position.set(spots.trap.x, spots.trap.y, spots.trap.z)
+    g.traverse((o) => { o.castShadow = true })
+    return g
+  }, [spots])
 
   useEffect(() => registerGameState('range', rangeState), [])
 
   const swayT = useRef(0)
+  const shots = useRef(aimState.shots)
+  const trail = useRef(0)
   useFrame((_, dt) => {
     swayT.current += dt
     const s = rangeSession()
+    // Every shot: the band snaps (a few bright flecks) or the blaster puffs at the hand.
+    if (aimState.shots !== shots.current) {
+      shots.current = aimState.shots
+      const o = aimState.origin
+      if (s?.armed) {
+        if (s.tool === 'slingshot') juice.sparkles(o.x, o.y, o.z, 4, '#fff3c4', 1.1)
+        else { fx.puff(o.x, o.y, o.z, 0.18, '#f4efe2', 0.35); juice.sparkles(o.x, o.y, o.z, 3, '#ff9a3c', 0.9) }
+      }
+    }
+    // Hot shot: every shot in the air leaves a short gold sparkle trail.
+    if (s && s.streak.hot > 0 && (trail.current += dt) > 1 / 30) {
+      trail.current = 0
+      for (const p of liveProjectiles()) if (!p.resting) juice.sparkles(p.pos.x, p.pos.y, p.pos.z, 1, '#ffd23a', 0.25)
+    }
     // Q / pad B is also the trampoline seat drop: only one of them takes it.
     if (s && frameInput.actions.has('seatDrop') && !player.motor?.bouncing) switchRangeTool()
+
+    critters.forEach((h, i) => {
+      const up = !!getTarget(critterId(i))?.up
+      const want = up ? 0 : -Math.PI / 2
+      h.rotation.x += (want - h.rotation.x) * (1 - Math.exp(-dt * (up ? 14 : 9)))
+      h.visible = h.rotation.x > -Math.PI / 2 + 0.02
+    })
+    const ct = getTarget(CLAY_ID)
+    clay.visible = !!ct?.up
+    if (ct?.up) { clay.position.set(ct.x, ct.y, ct.z); clay.rotation.set(0.5, swayT.current * 9, 0) }
 
     const t = getTarget(TIN_ID)
     tin.visible = !!t?.up
@@ -238,8 +366,15 @@ export function RangeScene({ hm }: { hm: Heightmap }) {
   return (
     <>
       <primitive object={statics} />
+      <Suspense fallback={null}>
+        <RangeWood spots={spots} />
+      </Suspense>
       <primitive object={helperSign} />
       <primitive object={tin} />
+      <primitive object={clay} />
+      <primitive object={trap} />
+      {critters.map((c, i) => <primitive key={`critter${i}`} object={c} />)}
+      {stumps.map((c, i) => <primitive key={`stump${i}`} object={c} />)}
       <primitive object={sock} />
       {strings.map((l, i) => <primitive key={i} object={l} />)}
       {marks.map((mk, i) => <primitive key={`m${i}`} object={mk} />)}
