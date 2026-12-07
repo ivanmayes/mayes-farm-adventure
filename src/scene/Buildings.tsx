@@ -4,6 +4,7 @@ import type { Heightmap } from '../terrain/heightmap'
 import { sampleHeight } from '../terrain/heightmap'
 import { layout, type Building } from '../world/layout'
 import { makeBoardTexture, makeCorrugatedTexture, makeSidingTexture } from '../world/textures'
+import { HayBarn, Workshop } from './BigBuildings'
 
 /**
  * Placeholder buildings made from primitives. Each kind is its own small
@@ -534,7 +535,7 @@ export function groundUnder(hm: Heightmap, b: Building, radius: number) {
   return Math.min(min, sampleHeight(hm, b.position[0], b.position[1]))
 }
 
-export const footprint: Record<Building['kind'], number> = { barn: 12, farmhouse: 7, silo: 3, shed: 14, grainBin: 5, coop: 2, poleShed: 6 }
+export const footprint: Record<Building['kind'], number> = { barn: 12, farmhouse: 7, silo: 3, shed: 14, grainBin: 5, coop: 2, poleShed: 6, hayBarn: 11.5, workshop: 11.5 }
 
 /** Wall size of each model, [width (local x), length (local z)]. */
 const MODEL_SIZE: Partial<Record<Building['kind'], [number, number]>> = { barn: [14, 26], farmhouse: [9, 13], shed: [16, 30], coop: [3, 4] }
@@ -564,6 +565,20 @@ export function Buildings({ hm }: { hm: Heightmap }) {
     <group>
       {layout.buildings.map((b) => {
         const y = groundUnder(hm, b, footprint[b.kind])
+        const bm = (b.roof && roofs.get(b.roof)) || m
+        // The hay barn and workshop are modelled at their real size (BigBuildings.tsx) and open inside,
+        // so their skirt sits just under the floor instead of poking up through it.
+        if (b.kind === 'hayBarn' || b.kind === 'workshop') {
+          const Big = b.kind === 'hayBarn' ? HayBarn : Workshop
+          return (
+            <group key={b.id} position={[b.position[0], y, b.position[1]]} rotation={[0, b.rotation, 0]}>
+              <mesh position={[0, -1.12, 0]} material={m.concrete}>
+                <boxGeometry args={[footprint[b.kind] * 1.3, 2.2, footprint[b.kind] * 1.3]} />
+              </mesh>
+              <Big roof={bm.barnRoof} />
+            </group>
+          )
+        }
         const Comp = { barn: Barn, farmhouse: Farmhouse, silo: Silo, shed: MachineShed, grainBin: GrainBin, coop: Coop, poleShed: PoleShed }[b.kind]
         return (
           <group key={b.id} position={[b.position[0], y, b.position[1]]} rotation={[0, b.rotation, 0]} scale={buildingScale(b)}>
@@ -571,7 +586,7 @@ export function Buildings({ hm }: { hm: Heightmap }) {
             <mesh position={[0, -1, 0]} material={m.concrete}>
               <boxGeometry args={[footprint[b.kind] * 1.3, 2.2, footprint[b.kind] * 1.3]} />
             </mesh>
-            <Comp m={(b.roof && roofs.get(b.roof)) || m} />
+            <Comp m={bm} />
           </group>
         )
       })}

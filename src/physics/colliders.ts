@@ -16,6 +16,7 @@ import { bluffRocks } from '../scene/Bluffs'
 import { baleTransforms } from '../scene/Fields'
 import { propPlacements } from '../scene/Props'
 import { COOP, COOP_BOXES, coopBaseY } from '../world/chickens/coop'
+import { hayBarnBoxes, workshopBoxes } from '../world/bigBuildings'
 import { TRAMPOLINES, matTop } from '../world/trampolines'
 import { rangeSpots, BOARD_BALE_BACK } from '../games/range/spots'
 import { CRITTER, LAYOUT } from '../games/range/rules'
@@ -34,7 +35,7 @@ export const GROUP_DRONE = 0x0008
 export const groups = (member: number, filter: number) => (member << 16) | filter
 
 /** Simple boxes per building kind, in the building's local frame (before its scale): [cx, cy, cz, hx, hy, hz]. */
-const BUILDING_BOXES: Record<Exclude<BuildingKind, 'silo' | 'grainBin'>, [number, number, number, number, number, number][]> = {
+const BUILDING_BOXES: Record<Exclude<BuildingKind, 'silo' | 'grainBin' | 'hayBarn' | 'workshop'>, [number, number, number, number, number, number][]> = {
   barn: [
     [0, 3, 0, 7, 3, 13], // walls
     [0, 8.5, 0, 5.2, 2.5, 13.3], // gambrel roof, upper part
@@ -132,13 +133,14 @@ export function buildStaticColliders(R: Rapier, world: RAPIER.World, hm: Heightm
     q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), b.rotation)
     // Foundation skirt: top sits 0.1 m above the building's floor level.
     add('building', R.ColliderDesc.cuboid((footprint[b.kind] * 1.3 * sx) / 2, 1.1 * s, (footprint[b.kind] * 1.3 * sz) / 2)
-      .setTranslation(b.position[0], y - 1 * s, b.position[1]).setRotation(q))
+      .setTranslation(b.position[0], y - (b.kind === 'hayBarn' || b.kind === 'workshop' ? 1.12 : 1 * s), b.position[1]).setRotation(q))
     if (b.kind === 'silo' || b.kind === 'grainBin') {
       const [r, hh] = b.kind === 'silo' ? [3, 9] : [5.6, 4]
       add('building', R.ColliderDesc.cylinder(hh * s, r * s).setTranslation(b.position[0], y + hh * s, b.position[1]))
       continue
     }
-    for (const [cx, cy, cz, hx, hy, hz] of BUILDING_BOXES[b.kind]) {
+    const boxes = b.kind === 'hayBarn' ? hayBarnBoxes() : b.kind === 'workshop' ? workshopBoxes() : BUILDING_BOXES[b.kind]
+    for (const [cx, cy, cz, hx, hy, hz] of boxes) {
       v.set(cx * sx, cy * s, cz * sz).applyQuaternion(q)
       add('building', R.ColliderDesc.cuboid(hx * sx, hy * s, hz * sz)
         .setTranslation(b.position[0] + v.x, y + v.y, b.position[1] + v.z).setRotation(q))
