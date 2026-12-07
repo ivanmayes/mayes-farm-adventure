@@ -1,27 +1,21 @@
 /**
  * The drone's own sounds, Web Audio, no files; shares the M mute setting and is
- * silent in ?test mode, like sfx.ts:
+ * silent in ?test mode, like sfx.ts; plays on the mixer's engines bus:
  *  - motorHum(spin, boost): the motor whine, every frame; pitch and loudness follow the props;
  *  - windRush(speed): air rushing past, louder and brighter the faster you go;
  *  - ringChime(streak): a ring pass, a note higher for each clean ring in a row.
  */
-import { TEST_MODE } from '../../debug/testHooks'
+import { audioCtx, bus, isMuted } from '../../audio/mixer'
 
-const MUTE_KEY = 'farm-adventure:muted'
 let ctx: AudioContext | null = null
 /** Ring chimes played (tests read this; silent in test mode). */
 export const chimeLog: number[] = []
 
-const muted = () => typeof localStorage !== 'undefined' && localStorage.getItem(MUTE_KEY) === '1'
+const muted = isMuted
 
 function audio(): AudioContext | null {
-  if (TEST_MODE || typeof AudioContext === 'undefined' || muted()) return null
-  try {
-    ctx ??= new AudioContext()
-  } catch {
-    return null
-  }
-  if (ctx.state === 'suspended') void ctx.resume()
+  if (muted()) return null
+  ctx = audioCtx()
   return ctx
 }
 
@@ -45,7 +39,7 @@ export function motorHum(spin: number, boost: boolean) {
     const a = c.createOscillator(), b = c.createOscillator()
     a.type = b.type = 'sawtooth'
     a.connect(filter); b.connect(filter)
-    filter.connect(gain).connect(c.destination)
+    filter.connect(gain).connect(bus('engines'))
     a.start(); b.start()
     motor = { a, b, gain, filter }
   }
@@ -80,7 +74,7 @@ export function windRush(speed: number) {
     filter.Q.value = 0.7
     const gain = c.createGain()
     gain.gain.value = 0
-    src.connect(filter).connect(gain).connect(c.destination)
+    src.connect(filter).connect(gain).connect(bus('engines'))
     src.start()
     wind = { gain, filter }
   }
@@ -106,7 +100,7 @@ export function ringChime(streak: number) {
     g.gain.setValueAtTime(0.0001, t + at)
     g.gain.exponentialRampToValueAtTime(0.12, t + at + 0.01)
     g.gain.exponentialRampToValueAtTime(0.0001, t + at + 0.45)
-    o.connect(g).connect(c.destination)
+    o.connect(g).connect(bus('effects'))
     o.start(t + at)
     o.stop(t + at + 0.5)
   }

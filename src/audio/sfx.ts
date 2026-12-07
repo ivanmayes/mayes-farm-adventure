@@ -1,6 +1,8 @@
 /**
- * One-shot sound effects, synthesized with Web Audio (no sound files), like the
- * ambience. Shares the M mute setting. Silent in ?test mode.
+ * One-shot sound effects, mostly synthesized with Web Audio; animal calls use
+ * recorded samples (samples.ts) once they've loaded. Everything goes through the
+ * mixer (mixer.ts): game sounds on the effects bus, calls on the animals bus, and
+ * big moments (fanfare, cheer, finish) duck the music. Silent in ?test mode.
  *
  *   import { sfx } from '../audio/sfx'
  *   sfx.ding()            sfx.splash(0.8)       sfx.boing(impact)
@@ -8,31 +10,30 @@
  * Each takes an optional strength 0..1 where it makes sense. Add a sound by
  * writing a function here: a few oscillators or a burst of filtered noise.
  */
-import { TEST_MODE } from '../debug/testHooks'
-
-const MUTE_KEY = 'farm-adventure:muted'
-import { settings, useSettings } from '../ui/hud/settings'
+import { audioCtx, bus, duck, isMuted, type BusName } from './mixer'
+import { playSample, type SampleName } from './samples'
+import { stepSample, type StepSurface } from './steps'
 
 let ctx: AudioContext | null = null
 let noise: AudioBuffer | null = null
 /** Sounds played, by name (tests read this; also handy in the console). */
 export const sfxLog: string[] = []
 
+/** Calls that go on the animals bus (their own slider); everything else is a game sound. */
+const ANIMAL = new Set(['snort', 'bugle', 'chatter', 'caw', 'honk', 'scream', 'croak', 'peep', 'hiss', 'yip', 'hoot', 'bark', 'huff', 'cluck', 'squawk', 'bawk', 'crow', 'moo', 'whinny', 'bray'])
+
 /** Where the next sound goes: set by spatial() for the one sound it plays, else the speakers. */
 let place: { pan: number; muffle: number } | null = null
 let out: AudioNode | null = null
+let target: BusName = 'effects'
 
 function audio(name: string): AudioContext | null {
   sfxLog.push(name)
   if (sfxLog.length > 50) sfxLog.shift()
-  if (TEST_MODE || typeof AudioContext === 'undefined') return null
-  if (localStorage.getItem(MUTE_KEY) === '1') return null
-  try {
-    ctx ??= new AudioContext()
-  } catch {
-    return null
-  }
-  if (ctx.state === 'suspended') void ctx.resume()
+  if (isMuted()) return null
+  ctx = audioCtx()
+  if (!ctx) return null
+  target = ANIMAL.has(name) ? 'animals' : 'effects'
   out = null
   if (place) {
     // Left/right from where it is, and duller the farther away (high notes fade first in the woods).
@@ -45,6 +46,11 @@ function audio(name: string): AudioContext | null {
     out = pan
   }
   return ctx
+}
+
+/** Plays a recorded sample through the current place (pan / muffle) and bus; false if not loaded yet. */
+function sample(c: AudioContext, name: SampleName, gain: number, rate = 1, jitter = 0.04) {
+  return playSample(name, { gain, rate, jitter, dest: out ?? masterOut(c) })
 }
 
 /**
@@ -74,23 +80,16 @@ function noiseBuffer(c: AudioContext) {
 function env(c: AudioContext, t: number, peak: number, len: number, attack = 0.01) {
   const g = c.createGain()
   g.gain.setValueAtTime(0.0001, t)
-  g.gain.exponentialRampToValueAtTime(peak, t + attack)
+  // A zero peak (a call from out of earshot) would make the ramp throw.
+  g.gain.exponentialRampToValueAtTime(Math.max(0.0001, peak), t + attack)
   g.gain.exponentialRampToValueAtTime(0.0001, t + len)
   g.connect(out ?? masterOut(c))
   return g
 }
 
-/** Every effect goes through one gain set from the pause menu's volume sliders. */
-let master: GainNode | null = null
-function masterOut(c: AudioContext) {
-  if (!master || master.context !== c) {
-    master = c.createGain()
-    master.connect(c.destination)
-    const apply = () => { const st = settings(); master!.gain.value = st.volume * st.effects }
-    apply()
-    useSettings.subscribe(apply)
-  }
-  return master
+/** The bus this sound goes to (effects, or animals for calls); the mixer applies the sliders. */
+function masterOut(_c: AudioContext) {
+  return bus(target)
 }
 
 function tone(c: AudioContext, t: number, type: OscillatorType, f0: number, f1: number, len: number, peak: number, attack = 0.01) {
@@ -154,6 +153,7 @@ export const sfx = {
   fanfare() {
     const c = audio('fanfare')
     if (!c) return
+    duck('stinger')
     const t = c.currentTime
     ;[523, 659, 784, 1047].forEach((f, i) => tone(c, t + i * 0.11, 'triangle', f, f, i === 3 ? 0.6 : 0.16, 0.13, 0.005))
   },
@@ -182,6 +182,7 @@ export const sfx = {
   finishLine(medal: 'gold' | 'silver' | 'bronze' | null) {
     const c = audio('finish')
     if (!c) return
+    duck('stinger')
     const t = c.currentTime
     burst(c, t, 'bandpass', 1800, 1200, 1.4, 0.09, 0.8)
     burst(c, t + 0.15, 'bandpass', 2600, 1700, 1.1, 0.06, 1.2)
@@ -193,6 +194,7 @@ export const sfx = {
   fail() {
     const c = audio('fail')
     if (!c) return
+    duck('blip')
     const t = c.currentTime
     tone(c, t, 'triangle', 392, 392, 0.2, 0.1)
     tone(c, t + 0.2, 'triangle', 294, 262, 0.45, 0.1)
@@ -207,9 +209,11 @@ export const sfx = {
    * slosh. k 0..1 is how hard the foot comes down (speed; crouching is quieter). The
    * pitch wanders a little so a run doesn't sound like a metronome.
    */
-  step(surface: 'grass' | 'gravel' | 'dirt' | 'mud' | 'water', k = 0.5) {
+  step(surface: StepSurface, k = 0.5) {
     const c = audio('step')
     if (!c) return
+    // Recorded footsteps first (steps.ts); the synth below while they load, and for water and mud.
+    if (stepSample(surface, k, out ?? masterOut(c))) return
     const t = c.currentTime, v = 0.85 + Math.random() * 0.3
     if (surface === 'gravel') {
       burst(c, t, 'bandpass', 2400 * v, 1200 * v, 0.09, 0.025 + 0.05 * k, 1.1)
@@ -319,6 +323,7 @@ export const sfx = {
     // p: frequency ratio, a step up the pitch ladder for each catch in a row.
     const c = audio('caught')
     if (!c) return
+    duck('blip')
     const t = c.currentTime
     ;[392, 523, 659].forEach((f, i) => tone(c, t + i * 0.09, 'triangle', f * p, f * p, i === 2 ? 0.4 : 0.12, 0.12, 0.005))
   },
@@ -447,6 +452,7 @@ export const sfx = {
   caw(k = 1) {
     const c = audio('caw')
     if (!c) return
+    if (sample(c, 'crow', 0.5 * k)) return
     const t = c.currentTime
     for (let i = 0; i < 2; i++) {
       tone(c, t + i * 0.35, 'sawtooth', 620, 480, 0.22, 0.05 * k, 0.02)
@@ -457,6 +463,7 @@ export const sfx = {
   honk(k = 1) {
     const c = audio('honk')
     if (!c) return
+    if (sample(c, 'goose', 0.5 * k, 1, 0.08)) return
     const t = c.currentTime
     tone(c, t, 'sawtooth', 330, 360, 0.09, 0.035 * k, 0.01)
     tone(c, t + 0.11, 'sawtooth', 440, 400, 0.18, 0.045 * k, 0.015)
@@ -504,6 +511,7 @@ export const sfx = {
   hoot(k = 1) {
     const c = audio('hoot')
     if (!c) return
+    if (sample(c, 'owl', 0.6 * k)) return
     const t = c.currentTime
     ;[0, 0.35, 0.7, 1.4, 1.75, 2.1].forEach((d, i) => tone(c, t + d, 'sine', i === 5 ? 380 : 340, i === 5 ? 260 : 320, i === 5 ? 0.6 : 0.25, 0.07 * k, 0.04))
   },
@@ -527,6 +535,7 @@ export const sfx = {
   cheer(level: 0 | 1 | 2 = 0, pitch = 1) {
     const c = audio('cheer')
     if (!c) return
+    duck('stinger')
     const t = c.currentTime
     const notes = level === 2 ? [784, 988, 1175, 1568, 1976] : level === 1 ? [659, 880, 1109, 1319] : [784, 1047, 1319]
     notes.forEach((f, i) => {
@@ -563,6 +572,7 @@ export const sfx = {
   cluck(k = 1) {
     const c = audio('cluck')
     if (!c) return
+    if (sample(c, 'hen', 0.45 * k, 1, 0.1)) return
     const t = c.currentTime
     const n = 2 + Math.floor(Math.random() * 2)
     for (let i = 0; i < n; i++) {
@@ -594,12 +604,30 @@ export const sfx = {
   crow(k = 1) {
     const c = audio('crow')
     if (!c) return
+    if (sample(c, 'rooster', 0.55 * k)) return
     const t = c.currentTime
     const notes: [number, number, number, number][] = [[0, 520, 600, 0.14], [0.17, 640, 700, 0.12], [0.32, 700, 760, 0.14], [0.5, 820, 640, 0.75]]
     for (const [d, f0, f1, len] of notes) {
       tone(c, t + d, 'sawtooth', f0, f1, len, 0.04 * k, 0.02)
       burst(c, t + d, 'bandpass', f0 * 2.2, f1 * 2, len, 0.025 * k, 4)
     }
+  },
+
+  // ---- Farm animals (src/audio/farmCalls.ts): recorded, so they only play once loaded ----
+  /** A cow's moo; a bull is the same voice lower and slower. */
+  moo(k = 1, bull = false) {
+    const c = audio('moo')
+    if (c) sample(c, 'cow', 0.55 * k, bull ? 0.78 : 1, 0.06)
+  },
+  /** A horse's whinny. */
+  whinny(k = 1) {
+    const c = audio('whinny')
+    if (c) sample(c, 'horse', 0.45 * k, 1, 0.05)
+  },
+  /** The donkey's hee-haw. */
+  bray(k = 1) {
+    const c = audio('bray')
+    if (c) sample(c, 'donkey', 0.45 * k)
   },
 }
 
@@ -628,7 +656,7 @@ export function loop(name: LoopName, level: number) {
     filter.Q.value = name === 'dig' ? 0.9 : name === 'wind' ? 0.6 : 0.7
     const gain = c.createGain()
     gain.gain.value = 0
-    src.connect(filter).connect(gain).connect(c.destination)
+    src.connect(filter).connect(gain).connect(bus('effects'))
     src.start()
     if (name === 'hum') {
       // A low steady note under the rumble, like being inside the earth.
@@ -643,11 +671,10 @@ export function loop(name: LoopName, level: number) {
     loops.set(name, l)
   }
   const c = l.gain.context
-  const muted = typeof localStorage !== 'undefined' && localStorage.getItem(MUTE_KEY) === '1'
-  const k = muted ? 0 : Math.max(0, Math.min(1, level))
-  const peak = name === 'dig' ? 0.07 : name === 'wind' ? 0.08 : 0.09
-  if (Math.abs(l.gain.gain.value - k * peak) > 0.001) l.gain.gain.setTargetAtTime(k * peak, c.currentTime, name === 'wind' ? 0.25 : 0.08)
+  const k = isMuted() ? 0 : Math.max(0, Math.min(1, level))
+  const peak = name === 'dig' ? 0.07 : name === 'wind' ? 0.045 : 0.09
+  if (Math.abs(l.gain.gain.value - k * peak) > 0.001) l.gain.gain.setTargetAtTime(k * peak, c.currentTime, name === 'wind' ? 0.35 : 0.08)
   if (name === 'dig') l.filter.frequency.setTargetAtTime(320 + k * 520, c.currentTime, 0.1)
-  // Wind past your ears: brighter as you go faster.
-  if (name === 'wind') l.filter.frequency.setTargetAtTime(300 + k * 1500, c.currentTime, 0.25)
+  // Wind past your ears: a soft, dark rush that opens up a little as you go faster (not a hiss).
+  if (name === 'wind') l.filter.frequency.setTargetAtTime(260 + k * 520, c.currentTime, 0.35)
 }
