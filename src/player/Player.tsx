@@ -35,7 +35,7 @@ import { animalState, becomeAnimal, becomeHuman, closePicker, movePicker, openPi
 import { AnimalAvatar, animalView } from '../animals/AnimalAvatar'
 import { eagleFlight } from '../animals/eagle'
 import { pilot } from '../games/drone/pilot'
-import { NO_SWING_INPUT, dropRider, releaseGlow, riderSnapshot, swingRider, tickSwing } from '../games/swing/rider'
+import { NO_SWING_INPUT, dropRider, releaseGlow, riderSnapshot, swingRider, swingTimeScale, tickSwing } from '../games/swing/rider'
 import { amplitude } from '../games/swing/pendulum'
 import { SWING, bearingDir, restPoint, seatAt } from '../world/swings'
 import { onGameEvent } from '../games/events'
@@ -503,7 +503,8 @@ export function Player({ hm }: { hm: Heightmap }) {
     // Trees and rocks only have colliders near the character and whatever it's driving.
     const drivingAt = garage.driving?.pos
     staticWorld.streamAround(drivingAt ? [motor.pos, drivingAt] : [motor.pos])
-    const dt = Math.min(rawDt, 1 / 20)
+    // A perfect let-go off the swing slows everything for a moment (src/games/swing/rider.ts).
+    const dt = Math.min(rawDt, 1 / 20) * swingTimeScale(Math.min(rawDt, 1 / 20))
     const s = st.current
     const inp = frameInput
     const active = world().mode === 'walk'
@@ -1086,7 +1087,8 @@ export function Player({ hm }: { hm: Heightmap }) {
 function swingPrompt(now: number) {
   const r = swingRider
   const deg = Math.round((amplitude(r.state) * 180) / Math.PI)
-  const pump = now - r.lastPump.at < 0.9 && r.lastPump.grade ? `${PUMP_WORDS[r.lastPump.grade] ?? ''} · ` : ''
+  const streak = r.lastPump.grade === 'perfect' && r.pumpStreak >= 2 ? ` x${r.pumpStreak}` : ''
+  const pump = now - r.lastPump.at < 0.9 && r.lastPump.grade ? `${PUMP_WORDS[r.lastPump.grade] ?? ''}${streak} · ` : ''
   const go = releaseGlow() ? (r.mode === 'kick' ? ' · kick now!' : ' · let go now!') : ''
   return `${pump}${deg}° high${go}`
 }
