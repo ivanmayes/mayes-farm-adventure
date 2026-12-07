@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react'
 import { useWorld } from '../../world/store'
 import { closeTitle } from './hudStore'
 import { useMenuNav } from './menuNav'
-import { PlayerPicker } from './PlayerPicker'
+import { PlayerPicker, nudgePicker } from './PlayerPicker'
 import { PadGlyph } from './MapScreen'
 import { Icon } from './Icon'
 
@@ -13,7 +13,7 @@ import { Icon } from './Icon'
 export function StartScreen() {
   const root = useRef<HTMLDivElement>(null)
   const play = useRef<HTMLButtonElement>(null)
-  const pad = useMenuNav(root, { onStart: closeTitle })
+  const pad = useMenuNav(root, { onStart: closeTitle, onBumper: (d) => nudgePicker(root.current, d) })
 
   useEffect(() => {
     useWorld.setState({ uiBlocking: true })
@@ -36,7 +36,7 @@ export function StartScreen() {
         {pad ? (
           <>
             <span><PadGlyph b="A" /> choose</span>
-            <span><kbd>← →</kbd> player</span>
+            <span><PadGlyph b="LB" /><PadGlyph b="RB" /> player</span>
             <span><PadGlyph b="Start" /> play</span>
           </>
         ) : (
