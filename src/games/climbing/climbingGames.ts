@@ -8,7 +8,7 @@ import { create } from 'zustand'
 import * as THREE from 'three'
 import type { Heightmap } from '../../terrain/heightmap'
 import { sampleHeight } from '../../terrain/heightmap'
-import { failActivity, finishActivity, registerActivity, setStatus, shout, type Difficulty, type GameControl, type Run } from '../activities'
+import { failActivity, finishActivity, registerActivity, setMeter, setMission, setStatus, shout, type Difficulty, type GameControl, type Run } from '../activities'
 import { playClip } from '../playerApi'
 import { player } from '../../player/motor'
 import { sfx } from '../../audio/sfx'
@@ -17,7 +17,7 @@ import { initFace } from './face'
 import { buildRoutes, routeById, routeNormal, routePoint, routeStart, GRADE_NAME, type Route } from './routes'
 import { climber, climberName, endClimb, initClimber, startClimb } from './climber'
 import { parTime, stars, type ClimbEvent, type ClimbLevel, type ClimbState } from './climb'
-import { catchFx, fallFx, grabFx, heightFx, jumpFx, rockfallFx, topFx } from './climbFx'
+import { catchFx, fallFx, grabFx, heightFx, jumpFx, rockfallFx, streakFx, topFx } from './climbFx'
 
 // ---- Level (Kid / Climber), kept in the browser ----
 const KEY = 'farm-adventure:climbing:level'
@@ -71,15 +71,16 @@ export const CAIRN = BLUFF_RUN.cairn
 interface ClimbRunData { route: Route; level: ClimbLevel; topAt: number | null; statusT: number; bluffRun?: { stage: 'toWall' | 'climb' | 'toCairn' }; high: number; mission: Mission }
 
 /** One small goal per route, shown while you climb. */
-interface Mission { text: string; done: (s: ClimbState, route: Route, level: ClimbLevel) => boolean }
+interface Mission { text: string; total: number; progress: (s: ClimbState, route: Route, level: ClimbLevel) => number }
 const MISSIONS: Record<string, Mission> = {
-  notch: { text: 'Top out without a fall', done: (s) => s.done && s.falls === 0 },
-  phoebe: { text: 'Find the phoebe nest', done: (s) => s.nest },
-  crinoid: { text: 'Find all 3 fossils', done: (s) => s.fossils.size >= 3 },
-  cedar: { text: '15 clean moves in a row', done: (s) => s.bestStreak >= 15 },
-  bigface: { text: 'Beat the star time', done: (s, r, l) => s.done && s.time <= parTime(r, l) },
-  run: { text: 'Bluff Run without a fall', done: (s) => s.done && s.falls === 0 },
+  notch: { text: 'Top out without a fall', total: 1, progress: (s) => (s.done && s.falls === 0 ? 1 : 0) },
+  phoebe: { text: 'Find the phoebe nest', total: 1, progress: (s) => (s.nest ? 1 : 0) },
+  crinoid: { text: 'Find the fossils', total: 3, progress: (s) => s.fossils.size },
+  cedar: { text: 'Clean moves in a row', total: 15, progress: (s) => Math.min(15, s.bestStreak) },
+  bigface: { text: 'Beat the star time', total: 1, progress: (s, r, l) => (s.done && s.time <= parTime(r, l) ? 1 : 0) },
+  run: { text: 'Bluff Run without a fall', total: 1, progress: (s) => (s.done && s.falls === 0 ? 1 : 0) },
 }
+const missionDone = (m: Mission, s: ClimbState, r: Route, l: ClimbLevel) => m.progress(s, r, l) >= m.total
 const STREAK_WORDS: Record<number, string> = { 5: 'Smooth! x5', 10: 'Flowing! x10', 15: 'Spider climber! x15', 20: 'Unstoppable! x20', 30: 'Bluff legend! x30' }
 const tmpV = new THREE.Vector3(), tmpN = new THREE.Vector3()
 const holdPos = (r: Route, i: number) => routePoint(r, r.holds[i].u, r.holds[i].y, 0.1, tmpV)
@@ -106,7 +107,7 @@ function onClimbEvent(run: Run, e: ClimbEvent | { kind: 'lowered' } | { kind: 's
       break
     case 'rest': shout('Rest ledge! Both hands on it to rest. A fall comes back here'); sfx.ding(0.25); break
     case 'jump': shout('Jump! Press again when the ring is on the circle'); jumpFx(); break
-    case 'catch': shout('Caught it!'); catchFx(holdPos(d.route, e.hold)); break
+    case 'catch': catchFx(holdPos(d.route, e.hold)); break
     case 'loose': shout('The block broke off!'); rockfallFx(holdPos(d.route, e.hold).clone(), routeNormal(d.route, tmpN)); break
     case 'chalk': shout(`Chalk! ${e.left} left`); sfx.pop(); break
     case 'tooFar': shout(tooFarWords[(d.route.holds.length + Math.floor(run.elapsed)) % 2]); break
@@ -119,14 +120,13 @@ function onClimbEvent(run: Run, e: ClimbEvent | { kind: 'lowered' } | { kind: 's
     case 'move': {
       const s = climber.state
       grabFx(holdPos(d.route, e.hold), e.type === 'ledge')
-      sfx.drag()
       if (e.type === 'loose' && d.level === 'climber') { shout('Loose block! Move off it fast'); break }
       // Height callouts every 5 m, on a rising chime.
       const y = d.route.holds[e.hold].y
       const mark = Math.floor(y / 5) * 5
-      if (mark >= 5 && mark > d.high && y < d.route.height - 1) { d.high = mark; shout(`${mark} m!`); heightFx(mark); break }
+      if (mark >= 5 && mark > d.high && y < d.route.height - 1) { d.high = mark; heightFx(holdPos(d.route, e.hold), mark); break }
       const words = s ? STREAK_WORDS[s.streak] : undefined
-      if (words) { shout(words); sfx.ding(0.5 + Math.min(0.5, s!.streak / 60)) }
+      if (words) streakFx(words)
       break
     }
     case 'top':
@@ -154,9 +154,7 @@ function climbStatus(run: Run) {
     return t
   }
   if (!s) return ''
-  const grip = Math.round(s.grip / 5) * 5
-  const m = d.mission.done(s, d.route, d.level) ? `✓ ${d.mission.text}` : `Goal: ${d.mission.text}`
-  return `Grip ${grip}${s.grip < 25 ? '!' : ''} · Chalk ${s.chalk} · Fossils ${s.fossils.size}/3${s.streak >= 3 ? ` · x${s.streak}` : ''} · ${m}`
+  return `Chalk ${s.chalk} · Fossils ${s.fossils.size}/3${s.streak >= 3 ? ` · Streak x${s.streak}` : ''}`
 }
 
 function resultNote(run: Run) {
@@ -165,7 +163,7 @@ function resultNote(run: Run) {
   if (!s) return ''
   const n = stars(s)
   const bits = ['★'.repeat(n) + '☆'.repeat(3 - n)]
-  bits.push(d.mission.done(s, d.route, d.level) ? `Goal done: ${d.mission.text}!` : `Goal: ${d.mission.text}`)
+  bits.push(missionDone(d.mission, s, d.route, d.level) ? `Goal done: ${d.mission.text}!` : `Goal: ${d.mission.text}`)
   bits.push(`${s.fossils.size} of 3 fossils`)
   bits.push(s.falls ? `${s.falls} fall${s.falls > 1 ? 's' : ''}` : 'no falls')
   if (s.nest) bits.push('found the nest')
@@ -271,7 +269,14 @@ export function registerClimbing(hm: Heightmap): () => void {
       }
     }
     d.statusT += dt
-    if (d.statusT > 0.2) { d.statusT = 0; setStatus(climbStatus(run)) }
+    if (d.statusT > 0.2) {
+      d.statusT = 0
+      setStatus(climbStatus(run))
+      const s = climber.state ?? climber.lastState
+      if (s) setMission({ text: d.mission.text, done: d.mission.progress(s, d.route, d.level), total: d.mission.total })
+      // The grip bar: red and hot when it's nearly gone.
+      setMeter(climber.state && climber.on ? { fill: climber.state.grip / 100, label: climber.state.grip < 25 ? 'Grip! Rest or chalk up' : 'Grip', hot: climber.state.grip < 25 } : null)
+    }
   }
 
   function finish() {

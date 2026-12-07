@@ -71,6 +71,7 @@ function LiftButton({ dir, label }: { dir: 1 | -1; label: string }) {
 const STATUS_LABEL: Record<PlayerStatus, string> = {
   idle: 'Standing',
   swinging: 'Swinging',
+  climbing: 'Climbing',
   walking: 'Walking',
   jogging: 'Running',
   sprinting: 'Sprinting',

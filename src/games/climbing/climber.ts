@@ -14,7 +14,7 @@ import { player } from '../../player/motor'
 import { characterById } from '../../player/characters'
 import { world } from '../../world/store'
 import { aimHold, catchDyno, fall, newClimb, stepClimb, tryMove, useChalk, type ClimbEvent, type ClimbLevel, type ClimbState, type Hand } from './climb'
-import { routeNormal, routePoint, type Route } from './routes'
+import { routeNormal, routePoint, routeStart, type Route } from './routes'
 
 export interface ClimbInput {
   /** Stick / WASD: which way to reach (x right, y up). */
@@ -121,10 +121,9 @@ export function endClimb(where: 'foot' | 'stay' = 'foot') {
   if (!m || !hm) return
   m.collider.setEnabled(true)
   if (where === 'foot' && r) {
-    const n = routeNormal(r)
-    const p = routePoint(r, climber.pelvis.u, 0)
-    const x = p.x + n.x * 1.6, z = p.z + n.z * 1.6
-    m.teleport(new THREE.Vector3(x, sampleHeight(hm, x, z) + 0.05, z))
+    // Back in the route's start ring, so one press of E goes again.
+    const st = routeStart(r)
+    m.teleport(new THREE.Vector3(st.x, sampleHeight(hm, st.x, st.z) + 0.05, st.z))
   } else {
     m.teleport(m.pos)
   }

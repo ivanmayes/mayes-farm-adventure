@@ -35,7 +35,6 @@ import { animalState, becomeAnimal, becomeHuman, closePicker, movePicker, openPi
 import { AnimalAvatar, animalView } from '../animals/AnimalAvatar'
 import { eagleFlight } from '../animals/eagle'
 import { pilot } from '../games/drone/pilot'
-import { climbCam, decayClimbCam } from '../games/climbing/climbFx'
 import { NO_CLIMB_INPUT, climber, climberSnapshot, dropClimber, tickClimber } from '../games/climbing/climber'
 import { NO_SWING_INPUT, dropRider, releaseGlow, riderSnapshot, swingRider, tickSwing } from '../games/swing/rider'
 import { amplitude } from '../games/swing/pendulum'
@@ -504,7 +503,6 @@ export function Player({ hm }: { hm: Heightmap }) {
     return hv < 0.25 ? 'idle' : hv < 2.6 ? 'walking' : hv < 7 ? 'jogging' : 'sprinting'
   }
 
-  const clockRef = useRef({ t: 0, baseFov: 0 }).current
   /** On the rock: the idle clip with arms and legs bent onto the holds, and a camera out from the wall. */
   const climbFrame = (dt: number, active: boolean) => {
     const s = st.current
@@ -540,9 +538,9 @@ export function Player({ hm }: { hm: Heightmap }) {
         s.camPitch = 0.12
         s.camDist = 6.5
       }
-      // Over the top: swing slowly round to look out over the valley.
+      // Over the top: swing slowly round behind the climber to look out over the valley.
       if (climber.phase === 'topout') {
-        const want = Math.atan2(b.out.x, b.out.z) + 0.9
+        const want = Math.atan2(b.out.x, b.out.z) + Math.PI * 0.78
         s.camYaw += Math.atan2(Math.sin(want - s.camYaw), Math.cos(want - s.camYaw)) * (1 - Math.exp(-dt * 1.6))
         s.camPitch += (-0.3 - s.camPitch) * (1 - Math.exp(-dt * 1.6))
         s.camDist += (9 - s.camDist) * (1 - Math.exp(-dt * 1.6))
@@ -553,7 +551,7 @@ export function Player({ hm }: { hm: Heightmap }) {
       else s.camTarget.lerp(target, 1 - Math.exp(-dt * 8))
       // Never round the back of the bluff: the camera stays on the open side of the face.
       const base = Math.atan2(b.out.x, b.out.z)
-      s.camYaw = base + THREE.MathUtils.clamp(Math.atan2(Math.sin(s.camYaw - base), Math.cos(s.camYaw - base)), -1.2, 1.2)
+      if (climber.phase !== 'topout') s.camYaw = base + THREE.MathUtils.clamp(Math.atan2(Math.sin(s.camYaw - base), Math.cos(s.camYaw - base)), -1.2, 1.2)
       const cp = Math.cos(s.camPitch)
       const oy = s.camYaw + playerCamera.orbit
       const off = new THREE.Vector3(Math.sin(oy) * cp, -Math.sin(s.camPitch), Math.cos(oy) * cp)
@@ -563,19 +561,15 @@ export function Player({ hm }: { hm: Heightmap }) {
       if (s.snapCamera) s.camPos.copy(want)
       else s.camPos.lerp(want, 1 - Math.exp(-dt * 10))
       camera.position.copy(s.camPos)
-      // Kicks and punches from climbFx.ts: a shake that dies away and a quick widening of the view.
-      decayClimbCam(dt)
-      const k = climbCam.kick * 0.12, t = clockRef.t += dt
-      camera.position.x += Math.sin(t * 53 + climbCam.seed) * k
-      camera.position.y += Math.sin(t * 61 + climbCam.seed * 2) * k
-      camera.position.z += Math.sin(t * 47 + climbCam.seed * 3) * k
+      // The shared juice kit's camera shake (src/games/fx.ts): jitter, then die away fast.
+      if (playerRequests.shake > 0.002) {
+        const k = playerRequests.shake
+        camera.position.x += (Math.random() * 2 - 1) * k
+        camera.position.y += (Math.random() * 2 - 1) * k
+        camera.position.z += (Math.random() * 2 - 1) * k
+        playerRequests.shake = k * Math.exp(-dt * 16)
+      } else playerRequests.shake = 0
       camera.lookAt(s.camTarget)
-      const pc = camera as THREE.PerspectiveCamera
-      if (pc.isPerspectiveCamera) {
-        if (clockRef.baseFov === 0) clockRef.baseFov = pc.fov
-        const f = clockRef.baseFov + climbCam.fov
-        if (Math.abs(pc.fov - f) > 0.01) { pc.fov = f; pc.updateProjectionMatrix() }
-      }
       s.snapCamera = false
     }
     s.wasClimbing = true
@@ -657,8 +651,6 @@ export function Player({ hm }: { hm: Heightmap }) {
     }
     if (s.wasClimbing) {
       s.wasClimbing = false
-      const pc = camera as THREE.PerspectiveCamera
-      if (pc.isPerspectiveCamera && clockRef.baseFov) { pc.fov = clockRef.baseFov; pc.updateProjectionMatrix() }
       s.camDist = s.camDistBeforeClimb
       if (climber.phase === 'topout') {
         // Stood up on top: turn round to the view, and keep the camera looking out over the valley.

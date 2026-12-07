@@ -242,6 +242,22 @@ export const sfx = {
     tone(c, t, 'sine', 2400, 1600, 0.5, 0.035, 0.06)
     tone(c, t, 'triangle', 2420, 1620, 0.5, 0.015, 0.06)
   },
+  /** Climbing: a hand slaps a hold (a soft chalky tap); `pitch` climbs with a clean-move streak. */
+  hold(pitch = 1) {
+    const c = audio('hold')
+    if (!c) return
+    const t = c.currentTime
+    tone(c, t, 'triangle', 260, 140, 0.06, 0.06, 0.002)
+    tone(c, t + 0.01, 'sine', 660 * pitch, 660 * pitch, 0.18, 0.035, 0.004)
+  },
+  /** A bright bell at a pitch ratio (1 = 1320 Hz): milestones on a rising scale. */
+  chime(pitch = 1) {
+    const c = audio('chime')
+    if (!c) return
+    const t = c.currentTime
+    tone(c, t, 'sine', 990 * pitch, 990 * pitch, 0.5, 0.1, 0.003)
+    tone(c, t, 'sine', 1980 * pitch, 1980 * pitch, 0.3, 0.04, 0.003)
+  },
   /** Garden Guard: a cartoon squeak from a bonked mole; pitch climbs with the streak. */
   squeak(pitch = 1) {
     const c = audio('squeak')

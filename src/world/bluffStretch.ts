@@ -167,7 +167,9 @@ export function stretchBluffs(hm: Heightmap): number {
   for (let k = rocks.matrices.length - 1; k >= 0; k--) {
     rocks.matrices[k].decompose(p, q, sc)
     if (p.x < b.minX || p.x > b.maxX || p.z < b.minZ || p.z > b.maxZ) continue
-    if (inWall(p.x, p.z, 2.5)) { rocks.matrices.splice(k, 1); rocks.colors.splice(k, 1); continue }
+    // Rocks that would stick out of the new wall go deep underground, shrunk to nothing. They keep their
+    // place in the list: Bluffs.tsx picks each rock's kit model by its index.
+    if (inWall(p.x, p.z, 2.5)) { rocks.matrices[k].compose(p.set(p.x, -500, p.z), q, sc.setScalar(0.01)); continue }
     const r = raiseAt(p.x, p.z)
     if (r > 0) { p.y += r; rocks.matrices[k].compose(p, q, sc) }
   }

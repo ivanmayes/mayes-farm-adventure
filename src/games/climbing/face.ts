@@ -49,7 +49,6 @@ export function initFace(hm: Heightmap) {
   // Push the rock out where it does (checked with the beds' own bumps), then smooth up and along.
   const p = new THREE.Vector3()
   for (const c of cols) {
-    const h = c.top.y - c.foot.y
     for (let k = 0; k < OUT_BINS; k++) {
       let off = 0
       for (; off < 4; off += 0.1) {
