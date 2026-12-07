@@ -52,6 +52,7 @@ export function PerfHooks() {
       renderMs += performance.now() - t
     }
     r.info.autoReset = false
+    ;(window as unknown as { perfRenderer: unknown }).perfRenderer = r
     window.perfFrame = async () => {
       const s = get()
       renderMs = 0
