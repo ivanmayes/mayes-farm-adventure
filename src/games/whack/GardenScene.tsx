@@ -11,6 +11,27 @@ import { buildMole, animateMole, isMoleFur, useMoleModel } from '../mole/moleMod
 import { whack, whackState } from './whack'
 import { BED, CARROTS, HOLES, LATE, SLAM, START, SWING, holeAt, type HoleState, type WhackSession } from './rules'
 import { feel, type FeelEvent } from './feel'
+import { useModel } from '../../scene/useModel'
+
+/** Blender props (scripts/blender/props/garden.py); the code shapes below stand in until it loads. */
+export const GARDEN_URL = '/models/props/garden.glb'
+type Model = THREE.Object3D | null
+
+/** A clone of one named part of the Blender garden kit, casting shadows; null before it loads. */
+function part(model: Model, name: string): THREE.Object3D | null {
+  const src = model?.getObjectByName(name)
+  if (!src) return null
+  const o = src.clone()
+  o.position.set(0, 0, 0)
+  o.rotation.set(0, 0, 0)
+  o.traverse((c) => {
+    if ((c as THREE.Mesh).isMesh) {
+      c.castShadow = c.receiveShadow = true
+      c.userData.shared = true // geometry belongs to the loaded model: never dispose it here
+    }
+  })
+  return o
+}
 
 /**
  * Garden Guard's garden in the west field: a plank-edged bed of tilled
@@ -75,8 +96,10 @@ function moundGeometry() {
   return new THREE.LatheGeometry(pts, 14)
 }
 
-function carrot() {
+function carrot(model: Model = null) {
   const g = new THREE.Group()
+  const m = part(model, 'carrot')
+  if (m) { g.add(m); return g }
   const root = mesh(new THREE.ConeGeometry(0.06, 0.22, 8), mat.carrot, 0, 0.02, 0)
   root.rotation.x = Math.PI // point down into the soil, the top showing
   g.add(root)
@@ -88,8 +111,10 @@ function carrot() {
   return g
 }
 
-function scarecrow() {
+function scarecrow(model: Model) {
   const g = new THREE.Group()
+  const m = part(model, 'scarecrow')
+  if (m) { g.add(m); return g }
   g.add(mesh(new THREE.CylinderGeometry(0.05, 0.06, 2.1, 6), mat.post, 0, 1.05, 0))
   g.add(mesh(new THREE.BoxGeometry(1.4, 0.08, 0.08), mat.post, 0, 1.55, 0))
   g.add(mesh(new THREE.BoxGeometry(0.55, 0.65, 0.28), mat.shirt, 0, 1.4, 0))
@@ -140,13 +165,30 @@ interface MoleRig {
   moleMeshes: { m: THREE.Mesh; fur: THREE.Material }[]
   hat: THREE.Group
   cat: THREE.Group
+  /** The cat's ears (twitch), with their rest pose. */
+  ears: { o: THREE.Object3D; x: number }[]
   stars: THREE.Group
   ground: number
   mound: THREE.Group
   loot: THREE.Group
 }
 
-function moleRig(hm: Heightmap, i: number, model: THREE.Object3D | null): MoleRig {
+/** The code barn cat, for before the Blender kit loads. */
+function buildCodeCat(cat: THREE.Group, ears: THREE.Object3D[]) {
+  cat.add(mesh(new THREE.SphereGeometry(0.2, 16, 12), mat.cat, 0, 0.3, 0))
+  cat.add(mesh(new THREE.SphereGeometry(0.1, 10, 8), mat.catLight, 0, 0.24, 0.13))
+  for (const s of [-1, 1]) {
+    const ear = mesh(new THREE.ConeGeometry(0.07, 0.15, 4), mat.cat, s * 0.11, 0.5, -0.01)
+    ear.rotation.z = -s * 0.25
+    cat.add(ear)
+    ears.push(ear)
+    cat.add(mesh(new THREE.SphereGeometry(0.03, 8, 6), mat.catEye, s * 0.07, 0.35, 0.17))
+  }
+  cat.add(mesh(new THREE.SphereGeometry(0.025, 8, 6), mat.catNose, 0, 0.29, 0.21))
+  cat.add(mesh(new THREE.SphereGeometry(0.17, 14, 10), mat.cat, 0, 0.05, -0.02))
+}
+
+function moleRig(hm: Heightmap, i: number, model: THREE.Object3D | null, kit: Model): MoleRig {
   const c = holeAt(i)
   const ground = sampleHeight(hm, c.x, c.z)
   const base = new THREE.Group()
@@ -166,25 +208,26 @@ function moleRig(hm: Heightmap, i: number, model: THREE.Object3D | null): MoleRi
   })
 
   const hat = new THREE.Group()
-  hat.add(mesh(new THREE.SphereGeometry(0.16, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), mat.hardHat))
-  hat.add(mesh(new THREE.CylinderGeometry(0.21, 0.21, 0.025, 16), mat.hardHat))
-  hat.add(mesh(new THREE.BoxGeometry(0.04, 0.05, 0.3), mat.hardHat, 0, 0.14, 0))
+  const hatModel = part(kit, 'hard_hat')
+  if (hatModel) hat.add(hatModel)
+  else {
+    hat.add(mesh(new THREE.SphereGeometry(0.16, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), mat.hardHat))
+    hat.add(mesh(new THREE.CylinderGeometry(0.21, 0.21, 0.025, 16), mat.hardHat))
+    hat.add(mesh(new THREE.BoxGeometry(0.04, 0.05, 0.3), mat.hardHat, 0, 0.14, 0))
+  }
   hat.position.set(0, 0.42, -0.15)
   hat.rotation.x = -0.45
   pop.add(hat)
 
   const cat = new THREE.Group()
-  cat.add(mesh(new THREE.SphereGeometry(0.2, 16, 12), mat.cat, 0, 0.3, 0))
-  cat.add(mesh(new THREE.SphereGeometry(0.1, 10, 8), mat.catLight, 0, 0.24, 0.13))
-  for (const s of [-1, 1]) {
-    const ear = mesh(new THREE.ConeGeometry(0.07, 0.15, 4), mat.cat, s * 0.11, 0.5, -0.01)
-    ear.rotation.z = -s * 0.25
-    cat.add(ear)
-    cat.add(mesh(new THREE.SphereGeometry(0.03, 8, 6), mat.catEye, s * 0.07, 0.35, 0.17))
-  }
-  cat.add(mesh(new THREE.SphereGeometry(0.025, 8, 6), mat.catNose, 0, 0.29, 0.21))
-  cat.add(mesh(new THREE.SphereGeometry(0.17, 14, 10), mat.cat, 0, 0.05, -0.02))
+  const catModel = part(kit, 'cat_decoy')
+  const ears: THREE.Object3D[] = []
+  if (catModel) {
+    cat.add(catModel)
+    for (const n of ['cat_ear_l', 'cat_ear_r']) { const e = catModel.getObjectByName(n); if (e) ears.push(e) }
+  } else buildCodeCat(cat, ears)
   pop.add(cat)
+
 
   const stars = new THREE.Group()
   for (let k = 0; k < 3; k++) {
@@ -197,31 +240,41 @@ function moleRig(hm: Heightmap, i: number, model: THREE.Object3D | null): MoleRi
   // The mound is its own object (always shown) so it can shake before a mole comes up.
   const mound = new THREE.Group()
   mound.position.set(c.x, ground, c.z)
-  mound.add(mesh(MOUND_GEO, mat.mound))
+  const moundModel = part(kit, 'mound')
+  mound.add(moundModel ?? mesh(MOUND_GEO, mat.mound))
   const d = new THREE.Mesh(HOLE_GEO, mat.hole)
-  d.position.y = 0.105
+  d.position.y = moundModel ? 0.075 : 0.105 // the Blender mound's throat is a little deeper
   mound.add(d)
   // A thief dives with a carrot in its paws.
-  const loot = carrot()
+  const loot = carrot(kit)
   loot.scale.setScalar(0.9)
   loot.rotation.x = -1.9
   loot.position.set(0, 0.5, 0.2)
   loot.visible = false
   pop.add(loot)
-  return { base, pop, mole, moleMeshes, hat, cat, stars, ground, mound, loot }
+  return { base, pop, mole, moleMeshes, hat, cat, ears: ears.map((o) => ({ o, x: o.rotation.x })), stars, ground, mound, loot }
 }
 
-function mallet() {
+function mallet(kit: Model) {
   const g = new THREE.Group()
   const arm = new THREE.Group() // swings about the hand
   g.add(arm)
-  arm.add(mesh(new THREE.CylinderGeometry(0.022, 0.026, 0.7, 8), mat.handle, 0, 0.3, 0))
+  const handle = part(kit, 'mallet_handle')
+  arm.add(handle ?? mesh(new THREE.CylinderGeometry(0.022, 0.026, 0.7, 8), mat.handle, 0, 0.3, 0))
   const head = new THREE.Group()
   head.position.y = 0.66
-  const headMesh = mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.3, 14), mat.head)
-  head.add(headMesh)
-  for (const s of [-1, 1]) head.add(mesh(new THREE.CylinderGeometry(0.115, 0.115, 0.03, 14), mat.band, 0, s * 0.12, 0))
-  head.rotation.z = Math.PI / 2
+  const headModel = part(kit, 'mallet_head') // already lies along x
+  let headMesh: THREE.Mesh
+  if (headModel) {
+    head.add(headModel)
+    headMesh = (headModel.getObjectByName('head_wood') as THREE.Mesh | undefined) ?? (headModel.children[0] as THREE.Mesh)
+  } else {
+    headMesh = mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.3, 14), mat.head)
+    head.add(headMesh)
+    for (const s of [-1, 1]) head.add(mesh(new THREE.CylinderGeometry(0.115, 0.115, 0.03, 14), mat.band, 0, s * 0.12, 0))
+    head.rotation.z = Math.PI / 2
+  }
+  const headMat = headMesh.material as THREE.Material
   arm.add(head)
   // Motion smear: two faint copies of the head that trail it on the way down.
   const ghostGeo = new THREE.CylinderGeometry(0.12, 0.12, 0.32, 10)
@@ -236,10 +289,11 @@ function mallet() {
     return gh
   })
   g.visible = false
-  return { g, arm, head, headMesh, ghosts }
+  return { g, arm, head, headMesh, headMat, ghosts }
 }
 
 export function GardenScene({ hm }: { hm: Heightmap }) {
+  const kit = useModel(GARDEN_URL)
   const statics = useMemo(() => {
     const g = new THREE.Group()
     g.add(soil(hm, BED.half, 0.04, mat.soil))
@@ -264,7 +318,7 @@ export function GardenScene({ hm }: { hm: Heightmap }) {
       g.add(mesh(new THREE.BoxGeometry(0.16, 0.5, 0.16), mat.post, x, h(x, z) + 0.2, z))
     }
     // Scarecrow in the south-east corner, sign by the start ring.
-    const sc = scarecrow()
+    const sc = scarecrow(kit)
     const sx = BED.x + BED.half + 1.3, sz = BED.z + BED.half - 0.5
     sc.position.set(sx, h(sx, sz), sz)
     sc.rotation.y = Math.PI
@@ -276,26 +330,26 @@ export function GardenScene({ hm }: { hm: Heightmap }) {
     board.rotation.y = Math.PI // face the road (north)
     g.add(board)
     return g
-  }, [hm])
+  }, [hm, kit])
 
   const carrots = useMemo(() => CARROTS.map((c) => {
-    const o = carrot()
+    const o = carrot(kit)
     const x = BED.x + c.dx, z = BED.z + c.dz
     o.position.set(x, sampleHeight(hm, x, z) + 0.04, z)
     o.rotation.y = c.dx
     o.scale.setScalar(1.6)
     return o
-  }), [hm])
+  }), [hm, kit])
   const model = useMoleModel()
-  const rigs = useMemo(() => HOLES.map((_, i) => moleRig(hm, i, model)), [hm, model])
-  const hammer = useMemo(() => mallet(), [])
+  const rigs = useMemo(() => HOLES.map((_, i) => moleRig(hm, i, model, kit)), [hm, model, kit])
+  const hammer = useMemo(() => mallet(kit), [kit])
   // Per-carrot tug (seconds since a mole grabbed it), per-hole cat puff, the round they belong to.
   const anim = useMemo(() => ({ session: null as WhackSession | null, tug: CARROTS.map(() => -1), puff: HOLES.map(() => 0), dust: HOLES.map(() => 0), arm: 0.35 }), [])
 
   useEffect(() => registerGameState('whack', whackState), [])
   useEffect(() => () => {
     statics.traverse((o) => {
-      if (!(o instanceof THREE.Mesh)) return
+      if (!(o instanceof THREE.Mesh) || o.userData.shared) return
       o.geometry.dispose()
       const m = o.material as THREE.MeshStandardMaterial
       if (m.map) { m.map.dispose(); m.dispose() }
@@ -414,7 +468,7 @@ export function GardenScene({ hm }: { hm: Heightmap }) {
         if (anim.puff[i] > 0) anim.puff[i] = Math.max(0, anim.puff[i] - dt)
         const pf = anim.puff[i] > 0 ? 1 + 0.25 * Math.sin((anim.puff[i] / 0.6) * Math.PI) : 1
         r.cat.scale.setScalar(pf)
-        r.cat.children.forEach((ch, k) => { if (k === 2 || k === 4) ch.rotation.x = Math.max(0, Math.sin(t * 5 + k)) * 0.3 })
+        r.ears.forEach((e, k) => { e.o.rotation.x = e.x - Math.max(0, Math.sin(t * 5 + k * 2)) * 0.3 })
       }
       r.hat.visible = h.kind === 'hat' && h.hp > 1
       r.loot.visible = h.thief && h.phase === 'dive'
@@ -443,7 +497,7 @@ export function GardenScene({ hm }: { hm: Heightmap }) {
       })
       const big = s.big > 0
       hammer.g.scale.setScalar(big ? 1.5 + Math.sin(t * 12) * 0.05 : 1)
-      hammer.headMesh.material = big ? mat.bigHead : mat.head
+      hammer.headMesh.material = big ? mat.bigHead : hammer.headMat
     }
   })
 
