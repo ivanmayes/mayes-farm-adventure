@@ -13,11 +13,11 @@ import { NO_CONTROLS, VehicleSim, type DriveControls } from './sim'
 import { buildVehicleModel, useVehicleModels, type VehicleModel } from './models'
 import { driveHelp, garage } from './garage'
 import { activeRun } from '../games/activities'
-import { sfx } from '../audio/sfx'
 import { gameNow } from '../debug/clock'
 import { Drivetrain, VOICES } from './drivetrain'
 import { vehicleAudio } from './vehicleAudio'
-import { rumble } from '../controls/input'
+import { DriveFeel, feelCount } from './feel'
+import { playerRequests } from '../games/playerApi'
 
 /**
  * The farm's vehicles: physics (src/vehicles/sim.ts), their models, the chase
@@ -51,6 +51,7 @@ export function Vehicles({ hm }: { hm: Heightmap }) {
       driving: garage.driving?.spec.kind ?? null,
       gear: garage.drivetrain?.gearLabel ?? null,
       rpm: garage.drivetrain ? Math.round(garage.drivetrain.rpm) : 0,
+      feel: { ...feelCount },
       list: sims.map((v) => ({
         kind: v.spec.kind,
         position: [r2(v.pos.x), r2(v.pos.y), r2(v.pos.z)],
@@ -95,13 +96,14 @@ export function Vehicles({ hm }: { hm: Heightmap }) {
   const cam = useRef({
     yawOffset: 0, pitch: -0.18, dist: 1, idle: 0, pos: new THREE.Vector3(), target: new THREE.Vector3(), snap: true, hud: 0, recoverHeld: 0,
     // Feel: speed widens the view, bumps and landings shake it, the view leans into turns.
-    baseFov: 0, fovOwned: false, shake: 0, lastVy: 0, lastWater: 0, lean: 0, look: new THREE.Vector3(), rumbleT: 0,
+    fovAdded: 0, lean: 0, look: new THREE.Vector3(),
   })
   const spot = useMemo(() => {
     const l = new THREE.SpotLight('#fff3d6', 0, 70, 0.55, 0.5, 1.2)
     l.castShadow = false
     return l
   }, [])
+  const feel = useMemo(() => new DriveFeel(), [])
   const lightsOn = useRef(false)
   const lastDriven = useRef<VehicleSim | null>(null)
 
@@ -133,8 +135,7 @@ export function Vehicles({ hm }: { hm: Heightmap }) {
         const d = drivetrains.get(v)!
         d.rpm = 0
         vehicleAudio.start(d.voice)
-        c.lastVy = v.body.linvel().y
-        c.lastWater = v.waterDepth
+        feel.reset(v)
       }
     }
     const dtn = v ? drivetrains.get(v)! : null
@@ -151,34 +152,7 @@ export function Vehicles({ hm }: { hm: Heightmap }) {
         wheelSlip: v.wheelSlip, wheelsOnGround: v.wheelsInContact, surface: v.surface, waterDepth: v.waterDepth,
         horn: world().mode === 'walk' && inp.horn, splutter: v.deepFor > 0 && !v.flooded,
       })
-      // Landings and big bumps: a thump, a camera kick, a rumble.
-      const dvy = lv.y - c.lastVy
-      c.lastVy = lv.y
-      if (dvy > 2.2 && v.wheelsInContact > 0) {
-        const k = Math.min(1, (dvy - 2.2) / 5)
-        vehicleAudio.thump(k)
-        c.shake = Math.min(1.2, c.shake + 0.35 + k * 0.8)
-        rumble(0.4 + 0.6 * k, 0.3 + 0.5 * k, 140 + 160 * k)
-      }
-      // Driving into water: a splash.
-      if (c.lastWater < 0.05 && v.waterDepth >= 0.05 && Math.abs(v.speed) > 2) {
-        sfx.splash(Math.min(1, Math.abs(v.speed) / 10))
-        c.shake = Math.min(1.2, c.shake + 0.3)
-        rumble(0.5, 0.4, 220)
-      }
-      c.lastWater = v.waterDepth
-      // A gear change nudges you.
-      if (dtn.shifted > 0 && pedal > 0.5) { c.shake += 0.12; rumble(0.25, 0, 70) }
-      // Rough ground and wheelspin buzz the pad a little, all the time.
-      c.rumbleT -= dt
-      if (c.rumbleT <= 0) {
-        c.rumbleT = 0.1
-        const sp = Math.abs(v.speed)
-        const rough = v.surface === 'gravel' ? 0.35 : v.surface === 'dirt' ? 0.25 : v.surface === 'mud' ? 0.4 : 0.15
-        const weak = Math.min(0.5, rough * Math.min(1, sp / 12) + Math.min(0.4, Math.max(0, v.wheelSlip - 1) / 10) + (dtn.rpm / dtn.voice.redline) * 0.06)
-        const strong = v.deepFor > 0 && !v.flooded ? 0.35 : 0
-        if (weak > 0.04 || strong) rumble(strong, weak, 120)
-      }
+      feel.update(v, dtn, pedal, dt)
     } else {
       vehicleAudio.frame(null)
     }
@@ -240,9 +214,12 @@ export function Vehicles({ hm }: { hm: Heightmap }) {
       // Shake: kicked by landings, kept alive by rough ground and wheelspin at speed; fades fast.
       const sp = Math.abs(v.speed)
       const roughness = (v.surface === 'gravel' ? 0.05 : v.surface === 'dirt' || v.surface === 'mud' ? 0.04 : 0.02) * Math.min(1, sp / 15)
-      c.shake = Math.max(roughness + Math.min(0.08, Math.max(0, v.wheelSlip - 2) * 0.01), c.shake * Math.exp(-dt * 5))
+      feel.shake = Math.max(roughness + Math.min(0.08, Math.max(0, v.wheelSlip - 2) * 0.01), feel.shake * Math.exp(-dt * 5))
       const tt = gameNow() / 1000
-      const amp = 0.09 * c.shake * c.shake + 0.04 * c.shake
+      // A game's shake request (juice.shake, in metres) adds on top, and dies away the same way as on foot.
+      const asked = playerRequests.shake
+      playerRequests.shake = asked > 0.002 ? asked * Math.exp(-dt * 16) : 0
+      const amp = 0.09 * feel.shake * feel.shake + 0.04 * feel.shake + asked
       const sx = (Math.sin(tt * 37.1) + Math.sin(tt * 23.7 + 1.3)) * 0.5 * amp
       const sy = (Math.sin(tt * 41.3 + 0.7) + Math.sin(tt * 29.9)) * 0.5 * amp
       camera.position.copy(c.pos)
@@ -255,15 +232,15 @@ export function Vehicles({ hm }: { hm: Heightmap }) {
       c.snap = false
     }
 
-    // ---- Speed feel: the view widens as you go faster (restored when you get out) ----
+    // ---- Speed feel: the view widens as you go faster. Only our own share is added and taken off,
+    // so it stacks with the juice kit's FOV punch (src/games/JuiceView.tsx). ----
     const pc = camera as THREE.PerspectiveCamera
-    if (v && world().mode === 'walk') {
-      if (!c.fovOwned) { c.baseFov = pc.fov; c.fovOwned = true }
-      const want = c.baseFov + Math.min(10, Math.max(0, Math.abs(v.speed) - 4) * 0.4)
-      if (Math.abs(pc.fov - want) > 0.02) { pc.fov += (want - pc.fov) * (1 - Math.exp(-dt * 3)); pc.updateProjectionMatrix() }
-    } else if (c.fovOwned) {
-      pc.fov += (c.baseFov - pc.fov) * (1 - Math.exp(-dt * 6))
-      if (Math.abs(pc.fov - c.baseFov) < 0.05) { pc.fov = c.baseFov; c.fovOwned = false }
+    const wantAdd = v && world().mode === 'walk' ? Math.min(10, Math.max(0, Math.abs(v.speed) - 4) * 0.4) : 0
+    const add = c.fovAdded + (wantAdd - c.fovAdded) * (1 - Math.exp(-dt * (wantAdd > c.fovAdded ? 3 : 6)))
+    const next = Math.abs(add - wantAdd) < 0.02 ? wantAdd : add
+    if (next !== c.fovAdded) {
+      pc.fov += next - c.fovAdded
+      c.fovAdded = next
       pc.updateProjectionMatrix()
     }
 

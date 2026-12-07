@@ -308,6 +308,7 @@ tractor (with a hay spear) by the barn. Walk up to one and press E (controller: 
 | X | X | 2WD / 4WD (truck; front-wheel assist on the tractor; the four-wheeler is always 4WD) |
 | Z | R3 | low / high range (tractor) |
 | L | B | headlights |
+| N | L3 | horn |
 | R | Start | recover: flip it back onto its wheels, or tow it back to the last good spot |
 | Mouse, scroll | Right stick, LB / RB | look around, camera distance |
 
@@ -323,6 +324,15 @@ How they behave (`src/vehicles/`, tuning in `specs.ts`):
 - Getting stuck: the HUD says why (spinning, mud, too steep, high-centred, flooded, rolled over) and
   what to try: 4WD, low range, rocking back and forth, or R to recover. Water deeper than the
   vehicle can wade (0.45 m four-wheeler, 0.75 m truck, 1.05 m tractor) drowns the engine.
+- Feel: each engine has its own voice and pretend gearbox (`drivetrain.ts`, `vehicleAudio.ts`:
+  buzzy four-wheeler, V8 pickup, clattery diesel tractor), shown as a gear and rev counter on the
+  dash; tyres crunch on gravel and squelch in mud. Wheels throw dust, mud, grass and spray and press
+  tracks into soft ground that fade after 90 s; diesels puff black smoke when you floor them
+  (`VehicleEffects.tsx`). The view widens with speed and shakes on rough ground; a controller rumbles.
+- Big moments (`feel.ts`, using the juice kit in `src/games/fx.ts`): landings thud with a dust ring
+  (bigger for hard ones), airtime over 0.6 s gets called out ("Big air 1.4 s!"), powerslides throw
+  arcs of dirt and get named, hitting water fast throws up a splash and drops on the screen, and
+  crashing into something throws debris and ducks the sound.
 - `npm run check:vehicles` runs them headless against the real farm data (parking, top speed,
   braking, reverse, steering, the west bluff, the house pond, a rollover and recovery).
 

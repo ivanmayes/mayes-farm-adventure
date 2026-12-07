@@ -7,6 +7,7 @@ import { lightingAt, useTime } from '../world/time'
 import { registerGameState } from '../debug/testHooks'
 import { gameNow } from '../debug/clock'
 import { garage } from './garage'
+import { bursts } from './bursts'
 import { surfaceAt, type Surface, type VehicleSim } from './sim'
 import type { VehicleKind, VehicleSpec } from './specs'
 
@@ -27,8 +28,8 @@ type Kind = 'dust' | 'mud' | 'spray' | 'mist' | 'smoke' | 'clump'
 interface Look { color: THREE.Color; size0: number; size1: number; life: number; alpha: number; gravity: number; drag: number; hard: number }
 const LOOKS: Record<Kind, Look> = {
   dust: { color: new THREE.Color('#b59d7c'), size0: 0.6, size1: 3.2, life: 2.2, alpha: 0.5, gravity: -0.15, drag: 1.6, hard: 0 },
-  mud: { color: new THREE.Color('#4a3524'), size0: 0.16, size1: 0.12, life: 1.3, alpha: 0.95, gravity: 1, drag: 0.3, hard: 1 },
-  clump: { color: new THREE.Color('#5c6a33'), size0: 0.13, size1: 0.1, life: 1.0, alpha: 0.9, gravity: 1, drag: 0.4, hard: 1 },
+  mud: { color: new THREE.Color('#4a3524'), size0: 0.12, size1: 0.1, life: 1.3, alpha: 0.95, gravity: 1, drag: 0.3, hard: 1 },
+  clump: { color: new THREE.Color('#71803c'), size0: 0.08, size1: 0.07, life: 1.0, alpha: 0.9, gravity: 1, drag: 0.4, hard: 1 },
   spray: { color: new THREE.Color('#eef5f6'), size0: 0.07, size1: 0.11, life: 0.9, alpha: 0.85, gravity: 1, drag: 0.5, hard: 0.85 },
   mist: { color: new THREE.Color('#dfe8ea'), size0: 0.5, size1: 1.7, life: 1.1, alpha: 0.28, gravity: 0.2, drag: 1.5, hard: 0 },
   smoke: { color: new THREE.Color('#77736d'), size0: 0.22, size1: 1.6, life: 2.2, alpha: 0.3, gravity: -0.12, drag: 1.2, hard: 0 },
@@ -312,6 +313,32 @@ export function VehicleEffects({ hm }: { hm: Heightmap }) {
         })
       }
     }
+
+    // ---- One-off bursts ----
+    for (const b of bursts) {
+      const size = b.size ?? 1
+      const dust = DUST_COLOR[b.surface] ?? (b.surface === 'mud' ? LOOKS.mud.color : DUST_COLOR.dirt!)
+      for (let i = 0; i < b.n; i++) {
+        if (b.kind === 'ring') {
+          const a = (i / b.n) * Math.PI * 2 + Math.random() * 0.3
+          const sp = 3 + Math.random() * 2.5
+          spawn(b.surface === 'water' ? 'mist' : 'dust', b.x + Math.cos(a) * 0.8, b.y + 0.2, b.z + Math.sin(a) * 0.8,
+            Math.cos(a) * sp * size, 0.4 + Math.random() * 0.6, Math.sin(a) * sp * size, b.surface === 'water' ? undefined : dust, (0.9 + Math.random() * 0.5) * size)
+        } else if (b.kind === 'arc') {
+          const j = 0.7 + Math.random() * 0.6
+          const heavy = b.surface === 'mud' || Math.random() < 0.35
+          spawn(heavy ? (b.surface === 'grass' ? 'clump' : 'mud') : 'dust', b.x, b.y + 0.2, b.z,
+            b.vx * j + (Math.random() - 0.5), 1.5 + Math.random() * 2.5, b.vz * j + (Math.random() - 0.5),
+            heavy ? undefined : dust, heavy ? 0.8 + Math.random() * 0.8 : 0.8 + Math.random() * 0.6)
+        } else {
+          // Column: most drops go up, fanned out a little; a few mist puffs on top.
+          const a = Math.random() * Math.PI * 2, r = Math.random() * 2.2
+          spawn(i % 6 === 0 ? 'mist' : 'spray', b.x + Math.cos(a) * r * 0.6, b.y + 0.2, b.z + Math.sin(a) * r * 0.6,
+            b.vx + Math.cos(a) * r, (4 + Math.random() * 5) * Math.sqrt(size), b.vz + Math.sin(a) * r, undefined, i % 6 === 0 ? 1.4 * size : 1 + Math.random())
+        }
+      }
+    }
+    bursts.length = 0
 
     // ---- Move and fade particles ----
     let alive = 0

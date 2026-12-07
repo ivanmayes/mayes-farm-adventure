@@ -99,7 +99,7 @@ export const juiceState = {
   /** Degrees of FOV punch still to play out. */
   fov: 0,
   /** Totals fired (tests read them). */
-  count: { clod: 0, spark: 0, ring: 0, popup: 0, flash: 0, praise: 0, shake: 0, fov: 0 },
+  count: { clod: 0, spark: 0, ring: 0, popup: 0, flash: 0, praise: 0, shake: 0, fov: 0, droplets: 0 },
 }
 const MAX_PARTICLES = 240
 let popupId = 0
@@ -123,13 +123,18 @@ function spawn(kind: ParticleKind, x: number, y: number, z: number, n: number, s
 }
 
 /** Flash, tint and praise live in DOM overlays over the canvas. */
-let overlay: { flash: HTMLDivElement; tint: HTMLDivElement; praise: HTMLDivElement } | null = null
+let overlay: { flash: HTMLDivElement; tint: HTMLDivElement; praise: HTMLDivElement; drops: HTMLDivElement } | null = null
 function dom() {
   if (overlay || typeof document === 'undefined') return overlay
   const style = document.createElement('style')
   style.textContent = `
 .juice-flash,.juice-tint{position:fixed;inset:0;pointer-events:none;z-index:40;opacity:0}
 .juice-flash{transition:opacity 260ms ease-out}
+.juice-drops{position:fixed;inset:0;pointer-events:none;z-index:39;overflow:hidden}
+.juice-drops i{position:absolute;border-radius:50%;
+  background:radial-gradient(circle at 35% 30%,rgba(255,255,255,.55),rgba(220,235,245,.12) 45%,rgba(40,60,70,.18) 70%,rgba(255,255,255,.35) 92%,transparent 100%);
+  box-shadow:0 2px 3px rgba(0,0,0,.12);animation:juice-drop var(--t) ease-in forwards}
+@keyframes juice-drop{0%{opacity:0;transform:scale(.4)}8%{opacity:1;transform:scale(1)}70%{opacity:.9}100%{opacity:0;transform:translateY(var(--fall)) scale(.9,1.15)}}
 .juice-tint{transition:opacity 400ms ease;mix-blend-mode:soft-light}
 .juice-praise{position:fixed;left:50%;top:30%;transform:translate(-50%,-50%);pointer-events:none;z-index:41;
   font:900 64px/1 Nunito,system-ui,sans-serif;color:#fff6d8;-webkit-text-stroke:7px #3a2412;paint-order:stroke fill;
@@ -143,7 +148,7 @@ function dom() {
 @media (prefers-reduced-motion: reduce){.juice-praise.go{animation-duration:700ms}}`
   document.head.appendChild(style)
   const mk = (cls: string) => { const d = document.createElement('div'); d.className = cls; document.body.appendChild(d); return d }
-  overlay = { flash: mk('juice-flash'), tint: mk('juice-tint'), praise: mk('juice-praise') }
+  overlay = { flash: mk('juice-flash'), tint: mk('juice-tint'), praise: mk('juice-praise'), drops: mk('juice-drops') }
   return overlay
 }
 
@@ -174,6 +179,26 @@ export const juice = {
     void o.flash.offsetWidth
     o.flash.style.transition = ''
     o.flash.style.opacity = '0'
+  },
+  /** Water drops on the screen for a second or so (a big splash), strength 0..1. */
+  droplets(strength = 0.6) {
+    juiceState.count.droplets++
+    const o = dom()
+    const k = strength * Math.min(1, juiceSettings.strength)
+    if (!o || k <= 0) return
+    o.drops.textContent = ''
+    const n = Math.round(6 + 18 * k)
+    for (let i = 0; i < n; i++) {
+      const d = document.createElement('i')
+      const r = 14 + Math.random() * 46 * (0.5 + k)
+      d.style.width = d.style.height = `${r}px`
+      d.style.left = `${Math.random() * 100}%`
+      d.style.top = `${Math.random() * 90}%`
+      d.style.setProperty('--t', `${Math.round(900 + Math.random() * 900 * (0.5 + k))}ms`)
+      d.style.setProperty('--fall', `${Math.round(20 + Math.random() * 80)}px`)
+      d.style.animationDelay = `${Math.round(Math.random() * 120)}ms`
+      o.drops.appendChild(d)
+    }
   },
   /** A colour wash that stays until cleared (a power-up running). null clears it. */
   tint(colour: string | null, strength = 0.35) {

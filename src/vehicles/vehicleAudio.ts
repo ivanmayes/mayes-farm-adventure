@@ -36,7 +36,8 @@ export interface VehicleSound {
 }
 
 /** What the sound is doing (tests and the console read it; it works in ?test mode too). */
-export const vehicleAudioState = { engine: false, rpm: 0, horn: false, thumps: 0, starts: 0 }
+export const vehicleAudioState = { engine: false, rpm: 0, horn: false, thumps: 0, starts: 0, crashes: 0 }
+let duckUntil = 0
 
 let ctx: AudioContext | null = null
 let rig: ReturnType<typeof build> | null = null
@@ -178,7 +179,7 @@ export const vehicleAudio = {
     if (!c) return
     rig ??= build(c)
     const r = rig, t = c.currentTime, v = s.voice
-    set(r.master.gain, 0.9, t, 0.2)
+    if (performance.now() > duckUntil) set(r.master.gain, 0.9, t, 0.2)
 
     // Engine
     const rpmFrac = Math.min(1, s.rpm / v.redline)
@@ -246,6 +247,40 @@ export const vehicleAudio = {
     ng.gain.exponentialRampToValueAtTime(0.0001, t + 0.25)
     n.connect(f).connect(ng).connect(c.destination)
     n.start(t)
+  },
+
+  /** A crash: a crunch of metal and the vehicle's sound ducks for a moment, like your ears ringing. k 0..1. */
+  crash(k: number) {
+    vehicleAudioState.crashes++
+    if (isMuted()) return
+    const c = context()
+    if (!c) return
+    const t = c.currentTime
+    if (rig) {
+      rig.master.gain.cancelScheduledValues(t)
+      rig.master.gain.setValueAtTime(rig.master.gain.value, t)
+      rig.master.gain.linearRampToValueAtTime(0.25, t + 0.04)
+      rig.master.gain.setTargetAtTime(0.9, t + 0.25 + 0.4 * k, 0.25)
+      duckUntil = performance.now() + (250 + 400 * k) + 600
+    }
+    const n = c.createBufferSource()
+    n.buffer = noise(c, 0.6)
+    const f = c.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 900; f.Q.value = 0.8
+    const g = c.createGain()
+    g.gain.setValueAtTime(0.0001, t)
+    g.gain.exponentialRampToValueAtTime(0.35 + 0.35 * k, t + 0.006)
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.45)
+    n.connect(f).connect(g).connect(c.destination)
+    n.start(t)
+    // Metal: a couple of clangy partials.
+    for (const hz of [310, 520 + 200 * k]) {
+      const o = c.createOscillator(); o.type = 'square'; o.frequency.value = hz
+      const og = c.createGain()
+      og.gain.setValueAtTime(0.0001, t)
+      og.gain.exponentialRampToValueAtTime(0.05 * (0.5 + k), t + 0.005)
+      og.gain.exponentialRampToValueAtTime(0.0001, t + 0.3)
+      o.connect(og).connect(c.destination); o.start(t); o.stop(t + 0.32)
+    }
   },
 
   /** The starter motor cranking, about 0.7 s. */
