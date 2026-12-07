@@ -142,6 +142,8 @@ export function Understory({ hm }: { hm: Heightmap }) {
             cells.set(key, spot)
           }
           if (!spot) continue
+          // Straight-line distance, as the fade in the shader measures it.
+          if (Math.hypot(x - last.x, spot.m.elements[13] - last.y, z - last.z) > RADIUS) continue
           const kind = spot.kind
           const i = counts[kind]
           if (i >= CAP) continue

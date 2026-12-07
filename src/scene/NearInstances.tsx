@@ -87,7 +87,8 @@ export function NearInstances({ items, parts, radius, castShadow = true, visible
     for (let dz = -reach; dz <= reach; dz++) {
       for (let dx = -reach; dx <= reach; dx++) {
         for (const it of grid.get(`${cx + dx},${cz + dz}`) ?? []) {
-          if (Math.hypot(it.x - last.x, it.z - last.z) > radius || n >= cap) continue
+          // Straight-line distance, as the fade in the shader measures it (so from up high, less is drawn).
+          if (Math.hypot(it.x - last.x, it.matrix.elements[13] - last.y, it.z - last.z) > radius || n >= cap) continue
           for (const m of meshes) {
             m.setMatrixAt(n, it.matrix)
             if (it.color && m.instanceColor) m.setColorAt(n, it.color)
