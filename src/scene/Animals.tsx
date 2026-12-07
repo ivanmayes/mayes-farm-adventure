@@ -51,7 +51,8 @@ const cows = (n: number): Kind[] => Array.from({ length: n }, () => 'Cow')
 const HERDS: Herd[] = [
   { field: 'middle-pasture', kind: [...cows(17), 'Bull', ...cows(17)] },
   { field: 'southwest-pasture', kind: [...cows(20), 'Bull', ...cows(19)] },
-  { field: 'north-hay', kind: ['Horse', 'Horse_White', 'Horse', 'Donkey'] },
+  // The west field, round the barrel race (places.ts 'horse-herd'; Ivan moved them off the north hay field 2026-12-07).
+  { center: [-425, -540], radius: 45, kind: ['Horse', 'Horse_White', 'Horse', 'Donkey'] },
   // The two pens by the big barn, down the west drive (Ivan, 2026-12-06; world/farmsteadFences.ts).
   ...COW_PENS.map((p, i): Herd => ({ pen: p.outline, center: centroid(p.outline), radius: 30, kind: cows(i === 0 ? 4 : 3) })),
 ]

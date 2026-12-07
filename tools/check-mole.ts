@@ -43,7 +43,7 @@ const dt = 1 / 60
 
 // ---- What you can dig ----
 const dig = createDigMap(hm)
-check(dig.at(40, -440).level === 0, 'the mole spot in the hay field is soft ground')
+check(dig.at(DEN.x, DEN.z).level === 0, 'the mole den in the middle pasture is soft ground')
 check(dig.at(36, -504).level === 2, 'the county road is too hard to dig')
 check(dig.at(-129, -521).level === 3, 'the house is a wall')
 check(dig.at(369, 505).level === 3, 'the big pond is a wall (water)')
