@@ -1,5 +1,6 @@
 import { ICONS, type IconName } from './icons'
 import type { Place } from '../../world/places'
+import { shownCourse } from '../../games/course'
 
 /** Shared canvas drawing for the minimap, compass and full map. */
 
@@ -135,3 +136,59 @@ export function fitCanvas(c: HTMLCanvasElement): number {
 
 /** Short distance label: "40 m", "1.2 km". */
 export const fmtDist = (m: number) => (m < 950 ? `${Math.round(m / 5) * 5 || Math.round(m)} m` : `${(m / 1000).toFixed(1)} km`)
+
+/**
+ * The course being raced or flown, on the minimap or the big map: its line, a tick at every
+ * gate (passed ones faded) and the next gate in gold. Returns the next gate's screen spot.
+ */
+export function drawCourse(ctx: CanvasRenderingContext2D, toScreen: (x: number, z: number) => [number, number], scale = 1): [number, number] | null {
+  const run = shownCourse.run
+  if (!run || run.done) return null
+  const gates = run.course.gates
+  const line = shownCourse.line ?? [...gates.map((g) => [g.x, g.z] as [number, number]), ...(run.course.laps && run.course.laps > 1 && gates.length ? [[gates[0].x, gates[0].z] as [number, number]] : [])]
+  ctx.save()
+  ctx.lineJoin = ctx.lineCap = 'round'
+  ctx.beginPath()
+  line.forEach(([x, z], i) => {
+    const [sx, sy] = toScreen(x, z)
+    if (i) ctx.lineTo(sx, sy)
+    else ctx.moveTo(sx, sy)
+  })
+  ctx.strokeStyle = 'rgba(43, 36, 24, 0.55)'
+  ctx.lineWidth = 6 * scale
+  ctx.stroke()
+  ctx.strokeStyle = 'rgba(246, 241, 228, 0.9)'
+  ctx.lineWidth = 2.6 * scale
+  ctx.setLineDash([7 * scale, 5 * scale])
+  ctx.stroke()
+  ctx.setLineDash([])
+  const lastLap = run.lap >= (run.course.laps ?? 1) - 1
+  gates.forEach((g, i) => {
+    if (i === run.next) return
+    const [sx, sy] = toScreen(g.x, g.z)
+    const passed = lastLap && i < run.next
+    ctx.beginPath()
+    ctx.arc(sx, sy, 3.2 * scale, 0, Math.PI * 2)
+    ctx.fillStyle = passed ? 'rgba(246, 241, 228, 0.45)' : INK.cream
+    ctx.fill()
+    ctx.lineWidth = 1.4 * scale
+    ctx.strokeStyle = INK.umber
+    ctx.stroke()
+  })
+  const n = gates[run.next]
+  const at = toScreen(n.x, n.z)
+  ctx.restore()
+  return at
+}
+
+/** The next gate: a gold disc with a flag. */
+export function drawNextGate(ctx: CanvasRenderingContext2D, x: number, y: number, r: number) {
+  ctx.beginPath()
+  ctx.arc(x, y, r, 0, Math.PI * 2)
+  ctx.fillStyle = INK.umber
+  ctx.fill()
+  ctx.lineWidth = 2
+  ctx.strokeStyle = INK.goldBright
+  ctx.stroke()
+  drawIcon(ctx, 'flag', x, y, r * 1.2, INK.goldBright, 2.4)
+}

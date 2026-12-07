@@ -30,7 +30,10 @@ export type Action =
   | 'levelDown' // start card: easier level (ArrowUp, pad D-pad up)
   | 'swingPump' // tree swing: pump (Space, pad RT)
   | 'swingRelease' // tree swing: let go / kick (Enter, pad A)
+  | 'again' // a results card: play again (Enter, pad A)
   | 'lastGate' // race: back to the last gate you passed (Backspace, pad D-pad down)
+  | 'climbLeft' // climbing: left hand (Q, pad LT)
+  | 'climbRight' // climbing: right hand (E, pad RT)
   | `emote${number}`
 
 export interface InputFrame {
@@ -44,6 +47,8 @@ export interface InputFrame {
   up: boolean
   down: boolean
   sprint: boolean
+  /** Held: steady a scope (hold your breath): Shift, or L3 on a pad (LT is aim there). */
+  steady: boolean
   /** Scroll / bumpers: positive zooms out. */
   zoom: number
   actions: Set<Action>
@@ -54,9 +59,13 @@ export interface InputFrame {
   brake: number
   steer: number
   handbrake: boolean
+  /** Driving: the horn (N, pad L3). */
+  horn: boolean
   /** Held: aim (right mouse / LT) and fire (left mouse / RT), for tools (src/games/aim.ts). */
   aim: boolean
   fireHeld: boolean
+  /** Held: let go of the rock (climbing: Backspace, pad B). */
+  letGo: boolean
 }
 
 const keys = new Set<string>()
@@ -68,6 +77,8 @@ let lastSpace = 0
 let usingPad = false
 let mouseFire = false
 let mouseAim = false
+/** Pad triggers last frame (analog), for climbing's press-a-hand edges. */
+let prevLT = 0, prevRT = 0
 
 /** Double-tap window for Space / A to toggle flying, like Minecraft creative. */
 const DOUBLE_TAP_MS = 300
@@ -101,7 +112,7 @@ export function attachInput(canvas: HTMLCanvasElement) {
     keys.add(e.code)
     switch (e.code) {
       case 'Space': tapJump(gameNow()); pending.add('swingPump'); break
-      case 'Enter': case 'NumpadEnter': pending.add('swingRelease'); break
+      case 'Enter': case 'NumpadEnter': pending.add('swingRelease'); pending.add('again'); break
       case 'ArrowLeft': pending.add('tabPrev'); break
       case 'ArrowRight': pending.add('tabNext'); break
       case 'ArrowUp': pending.add('levelDown'); break
@@ -114,10 +125,10 @@ export function attachInput(canvas: HTMLCanvasElement) {
       case 'KeyV': pending.add('freeCam'); break
       case 'KeyG': pending.add('debug'); break
       case 'KeyP': pending.add('nextCharacter'); break
-      case 'KeyE': pending.add('interact'); break
+      case 'KeyE': pending.add('interact'); pending.add('climbRight'); break
       case 'KeyX': pending.add('driveMode'); break
       case 'KeyL': pending.add('lights'); break
-      case 'KeyQ': pending.add('seatDrop'); break
+      case 'KeyQ': pending.add('seatDrop'); pending.add('climbLeft'); break
       case 'KeyB': pending.add('animalPicker'); break
       case 'Backspace': pending.add('lastGate'); break
     }
@@ -229,6 +240,7 @@ export function readInput(dt: number): InputFrame {
     up: k.has('Space') || k.has('KeyE'),
     down: k.has('KeyQ') || k.has('KeyC') || k.has('ControlLeft'),
     sprint: k.has('ShiftLeft') || k.has('ShiftRight'),
+    steady: k.has('ShiftLeft') || k.has('ShiftRight'),
     zoom: wheel,
     actions: new Set(pending),
     gamepad: usingPad,
@@ -236,8 +248,10 @@ export function readInput(dt: number): InputFrame {
     brake: 0,
     steer: 0,
     handbrake: k.has('Space'),
+    horn: k.has('KeyN'),
     aim: mouseAim,
     fireHeld: mouseFire,
+    letGo: k.has('Backspace'),
   }
   lookDX = lookDY = wheel = 0
   pending.clear()
@@ -273,7 +287,7 @@ export function readInput(dt: number): InputFrame {
     const b = pad ? pad.buttons.map((x) => x.pressed) : []
     if (pad && b.some(Boolean)) usingPad = true
     prevButtons = b
-    return { ...f, moveX: 0, moveY: 0, lookX: 0, lookY: 0, up: false, down: false, sprint: false, zoom: 0, throttle: 0, brake: 0, steer: 0, handbrake: false }
+    return { ...f, moveX: 0, moveY: 0, lookX: 0, lookY: 0, up: false, down: false, sprint: false, steady: false, zoom: 0, throttle: 0, brake: 0, steer: 0, handbrake: false, horn: false, letGo: false }
   }
   padName = pad ? pad.id.replace(/\(.*?\)/g, '').trim() || 'Controller' : ''
   if (pad) {
@@ -295,10 +309,16 @@ export function readInput(dt: number): InputFrame {
     if (rt > 0.05) f.throttle = Math.max(f.throttle, rt)
     if (lt > 0.05) f.brake = Math.max(f.brake, lt)
     if (b[PAD.A]) f.handbrake = true
+    if (b[PAD.L3]) f.horn = true
     // Tools: LT aims, RT fires (on foot; in a vehicle they're the pedals).
     if (lt > 0.4) f.aim = true
     if (rt > 0.4) f.fireHeld = true
     if (rt > 0.4 && !prevButtons[PAD.RT]) { f.actions.add('fire'); f.actions.add('swingPump') }
+    if (lt > 0.5 && prevLT <= 0.5) f.actions.add('climbLeft')
+    if (rt > 0.5 && prevRT <= 0.5) f.actions.add('climbRight')
+    prevLT = lt
+    prevRT = rt
+    if (b[PAD.B]) f.letGo = true
     // Right stick: ~3 rad/s at full tilt, with a curve for fine aiming.
     const curve = (v: number) => Math.sign(v) * v * v
     f.lookX += curve(rx) * 3.2 * dt
@@ -306,9 +326,10 @@ export function readInput(dt: number): InputFrame {
     if (b[PAD.A]) f.up = true
     if (b[PAD.B] || b[PAD.DOWN]) f.down = true
     if (b[PAD.L3] || b[PAD.LT] || (pad.buttons[PAD.LT]?.value ?? 0) > 0.4) f.sprint = true
+    if (b[PAD.L3]) f.steady = true
     if (b[PAD.LB]) f.zoom -= dt * 8
     if (b[PAD.RB]) f.zoom += dt * 8
-    if (pressed(PAD.A)) { tapJumpInto(f); f.actions.add('swingRelease') }
+    if (pressed(PAD.A)) { tapJumpInto(f); f.actions.add('swingRelease'); f.actions.add('again') }
     if (pressed(PAD.LB)) f.actions.add('tabPrev')
     if (pressed(PAD.RB)) f.actions.add('tabNext')
     // Y gets in and out of vehicles next to you, and toggles flying anywhere else.
@@ -329,6 +350,21 @@ export function readInput(dt: number): InputFrame {
     prevButtons = []
   }
   return f
+}
+
+/**
+ * Shake the controller (if it can): `strong` the big low motor, `weak` the small
+ * buzzy one, both 0..1, for `ms`. Quietly does nothing without a pad or support.
+ */
+export function rumble(strong: number, weak: number, ms = 120) {
+  if (!usingPad) return
+  const pad = firstPad() as (Gamepad & { vibrationActuator?: { playEffect?: (t: string, p: object) => Promise<unknown> } }) | null
+  const act = pad?.vibrationActuator
+  if (!act?.playEffect) return
+  void act.playEffect('dual-rumble', {
+    duration: ms, startDelay: 0,
+    strongMagnitude: Math.min(1, Math.max(0, strong)), weakMagnitude: Math.min(1, Math.max(0, weak)),
+  }).catch(() => {})
 }
 
 function tapJumpInto(f: InputFrame) {

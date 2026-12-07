@@ -16,6 +16,8 @@ export interface CharacterDef {
   ownSkeleton?: boolean
   /** Painted-texture character: matte, slightly self-lit (stylize()). */
   painted?: boolean
+  /** Cartoon kid: matte with a soft rim light (toonify()). */
+  toon?: boolean
 }
 
 const base = import.meta.env.BASE_URL
@@ -23,13 +25,13 @@ export const MANNEQUIN_URL = `${base}models/mannequin.glb`
 
 export const CHARACTERS: CharacterDef[] = [
   { id: 'explorer', name: 'Explorer', url: MANNEQUIN_URL, scale: 1, tintMannequin: true },
-  { id: 'cora', name: 'Cora', url: `${base}models/characters/cora.glb`, scale: 1, ownSkeleton: true },
-  { id: 'roland', name: 'Roland', url: `${base}models/characters/roland.glb`, scale: 1, ownSkeleton: true },
-  { id: 'amirah', name: 'Amirah', url: `${base}models/characters/amirah.glb`, scale: 0.77, ownSkeleton: true },
-  { id: 'kid-a', name: 'Kid A', url: `${base}models/characters/kid-a.glb`, scale: 1, ownSkeleton: true },
-  { id: 'kid-b', name: 'Kid B', url: `${base}models/characters/kid-b.glb`, scale: 1, ownSkeleton: true },
-  { id: 'kid-c', name: 'Kid C', url: `${base}models/characters/kid-c.glb`, scale: 1, ownSkeleton: true },
-  { id: 'kid-d', name: 'Kid D', url: `${base}models/characters/kid-d.glb`, scale: 1, ownSkeleton: true },
+  { id: 'cora', name: 'Cora', url: `${base}models/characters/cora.glb`, scale: 1, ownSkeleton: true, toon: true },
+  { id: 'roland', name: 'Roland', url: `${base}models/characters/roland.glb`, scale: 1, ownSkeleton: true, toon: true },
+  { id: 'amirah', name: 'Amirah', url: `${base}models/characters/amirah.glb`, scale: 0.77, ownSkeleton: true, toon: true },
+  { id: 'kid-a', name: 'Kid A', url: `${base}models/characters/kid-a.glb`, scale: 1, ownSkeleton: true, toon: true },
+  { id: 'kid-b', name: 'Kid B', url: `${base}models/characters/kid-b.glb`, scale: 1, ownSkeleton: true, toon: true },
+  { id: 'kid-c', name: 'Kid C', url: `${base}models/characters/kid-c.glb`, scale: 1, ownSkeleton: true, toon: true },
+  { id: 'kid-d', name: 'Kid D', url: `${base}models/characters/kid-d.glb`, scale: 1, ownSkeleton: true, toon: true },
 ]
 
 export const characterById = (id: string) => CHARACTERS.find((c) => c.id === id) ?? CHARACTERS[0]

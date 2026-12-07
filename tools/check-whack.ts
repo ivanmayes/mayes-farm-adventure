@@ -9,6 +9,7 @@ import { readFileSync } from 'node:fs'
 import * as THREE from 'three'
 import { decodeHeights, sampleHeight, slopeDegrees } from '../src/terrain/heightmap.ts'
 import { prepareWater } from '../src/world/water.ts'
+import { stretchBluffs } from '../src/world/bluffStretch.ts'
 import { levelBuildingPads } from '../src/world/pads.ts'
 import { treeSpots } from '../src/scene/Trees.tsx'
 import { bluffRocks } from '../src/scene/Bluffs.tsx'
@@ -32,7 +33,7 @@ const meta = JSON.parse(readFileSync('public/terrain/meta.json', 'utf8'))
 const b = readFileSync('public/terrain/heights.bin')
 const hm = { meta, heights: decodeHeights(meta, new Uint16Array(b.buffer, b.byteOffset, b.length / 2)) } as Parameters<typeof sampleHeight>[0]
 hm.treeCover = Float32Array.from(readFileSync('public/terrain/trees.bin'), (v) => v / 255)
-const trees = treeSpots(hm); bluffRocks(hm); prepareWater(hm); levelBuildingPads(hm)
+const trees = treeSpots(hm); bluffRocks(hm); stretchBluffs(hm); prepareWater(hm); levelBuildingPads(hm)
 
 let failed = 0
 const check = (ok: boolean, what: string) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if (!ok) failed++ }

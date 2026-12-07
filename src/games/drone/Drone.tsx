@@ -8,8 +8,8 @@ import { frameInput } from '../../controls/frameInput'
 import { registerGameState, TEST_MODE } from '../../debug/testHooks'
 import { seeThrough } from '../../scene/seeThrough'
 import { sfx } from '../../audio/sfx'
-import { activeRun, shout } from '../activities'
-import { fx } from '../fx'
+import { activeRun, cancelActivity, dismissResult, shout, startActivity, useActivityHud } from '../activities'
+import { fx, juice, juiceSettings } from '../fx'
 import { registerInteractable } from '../interact'
 import { useTime } from '../../world/time'
 import { world as worldStore } from '../../world/store'
@@ -17,10 +17,11 @@ import { DroneSim, aimDir, NO_CONTROLS, type DroneControls } from './sim'
 import { pilot } from './pilot'
 import { PAD, DRONE_COURSES } from './courses'
 import { droneAssist } from './assist'
-import { droneRun, droneShooting, guideTarget, DART } from './droneGames'
+import { droneEvents, droneRun, droneShooting, guideTarget, DART } from './droneGames'
 import { gateCentre, travelDir } from '../course'
 import { BoostOrbs, DepthAids, DroneModel, DroneParticles, GhostDrone, ringAim, type RingAim } from './DroneVisuals'
 import { droneBoosts } from './boosts'
+import { droneHud } from './hudState'
 
 /** Chase camera: metres behind and above the drone. */
 const CHASE = { dist: 4.2, height: 1.2 }
@@ -52,7 +53,7 @@ export function Drone({ hm }: { hm: Heightmap }) {
 
   const tmpTarget = useMemo(() => new THREE.Vector3(), [])
   const tmpAim = useMemo<RingAim>(() => ({ hit: new THREE.Vector3(), off: 0, ahead: 0, inside: false }), [])
-  const st = useRef({ pitch: -CHASE_PITCH, camPos: new THREE.Vector3(), snap: true, bumps: 0, leafHits: 0, homing: false, ceiling: false, flash: 0, wasActive: false, baseFov: 0 })
+  const st = useRef({ pitch: -CHASE_PITCH, camPos: new THREE.Vector3(), snap: true, bumps: 0, leafHits: 0, homing: false, ceiling: false, flash: 0, wasActive: false, fovAdd: 0, fovAdded: 0, shake: 0, camYaw: 0, boosting: false })
   useEffect(() => registerGameState('drone', () => {
     const r2 = (n: number) => Math.round(n * 100) / 100
     return {
@@ -121,6 +122,13 @@ export function Drone({ hm }: { hm: Heightmap }) {
     if (!pilot.active) {
       if (s.wasActive) { seeThrough.radius.value = 0; s.wasActive = false }
       droneShooting.held = false
+      // On the results card, the same key goes again straight away.
+      const a = frameInput.actions
+      const again = (a.has('lastGate') && !frameInput.down) || (a.has('emote1') && frameInput.gamepad)
+      if (again && droneRun.lastId && useActivityHud.getState().result && !activeRun()) {
+        dismissResult()
+        startActivity(droneRun.lastId)
+      }
       return
     }
     // Tour or free camera would take the camera while the sticks still fly the drone: not while piloting.
@@ -141,7 +149,24 @@ export function Drone({ hm }: { hm: Heightmap }) {
     droneShooting.pitch = pilot.camera === 'fpv' ? s.pitch : s.pitch + CHASE_PITCH
 
     // Feedback: knocks, leaves, limits.
-    if (sim.bumps > s.bumps) { sfx.thunk(0.8); s.flash = 0.35 }
+    if (sim.bumps > s.bumps) {
+      sfx.thunk(0.8)
+      s.flash = 0.35
+      s.shake = 0.5
+      juice.flash(0.45, '#ff3020')
+      droneEvents.push({ kind: 'crash', x: sim.pos.x, y: sim.pos.y, z: sim.pos.z })
+    }
+    // Boost kicking in: the view punches out.
+    if (sim.boosting && !s.boosting) juice.punchFov(sim.turboT > 0 || sim.freeBoostT > 0 ? 12 : 8)
+    s.boosting = sim.boosting
+    // Backspace (or pad D-pad up): start this course again, right now.
+    const r = activeRun()
+    if (r && r.spec.id.startsWith('drone-') && ((a.has('lastGate') && !inp.down) || (a.has('emote1') && inp.gamepad))) {
+      const id = r.spec.id
+      cancelActivity()
+      startActivity(id)
+      shout('Again!')
+    }
     s.bumps = sim.bumps
     if (sim.leafHits > s.leafHits) { sfx.rustle(); fx.pop(sim.pos.x, sim.pos.y, sim.pos.z, '#6f9a3c', 0.9) }
     s.leafHits = sim.leafHits
@@ -152,38 +177,89 @@ export function Drone({ hm }: { hm: Heightmap }) {
     s.flash = Math.max(0, s.flash - dt)
   }, -6)
 
+  // ---- The cockpit HUD's numbers, and the arrow to the next ring when it's off screen ----
+  const updateHud = () => {
+    const h = droneHud
+    h.active = true
+    h.speed = sim.speed
+    h.height = sim.aboveGround
+    h.battery = sim.battery
+    h.turbo = sim.turboT
+    h.boosting = sim.boosting
+    h.gold = sim.freeBoostT > 0
+    h.streak = droneRun.streak
+    const t = guideTarget(hm, tmp.ring)
+    if (!t) { h.arrow = null; return }
+    const p = t.clone().project(camera)
+    const behind = p.z > 1
+    if (!behind && Math.abs(p.x) < 0.92 && Math.abs(p.y) < 0.88) { h.arrow = null; return }
+    let x = behind ? -p.x : p.x, y = behind ? -p.y : p.y
+    if (behind && Math.abs(x) < 1e-3 && Math.abs(y) < 1e-3) y = -1
+    h.arrow = { angle: Math.atan2(y, x), dist: t.distanceTo(sim.pos) }
+  }
+
   // ---- Camera and see-through (the player leaves the camera alone while piloting) ----
-  const tmp = useMemo(() => ({ fwd: new THREE.Vector3(), want: new THREE.Vector3(), look: new THREE.Vector3(), near: new THREE.Vector3() }), [])
+  const tmp = useMemo(() => ({ fwd: new THREE.Vector3(), want: new THREE.Vector3(), look: new THREE.Vector3(), near: new THREE.Vector3(), dir: new THREE.Vector3(), ring: new THREE.Vector3(), ray: new rapier.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 1 }) }), [rapier])
+  /** How far from the drone toward `to` the camera can go before it would be inside a rock, trunk or the ground. */
+  const clearTo = (to: THREE.Vector3): number => {
+    const d = tmp.dir.copy(to).sub(sim.pos)
+    const len = d.length()
+    if (len < 1e-3) return len
+    d.divideScalar(len)
+    tmp.ray.origin = { x: sim.pos.x, y: sim.pos.y, z: sim.pos.z }
+    tmp.ray.dir = { x: d.x, y: d.y, z: d.z }
+    const hit = world.castRay(tmp.ray, len + 0.4, true, undefined, undefined, sim.collider)
+    return hit ? Math.max(0.6, hit.timeOfImpact - 0.4) : len
+  }
   useFrame((_, rawDt) => {
     const dt = Math.min(rawDt, 1 / 20)
     const s = st.current
     // Speed feel: the view widens with speed, and a lot on boost.
+    // Added on top of the camera's FOV as a change, like JuiceView's punch, so the two stack.
     const cam = camera as THREE.PerspectiveCamera
-    if (!s.baseFov) s.baseFov = cam.fov
-    const wantFov = pilot.active && pilot.camera === 'chase' ? s.baseFov + Math.min(sim.speed, 30) * 0.15 + (sim.boosting ? 12 : 0) : s.baseFov
-    if (Math.abs(cam.fov - wantFov) > 0.05) {
-      cam.fov += (wantFov - cam.fov) * (1 - Math.exp(-5 * dt))
+    const wantAdd = pilot.active && pilot.camera === 'chase' ? Math.min(sim.speed, 30) * 0.15 + (sim.boosting ? 12 : 0) : 0
+    const add = s.fovAdd + (wantAdd - s.fovAdd) * (1 - Math.exp(-5 * dt))
+    const next = Math.abs(add - wantAdd) < 0.02 ? wantAdd : add
+    if (next !== s.fovAdded) {
+      cam.fov += next - s.fovAdded
+      s.fovAdded = next
       cam.updateProjectionMatrix()
     }
-    if (!pilot.active) return
+    s.fovAdd = next
+    if (!pilot.active) { droneHud.active = false; return }
+    s.shake = Math.max(0, s.shake - dt)
     const fwd = aimDir(sim.yaw, s.pitch, tmp.fwd)
     if (pilot.camera === 'fpv') {
       camera.position.copy(sim.pos).addScaledVector(fwd, 0.3)
       camera.lookAt(tmp.look.copy(camera.position).add(fwd))
+      // The horizon tilts with the drone, a bit less than the body so it doesn't make you seasick.
+      camera.rotateZ(sim.roll * 0.6)
       seeThrough.radius.value = 0
       s.snap = true
+      updateHud()
       return
     }
-    // Behind and a little above, looking past the drone the way it faces.
-    const want = tmp.want.copy(sim.pos).addScaledVector(fwd, -CHASE.dist)
+    // Behind and a little above, swinging round a touch behind the turns (so you see the way you're turning),
+    // pulled back a bit at speed, and never inside a rock, a trunk or the ground.
+    if (s.snap) s.camYaw = sim.yaw
+    s.camYaw += Math.atan2(Math.sin(sim.yaw - s.camYaw), Math.cos(sim.yaw - s.camYaw)) * (1 - Math.exp(-dt * 9))
+    const back = aimDir(s.camYaw, s.pitch, tmp.near)
+    const dist = CHASE.dist + Math.min(sim.speed, 30) * 0.05
+    const want = tmp.want.copy(sim.pos).addScaledVector(back, -dist)
     want.y += CHASE.height
     const ground = Math.max(sampleHeight(hm, want.x, want.z), sampleHeight(hm, (want.x + sim.pos.x) / 2, (want.z + sim.pos.z) / 2)) + 0.5
     if (want.y < ground) want.y = ground
     if (s.snap) s.camPos.copy(want)
     else s.camPos.lerp(want, 1 - Math.exp(-dt * 8))
     s.snap = false
+    const room = clearTo(s.camPos)
+    if (room < s.camPos.distanceTo(sim.pos)) s.camPos.copy(sim.pos).addScaledVector(tmp.dir, room)
     camera.position.copy(s.camPos)
-    camera.lookAt(tmp.look.copy(sim.pos).addScaledVector(fwd, 3))
+    const motion = juiceSettings.reducedMotion ? 0 : juiceSettings.strength
+    if (s.shake > 0 && motion > 0) camera.position.add(tmp.look.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(s.shake * 0.3 * motion))
+    // Look past the drone the way it faces, and a little the way it's moving.
+    camera.lookAt(tmp.look.copy(sim.pos).addScaledVector(fwd, 3).addScaledVector(sim.vel, 0.12))
+    updateHud()
     // Clear the trees from the camera to just short of the drone.
     seeThrough.from.value.copy(camera.position)
     const toCam = tmp.near.copy(camera.position).sub(sim.pos)

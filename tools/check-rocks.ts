@@ -9,6 +9,7 @@ import * as THREE from 'three'
 import { readFileSync } from 'node:fs'
 import { decodeHeights, sampleHeight } from '../src/terrain/heightmap.ts'
 import { prepareWater, waterLevelAt } from '../src/world/water.ts'
+import { stretchBluffs } from '../src/world/bluffStretch.ts'
 import { levelBuildingPads } from '../src/world/pads.ts'
 import { buildStaticColliders } from '../src/physics/colliders.ts'
 import { treeSpots } from '../src/scene/Trees.tsx'
@@ -24,10 +25,12 @@ const { skipModel, spinFromRelease, MAX_SPIN } = await import('../src/games/skip
 const { startActivity, tickActivities, activityState, bestFor, useActivityHud } = await import('../src/games/activities.ts')
 const { initProjectiles, tickProjectiles } = await import('../src/games/projectiles.ts')
 const { getTarget } = await import('../src/games/targets.ts')
-const { heldTool } = await import('../src/games/aim.ts')
+const { heldTool, aimState } = await import('../src/games/aim.ts')
+const { juiceState } = await import('../src/games/fx.ts')
+const { plunkHint } = await import('../src/games/rocks/rockJuice.ts')
 const { nearestInteractable } = await import('../src/games/interact.ts')
 const { registerRockGames } = await import('../src/games/rocks/index.ts')
-const { throwRock, rockHand, rocksInHand, giveRocks, tickRocks } = await import('../src/games/rocks/rocks.ts')
+const { throwRock, rockHand, rocksInHand, giveRocks, tickRocks, previewHops, dropRocks } = await import('../src/games/rocks/rocks.ts')
 const { rockPondLayout } = await import('../src/games/rocks/layout.ts')
 const { setRockAssist } = await import('../src/games/rocks/assist.ts')
 const { recordBest, boardRows, bestOf, BOARD_KEY, clearBoard } = await import('../src/games/rocks/board.ts')
@@ -39,7 +42,7 @@ await R.init()
 const meta = JSON.parse(readFileSync('public/terrain/meta.json', 'utf8'))
 const b = readFileSync('public/terrain/heights.bin')
 const hm = { meta, heights: decodeHeights(meta, new Uint16Array(b.buffer, b.byteOffset, b.length / 2)) }
-treeSpots(hm); bluffRocks(hm); prepareWater(hm); levelBuildingPads(hm)
+treeSpots(hm); bluffRocks(hm); stretchBluffs(hm); prepareWater(hm); levelBuildingPads(hm)
 const world = new R.World({ x: 0, y: -9.81, z: 0 })
 buildStaticColliders(R, world, hm)
 world.step()
@@ -140,13 +143,19 @@ clearBoard()
 startActivity('skip-it')
 run(3.1)
 check(heldTool()?.id === 'rocks-flat' && rocksInHand() === 5, 'Skip it hands you 5 flat stones')
+check(useActivityHud.getState().mission?.text === 'Skip through a ring', `a mission chip shows (${useActivityHud.getState().mission?.text})`)
 let total = 0
+let anyRing = false
+const fired0 = { ...juiceState.count }
 for (let i = 0; i < 5; i++) {
   throwRock('flat', from, east(15 - i, -1), 1, 0.1)
   run(7)
   const r = rockHand.last!
   total += r.skips + 3 * r.rings.length + (r.far ? FAR_BONUS : 0)
+  anyRing ||= r.rings.length > 0
 }
+if (anyRing) total += 5 // the ring mission's bonus
+check(juiceState.count.ring > fired0.ring + 10 && juiceState.count.spark > fired0.spark + 20 && juiceState.count.popup >= fired0.popup + 5, `every skip answers with a ripple ring and droplets, every stone with its count (${juiceState.count.ring - fired0.ring} rings, ${juiceState.count.popup - fired0.popup} pop-ups)`)
 const st = activityState()
 check(st.running === null, 'Skip it ends after the fifth stone')
 check(bestFor('skip-it') === total && bestOf('skipIt') === total, `score = skips + ring and far-end bonuses (${total}, medal ${medalFor(total) ?? 'none'})`)
@@ -168,6 +177,7 @@ for (let i = 1; i < l.cans.length; i++) {
   run(0.5)
 }
 check(activityState().running === null && (bestFor('knock-cans') ?? 0) > 90, `all nine down ends it early with a time bonus (${bestFor('knock-cans')})`)
+check((bestFor('knock-cans') ?? 0) > 9 * 10 + 60 - 10, `three in a row lit Hot hand and doubled the rest (${bestFor('knock-cans')})`)
 
 // ---- Big splash ----
 check(splashPoints(1, 0) === 30 && splashPoints(0.5, 10) === 5 && splashPoints(1, 2) === 18, 'splash points: size up to 10, near the buoy up to 20')
@@ -181,6 +191,27 @@ for (let i = 0; i < 5; i++) {
   run(4)
 }
 check(activityState().running === null && (bestFor('big-splash') ?? 0) >= 50, `five big rocks by the buoy score well (${bestFor('big-splash')})`)
+
+// ---- Tips and the skip preview ----
+check(plunkHint({ steep: true, tiltOff: 0, spin: 12, power: 1 }).includes('flatter') && plunkHint({ steep: false, tiltOff: 25, spin: 12, power: 1 }).includes('20°') && plunkHint({ steep: false, tiltOff: 0, spin: 12, power: 0.3 }).includes('full'), 'a plunk says why: too steep, tilt, not held')
+{
+  setRockAssist('normal')
+  giveRocks('flat')
+  aimState.aiming = true
+  aimState.origin.copy(from)
+  aimState.dir.set(Math.cos(-0.1), Math.sin(-0.1), 0).normalize()
+  aimState.charging = true
+  aimState.charge = 1
+  const hops: THREE.Vector3[] = []
+  const n = previewHops(hops)
+  check(n >= 3 && hops[1].x > hops[0].x, `aiming on Normal shows where the stone will skip (${n} dots)`)
+  setRockAssist('pro')
+  check(previewHops([]) === 0, 'on Pro there are no skip dots')
+  setRockAssist('normal')
+  aimState.aiming = aimState.charging = false
+  aimState.charge = 0
+  dropRocks()
+}
 
 // ---- Can help: Normal bends a near miss onto a can, Pro doesn't ----
 {

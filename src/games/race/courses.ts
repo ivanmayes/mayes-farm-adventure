@@ -23,12 +23,14 @@ export interface Ride {
   vehicle: 'atv' | 'pickup' | 'tractor' | null
   /** Half the gate opening on Normal, metres (Easy is wider, Hard narrower). */
   gate: number
+  /** Half the ride's width, metres: any part of it between the posts counts (gates.ts). */
+  half: number
 }
 export const RIDES: Ride[] = [
-  { id: 'foot', name: 'On foot', vehicle: null, gate: 6 },
-  { id: 'atv', name: 'ATV', vehicle: 'atv', gate: 8 },
-  { id: 'pickup', name: 'Pickup', vehicle: 'pickup', gate: 9 },
-  { id: 'tractor', name: 'Tractor', vehicle: 'tractor', gate: 9 },
+  { id: 'foot', name: 'On foot', vehicle: null, gate: 6, half: 0.5 },
+  { id: 'atv', name: 'ATV', vehicle: 'atv', gate: 8, half: 0.7 },
+  { id: 'pickup', name: 'Pickup', vehicle: 'pickup', gate: 9, half: 1 },
+  { id: 'tractor', name: 'Tractor', vehicle: 'tractor', gate: 9, half: 1.2 },
 ]
 export const rideById = (id: RideId) => RIDES.find((r) => r.id === id)!
 
@@ -44,6 +46,9 @@ export interface Feature {
   len?: number
   /** Kicker lip height, bump height. */
   h?: number
+  /** Table jumps: flat top length and landing slope length, metres (len is the take-off face). */
+  table?: number
+  down?: number
   /** Bumps: how many. */
   n?: number
   /** Bales: where each one sits. */
@@ -106,12 +111,16 @@ export const COURSES: CourseSpec[] = [
     laps: 2,
     cutoff: 600,
     features: [
-      { kind: 'kicker', name: 'Crest jump', ...xz(along(R[1], R[2], 0.5)), len: 5, h: 1.0 },
+      { kind: 'kicker', name: 'Crest jump', ...xz(along(R[1], R[2], 0.5)), len: 10, h: 2.6, table: 6, down: 13 },
       { kind: 'bales', name: 'Bale wall', x: 306.5, z: 412.8, pts: [[296.6, 401.9], [301.8, 407.0], [306.5, 412.8], [310.8, 419.1], [314.2, 425.7]] },
       { kind: 'bumps', name: 'Washboard', ...xz(along(R[5], R[6], 0.2)), len: 24, n: 8, h: 0.22 },
       { kind: 'cattle-gate', name: 'Cattle gate', ...xz(along(R[7], R[8], 0.15)), len: 7 },
-      { kind: 'kicker', name: 'Water bar', ...xz(along(R[11], R[12], 0.4)), len: 4, h: 0.8 },
+      { kind: 'kicker', name: 'Water bar', ...xz(along(R[11], R[12], 0.45)), len: 8, h: 2, table: 4, down: 11 },
       { kind: 'bumps', name: 'Rollers', ...xz(along(R[3], R[4], 0.45)), len: 24, n: 3, h: 0.25 },
+      { kind: 'kicker', name: 'Hilltop hop', ...xz(along(R[4], R[5], 0.5)), len: 7, h: 1.5, table: 3, down: 9 },
+      { kind: 'kicker', name: 'Pasture jump', ...xz(along(R[8], R[9], 0.5)), len: 8, h: 1.8, table: 4, down: 10 },
+      { kind: 'kicker', name: 'Little kicker', ...xz(along(R[15], R[16], 0.5)), len: 5, h: 1, table: 2, down: 6 },
+      { kind: 'kicker', name: 'Home straight jump', ...xz(along(R[19], R[20], 0.45)), len: 7, h: 1.6, table: 3, down: 9 },
     ],
   },
   {
@@ -168,4 +177,9 @@ export function ringSpot(spec: CourseSpec): P {
   if (spec.ring) return spec.ring
   const s = startPose(spec)
   return [s.x + Math.sin(s.heading) * 8, s.z + Math.cos(s.heading) * 8]
+}
+
+/** Ground the grass leaves bare (Grass.tsx): the Dirt Rally loop, a little wider than its ramps. */
+export function bareTracks(): { points: P[]; half: number }[] {
+  return [{ points: drivenLine(courseById('rally')), half: 4 }]
 }

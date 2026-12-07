@@ -1,5 +1,10 @@
 import { Fragment, useEffect, useRef, useState } from 'react'
 import { ActivityPanel } from './ActivityPanel'
+import { RaceHud } from './RaceHud'
+import { DroneHud } from '../games/drone/DroneCockpit'
+import { RecordsRoom, openRecords, useRecords } from './RecordsRoom'
+import { useActivityHud, activeRun } from '../games/activities'
+import { Wardrobe, openWardrobe, useWardrobe } from './Wardrobe'
 import { AnimalPicker } from './AnimalPicker'
 import { useWorld, type PlayerStatus } from '../world/store'
 import type { StuckReason } from '../vehicles/sim'
@@ -68,6 +73,7 @@ function LiftButton({ dir, label }: { dir: 1 | -1; label: string }) {
 const STATUS_LABEL: Record<PlayerStatus, string> = {
   idle: 'Standing',
   swinging: 'Swinging',
+  climbing: 'Climbing',
   walking: 'Walking',
   jogging: 'Running',
   sprinting: 'Sprinting',
@@ -104,6 +110,7 @@ const WALK_KEYS: [string, string][] = [
   ['[ ]  ·  Y', 'time of day · season'],
   ['M  ·  `', 'sound on/off · performance readout'],
   ['Tab', 'map · fast travel'],
+  ['K', 'records (every game\'s top scores)'],
   ['H  ·  F3', 'this list · builder tools'],
 ]
 
@@ -119,6 +126,7 @@ const PAD_KEYS: [string, string][] = [
   ['D-pad ↓', 'be an animal · Y back to you'],
   ['D-pad', 'animation tests'],
   ['Start / Select', 'respawn / map'],
+  ['Select, then →', 'records (every game\'s top scores)'],
 ]
 
 const DRIVE_KEYS: [string, string][] = [
@@ -128,6 +136,7 @@ const DRIVE_KEYS: [string, string][] = [
   ['X', '2WD / 4WD (truck, tractor)'],
   ['Z', 'low / high range (tractor)'],
   ['L', 'headlights'],
+  ['N', 'horn'],
   ['R', 'recover: flip back over, or tow out'],
   ['Mouse · scroll', 'look around · camera distance'],
   ['E', 'get out'],
@@ -141,6 +150,7 @@ const DRIVE_PAD_KEYS: [string, string][] = [
   ['X', '2WD / 4WD'],
   ['R3', 'low / high range (tractor)'],
   ['B', 'headlights'],
+  ['L3', 'horn'],
   ['Start', 'recover: flip back over, or tow out'],
   ['Y', 'get out'],
 ]
@@ -165,6 +175,10 @@ function Dashboard() {
   return (
     <>
       <div className="dash" aria-label="Dashboard">
+        <span className="dash-tach" aria-hidden="true">
+          <i className={dash.tach > 0.88 ? 'red' : ''} style={{ width: `${Math.round(dash.tach * 100)}%` }} />
+        </span>
+        <span className="dash-gear" aria-label="Gear">{dash.gear}</span>
         <span className="dash-speed">{dash.speed}</span>
         <span className="dash-unit">mph</span>
         <span className={`dash-tag ${dash.fourWD ? 'on' : ''}`}>{dash.fourWD ? '4WD' : '2WD'}</span>
@@ -293,12 +307,14 @@ export function Hud() {
   const help = useHud((s) => s.help)
   const helpSeen = useHud((s) => s.helpSeen)
   const fade = useFade((s) => s.on)
-
+  // HUD keys: Tab map, K records, H controls, F3 builder tools. The map and the Records room handle their own keys while open.
   // HUD keys: Tab map, H controls, F3 builder tools. The map handles its own keys while open.
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if (e.repeat || (e.target as HTMLElement)?.tagName === 'INPUT' || useHud.getState().mapOpen) return
+      if (e.repeat || (e.target as HTMLElement)?.tagName === 'INPUT' || useHud.getState().mapOpen || useRecords.getState().open || useWardrobe.getState().open) return
       if (e.code === 'Tab') { e.preventDefault(); toggleMap(true) }
+      else if (e.code === 'KeyK' && !useActivityHud.getState().briefing && !activeRun()) openRecords(true)
+      else if (e.code === 'KeyO' && !useActivityHud.getState().briefing && !activeRun()) openWardrobe(true)
       else if (e.code === 'F3') { e.preventDefault(); useHud.getState().toggleDev() }
       else if (e.code === 'KeyH') useHud.getState().toggleHelp()
     }
@@ -322,6 +338,8 @@ export function Hud() {
           <AreaBanner />
           <Toasts />
           <ActivityPanel />
+          <RaceHud />
+          <DroneHud />
           {mode === 'walk' && <AnimalPicker />}
         </>
       )}
@@ -378,6 +396,8 @@ export function Hud() {
       )}
 
       {mapOpen && <MapScreen />}
+      <RecordsRoom />
+      <Wardrobe />
       <div className={`travel-fade ${fade ? 'on' : ''}`} aria-hidden />
     </div>
   )

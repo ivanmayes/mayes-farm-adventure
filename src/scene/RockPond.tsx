@@ -3,7 +3,7 @@ import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import type { Heightmap } from '../terrain/heightmap'
 import { rockPondLayout, ROCK_LOG_RADIUS, ROCK_POST_HEIGHT, type RockPondLayout } from '../games/rocks/layout'
-import { rockHand, rocksInHand, tickRocks } from '../games/rocks/rocks'
+import { rockHand, rocksInHand, tickRocks, previewHops } from '../games/rocks/rocks'
 import { boardRows, boardVersion, type BoardRow } from '../games/rocks/board'
 import { rockAssist, useRockAssist } from '../games/rocks/assist'
 import { mulberry32 } from '../world/geometry'
@@ -31,11 +31,15 @@ const mat = {
 /** One material per floating ring, so each can glow on its own when a stone skips through it. */
 const ringMats = [0, 1, 2].map(() => new THREE.MeshStandardMaterial({ color: '#f6f1e4', emissive: '#000000', roughness: 0.5 }))
 const RING_GLOW = new THREE.Color('#f0c86a')
+const HOPS = 5
+const hopMats = Array.from({ length: HOPS }, () => new THREE.MeshBasicMaterial({ color: '#fff3c4', transparent: true, depthWrite: false }))
 
 export function RockPond({ hm }: { hm: Heightmap }) {
   const l = useMemo(() => rockPondLayout(hm), [hm])
   const rings = useRef<THREE.Mesh[]>([])
   const buoy = useRef<THREE.Group>(null)
+  const hopDots = useRef<THREE.Mesh[]>([])
+  const hopPts = useMemo(() => [] as THREE.Vector3[], [])
 
   useEffect(() => registerGameState('rocks', () => ({
     holding: rockHand.kind,
@@ -47,6 +51,7 @@ export function RockPond({ hm }: { hm: Heightmap }) {
     last: rockHand.last,
     board: boardRows().slice(0, 6).map((r) => ({ name: r.name, ...r.best })),
     boardLevel: useRockAssist.getState().level,
+    hops: previewHops([], HOPS),
   })), [])
 
   useFrame((_, rawDt) => {
@@ -60,6 +65,16 @@ export function RockPond({ hm }: { hm: Heightmap }) {
       m.position.y = l.level + 0.04 + Math.sin(t * 1.7 + i) * 0.02
     })
     if (buoy.current) buoy.current.position.y = l.level + Math.sin(t * 1.3) * 0.04
+    // Where the stone will skip (Easy / Normal): rings on the water, fainter for later hops.
+    const n = previewHops(hopPts, HOPS)
+    hopDots.current.forEach((m, i) => {
+      m.visible = i < n
+      if (i < n) {
+        m.position.copy(hopPts[i]).setY(hopPts[i].y + 0.03)
+        ;(m.material as THREE.MeshBasicMaterial).opacity = 0.75 - i * 0.12
+        m.scale.setScalar(1 + Math.sin(t * 6 - i) * 0.08)
+      }
+    })
   })
 
   return (
@@ -84,6 +99,11 @@ export function RockPond({ hm }: { hm: Heightmap }) {
         <mesh material={mat.buoy} castShadow><sphereGeometry args={[0.32, 14, 10]} /></mesh>
         <mesh material={mat.pole} position={[0, 0.38, 0]}><cylinderGeometry args={[0.03, 0.03, 0.5, 5]} /></mesh>
       </group>
+      {Array.from({ length: HOPS }, (_, i) => (
+        <mesh key={`hop${i}`} ref={(m) => { if (m) hopDots.current[i] = m }} rotation={[-Math.PI / 2, 0, 0]} visible={false} material={hopMats[i]}>
+          <ringGeometry args={[0.22, 0.32, 20]} />
+        </mesh>
+      ))}
       <HelpSign l={l} />
       <SkipBoard l={l} />
     </group>

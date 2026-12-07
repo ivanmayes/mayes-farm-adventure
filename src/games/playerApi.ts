@@ -24,6 +24,8 @@ export const playerRequests = {
   autoSprint: false,
   /** Put the player in this vehicle (out of any other) on the next frame; Player clears it. */
   enter: null as VehicleSim | null,
+  /** Get out of whatever vehicle you're in on the next frame (a race's ride going home); Player clears it. */
+  exit: false,
   /** Show this point off: the camera swings round in front of the player and looks at it, this frame (Player clears it). A caught fish. */
   showcase: null as THREE.Vector3 | null,
   /** Turn the third-person camera to this view once (Player clears it): yaw as the camera's, pitch in radians. */
@@ -33,6 +35,8 @@ export const playerRequests = {
   focus: null as { at: THREE.Vector3; pitch: number; dist: number } | null,
   /** Hold this looping clip this frame instead of idling (Player clears it): holding a caught fish up. */
   pose: '' as string,
+  /** Camera shake, metres; Player.tsx jitters the camera by it and lets it die away. A mallet bonk. */
+  shake: 0,
 }
 
 export function playClip(name: string) {

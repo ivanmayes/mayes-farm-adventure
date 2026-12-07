@@ -11,8 +11,14 @@ import { activeRun } from '../activities'
 import { DEN, mole, moleMode, tickMole, type MoleMode } from './mole'
 import { MOLE } from './moleSim'
 import { HAWK } from './hawk'
-import { animateMole, buildMole } from './moleModel'
+import { animateMole, buildMole, useMoleModel } from './moleModel'
+import { modelPart } from '../../scene/modelPart'
 import { DeepDigView } from './DeepDigView'
+import { foundTreasures, TREASURES, type Treasure } from './deepDig'
+import { rumble } from '../../controls/rumble'
+import { loop } from '../../audio/sfx'
+import { playerRequests } from '../playerApi'
+import { moleJuice } from './moleJuice'
 
 /**
  * The playable mole in the scene: the den molehill (a mole peeks out of it),
@@ -23,9 +29,10 @@ import { DeepDigView } from './DeepDigView'
  */
 export function MoleView({ hm }: { hm: Heightmap }) {
   const camera = useThree((s) => s.camera)
-  const moleObj = useMemo(() => buildMole(), [])
+  const model = useMoleModel()
+  const moleObj = useMemo(() => buildMole(model), [model])
   const ghost = useMemo(() => ghostOf(moleObj), [moleObj])
-  const peeker = useMemo(() => buildMole(), [])
+  const peeker = useMemo(() => buildMole(model), [model])
   const hawk = useMemo(() => buildHawk(), [])
   const shadow = useMemo(() => {
     const m = new THREE.Mesh(new THREE.CircleGeometry(0.9, 24), new THREE.MeshBasicMaterial({ color: '#1e1a14', transparent: true, opacity: 0.35, depthWrite: false, depthTest: false }))
@@ -36,6 +43,9 @@ export function MoleView({ hm }: { hm: Heightmap }) {
   const ridge = useMemo(() => new Ridge(hm), [hm])
   const hills = useMemo(() => new Hills(hm), [hm])
   const worms = useMemo(() => new WormsView(hm), [hm])
+  const spray = useMemo(() => new DirtSpray(), [])
+  const shelf = useMemo(() => buildShelf(hm), [hm])
+  const baseScale = useMemo(() => moleObj.scale.clone(), [moleObj])
   const den = useMemo(() => {
     const m = new THREE.Mesh(hillGeo, dirtMat)
     m.scale.set(1.6, 1.4, 1.6)
@@ -43,7 +53,14 @@ export function MoleView({ hm }: { hm: Heightmap }) {
     m.receiveShadow = true
     return m
   }, [hm])
-  const cam = useRef({ pos: new THREE.Vector3(), target: new THREE.Vector3(), hud: 0, snap: true, mode: '' as MoleMode, t: 0 })
+  // The Blender molehill (0.3 m round like hillGeo) once the mole model is in.
+  useEffect(() => {
+    const part = model?.parent && modelPart(model.parent, 'molehill')
+    if (!part) return
+    for (const m of [den, hills.mesh]) { m.geometry = part.geometry; m.material = part.material; m.castShadow = true }
+    return () => { for (const m of [den, hills.mesh]) { m.geometry = hillGeo; m.material = dirtMat } }
+  }, [model, den, hills])
+  const cam = useRef({ pos: new THREE.Vector3(), target: new THREE.Vector3(), hud: 0, snap: true, mode: '' as MoleMode, t: 0, seen: { bonk: -9, eat: -9, swoop: -9, pop: -9, dive: -9, treasure: -9 }, shelfN: -1 })
 
   useEffect(() => registerGameState('mole', () => ({
     mode: moleMode(),
@@ -112,7 +129,7 @@ export function MoleView({ hm }: { hm: Heightmap }) {
     c.mode = mode
 
     // ---- The mole, its ghost, the ridge and the hills ----
-    ridge.update(sim)
+    ridge.update(sim, c.t)
     hills.update(sim)
     const showMole = mode === 'under' || mode === 'up'
     moleObj.visible = ghost.visible = showMole
@@ -120,13 +137,56 @@ export function MoleView({ hm }: { hm: Heightmap }) {
       const y = sim.y - (sim.under ? 0.1 : 0)
       moleObj.position.set(sim.x, y, sim.z)
       moleObj.rotation.set(0, sim.heading, 0)
-      ghost.position.copy(moleObj.position)
       ghost.rotation.copy(moleObj.rotation)
+      // Squash and stretch: a springy hop out of a pop, a squash going into a dive, a squish on a bonk.
+      const now = mole.time
+      const spring = (at: number, len = 0.5) => { const a = now - at; return a >= 0 && a < len ? Math.exp(-a * 7) * Math.cos(a * 20) : 0 }
+      const pop = spring(mole.popAt), dive = spring(mole.diveAt), bonk = spring(mole.bonkAt, 0.35)
+      const sy = 1 + 0.3 * pop - 0.3 * dive - 0.15 * bonk
+      const sxz = 1 - 0.15 * pop + 0.18 * dive + 0.12 * bonk
+      moleObj.scale.set(baseScale.x * sxz, baseScale.y * sy, baseScale.z * (sxz - 0.1 * bonk))
+      const hop = now - mole.popAt < 0.4 ? Math.sin(((now - mole.popAt) / 0.4) * Math.PI) * 0.18 : 0
+      moleObj.position.y += hop
+      ghost.scale.copy(moleObj.scale)
+      ghost.position.copy(moleObj.position)
       const moving = sim.speed > 0.1 ? 1 : 0
       animateMole(moleObj, c.t, { dig: moving, sniff: moving ? 0.3 : 1 })
       animateMole(ghost, c.t, { dig: moving, sniff: moving ? 0.3 : 1 })
     }
     worms.update(mode === 'under' || mode === 'up', c.t)
+
+    // Dirt chunks flicked up behind a burrowing mole, and a burst on pops and dives.
+    if (sim && showMole) {
+      const fwdX = Math.sin(sim.heading), fwdZ = Math.cos(sim.heading)
+      spray.gold = moleJuice.frenzy > 0
+      if (sim.under && sim.speed > 0.1) spray.emit(dt * (18 + sim.speed * 10), sim.x - fwdX * 0.15, sim.ground() + 0.03, sim.z - fwdZ * 0.15, -fwdX, -fwdZ, 1)
+      const sn = c.seen
+      if (mole.popAt !== sn.pop) { sn.pop = mole.popAt; spray.burst(14, sim.x, sim.ground() + 0.05, sim.z) }
+      if (mole.diveAt !== sn.dive) { sn.dive = mole.diveAt; spray.burst(10, sim.x, sim.ground() + 0.05, sim.z) }
+    }
+    spray.update(dt, hm)
+
+    // Sound that keeps going: digging follows speed; a low hum in the deep dig.
+    loop('dig', mode === 'under' && sim ? Math.min(1, sim.speed / MOLE.burrowFast) : 0)
+    loop('hum', mode === 'deep' ? 1 : 0)
+
+    // Shake and rumble when something happens: a bonk, a worm, the hawk.
+    const sn = c.seen
+    let shake = 0
+    const kick = (at: number, amp: number, len: number) => { const a = mole.time - at; if (a >= 0 && a < len) shake = Math.max(shake, amp * (1 - a / len)) }
+    if (mole.active) {
+      kick(mole.bonkAt, 0.05, 0.3); kick(mole.eatAt, mole.eatGold ? 0.04 : 0.015, 0.25); kick(mole.swoopAt, 0.1, 0.5)
+      if (mole.bonkAt !== sn.bonk) { sn.bonk = mole.bonkAt; rumble(0.6, 0.2, 120) }
+      if (mole.eatAt !== sn.eat) { sn.eat = mole.eatAt; rumble(mole.eatGold ? 0.4 : 0.1, mole.eatGold ? 0.7 : 0.35, mole.eatGold ? 220 : 70) }
+      if (mole.swoopAt !== sn.swoop) { sn.swoop = mole.swoopAt; rumble(1, 0.6, 350) }
+      if (mole.treasureAt !== sn.treasure) { sn.treasure = mole.treasureAt; rumble(0.3, 0.8, 400) }
+      // The shared kit's shake (juice.shake) goes to the player's camera, which is idle while you're the mole: play it here.
+      if (playerRequests.shake > 0.002) { shake = Math.max(shake, playerRequests.shake); playerRequests.shake *= Math.exp(-dt * 16) } else playerRequests.shake = 0
+    }
+
+    // The treasure shelf by the den shows what's been found.
+    const found = foundTreasures()
+    if (found.length !== c.shelfN && c.hud === 0) { c.shelfN = found.length; shelf.show(found) }
 
     // ---- The hawk ----
     const hk = mole.hawk
@@ -156,6 +216,7 @@ export function MoleView({ hm }: { hm: Heightmap }) {
       if (c.snap) { c.pos.copy(want); c.target.copy(target) }
       else { c.pos.lerp(want, 1 - Math.exp(-dt * 12)); c.target.lerp(target, 1 - Math.exp(-dt * 16)) }
       camera.position.copy(c.pos)
+      if (shake > 0) camera.position.add(new THREE.Vector3(Math.sin(c.t * 61) * shake, Math.sin(c.t * 53 + 1) * shake, Math.sin(c.t * 47 + 2) * shake))
       camera.lookAt(c.target)
       c.snap = false
     }
@@ -169,7 +230,8 @@ export function MoleView({ hm }: { hm: Heightmap }) {
       if (mode) {
         const status: PlayerStatus = mode === 'deep' ? 'digging' : mode === 'under' ? 'burrowing' : 'scurrying'
         const hawkNote = hk.state === 'circling' ? 'A hawk! Dig back in!' : ''
-        const prompt = mole.message || (mode === 'deep' ? mole.deep?.message ?? '' : hawkNote)
+        const deepNote = mole.deep?.message || `Treasures found: ${foundTreasures().length} of ${TREASURES.length}`
+        const prompt = mole.message || (mode === 'deep' ? deepNote : hawkNote)
         if (w.status !== status || w.prompt !== prompt) useWorld.setState({ status, prompt })
       }
     }
@@ -186,12 +248,15 @@ export function MoleView({ hm }: { hm: Heightmap }) {
       <primitive object={worms.group} />
       <primitive object={hawk} />
       <primitive object={shadow} />
+      <primitive object={spray.mesh} />
+      <primitive object={shelf.group} />
       <DeepDigView hm={hm} />
     </>
   )
 }
 
 const dirtMat = new THREE.MeshLambertMaterial({ color: '#6e4b30', flatShading: true })
+const goldDirtMat = new THREE.MeshLambertMaterial({ color: '#e8b53a', emissive: '#5a3c00', flatShading: true })
 /** A molehill: a squashed lumpy dome, ~0.6 m across. */
 const hillGeo = (() => {
   const g = new THREE.SphereGeometry(0.3, 9, 5, 0, Math.PI * 2, 0, Math.PI / 2)
@@ -260,12 +325,17 @@ class Ridge {
   private readonly pos: THREE.BufferAttribute
   private readonly col: THREE.BufferAttribute
   private written = 0
+  /** Segments before this one are fully risen; the newest few heave up with a little overshoot. */
+  private settled = 0
+  private readonly born: Float32Array
   private readonly perSeg = (Ridge.PROFILE.length - 1) * 6
+  static readonly HEAVE = 0.4
 
   private readonly hm: Heightmap
 
   constructor(hm: Heightmap) {
     this.hm = hm
+    this.born = new Float32Array(MOLE.trailCap)
     const n = MOLE.trailCap * this.perSeg
     const geo = new THREE.BufferGeometry()
     this.pos = new THREE.BufferAttribute(new Float32Array(n * 3), 3)
@@ -280,18 +350,28 @@ class Ridge {
     this.mesh.receiveShadow = true
   }
 
-  update(sim: { trailCount: number; trailX: Float32Array; trailZ: Float32Array; trailRun: Int32Array } | null) {
-    if (!sim || sim.trailCount === this.written) return
+  update(sim: { trailCount: number; trailX: Float32Array; trailZ: Float32Array; trailRun: Int32Array } | null, t: number) {
+    if (!sim) return
     const cap = MOLE.trailCap
-    const from = Math.max(this.written, sim.trailCount - cap + 1, 1)
+    if (sim.trailCount < this.written) this.written = this.settled = 0
+    for (let i = this.written; i < sim.trailCount; i++) this.born[i % cap] = t
+    // Rewrite every segment still rising (and any new ones); the rest stay as written.
+    const from = Math.max(this.settled, sim.trailCount - cap + 1, 1)
+    if (from >= sim.trailCount) { this.written = sim.trailCount; return }
     // (three clears the update ranges once uploaded; more than one update can come before a render.)
-    for (let i = from; i < sim.trailCount; i++) this.writeSeg(sim, i)
+    let settled = from
+    for (let i = from; i < sim.trailCount; i++) {
+      const age = t - this.born[i % cap]
+      if (age >= Ridge.HEAVE && settled === i) settled = i + 1
+      this.writeSeg(sim, i, heave(age))
+    }
+    this.settled = settled
     this.written = sim.trailCount
     this.pos.needsUpdate = true
     this.col.needsUpdate = true
   }
 
-  private writeSeg(sim: { trailX: Float32Array; trailZ: Float32Array; trailRun: Int32Array }, i: number) {
+  private writeSeg(sim: { trailX: Float32Array; trailZ: Float32Array; trailRun: Int32Array }, i: number, rise = 1) {
     const cap = MOLE.trailCap
     const a = (i - 1) % cap, b = i % cap
     const slot = b * this.perSeg
@@ -310,7 +390,7 @@ class Ridge {
     const pt = (x: number, z: number, k: number, out: number[]) => {
       const [o, h] = Ridge.PROFILE[k]
       const px = x + sx * o, pz = z + sz * o
-      out.push(px, sampleHeight(this.hm, px, pz) + h + 0.01, pz)
+      out.push(px, sampleHeight(this.hm, px, pz) + (h + 0.01) * rise - 0.01 * (1 - rise), pz)
     }
     const v: number[] = []
     for (let k = 0; k < Ridge.PROFILE.length - 1; k++) {
@@ -331,6 +411,9 @@ class Ridge {
     }
   }
 }
+
+/** How high a new ridge segment stands at this age: pushes up past full height, then settles. */
+const heave = (age: number) => (age >= Ridge.HEAVE ? 1 : Math.max(0, 1 - Math.exp(-age * 9) * Math.cos(age * 14)))
 
 const RIDGE_TOP = new THREE.Color('#4b3121')
 const RIDGE_FLANK = new THREE.Color('#6a4d33')
@@ -445,3 +528,154 @@ class WormsView {
 
 const BEAD_PINK = new THREE.Color('#ff9fb0')
 const BEAD_GOLD = new THREE.Color('#ffd34d')
+
+/**
+ * Clods of dirt flicked up behind the mole's paws: small lumps that arc, land
+ * and sink away. One instanced mesh, a fixed pool reused round-robin.
+ */
+class DirtSpray {
+  static readonly CAP = 96
+  readonly mesh: THREE.InstancedMesh
+  private readonly px = new Float32Array(DirtSpray.CAP)
+  private readonly py = new Float32Array(DirtSpray.CAP)
+  private readonly pz = new Float32Array(DirtSpray.CAP)
+  private readonly vx = new Float32Array(DirtSpray.CAP)
+  private readonly vy = new Float32Array(DirtSpray.CAP)
+  private readonly vz = new Float32Array(DirtSpray.CAP)
+  private readonly age = new Float32Array(DirtSpray.CAP).fill(9)
+  private readonly size = new Float32Array(DirtSpray.CAP)
+  private next = 0
+  private carry = 0
+  private seed = 1
+  private readonly m = new THREE.Matrix4()
+  private readonly q = new THREE.Quaternion()
+  private readonly e = new THREE.Euler()
+  private readonly s = new THREE.Vector3()
+  private readonly p = new THREE.Vector3()
+  static readonly LIFE = 0.9
+
+  /** Dig Frenzy: the clods come out gold. */
+  set gold(on: boolean) { this.mesh.material = on ? goldDirtMat : dirtMat }
+
+  constructor() {
+    this.mesh = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(0.03, 0), dirtMat, DirtSpray.CAP)
+    this.mesh.count = 0
+    this.mesh.frustumCulled = false
+    this.mesh.castShadow = false
+  }
+
+  private rnd() {
+    this.seed = (this.seed * 16807) % 2147483647
+    return this.seed / 2147483647
+  }
+
+  private spawn(x: number, y: number, z: number, vx: number, vy: number, vz: number) {
+    const i = this.next
+    this.next = (this.next + 1) % DirtSpray.CAP
+    this.px[i] = x; this.py[i] = y; this.pz[i] = z
+    this.vx[i] = vx; this.vy[i] = vy; this.vz[i] = vz
+    this.age[i] = 0
+    this.size[i] = 0.6 + this.rnd() * 0.9
+  }
+
+  /** Spray `count` (may be fractional, it carries over) chunks backwards along (bx, bz). */
+  emit(count: number, x: number, y: number, z: number, bx: number, bz: number, k: number) {
+    this.carry += count
+    while (this.carry >= 1) {
+      this.carry -= 1
+      const side = (this.rnd() - 0.5) * 1.6
+      const back = (0.6 + this.rnd() * 1.0) * k
+      this.spawn(x, y, z, bx * back - bz * side, 1.4 + this.rnd() * 1.4, bz * back + bx * side)
+    }
+  }
+
+  /** A ring of chunks all round (popping out, diving in). */
+  burst(n: number, x: number, y: number, z: number) {
+    for (let j = 0; j < n; j++) {
+      const a = this.rnd() * Math.PI * 2, sp = 0.8 + this.rnd() * 1.4
+      this.spawn(x, y, z, Math.sin(a) * sp, 1.8 + this.rnd() * 1.6, Math.cos(a) * sp)
+    }
+  }
+
+  update(dt: number, hm: Heightmap) {
+    let n = 0
+    for (let i = 0; i < DirtSpray.CAP; i++) {
+      if (this.age[i] >= DirtSpray.LIFE) continue
+      this.age[i] += dt
+      const g = sampleHeight(hm, this.px[i], this.pz[i])
+      if (this.py[i] > g) {
+        this.vy[i] -= 9.8 * dt
+        this.px[i] += this.vx[i] * dt; this.py[i] += this.vy[i] * dt; this.pz[i] += this.vz[i] * dt
+      } else {
+        this.py[i] = g // landed: lie there and sink away
+      }
+      const life = this.age[i] / DirtSpray.LIFE
+      const sc = this.size[i] * (life < 0.7 ? 1 : 1 - (life - 0.7) / 0.3)
+      this.e.set(this.age[i] * 9 + i, i, this.age[i] * 7)
+      this.p.set(this.px[i], this.py[i], this.pz[i])
+      this.mesh.setMatrixAt(n++, this.m.compose(this.p, this.q.setFromEuler(this.e), this.s.setScalar(Math.max(0.01, sc))))
+    }
+    this.mesh.count = n
+    this.mesh.instanceMatrix.needsUpdate = true
+  }
+}
+
+/**
+ * The treasure shelf next to the den: a little plank on two posts (above the
+ * standing hay) with three spots, and whatever the deep dig has turned up sitting on it (an arrowhead,
+ * a glass marble, a horseshoe). The empty spots have a small dirt mound.
+ */
+function buildShelf(hm: Heightmap) {
+  const group = new THREE.Group()
+  const x = DEN.x + 1.8, z = DEN.z - 0.6
+  group.position.set(x, sampleHeight(hm, x, z), z)
+  group.rotation.y = -0.4
+  const wood = new THREE.MeshLambertMaterial({ color: '#8a5a36' })
+  const plank = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.05, 0.3), wood)
+  plank.position.y = 0.95
+  const post = new THREE.BoxGeometry(0.07, 0.95, 0.07)
+  const p1 = new THREE.Mesh(post, wood), p2 = new THREE.Mesh(post, wood)
+  p1.position.set(-0.5, 0.475, 0); p2.position.set(0.5, 0.475, 0)
+  for (const m of [plank, p1, p2]) { m.castShadow = true; m.receiveShadow = true }
+  group.add(plank, p1, p2)
+  const items: Record<Treasure, THREE.Object3D> = {
+    arrowhead: (() => {
+      const m = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.18, 3), new THREE.MeshLambertMaterial({ color: '#9a8f86', flatShading: true }))
+      m.scale.z = 0.35
+      m.position.y = 0.09
+      return m
+    })(),
+    marble: (() => {
+      const m = new THREE.Mesh(new THREE.SphereGeometry(0.06, 16, 12), new THREE.MeshStandardMaterial({ color: '#4f9fd9', roughness: 0.1, metalness: 0, transparent: true, opacity: 0.85 }))
+      m.position.y = 0.06
+      return m
+    })(),
+    horseshoe: (() => {
+      const m = new THREE.Mesh(new THREE.TorusGeometry(0.09, 0.022, 6, 14, Math.PI * 1.4), new THREE.MeshLambertMaterial({ color: '#8b4a2b' }))
+      m.rotation.z = -Math.PI * 0.2
+      m.position.y = 0.11
+      return m
+    })(),
+  }
+  const mound = new THREE.SphereGeometry(0.06, 7, 4, 0, Math.PI * 2, 0, Math.PI / 2)
+  const slots = TREASURES.map((t, i) => {
+    const slot = new THREE.Group()
+    slot.position.set(-0.36 + i * 0.36, 0.975, 0)
+    slot.scale.setScalar(1.6)
+    const empty = new THREE.Mesh(mound, dirtMat)
+    empty.scale.y = 0.6
+    slot.add(empty, items[t])
+    group.add(slot)
+    return { t, empty, item: items[t] }
+  })
+  return {
+    group,
+    show(found: readonly Treasure[]) {
+      for (const s of slots) {
+        const has = found.includes(s.t)
+        s.item.visible = has
+        s.empty.visible = !has
+      }
+    },
+  }
+}

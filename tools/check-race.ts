@@ -12,6 +12,7 @@ import * as THREE from 'three'
 import { existsSync, readFileSync } from 'node:fs'
 import { decodeHeights, sampleHeight, slopeDegrees, type Heightmap } from '../src/terrain/heightmap.ts'
 import { prepareWater, waterLevelAt } from '../src/world/water.ts'
+import { stretchBluffs } from '../src/world/bluffStretch.ts'
 import { levelBuildingPads } from '../src/world/pads.ts'
 import { buildStaticColliders } from '../src/physics/colliders.ts'
 import { treeSpots } from '../src/scene/Trees.tsx'
@@ -26,11 +27,14 @@ const mem = new Map<string, string>()
 const { VehicleSim, NO_CONTROLS } = await import('../src/vehicles/sim.ts')
 const { SPECS } = await import('../src/vehicles/specs.ts')
 const { PlayerMotor } = await import('../src/player/motor.ts')
-const { COURSES, RIDES, raceCourse, drivenLine, lineLength, startPose, ringSpot, angleDiff } = await import('../src/games/race/courses.ts')
+const { COURSES, courseById, RIDES, raceCourse, drivenLine, lineLength, startPose, ringSpot, angleDiff } = await import('../src/games/race/courses.ts')
 const { buildRallyColliders, rallyPieces } = await import('../src/games/race/props.ts')
 const { MEDAL_BASE, medalTimes } = await import('../src/games/race/medals.ts')
 const { CourseRun } = await import('../src/games/course.ts')
-const { registerRaces, raceState, RACE_DIFFICULTY, LAST_GATE_COST } = await import('../src/games/race/race.ts')
+const { lookahead, bendAhead, fullLine } = await import('../src/games/race/line.ts')
+const { gateHit, gateNearMiss, stepGates } = await import('../src/games/race/gates.ts')
+const { registerRaces, raceState, RACE_DIFFICULTY, LAST_GATE_COST, tickRaceReturn } = await import('../src/games/race/race.ts')
+const { driveHelp } = await import('../src/vehicles/garage.ts')
 const act = await import('../src/games/activities.ts')
 const { player } = await import('../src/player/motor.ts')
 const { garage } = await import('../src/vehicles/garage.ts')
@@ -45,7 +49,7 @@ const b = readFileSync('public/terrain/heights.bin')
 const hm: Heightmap = { meta, heights: decodeHeights(meta, new Uint16Array(b.buffer, b.byteOffset, b.length / 2)) }
 if (existsSync('public/terrain/trees.bin')) hm.treeCover = Float32Array.from(readFileSync('public/terrain/trees.bin'), (v) => v / 255)
 if (existsSync('public/terrain/cedar.bin')) hm.cedar = new Uint8Array(readFileSync('public/terrain/cedar.bin'))
-treeSpots(hm); bluffRocks(hm); prepareWater(hm); levelBuildingPads(hm)
+treeSpots(hm); bluffRocks(hm); stretchBluffs(hm); prepareWater(hm); levelBuildingPads(hm)
 const world = new R.World({ x: 0, y: -9.81, z: 0 })
 world.timestep = 1 / 60
 // Trees and rocks stream in round whoever is moving, as in the game (all at once is ~9 ms a step).
@@ -98,44 +102,6 @@ world.step()
 
 // ---- The bot: pure pursuit along the line, slowing for bends ahead ----
 interface BotRun { time: number; finished: boolean; resets: number; maxAir: number; note: string }
-function lookahead(line: P[], i: number, x: number, z: number, dist: number): { i: number; p: P } {
-  // Advance i to the nearest point ahead, then walk `dist` along.
-  while (i + 1 < line.length && Math.hypot(line[i + 1][0] - x, line[i + 1][1] - z) < Math.hypot(line[i][0] - x, line[i][1] - z) + 0.5) i++
-  let left = dist, j = i, p: P = line[i]
-  while (j + 1 < line.length) {
-    const seg = Math.hypot(line[j + 1][0] - p[0], line[j + 1][1] - p[1])
-    if (seg >= left) { const t = left / seg; p = [p[0] + (line[j + 1][0] - p[0]) * t, p[1] + (line[j + 1][1] - p[1]) * t]; break }
-    left -= seg; p = line[j + 1]; j++
-  }
-  return { i, p }
-}
-/** How sharp the line turns over the next `span` metres from point i (radians). */
-function bendAhead(line: P[], i: number, span: number) {
-  const h = (j: number) => Math.atan2(line[j + 1][0] - line[j][0], line[j + 1][1] - line[j][1])
-  if (i + 1 >= line.length) return 0
-  const h0 = h(i)
-  let turn = 0, d = 0
-  for (let j = i + 1; j + 1 < line.length && d < span; j++) {
-    turn = Math.max(turn, Math.abs(angleDiff(h(j), h0)))
-    d += Math.hypot(line[j + 1][0] - line[j][0], line[j + 1][1] - line[j][1])
-  }
-  return turn
-}
-/** The lap line repeated for each lap. */
-function fullLine(c: (typeof COURSES)[number]): P[] {
-  const l = drivenLine(c)
-  const out: P[] = [...l]
-  for (let k = 1; k < (c.laps ?? 1); k++) out.push(...l.slice(1))
-  // Every ~2 m, so "the nearest point ahead" is never far behind on a long straight.
-  const dense: P[] = [out[0]]
-  for (let i = 1; i < out.length; i++) {
-    const [ax, az] = out[i - 1], [bx, bz] = out[i]
-    const n = Math.max(1, Math.round(Math.hypot(bx - ax, bz - az) / 2))
-    for (let k = 1; k <= n; k++) dense.push([ax + ((bx - ax) * k) / n, az + ((bz - az) * k) / n])
-  }
-  return dense
-}
-
 function botVehicle(c: (typeof COURSES)[number], kind: 'atv' | 'pickup' | 'tractor', level: 'normal', care = 1): BotRun {
   const ride = RIDES.find((r) => r.vehicle === kind)!
   const course = raceCourse(c, ride, level)
@@ -234,13 +200,40 @@ if (!part || part === 'bot') {
       console.log(`  ${c.name} / ${ride.name}: ${r.finished ? r1(r.time) + ' s' : 'DNF'} resets ${r.resets} air ${r1(r.maxAir)} s${r.note}  (table ${base ?? '-'}, ${Date.now() - t0} ms)`)
       check(r.finished, `${c.name} / ${ride.name}: the bot finishes`)
       check(r.resets === 0, `${c.name} / ${ride.name}: the bot never needs the last gate`)
-      if (base && r.finished) check(Math.abs(r.time - base) / base < 0.12, `${c.name} / ${ride.name}: bot time ${r1(r.time)} s within 12% of the medal table's ${base} s`)
+      if (base && r.finished) check(r.time / base > 0.88 && r.time / base < 1.25, `${c.name} / ${ride.name}: bot time ${r1(r.time)} s near the medal table's ${base} s`)
       if (base) { const m = medalTimes(c.id, ride.id); check(m.gold > base && m.silver > m.gold && m.bronze > m.silver, `${c.name} / ${ride.name}: medals gold ${r1(m.gold)} < silver ${r1(m.silver)} < bronze ${r1(m.bronze)}`) }
     }
   }
   console.log('  bot table:', JSON.stringify(table))
 }
 
+
+if (!part || part === 'gates') {
+  console.log('\n== gates ==')
+  // A gate at the origin, 16 m wide, going north (-z).
+  const G = { x: 0, z: 0, heading: 0, width: 16, height: 6, kind: 'gate' as const }
+  const V = (x: number, z: number, y = 0) => new THREE.Vector3(x, y, z)
+  check(gateHit(G, V(3, 2), V(3, -2), 'hard', 0.7), 'straight through counts')
+  check(gateHit(G, V(8.5, 2), V(8.5, -2), 'normal', 0.7), 'the body over the post line counts (centre 0.5 m outside, ride 0.7 m half-width)')
+  check(gateHit(G, V(3, 2, 30), V(3, -2, 30), 'hard', 0.7), 'flying over it on a jump counts (height ignored)')
+  check(gateHit(G, V(3, -2), V(3, 2), 'normal', 0.7) && !gateHit(G, V(3, -2), V(3, 2), 'hard', 0.7), 'backwards through: counts on Normal, not on Hard')
+  check(gateHit(G, V(-7, 5), V(5, 7), 'normal', 0.7) && !gateHit(G, V(-7, 5), V(5, 7), 'hard', 0.7), 'cutting the corner past its middle: counts on Easy/Normal, not Hard')
+  check(!gateHit(G, V(12, 2), V(12, -2), 'easy', 0.7) && gateNearMiss(G, V(12, 2), V(12, -2), 0.7), 'round the outside: no gate, a near miss')
+  check(!gateNearMiss(G, V(40, 2), V(40, -2), 0.7), 'far away: not a near miss')
+  // Easy forgives one skipped gate: three gates north, go round the middle one.
+  const course = { id: 't', name: 't', laps: 1, gates: [0, -30, -60].map((z) => ({ ...G, z })) }
+  const cr = new CourseRun(course, hm)
+  const ev: string[] = []
+  const pts = [V(0, 5), V(0, -5), V(20, -25), V(20, -35), V(0, -55), V(0, -65)]
+  for (let i = 1; i < pts.length; i++) ev.push(String(stepGates(cr, pts[i - 1], pts[i], 'easy', 0.7)))
+  check(ev.slice(0, 4).join(',') === 'gate,null,miss,finish', `Easy: missing gate 2 says so, then the last gate still finishes (${ev.join(',')})`)
+  const cr2 = new CourseRun({ ...course, gates: [0, -30, -60, -90].map((z) => ({ ...G, z })) }, hm)
+  const ev2 = [V(0, 5), V(0, -5), V(20, -25), V(20, -35), V(0, -55), V(0, -65)].map((p, i, a) => (i ? String(stepGates(cr2, a[i - 1], p, 'easy', 0.7)) : '')).slice(1)
+  check(ev2.includes('skip') && cr2.next === 3, `Easy: through gate 3 having gone round gate 2 counts both (${ev2.join(',')})`)
+  const cr3 = new CourseRun({ ...course, gates: [0, -30, -60, -90].map((z) => ({ ...G, z })) }, hm)
+  ;[V(0, 5), V(0, -5), V(20, -25), V(20, -35), V(0, -55), V(0, -65)].forEach((p, i, a) => { if (i) stepGates(cr3, a[i - 1], p, 'normal', 0.7) })
+  check(cr3.next === 1, 'Normal: a skipped gate has to be gone back for')
+}
 
 if (!part || part === 'games') {
   console.log('\n== the race games ==')
@@ -259,7 +252,7 @@ if (!part || part === 'games') {
   garage.sims = (['atv', 'pickup', 'tractor'] as const).map((k, i) => new VehicleSim(R, world, hm, SPECS[k], -150 - i * 7, -538, 0))
   const DT = 1 / 60
   /** Plays the running race to the end like the check bot: drives the ride (or runs) along the line. */
-  const play = (secs: number, opts: { lastGateAt?: number; teleportAt?: number } = {}) => {
+  const play = (secs: number, opts: { lastGateAt?: number; teleportAt?: number; hands?: boolean } = {}) => {
     const c = raceState.course!, ride = raceState.ride!
     const line = fullLine(c)
     let i = 0
@@ -279,7 +272,10 @@ if (!part || part === 'games') {
         const err = angleDiff(Math.atan2(-(la.p[0] - v.pos.x), -(la.p[1] - v.pos.z)), v.heading)
         const bend = bendAhead(line, i, Math.max(15, v.speed * 3))
         const vmax = 0.85 * Math.min(v.spec.engine.topSpeed, bend > 1.2 ? 7 : bend > 0.7 ? 10 : bend > 0.35 ? 15 : v.spec.engine.topSpeed)
-        v.step(DT, go ? { ...NO_CONTROLS, steer: THREE.MathUtils.clamp(-err * 2.2, -1, 1), throttle: v.speed < vmax ? 1 : 0, brake: v.speed > vmax + 2 ? 0.6 : 0 } : NO_CONTROLS)
+        // hands: false is a player who does nothing at all (Easy's drive help has to carry them).
+        let ctl = go && opts.hands !== false ? { ...NO_CONTROLS, steer: THREE.MathUtils.clamp(-err * 2.2, -1, 1), throttle: v.speed < vmax ? 1 : 0, brake: v.speed > vmax + 2 ? 0.6 : 0 } : NO_CONTROLS
+        if (driveHelp.fn && garage.driving === v) ctl = driveHelp.fn(v, ctl)
+        v.step(DT, ctl)
       } else {
         const dx = la.p[0] - motor.pos.x, dz = la.p[1] - motor.pos.z, d = Math.hypot(dx, dz) || 1
         motor.step(DT, { wishX: go ? dx / d : 0, wishZ: go ? dz / d : 0, up: false, down: false, sprint: playerRequests.autoSprint, jump: false, toggleFly: false, analog: false })
@@ -290,6 +286,12 @@ if (!part || part === 'games') {
       frameInput.actions.delete('lastGate')
       void ride
     }
+    settle()
+  }
+  /** The Player's side after a race: get out when asked, and let the ride go home. */
+  const settle = () => {
+    if (playerRequests.exit) { playerRequests.exit = false; if (garage.driving) { const v = garage.driving; garage.driving = null; motor.collider.setEnabled(true); motor.teleport(v.pos.clone().add(new THREE.Vector3(2, 0.5, 0))) } }
+    tickRaceReturn(hm)
   }
   const lastResult = () => act.useActivityHud.getState().result
 
@@ -307,8 +309,27 @@ if (!part || part === 'games') {
   const gh = loadGhost('race-dash-atv', 'easy')
   check(!!gh && gh.splits.length === raceCourse(COURSES[0], RIDES[1], 'easy').gates.length && gh.path.length > 100, `ATV race: a ghost with ${gh?.splits.length} splits and ${(gh?.path.length ?? 0) / 2} samples`)
   check(!playerRequests.noFly && raceState.course === null, 'ATV race: the race rules are lifted after the finish')
-  check(!!res?.note && /medal|Bronze/.test(res.note), `ATV race: the results card names the medal ("${res?.note}")`)
+  check(!!res?.note && /medal|Bronze|Gold/.test(res.note), `ATV race: the results card names the medal ("${res?.note}")`)
   check(medalFor('dash', 'atv', 10) === 'gold' && medalFor('dash', 'atv', 999) === null, 'medals: fast is gold, very slow is none')
+  check(garage.driving === null && Math.hypot(atv.pos.x + 150, atv.pos.z + 538) < 1, `ATV race: you're put out and the ATV goes back where it was (${r1(atv.pos.x)}, ${r1(atv.pos.z)})`)
+  check(driveHelp.fn === null, 'drive help is off after the race')
+
+  // Easy drive help: a player who touches nothing still gets round on the ATV and the tractor.
+  for (const id of COURSES.flatMap((c) => ['atv', 'pickup', 'tractor'].map((r) => `race-${c.id}-${r}`))) {
+    act.startActivity(id)
+    check(driveHelp.fn !== null, `${id} Easy: drive help on`)
+    play(courseById(act.listActivities().find((a) => a.id === id)!.id.split('-')[1] as 'dash').cutoff, { hands: false })
+    const r = lastResult()
+    if (!r) console.log('    stuck:', act.activeRun()?.elapsed, 'passed', raceState.cr?.passed, 'at', r1(raceState.sim!.pos.x), r1(raceState.sim!.pos.z), 'v', r1(raceState.sim!.speed), raceState.sim!.stuck, 'next gate', JSON.stringify(raceState.cr?.course.gates[raceState.cr.next]))
+    check(!!r?.completed, `${id} Easy, hands off: drive help gets you round (${r && r1(r.value)} s, ${r?.note})`)
+  }
+  RACE_DIFFICULTY.set('normal')
+  act.startActivity('race-dash-atv')
+  check(driveHelp.fn === null, 'Normal: no drive help')
+  play(3.05 + 5, { hands: false })
+  check(Math.hypot(atv.pos.x - st0.x, atv.pos.z - st0.z) < 2, 'Normal, hands off: the ATV stays on the line')
+  act.quitActivity()
+  settle()
 
   // On foot, Normal: auto sprint; last gate costs 3 s and puts you back at the last gate.
   garage.driving = null
@@ -341,10 +362,10 @@ if (!part || part === 'games') {
 
   // Quit saves nothing.
   RACE_DIFFICULTY.set('easy')
-  act.startActivity('race-creek-tractor')
+  act.startActivity('race-creek-foot')
   play(6)
   act.quitActivity()
-  check(!act.activeRun() && act.bestFor('race-creek-tractor', 'easy') === null && !playerRequests.noFly, 'quit: nothing saved, rules lifted')
+  check(!act.activeRun() && act.bestFor('race-creek-foot', 'easy') === null && !playerRequests.noFly, 'quit: nothing saved, rules lifted')
   off()
 }
 

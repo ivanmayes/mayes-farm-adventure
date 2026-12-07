@@ -1,22 +1,26 @@
-import { useEffect, useMemo, useRef } from 'react'
+import { Suspense, useEffect, useMemo, useRef } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
+import { useGLTF } from '@react-three/drei'
 import { useRapier } from '@react-three/rapier'
 import * as THREE from 'three'
+import { modelPart } from '../scene/modelPart'
 import type { Heightmap } from '../terrain/heightmap'
 import { sampleHeight } from '../terrain/heightmap'
 import { frameInput } from '../controls/frameInput'
 import { player } from '../player/motor'
 import { garage } from '../vehicles/garage'
 import { registerGameState, TEST_MODE } from '../debug/testHooks'
-import { activeRun, activityState, closeBriefing, confirmBriefing, cycleBriefing, cycleCardOption, stepCardLevel, listActivities, onQuit, ownsRing, quitActivity, quitSpot, startOf, tickActivities, useActivityHud } from './activities'
+import { activeRun, activityState, addPoints, canRetry, retryActivity, finishActivity, closeBriefing, confirmBriefing, cycleBriefing, cycleCardOption, stepCardLevel, listActivities, onQuit, ownsRing, quitActivity, quitSpot, startOf, tickActivities, useActivityHud } from './activities'
 import { freezePlayer, playerRequests } from './playerApi'
 import { useWorld } from '../world/store'
 import { initProjectiles, liveProjectiles, tickProjectiles } from './projectiles'
 import { Shots } from './ShotView'
+import { ScopeView, scopeState } from './ScopeView'
 import { listTargets, targetsVersion, tickTargets, type Target } from './targets'
 import { liveFx, tickFx } from './fx'
 import { aimState } from './aim'
 import { shownCourse, travelDir } from './course'
+import { useCourseParts } from './courseModel'
 import { registerCatalog } from './catalog'
 import { allProps, propsVersion, type Prop } from './props'
 import { castAt, fishing, fishingState, tickFishing } from './fishing/fishing'
@@ -24,6 +28,10 @@ import { FishingView } from './fishing/FishingView'
 import { speciesById } from './fishing/species'
 import { pilot } from './drone/pilot'
 import { RaceView } from './race/RaceView'
+import { JuiceView } from './JuiceView'
+import { setCelebrationAnchor } from './celebrate'
+import { HayingView } from './haying/HayingView'
+import { ClimbingView } from './climbing/ClimbingView'
 
 function hudOnScreen() {
   const h = useActivityHud.getState()
@@ -45,12 +53,24 @@ export function Games({ hm }: { hm: Heightmap }) {
     initProjectiles(rapier, world, hm, () => (pilot.active && pilot.sim ? pilot.sim.collider : player.motor?.collider))
   }, [rapier, world, hm])
   useEffect(() => registerCatalog(hm), [hm])
+  // Board celebrations go off where you are (or your vehicle / drone).
+  useEffect(() => setCelebrationAnchor(() => {
+    const p = (pilot.active && pilot.sim ? pilot.sim.pos : null) ?? garage.driving?.pos ?? player.motor?.pos
+    return p ? { x: p.x, y: p.y, z: p.z } : null
+  }), [])
+  // ?test only: let a browser test score and finish a run without playing it (tests/e2e/records.spec.ts).
+  useEffect(() => {
+    if (!TEST_MODE) return
+    ;(window as unknown as { __games__?: unknown }).__games__ = { addPoints, finishActivity }
+    return () => { delete (window as unknown as { __games__?: unknown }).__games__ }
+  }, [])
   useEffect(() => registerGameState('games', () => ({
     ...activityState(),
     projectiles: liveProjectiles().length,
     targetsUp: listTargets().filter((t) => t.up).length,
     tool: aimState.tool?.id ?? null,
     aiming: aimState.aiming,
+    scope: scopeState.on ? { zoom: Math.round(scopeState.zoom * 100) / 100, range: scopeState.range === null ? null : Math.round(scopeState.range * 10) / 10, lit: scopeState.lit, breath: Math.round(scopeState.breath * 100) / 100, sway: [scopeState.swayYaw, scopeState.swayPitch].map((v) => Math.round(v * 10000) / 10000), marks: aimState.marks.filter((m) => m.at).map((m) => m.d) } : null,
     shots: aimState.shots,
     course: shownCourse.run ? { id: shownCourse.run.course.id, passed: shownCourse.run.passed, total: shownCourse.run.total } : null,
     // What the player can read on screen, for bots that play like one (tests/dogfood/).
@@ -102,7 +122,14 @@ export function Games({ hm }: { hm: Heightmap }) {
         else if (a.has('levelUp')) stepCardLevel(1)
         else if (a.has('levelDown')) stepCardLevel(-1)
       }
-    } else cardFrames.current = 0
+    } else {
+      cardFrames.current = 0
+      // One-press retry from a result card (games with spec.quickRetry): E / Y goes again.
+      if (a.has('interact') && canRetry() && retryActivity()) {
+        a.delete('interact')
+        a.delete('toggleFly')
+      }
+    }
     // R / Start during a game quits it (frameInput.ts skips the respawn then).
     if (a.has('reset') && activeRun()) quitActivity()
     const p = garage.driving?.pos ?? player.motor?.pos
@@ -116,14 +143,23 @@ export function Games({ hm }: { hm: Heightmap }) {
   return (
     <>
       <StartRings hm={hm} />
-      <Targets />
+      <Suspense fallback={null}>
+        <Targets />
+      </Suspense>
       <Shots />
+      <ScopeView />
       <Effects />
+      <JuiceView />
       <AimArc />
       <CourseView hm={hm} />
-      <Props />
-      <FishingView hm={hm} />
+      {/* Blender models load here; until then these draw nothing (the rest of the games keep running). */}
+      <Suspense fallback={null}>
+        <Props />
+        <FishingView hm={hm} />
+      </Suspense>
       <RaceView hm={hm} />
+      <HayingView hm={hm} />
+      <ClimbingView hm={hm} />
     </>
   )
 }
@@ -197,7 +233,38 @@ const geometry = cached((key) => {
   return new THREE.CircleGeometry(a, 32)
 })
 
-function targetMesh(t: Target): THREE.Object3D {
+// Can, bottle, balloon and bullseye modelled in Blender (scripts/blender/props/targets.py):
+// unit-sized, light vertex colours that the target's colour tints. Code shapes stay as the fallback.
+const TARGETS_URL = '/models/props/targets.glb'
+useGLTF.preload(TARGETS_URL)
+type TargetModels = Map<string, THREE.BufferGeometry>
+const vcMat = cached((key) => {
+  const [kind, colour] = key.split('|')
+  const base = kind === 'bottle' ? targetMats.bottle : kind === 'balloon' ? (colour ? balloonMat(colour) : targetMats.balloon)
+    : kind === 'bullseye' ? targetMats.face : colour ? canMat(colour) : targetMats.can
+  const m = base.clone()
+  m.vertexColors = true
+  if (kind === 'bullseye') { m.color.set('#ffffff'); m.roughness = 0.75 }
+  return m
+})
+
+function modelTarget(t: Target, models: TargetModels): THREE.Object3D | null {
+  const geo = models.get(t.kind)
+  if (!geo) return null
+  const g = new THREE.Group()
+  const m = new THREE.Mesh(geo, vcMat(`${t.kind}|${t.colour ?? ''}`))
+  m.castShadow = true
+  const h = t.height ?? t.radius * 2
+  if (t.kind === 'can' || t.kind === 'bottle') m.scale.set(t.radius, h, t.radius)
+  else if (t.kind === 'balloon') m.scale.setScalar(t.radius)
+  else if (t.kind === 'bullseye') { m.scale.setScalar(t.radius); g.rotation.y = t.facing ?? 0 }
+  g.add(m)
+  return g
+}
+
+function targetMesh(t: Target, models?: TargetModels): THREE.Object3D {
+  const fromModel = models && modelTarget(t, models)
+  if (fromModel) return fromModel
   const g = new THREE.Group()
   const h = t.height ?? t.radius * 2
   if (t.kind === 'can' || t.kind === 'bottle') {
@@ -231,6 +298,16 @@ function Targets() {
   const group = useRef<THREE.Group>(null)
   const meshes = useMemo(() => new Map<string, THREE.Object3D>(), [])
   const version = useRef(-1)
+  const gltf = useGLTF(TARGETS_URL)
+  const models = useMemo(() => {
+    const out: TargetModels = new Map()
+    for (const k of ['can', 'bottle', 'balloon', 'bullseye']) {
+      const p = modelPart(gltf.scene, k)
+      if (p) out.set(k, p.geometry)
+    }
+    version.current = -1
+    return out
+  }, [gltf])
   useFrame(() => {
     const g = group.current
     if (!g) return
@@ -240,7 +317,7 @@ function Targets() {
       meshes.clear()
       for (const t of listTargets()) {
         if (t.kind === 'custom') continue
-        const m = targetMesh(t)
+        const m = targetMesh(t, models)
         meshes.set(t.id, m)
         g.add(m)
       }
@@ -250,7 +327,11 @@ function Targets() {
       if (!m) continue
       m.position.set(t.x, t.y, t.z)
       if (t.up) { m.visible = true; m.rotation.x = 0; m.rotation.z = 0; m.scale.setScalar(1); continue }
-      if (t.kind === 'can' || t.kind === 'bottle') { m.rotation.x = Math.min(Math.PI / 2, t.downFor * 9); m.visible = t.downFor < 3 }
+      if (t.kind === 'can' || t.kind === 'bottle') {
+        // Tumbles end over end while it flies (a turn and a quarter in 1.2 s), landing on its side.
+        m.rotation.x = Math.PI / 2 + CAN_SPIN * Math.max(0, CAN_TUMBLE - t.downFor)
+        m.visible = t.downFor < 3
+      }
       else if (t.kind === 'balloon') m.visible = false
       else if (t.kind === 'mole') m.scale.y = Math.max(0.05, 1 - t.downFor * 6)
       else if (t.kind === 'bullseye') m.visible = true // stays; the game marks the hit
@@ -259,7 +340,31 @@ function Targets() {
   return <group ref={group} />
 }
 
+/** A soft round blob (white, fading to clear at the edge) for dust puffs. */
+let dot: THREE.CanvasTexture | null = null
+function softDot() {
+  if (dot) return dot
+  const c = document.createElement('canvas')
+  c.width = c.height = 64
+  const g = c.getContext('2d')!
+  // A few overlapping blobs, so a puff isn't a perfect disc.
+  for (const [x, y, r] of [[32, 34, 28], [22, 28, 16], [42, 26, 15], [36, 42, 14]] as const) {
+    const gr = g.createRadialGradient(x, y, 0, x, y, r)
+    gr.addColorStop(0, 'rgba(255,255,255,0.75)')
+    gr.addColorStop(1, 'rgba(255,255,255,0)')
+    g.fillStyle = gr
+    g.fillRect(0, 0, 64, 64)
+  }
+  dot = new THREE.CanvasTexture(c)
+  dot.colorSpace = THREE.SRGBColorSpace
+  return dot
+}
+
 /** Splash crowns, ripples, dust puffs and pops (fx.ts). */
+/** A knocked can turns 1.25 times over CAN_TUMBLE seconds: starts upright, ends on its side. */
+const CAN_TUMBLE = 1.2
+const CAN_SPIN = (4 * Math.PI - Math.PI / 2) / CAN_TUMBLE
+
 function Effects() {
   const group = useRef<THREE.Group>(null)
   const camera = useThree((st) => st.camera)
@@ -273,7 +378,9 @@ function Effects() {
       const mat = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide })
       // Drawn over the grass (no depth test): a ring hidden in tall grass tells you nothing.
       const markMat = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, depthTest: false, side: THREE.DoubleSide })
-      return { ring: new THREE.Mesh(ring, mat), ball: new THREE.Mesh(ball, mat), cone: new THREE.Mesh(cone, mat), mark: Object.assign(new THREE.Mesh(markGeo, markMat), { renderOrder: 6 }), mat, markMat }
+      // Dust puffs: a soft round billboard, so a cloud of them reads as dust, not as balls.
+      const puffMat = new THREE.SpriteMaterial({ map: softDot(), transparent: true, depthWrite: false })
+      return { ring: new THREE.Mesh(ring, mat), ball: new THREE.Mesh(ball, mat), cone: new THREE.Mesh(cone, mat), mark: Object.assign(new THREE.Mesh(markGeo, markMat), { renderOrder: 6 }), puff: new THREE.Sprite(puffMat), mat, markMat, puffMat }
     })
   }, [])
   const zAxis = useMemo(() => new THREE.Vector3(0, 0, 1), [])
@@ -281,13 +388,13 @@ function Effects() {
   const toCam = useMemo(() => new THREE.Vector3(), [])
   useEffect(() => {
     const g = group.current!
-    for (const p of pool) { p.ring.rotation.x = -Math.PI / 2; g.add(p.ring, p.ball, p.cone, p.mark) }
+    for (const p of pool) { p.ring.rotation.x = -Math.PI / 2; g.add(p.ring, p.ball, p.cone, p.mark, p.puff) }
   }, [pool])
   useFrame(() => {
     const items = liveFx()
     pool.forEach((p, i) => {
       const it = items[i]
-      p.ring.visible = p.ball.visible = p.cone.visible = p.mark.visible = false
+      p.ring.visible = p.ball.visible = p.cone.visible = p.mark.visible = p.puff.visible = false
       if (!it) return
       const k = it.age / it.life
       if (it.kind === 'mark') {
@@ -316,6 +423,14 @@ function Effects() {
         p.cone.visible = true
         p.cone.position.set(it.x, it.y + it.size * 0.5 * Math.sin(k * Math.PI), it.z)
         p.cone.scale.set(it.size * (0.3 + 0.6 * k), it.size * Math.sin(k * Math.PI) + 0.01, it.size * (0.3 + 0.6 * k))
+      } else if (it.kind === 'puff') {
+        // Billows up and out, thinning as it goes.
+        p.puff.visible = true
+        p.puffMat.color.set(it.colour)
+        p.puffMat.opacity = Math.min(1, k * 8) * (1 - k) * 0.95
+        p.puffMat.rotation = it.x * 7.3 + k * 0.6
+        p.puff.position.set(it.x, it.y + it.size * 0.7 * k, it.z)
+        p.puff.scale.setScalar(it.size * (0.9 + 1.6 * k) * 2)
       } else {
         p.ball.visible = true
         p.ball.position.set(it.x, it.y + it.size * 0.6 * k, it.z)
@@ -368,17 +483,19 @@ const nextMat = new THREE.MeshStandardMaterial({ color: '#f0c86a', emissive: '#7
  */
 const nextRingGhostMat = new THREE.MeshBasicMaterial({ color: '#f0c86a', transparent: true, opacity: 0.4, depthTest: false, depthWrite: false })
 
-/** The shown course's gates and rings, the next one in gold. */
+/** The shown course's gates and rings, the next one in gold (Blender pieces once loaded, courseModel.ts). */
 function CourseView({ hm }: { hm: Heightmap }) {
   const group = useRef<THREE.Group>(null)
   const built = useRef<unknown>(null)
   const parts = useRef<THREE.Mesh[][]>([])
+  const model = useCourseParts()
   useFrame(() => {
     const g = group.current
     const run = shownCourse.run
     if (!g) return
-    if (built.current !== run) {
-      built.current = run
+    const key = run ? [run, model] : null
+    if (!sameKey(built.current, key)) {
+      built.current = key
       g.clear()
       parts.current = []
       if (run) {
@@ -389,22 +506,43 @@ function CourseView({ hm }: { hm: Heightmap }) {
           holder.position.copy(c)
           holder.rotation.y = Math.atan2(dir.x, dir.z)
           const meshes: THREE.Mesh[] = []
+          // `base`: the piece's own look when it isn't the next gate; `keep`: never turns gold.
+          const piece = (geo: THREE.BufferGeometry, mat: THREE.Material, keep = false) => {
+            const m = new THREE.Mesh(geo, mat)
+            m.userData.base = mat
+            m.userData.keep = keep
+            m.castShadow = true
+            meshes.push(m)
+            return m
+          }
           if (gate.kind === 'ring') {
-            const geo = new THREE.TorusGeometry(gate.width / 2, 0.16, 8, 40)
+            const geo = model ? model.ring.geometry : new THREE.TorusGeometry(gate.width / 2, 0.16, 8, 40)
+            const ring = piece(geo, model ? model.ring.material : gateMat)
             const ghost = new THREE.Mesh(geo, nextRingGhostMat)
             ghost.userData.ghost = true
             ghost.renderOrder = 20
-            meshes.push(new THREE.Mesh(geo, gateMat), ghost)
+            if (model) { ring.scale.setScalar(gate.width / 2); ghost.scale.setScalar(gate.width / 2) }
+            meshes.push(ghost)
           } else {
             const h = gate.height ?? 4
             for (const s of [-1, 1]) {
-              const post = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, h, 8), gateMat)
-              post.position.set((s * gate.width) / 2, h / 2 - 0.5, 0)
-              meshes.push(post)
+              const x = (s * gate.width) / 2
+              if (model) {
+                piece(model.post.geometry, model.post.material).position.set(x, -0.5, 0)
+                meshes[meshes.length - 1].scale.y = h
+                piece(model.cap.geometry, model.cap.material, true).position.set(x, h - 0.5, 0)
+                piece(model.foot.geometry, model.foot.material, true).position.set(x, -0.08, 0)
+              } else {
+                piece(new THREE.CylinderGeometry(0.12, 0.12, h, 8), gateMat).position.set(x, h / 2 - 0.5, 0)
+              }
             }
-            const banner = new THREE.Mesh(new THREE.BoxGeometry(gate.width, 0.5, 0.05), gateMat)
-            banner.position.y = h - 0.6
-            meshes.push(banner)
+            if (model) {
+              const banner = piece(model.banner.geometry, model.banner.material)
+              banner.scale.x = gate.width
+              banner.position.y = h - 0.95
+            } else {
+              piece(new THREE.BoxGeometry(gate.width, 0.5, 0.05), gateMat).position.y = h - 0.6
+            }
           }
           holder.add(...meshes)
           g.add(holder)
@@ -417,7 +555,7 @@ function CourseView({ hm }: { hm: Heightmap }) {
       const isNext = i === run.next && !run.done
       for (const m of meshes) {
         if (m.userData.ghost) { m.visible = isNext; continue }
-        m.material = isNext ? nextMat : gateMat
+        if (!m.userData.keep) m.material = isNext ? nextMat : m.userData.base
         m.visible = !run.done && (isNext || i > run.next || (run.course.laps ?? 1) > 1)
       }
     })
@@ -425,6 +563,9 @@ function CourseView({ hm }: { hm: Heightmap }) {
   void hm
   return <group ref={group} />
 }
+
+const sameKey = (a: unknown, b: unknown[] | null) =>
+  a === b || (Array.isArray(a) && !!b && a.length === b.length && a.every((x, i) => x === b[i]))
 
 const propMat = (color: string) => new THREE.MeshStandardMaterial({ color, roughness: 0.85, flatShading: true })
 const PROP_MATS = {
@@ -444,7 +585,21 @@ const PROP_GEOS = {
   ear: new THREE.SphereGeometry(0.025, 6, 4),
 }
 
-function propMesh(p: Prop): THREE.Object3D {
+/** Blender models of the props (scripts/blender/props/farmprops.py): roots barrel, bale, hive, mouse. */
+const FARM_PROPS_URL = '/models/props/farmprops.glb'
+useGLTF.preload(FARM_PROPS_URL)
+
+function propMesh(p: Prop, models?: THREE.Object3D): THREE.Object3D {
+  const model = models?.getObjectByName(p.kind)
+  if (model) {
+    const g = new THREE.Group()
+    const m = model.clone(true)
+    m.position.set(0, 0, 0)
+    m.traverse((o) => { if ((o as THREE.Mesh).isMesh) o.castShadow = true })
+    g.add(m)
+    g.rotation.y = p.rot ?? 0
+    return g
+  }
   const g = new THREE.Group()
   const add = (geo: THREE.BufferGeometry, mat: THREE.Material, x = 0, y = 0, z = 0) => {
     const m = new THREE.Mesh(geo, mat)
@@ -475,6 +630,7 @@ function propMesh(p: Prop): THREE.Object3D {
 
 /** Game props (src/games/props.ts): barrels, bales, hives, mice. Mice only show when a game unhides them. */
 function Props() {
+  const models = useGLTF(FARM_PROPS_URL).scene
   const group = useRef<THREE.Group>(null)
   const version = useRef(-1)
   const meshes = useRef<{ p: Prop; o: THREE.Object3D }[]>([])
@@ -485,13 +641,14 @@ function Props() {
       version.current = propsVersion.n
       g.clear()
       meshes.current = allProps().map((p) => {
-        const o = propMesh(p)
+        const o = propMesh(p, models)
         g.add(o)
         return { p, o }
       })
     }
     for (const { p, o } of meshes.current) {
       o.position.set(p.x, p.y, p.z)
+      o.rotation.y = p.rot ?? 0
       o.visible = !p.hidden
     }
   })

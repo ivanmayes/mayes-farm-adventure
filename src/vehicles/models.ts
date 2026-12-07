@@ -5,7 +5,34 @@
  * wheel order) so the vehicle view can steer, spin and bounce it.
  */
 import * as THREE from 'three'
+import { useEffect, useState } from 'react'
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js'
 import type { VehicleKind, VehicleSpec, WheelSpec } from './specs'
+
+/** The rides modelled in Blender (scripts/blender/props/vehicles.py). */
+export const VEHICLES_URL = '/models/props/vehicles.glb'
+let model: THREE.Object3D | null = null
+let loading: Promise<THREE.Object3D | null> | null = null
+
+/** Starts loading the Blender vehicles (once). */
+export function loadVehicleModels(): Promise<THREE.Object3D | null> {
+  if (!loading) {
+    const loader = new GLTFLoader()
+    loader.setMeshoptDecoder(MeshoptDecoder)
+    loading = loader.loadAsync(VEHICLES_URL)
+      .then((gltf) => (model = gltf.scene))
+      .catch((e) => { console.warn('vehicle models not loaded, using the code vehicles', e); return null })
+  }
+  return loading
+}
+
+/** The Blender vehicles once loaded (null before): rebuild with buildVehicleModel(kind, spec, models). */
+export function useVehicleModels(): THREE.Object3D | null {
+  const [m, setM] = useState(model)
+  useEffect(() => { if (!m) loadVehicleModels().then(setM) }, [m])
+  return m
+}
 
 export interface VehicleModel {
   root: THREE.Group
@@ -328,6 +355,52 @@ function utv(spec: VehicleSpec): VehicleModel {
   return { root, wheels: ws, lights, lamps, brakeLamps }
 }
 
-export function buildVehicleModel(kind: VehicleKind, spec: VehicleSpec): VehicleModel {
+/**
+ * The Blender body (meshes <kind>_<finish>; <kind>_lamp and <kind>_brake get the glowing lamp
+ * materials) and its wheels (<kind>_wheel_front / _rear, hub face +x, mirrored on the left).
+ */
+function fromModel(kind: VehicleKind, spec: VehicleSpec, scene: THREE.Object3D): VehicleModel | null {
+  const body = scene.getObjectByName(kind)
+  const front = scene.getObjectByName(`${kind}_wheel_front`)
+  const rear = scene.getObjectByName(`${kind}_wheel_rear`)
+  if (!body || !front || !rear) return null
+  const root = new THREE.Group()
+  const { lamps, brakeLamps } = lampMats()
+  const b = body.clone(true)
+  b.position.set(0, 0, 0)
+  b.traverse((o) => {
+    const m = o as THREE.Mesh
+    if (!m.isMesh) return
+    m.castShadow = m.receiveShadow = true
+    if (m.name.endsWith('_lamp')) m.material = lamps
+    else if (m.name.endsWith('_brake')) m.material = brakeLamps
+    else if (m.name.endsWith('_glass')) m.castShadow = false
+  })
+  root.add(b)
+  // The two pairs are told apart by their fore/aft place: front axle = the larger z.
+  const frontZ = Math.max(...spec.wheels.map((w) => w.z))
+  const ws = spec.wheels.map((w) => {
+    const outer = new THREE.Group()
+    const spin = new THREE.Group()
+    outer.add(spin)
+    const src = (w.z === frontZ ? front : rear).clone(true)
+    src.position.set(0, 0, 0)
+    if (w.x < 0) src.scale.x = -1
+    src.traverse((o) => { if ((o as THREE.Mesh).isMesh) o.castShadow = true })
+    spin.add(src)
+    outer.position.set(w.x, w.y - spec.suspension.rest, w.z)
+    root.add(outer)
+    return outer
+  })
+  const lights = new THREE.Object3D()
+  const code = kind === 'atv' ? [0, 0.8, 0.9] : kind === 'tractor' ? [0, 1.7, 2.1] : kind === 'utv' ? [0, 0.95, 1.5] : [0, 1.2, 2.8]
+  lights.position.set(code[0], code[1], code[2])
+  root.add(lights)
+  return { root, wheels: ws, lights, lamps, brakeLamps }
+}
+
+export function buildVehicleModel(kind: VehicleKind, spec: VehicleSpec, scene: THREE.Object3D | null = model): VehicleModel {
+  const m = scene && fromModel(kind, spec, scene)
+  if (m) return m
   return kind === 'atv' ? atv(spec) : kind === 'tractor' ? tractor(spec) : kind === 'utv' ? utv(spec) : truck(spec, TRUCK_STYLES[kind])
 }

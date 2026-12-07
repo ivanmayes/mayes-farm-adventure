@@ -7,6 +7,7 @@ import type { ActivitySpec, GameControl } from '../activities'
 import { ringOf } from '../../world/swings'
 import { standUp, swingRider } from './rider'
 import { SWING_DIFFICULTY } from './level'
+import { juice } from '../fx'
 
 /** What the scene shows besides the swing itself. */
 export const swingScene = {
@@ -16,6 +17,10 @@ export const swingScene = {
   /** Shoe Kick: the bale's distance out along the launch line (null: no bale), and boots stuck on top. */
   bale: null as number | null,
   bootsOnTop: 0,
+  /** Swing Jump: a peg where each jump this run came down, coloured by its medal. */
+  pegs: [] as { x: number; y: number; z: number; dist: number; colour: string }[],
+  /** Swing Jump: the best jump's flight path this run (x, y, z flat), drawn faintly. */
+  bestTrail: null as number[] | null,
 }
 
 /** Shared by the three games: one ring, one card with a tab each, Easy / Pro on X. */
@@ -44,4 +49,7 @@ export function endSwing() {
   swingScene.bestFlag = null
   swingScene.bale = null
   swingScene.bootsOnTop = 0
+  swingScene.pegs = []
+  swingScene.bestTrail = null
+  juice.clear()
 }

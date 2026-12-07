@@ -3,17 +3,18 @@
  * once a frame through `animalView.update`, after the motor has moved, so the
  * model never lags the camera.
  *
- * Fox and bear are skinned models (Quaternius pack, CC0; the bear is our bulked-up
- * wolf, scripts/build-animals.ts). The horse and bull are copies of the herd models.
- * The eagle and the snake are built in code.
+ * Fox and bear are skinned models (Quaternius pack, CC0). The bear keeps the Wolf's
+ * rig and clips under a black bear body modelled in Blender (scripts/blender/props/bear.py,
+ * run on the Bear.glb that scripts/build-animals.ts makes). The horse and bull are copies of the herd models.
+ * The eagle and the snake's head and skin are modelled in Blender (scripts/blender/props).
  */
 import { useEffect, useMemo } from 'react'
 import { useGLTF } from '@react-three/drei'
 import * as THREE from 'three'
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js'
 import type { AnimalId } from './animals'
-import { createEagle } from './eagleModel'
-import { createSnake } from './snakeModel'
+import { createEagle, EAGLE_URL } from './eagleModel'
+import { createSnake, SNAKE_URL } from './snakeModel'
 import { angus, animalModelUrl as url } from '../scene/Animals'
 
 /** Skinned models: length nose to tail (m), and the speeds their walk and gallop clips were made for. */
@@ -27,6 +28,8 @@ const SKINNED = {
 type SkinnedName = keyof typeof SKINNED
 const NAMES = Object.keys(SKINNED) as SkinnedName[]
 for (const n of NAMES) useGLTF.preload(url(n))
+useGLTF.preload(EAGLE_URL)
+useGLTF.preload(SNAKE_URL)
 
 export interface AvatarFrame {
   id: AnimalId
@@ -69,6 +72,8 @@ function skinnedFor(f: AvatarFrame): SkinnedName {
 
 export function AnimalAvatar() {
   const gltfs = useGLTF(NAMES.map(url))
+  const eagleGltf = useGLTF(EAGLE_URL)
+  const snakeGltf = useGLTF(SNAKE_URL)
   const skinned = useMemo(() => {
     const out = {} as Record<SkinnedName, Skinned>
     NAMES.forEach((n, i) => {
@@ -110,17 +115,17 @@ export function AnimalAvatar() {
     return out
   }, [gltfs])
   const eagle = useMemo(() => {
-    const e = createEagle()
+    const e = createEagle(eagleGltf.scene)
     e.root.visible = false
     // A bald eagle's wings span about two metres.
     e.root.scale.setScalar(1.7)
     return e
-  }, [])
+  }, [eagleGltf])
   const snake = useMemo(() => {
-    const s = createSnake()
+    const s = createSnake(snakeGltf.scene)
     s.mesh.visible = false
     return s
-  }, [])
+  }, [snakeGltf])
 
   useEffect(() => {
     let shown: THREE.Object3D | null = null
