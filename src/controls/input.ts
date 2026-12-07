@@ -32,6 +32,8 @@ export type Action =
   | 'swingRelease' // tree swing: let go / kick (Enter, pad A)
   | 'again' // a results card: play again (Enter, pad A)
   | 'lastGate' // race: back to the last gate you passed (Backspace, pad D-pad down)
+  | 'climbLeft' // climbing: left hand (Q, pad LT)
+  | 'climbRight' // climbing: right hand (E, pad RT)
   | `emote${number}`
 
 export interface InputFrame {
@@ -62,6 +64,8 @@ export interface InputFrame {
   /** Held: aim (right mouse / LT) and fire (left mouse / RT), for tools (src/games/aim.ts). */
   aim: boolean
   fireHeld: boolean
+  /** Held: let go of the rock (climbing: Backspace, pad B). */
+  letGo: boolean
 }
 
 const keys = new Set<string>()
@@ -73,6 +77,8 @@ let lastSpace = 0
 let usingPad = false
 let mouseFire = false
 let mouseAim = false
+/** Pad triggers last frame (analog), for climbing's press-a-hand edges. */
+let prevLT = 0, prevRT = 0
 
 /** Double-tap window for Space / A to toggle flying, like Minecraft creative. */
 const DOUBLE_TAP_MS = 300
@@ -119,10 +125,10 @@ export function attachInput(canvas: HTMLCanvasElement) {
       case 'KeyV': pending.add('freeCam'); break
       case 'KeyG': pending.add('debug'); break
       case 'KeyP': pending.add('nextCharacter'); break
-      case 'KeyE': pending.add('interact'); break
+      case 'KeyE': pending.add('interact'); pending.add('climbRight'); break
       case 'KeyX': pending.add('driveMode'); break
       case 'KeyL': pending.add('lights'); break
-      case 'KeyQ': pending.add('seatDrop'); break
+      case 'KeyQ': pending.add('seatDrop'); pending.add('climbLeft'); break
       case 'KeyB': pending.add('animalPicker'); break
       case 'Backspace': pending.add('lastGate'); break
     }
@@ -245,6 +251,7 @@ export function readInput(dt: number): InputFrame {
     horn: k.has('KeyN'),
     aim: mouseAim,
     fireHeld: mouseFire,
+    letGo: k.has('Backspace'),
   }
   lookDX = lookDY = wheel = 0
   pending.clear()
@@ -280,7 +287,7 @@ export function readInput(dt: number): InputFrame {
     const b = pad ? pad.buttons.map((x) => x.pressed) : []
     if (pad && b.some(Boolean)) usingPad = true
     prevButtons = b
-    return { ...f, moveX: 0, moveY: 0, lookX: 0, lookY: 0, up: false, down: false, sprint: false, steady: false, zoom: 0, throttle: 0, brake: 0, steer: 0, handbrake: false, horn: false }
+    return { ...f, moveX: 0, moveY: 0, lookX: 0, lookY: 0, up: false, down: false, sprint: false, steady: false, zoom: 0, throttle: 0, brake: 0, steer: 0, handbrake: false, horn: false, letGo: false }
   }
   padName = pad ? pad.id.replace(/\(.*?\)/g, '').trim() || 'Controller' : ''
   if (pad) {
@@ -307,6 +314,11 @@ export function readInput(dt: number): InputFrame {
     if (lt > 0.4) f.aim = true
     if (rt > 0.4) f.fireHeld = true
     if (rt > 0.4 && !prevButtons[PAD.RT]) { f.actions.add('fire'); f.actions.add('swingPump') }
+    if (lt > 0.5 && prevLT <= 0.5) f.actions.add('climbLeft')
+    if (rt > 0.5 && prevRT <= 0.5) f.actions.add('climbRight')
+    prevLT = lt
+    prevRT = rt
+    if (b[PAD.B]) f.letGo = true
     // Right stick: ~3 rad/s at full tilt, with a curve for fine aiming.
     const curve = (v: number) => Math.sign(v) * v * v
     f.lookX += curve(rx) * 3.2 * dt

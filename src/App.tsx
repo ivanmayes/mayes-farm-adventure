@@ -44,6 +44,7 @@ import { VehicleEffects } from './vehicles/VehicleEffects'
 import { player } from './player/motor'
 import { garage } from './vehicles/garage'
 import { prepareWater } from './world/water'
+import { stretchBluffs } from './world/bluffStretch'
 import { levelBuildingPads } from './world/pads'
 import { Hud, hudReadout } from './ui/Hud'
 import { NavProbe } from './ui/hud/nav'
@@ -137,8 +138,10 @@ export default function App() {
     loadHeightmap().then((hm) => {
       // Scatter trees and bluff rocks on the survey terrain first (both are cached), so carving
       // the pond bowls doesn't re-roll the forest. Then carve, before anything else reads heights.
+      // The west bluff is stretched for the climbing game the same way (src/world/bluffStretch.ts).
       treeSpots(hm)
       bluffRocks(hm)
+      stretchBluffs(hm)
       prepareWater(hm)
       levelBuildingPads(hm)
       setHeightmap(hm)

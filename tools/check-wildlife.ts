@@ -7,6 +7,7 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { decodeHeights, sampleHeight } from '../src/terrain/heightmap.ts'
 import { prepareWater, waterLevelAt, getWater } from '../src/world/water.ts'
+import { stretchBluffs } from '../src/world/bluffStretch.ts'
 import { levelBuildingPads } from '../src/world/pads.ts'
 import { treeSpots } from '../src/scene/Trees.tsx'
 import { bluffRocks } from '../src/scene/Bluffs.tsx'
@@ -25,7 +26,7 @@ const check = (ok: boolean, what: string) => { console.log(`${ok ? 'ok  ' : 'FAI
 const meta = JSON.parse(readFileSync('public/terrain/meta.json', 'utf8'))
 const b = readFileSync('public/terrain/heights.bin')
 const hm = { meta, heights: decodeHeights(meta, new Uint16Array(b.buffer, b.byteOffset, b.length / 2)), treeCover: Float32Array.from(readFileSync('public/terrain/trees.bin'), (v) => v / 255) }
-treeSpots(hm); bluffRocks(hm); prepareWater(hm); levelBuildingPads(hm)
+treeSpots(hm); bluffRocks(hm); stretchBluffs(hm); prepareWater(hm); levelBuildingPads(hm)
 const wet = (x: number, z: number) => waterLevelAt(x, z) > sampleHeight(hm, x, z)
 
 // ---- Habitat ----

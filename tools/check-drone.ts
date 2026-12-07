@@ -10,6 +10,7 @@ import * as THREE from 'three'
 import { existsSync, readFileSync } from 'node:fs'
 import { decodeHeights, sampleHeight, type Heightmap } from '../src/terrain/heightmap.ts'
 import { prepareWater } from '../src/world/water.ts'
+import { stretchBluffs } from '../src/world/bluffStretch.ts'
 import { levelBuildingPads } from '../src/world/pads.ts'
 import { buildStaticColliders } from '../src/physics/colliders.ts'
 import { treeSpots } from '../src/scene/Trees.tsx'
@@ -42,7 +43,7 @@ const hm: Heightmap = { meta, heights: decodeHeights(meta, new Uint16Array(b.buf
 // Without these the scatter is a made-up forest and the corridor checks test the wrong trees.
 if (existsSync('public/terrain/trees.bin')) hm.treeCover = Float32Array.from(readFileSync('public/terrain/trees.bin'), (v) => v / 255)
 if (existsSync('public/terrain/cedar.bin')) hm.cedar = new Uint8Array(readFileSync('public/terrain/cedar.bin'))
-const spots = treeSpots(hm); bluffRocks(hm); prepareWater(hm); levelBuildingPads(hm)
+const spots = treeSpots(hm); bluffRocks(hm); stretchBluffs(hm); prepareWater(hm); levelBuildingPads(hm)
 const world = new R.World({ x: 0, y: -9.81, z: 0 })
 const statics = buildStaticColliders(R, world, hm)
 const sim = new DroneSim(R, world, hm, PAD)
