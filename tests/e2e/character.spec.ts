@@ -37,17 +37,22 @@ test('runs forward at jogging speed and sprints faster', async ({ page }) => {
 })
 
 test('a building wall stops you', async ({ page }) => {
-  // 32 m east of the barn (layout 'barn': centre (-166, -601), 13.5 x 16 m, turned -0.714 rad), running west into it.
-  await openAt(page, -134, -599, 90)
+  // The big barn (layout 'barn', world/bigBuildings.ts HAY_BARN): centre (-165.9, -600.4), turned
+  // 0.798 rad, 15.6 m across (local x) by 14.6 m, open only on its southeast (+z) end. Start 20 m
+  // out from its closed northeast side wall and run straight at it.
+  const cx = -165.9, cz = -600.4, r = 0.798
+  const sx = cx + 20 * Math.cos(r), sz = cz - 20 * Math.sin(r)
+  // Facing back toward the barn: along local -x, i.e. world (-cos r, +sin r); yaw 0 = north, 90 = west.
+  const yaw = (Math.atan2(Math.cos(r), -Math.sin(r)) * 180) / Math.PI
+  await openAt(page, sx, sz, yaw)
   await advance(page, 300)
-  await hold(page, 'KeyW', 10_000)
+  await hold(page, 'KeyW', 8_000)
   const p = await playerState(page)
-  // The barn sits on the diagonal, so you slide along its wall, but never into it or through it.
-  const dx = p.position[0] + 166, dz = p.position[2] + 601, r = -0.714
+  const dx = p.position[0] - cx, dz = p.position[2] - cz
   const lx = dx * Math.cos(r) - dz * Math.sin(r), lz = dx * Math.sin(r) + dz * Math.cos(r)
-  expect(Math.abs(lx) > 6.75 || Math.abs(lz) > 8).toBe(true)
-  expect(Math.hypot(dx, dz)).toBeLessThan(14) // stopped against it, not wandered off
-  expect(p.position[0]).toBeGreaterThan(-178) // not out the far side
+  expect(lx).toBeGreaterThan(7.8) // still outside the side wall, not through it
+  expect(lx).toBeLessThan(10) // stopped against it, not wandered off
+  expect(Math.abs(lz)).toBeLessThan(7.3) // along the wall, not slid round the open end
   expect(p.grounded).toBe(true)
 })
 
