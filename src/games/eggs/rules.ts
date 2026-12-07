@@ -1,8 +1,8 @@
 /**
  * Egg Raid ("Chicken Snake"): the rules, as pure TypeScript so Node checks can
- * play whole rounds. You're the black rat snake from the rock pile by the little
- * red barn. The hens lay in the nest boxes on the barn's west wall and around the
- * yard; slither in, swallow eggs whole, and get back to the rocks to bank them
+ * play whole rounds. You're the black rat snake from the rock pile west of the
+ * farmyard. The hens lay in the chicken coop's nest boxes and around the yard;
+ * slither in, swallow eggs whole, and get back to the rocks to bank them
  * before a hen pecks you. Every egg you carry is a lump that slows you down.
  *
  *   const s = new EggSession('rat', seed, spots)   // spots: eggSpots(hm) (spots.ts)
@@ -12,7 +12,7 @@
  * game", https://claude.ai/artifact/VuYKgaWhe32H5q2Gk39yBx); tune them with the kids.
  */
 import { mulberry32 } from '../../world/geometry'
-import { layout } from '../../world/layout'
+import { COOP as HEN_HOUSE, NEST_ROW, coopToWorld, worldToCoop } from '../../world/chickens/coop'
 
 export const EGG_ID = 'egg-raid'
 export const ROUND = 150
@@ -21,48 +21,34 @@ export const BELLY_MAX = 5
 /** Each egg you carry takes this much off your speed. */
 export const BELLY_SLOW = 0.07
 
-// ---- The hen house: the little red barn west of the house ----
-
-const shed = layout.buildings.find((b) => b.id === 'shed')!
-/** The barn in its own frame: local x across (+x is the west wall, facing the snake rocks), local z along. */
-export const COOP = {
-  x: shed.position[0], z: shed.position[1], rot: shed.rotation,
-  halfX: (shed.size?.[0] ?? 6) / 2, halfZ: (shed.size?.[1] ?? 7.7) / 2,
-}
-const cr = Math.cos(COOP.rot), sr = Math.sin(COOP.rot)
-/** Barn-local (x, z) to world (x, z), the same turn three.js gives the building's group. */
-export function coopToWorld(lx: number, lz: number): [number, number] {
-  return [COOP.x + lx * cr + lz * sr, COOP.z - lx * sr + lz * cr]
-}
-export function worldToCoop(x: number, z: number): [number, number] {
-  const dx = x - COOP.x, dz = z - COOP.z
-  return [dx * cr - dz * sr, dx * sr + dz * cr]
-}
+// ---- The hen house: the farm's chicken coop (src/world/chickens/coop.ts) ----
 
 /**
- * The nest boxes: a plank shelf along the barn's west wall under a little lean-to
- * roof, six boxes, open to the front. A ramp board runs down off its north end.
- * Heights are above the barn's floor (its lowest ground, like the building).
+ * The coop in its own frame (local x across the front, z out of the front where the pop door
+ * and the hens' ramp are). The nest boxes are a row of three on its east (+x) wall; an old
+ * board leans up against their front so a snake can get at the eggs. It stands on posts:
+ * the gap under the floor is a hiding place.
  */
-export const SHELF = {
-  /** Local x of the shelf's back (the wall) and its depth out from it. */
-  back: COOP.halfX, depth: 0.72,
-  /** Local z the shelf runs over, and its top above the floor. */
-  z0: -2.6, z1: 2.6, top: 0.52, thick: 0.07,
-  boxes: 6,
-  /** The ramp: off the +z end, down to the ground this far past the shelf. */
-  rampLen: 1.7, rampWidth: 0.5,
+export const COOP = {
+  x: HEN_HOUSE.position[0], z: HEN_HOUSE.position[1], rot: HEN_HOUSE.rotation,
+  halfX: HEN_HOUSE.size[0] / 2, halfZ: HEN_HOUSE.size[1] / 2, floor: HEN_HOUSE.floor,
 }
-export const boxZ = (i: number) => SHELF.z0 + ((i + 0.5) * (SHELF.z1 - SHELF.z0)) / SHELF.boxes
-/** Middle of the shelf's depth, local x. */
-export const SHELF_MID = SHELF.back + SHELF.depth / 2
+export { coopToWorld, worldToCoop }
+
+/** The board leaning on the nest boxes: its top rests on their front lip, foot `run` further out (+x). */
+export const PLANK = {
+  /** Local x of the top end (just off the nest row's front) and its height above the coop's ground. */
+  topX: NEST_ROW.x + NEST_ROW.depth + 0.04, topY: NEST_ROW.floor + 0.2,
+  /** Local z it runs along, how far out its foot is, and the board's size. */
+  z: 0, run: 2.3, width: 0.28, thick: 0.045,
+}
 
 /** The snake's rocks (place 'snake-den'): bring eggs back inside this to bank them. */
-export const DEN = { x: -204.6, z: -578.6, r: 2.3 }
-/** The start ring: on the grass between the rocks and the barn. */
-export const START = { x: -204.4, z: -573.0, radius: 1.4 }
+export const DEN = { x: -169.5, z: -560.0, r: 2.3 }
+/** The start ring: on the grass by the rocks. */
+export const START = { x: -174.6, z: -560.6, radius: 1.4 }
 /** Go further than this from the ring and the raid is off. */
-export const LEAVE_RADIUS = 76
+export const LEAVE_RADIUS = 60
 
 /**
  * Nests on the ground around the yard: hens that won't use the boxes lay where
@@ -74,12 +60,12 @@ export const GROUND_NESTS: { id: string; name: string; x: number; z: number }[] 
   { id: 'pole-shed', name: 'the pole shed', x: -144.6, z: -549.4 },
   { id: 'bales', name: 'the wrapped bales', x: -202.3, z: -532.2 },
   { id: 'grass', name: 'the long grass by the woods', x: -213.2, z: -557.6 },
-  { id: 'barn-back', name: 'behind the hen house', x: 0, z: 0 },
+  { id: 'under-coop', name: 'under the hen house', x: 0, z: 0 },
 ]
 {
-  // Behind the hen house: the east wall, under the eaves.
-  const [x, z] = coopToWorld(-COOP.halfX - 0.7, -1.2)
-  const n = GROUND_NESTS.find((g) => g.id === 'barn-back')!
+  // Under the hen house, between the posts: hens lay where they like.
+  const [x, z] = coopToWorld(-0.45, -0.35)
+  const n = GROUND_NESTS.find((g) => g.id === 'under-coop')!
   n.x = x
   n.z = z
 }
@@ -89,6 +75,9 @@ export const GRASS: { x: number; z: number; r: number }[] = [
   { x: -213.6, z: -556.4, r: 6.5 },
   { x: -207.8, z: -567.5, r: 4 },
   { x: -199.5, z: -582.5, r: 3.6 },
+  // Round the rocks and on the way to the coop.
+  { x: -172.5, z: -564.5, r: 3.2 },
+  { x: -185.5, z: -557.5, r: 3 },
 ]
 
 // ---- The mission chip: one small goal per round, with a bonus ----
@@ -126,8 +115,8 @@ export interface Level {
 }
 export const LEVELS: Record<LevelId, Level> = {
   hatchling: { name: 'Hatchling', hens: 1, rooster: false, chase: false, sight: 0, henRun: 0, loss: 'none', guide: true, layEvery: 8, stars: [5, 10, 16] },
-  rat: { name: 'Rat snake', hens: 2, rooster: false, chase: true, sight: 7, henRun: 2.7, loss: 'one', guide: false, layEvery: 11, stars: [5, 10, 15] },
-  king: { name: 'King of the coop', hens: 3, rooster: true, chase: true, sight: 9, henRun: 3.2, loss: 'one', guide: false, layEvery: 13, stars: [5, 10, 15] },
+  rat: { name: 'Rat snake', hens: 2, rooster: false, chase: true, sight: 7, henRun: 2.7, loss: 'one', guide: false, layEvery: 11, stars: [6, 12, 18] },
+  king: { name: 'King of the coop', hens: 3, rooster: true, chase: true, sight: 9, henRun: 3.2, loss: 'one', guide: false, layEvery: 13, stars: [6, 12, 18] },
 }
 
 export const ROOSTER = { sight: 11, run: 4.1, walk: 1.0 }
@@ -138,7 +127,7 @@ export const GOLD_AT = [40, 95]
 /** Seconds a rotten egg makes you sluggish, and how much. */
 export const ROTTEN = { t: 3, slow: 0.55 }
 /** Reach for an egg from the snake's feet: sideways, and up or down. */
-export const REACH = { r: 0.55, strike: 0.85, dy: 0.4 }
+export const REACH = { r: 0.55, strike: 0.85, dy: 0.5 }
 /** A ground nest fills again this long after you take its egg. */
 export const REFILL = 28
 
@@ -151,7 +140,7 @@ export interface EggSpots {
   /** Nest boxes, left to right, world positions of the straw's top. */
   boxes: P3[]
   ground: P3[]
-  /** Barn floor height (the shelf and ramp sit on it). */
+  /** Ground height the coop stands on (its posts, the plank's foot, the gap under it). */
   floorY: number
 }
 
@@ -195,22 +184,23 @@ export type EggEvent =
 
 const near = (a: { x: number; z: number }, b: { x: number; z: number }, r: number) => Math.hypot(a.x - b.x, a.z - b.z) < r
 export const inGrass = (x: number, z: number) => GRASS.some((g) => Math.hypot(x - g.x, z - g.z) < g.r)
-/** Under the nest shelf (between its legs, below the boards). */
-export function underShelf(x: number, y: number, z: number, floorY: number) {
+/** Under the hen house, between its posts, below the floor. */
+export function underCoop(x: number, y: number, z: number, floorY: number) {
   const [lx, lz] = worldToCoop(x, z)
-  return lx > SHELF.back && lx < SHELF.back + SHELF.depth && lz > SHELF.z0 && lz < SHELF.z1 && y < floorY + SHELF.top - 0.2
+  return Math.abs(lx) < COOP.halfX && Math.abs(lz) < COOP.halfZ && y < floorY + COOP.floor - 0.15
 }
-/** Ground the chickens keep off: the barn, and a margin round it. */
-function insideCoop(x: number, z: number, pad: number) {
-  const [lx, lz] = worldToCoop(x, z)
-  return Math.abs(lx) < COOP.halfX + pad && Math.abs(lz) < COOP.halfZ + pad
+/** Half-size of the ground the chickens keep off round the hen house (the nest row on +x), local frame. */
+function coopKeepOut(lx: number) {
+  return { hx: COOP.halfX + 0.35 + (lx > 0 ? NEST_ROW.depth : 0), hz: COOP.halfZ + 0.35 }
 }
-/** Where the hens stand about: in front of the nest boxes, spaced along the shelf. */
+/** Where the hens scratch about: round the front of the coop by the feeder, and by the nest boxes. */
 export function henHome(i: number): [number, number] {
-  return coopToWorld(SHELF.back + SHELF.depth + 2.2 + (i % 2) * 1.6, -3.4 + i * 1.9)
+  const spots: [number, number][] = [[-0.6, COOP.halfZ + 1.8], [2.6, 1.6], [0.9, COOP.halfZ + 2.8]]
+  const [lx, lz] = spots[i % spots.length]
+  return coopToWorld(lx, lz)
 }
-/** The rooster walks this loop between the hen house and the big barn's hay ring. */
-export const ROOSTER_LOOP: [number, number][] = [[-187, -562], [-178, -575], [-165, -573], [-170, -560], [-182, -553]]
+/** The rooster struts this loop round the hen yard. */
+export const ROOSTER_LOOP: [number, number][] = [[-178, -541], [-171, -551], [-158, -546], [-160, -534], [-174, -533]]
 
 export class EggSession {
   readonly levelId: LevelId
@@ -249,8 +239,8 @@ export class EggSession {
     this.level = LEVELS[levelId]
     this.spots = spots
     this.rand = mulberry32(seed)
-    // Three boxes start with an egg, the ground nests one each (one blue, one rotten).
-    const boxes = [...spots.boxes.keys()].sort(() => this.rand() - 0.5).slice(0, 3)
+    // Two boxes start with an egg (the hens lay in the third), the ground nests one each (one blue, one rotten).
+    const boxes = [...spots.boxes.keys()].sort(() => this.rand() - 0.5).slice(0, 2)
     for (const i of boxes) this.addEgg(i, this.rand() < 0.5 ? 'white' : 'brown')
     const special = spots.ground.map((_, i) => i).sort(() => this.rand() - 0.5)
     spots.ground.forEach((_, i) => this.addEgg(spots.boxes.length + i, i === special[0] ? 'blue' : i === special[1] ? 'rotten' : this.rand() < 0.5 ? 'white' : 'brown'))
@@ -288,7 +278,7 @@ export class EggSession {
   }
   /** Is the snake hidden from a chicken this far away? */
   hidden(s: SnakeIn, dist: number) {
-    const cover = inGrass(s.x, s.z) || underShelf(s.x, s.y, s.z, this.spots.floorY)
+    const cover = inGrass(s.x, s.z) || underCoop(s.x, s.y, s.z, this.spots.floorY)
     if (s.coiled) return dist > (cover ? 1.2 : 2.5)
     return cover && dist > 4
   }
@@ -336,6 +326,8 @@ export class EggSession {
         this.events.push({ kind: 'flee' })
       }
       this.events.push({ kind: 'gulp', egg: e.kind, x: e.x, y: e.y, z: e.z, belly: this.belly.length })
+      // One at a time (nest boxes sit close together).
+      break
     }
 
     // Bank at the rocks.
@@ -492,12 +484,15 @@ export class EggSession {
       c.x += Math.sin(c.heading) * step
       c.z += Math.cos(c.heading) * step
     }
-    // Keep out of the barn and inside the yard.
-    if (insideCoop(c.x, c.z, 0.35)) {
+    // Keep out of the hen house (and its nest boxes).
+    {
       const [lx, lz] = worldToCoop(c.x, c.z)
-      const ex = COOP.halfX + 0.36 - Math.abs(lx), ez = COOP.halfZ + 0.36 - Math.abs(lz)
-      const [nx, nz] = ex < ez ? [Math.sign(lx) * (COOP.halfX + 0.36), lz] : [lx, Math.sign(lz) * (COOP.halfZ + 0.36)]
-      ;[c.x, c.z] = coopToWorld(nx, nz)
+      const { hx, hz } = coopKeepOut(lx)
+      if (Math.abs(lx) < hx && Math.abs(lz) < hz) {
+        const ex = hx - Math.abs(lx), ez = hz - Math.abs(lz)
+        const [nx, nz] = ex < ez ? [Math.sign(lx) * (hx + 0.01), lz] : [lx, Math.sign(lz) * (hz + 0.01)]
+        ;[c.x, c.z] = coopToWorld(nx, nz)
+      }
     }
   }
 
