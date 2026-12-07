@@ -1,6 +1,7 @@
 /**
- * Bakes the far-tree impostor atlas (see "Far impostors" in src/scene/Forest.tsx) and saves it as
- * public/textures/tree-impostors.webp + src/scene/treeImpostors.json. Run after changing the tree
+ * Bakes the far-tree impostor atlases (see "Far impostors" in src/scene/Forest.tsx) and saves them
+ * as public/textures/tree-impostors.webp (colour) + tree-impostors-normal.webp, and
+ * src/scene/treeImpostors.json. Run after changing the tree
  * models or the impostor settings:
  *
  *   npm run models:impostors          (builds, serves and bakes; any GPU works, a real one is faster)
@@ -19,10 +20,12 @@ try {
   page.on('console', (m) => m.type() === 'error' && console.error('page:', m.text()))
   await page.goto(`http://localhost:${PORT}/?test&bakeimpostors`)
   await page.waitForFunction(() => window.impostorBake, null, { timeout: 30 * 60_000, polling: 2000 })
-  const { png, json } = await page.evaluate(() => window.impostorBake)
-  writeFileSync('public/textures/tree-impostors.webp', Buffer.from(png.split(',')[1], 'base64'))
+  const { color, normal, json } = await page.evaluate(() => window.impostorBake)
+  const save = (file, url) => writeFileSync(file, Buffer.from(url.split(',')[1], 'base64'))
+  save('public/textures/tree-impostors.webp', color)
+  save('public/textures/tree-impostors-normal.webp', normal)
   writeFileSync('src/scene/treeImpostors.json', JSON.stringify(json, null, 1) + '\n')
-  console.log(`Saved ${json.frames.length} tree models (${(png.length * 0.75 / 1e6).toFixed(1)} MB)`)
+  console.log(`Saved ${json.frames.length} tree models (${((color.length + normal.length) * 0.75 / 1e6).toFixed(1)} MB)`)
 } finally {
   await browser.close()
   server.kill()
