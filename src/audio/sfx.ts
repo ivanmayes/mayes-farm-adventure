@@ -285,6 +285,14 @@ export const sfx = {
     tone(c, t, 'triangle', 1320 * pitch, 1320 * pitch, 0.3, 0.035, 0.003)
     if (perfect) tone(c, t + 0.09, 'sine', 990 * pitch, 990 * pitch, 0.5, 0.07, 0.003)
   },
+  /** Climbing: a hand slaps a hold (a soft chalky tap); `pitch` climbs with a clean-move streak. */
+  hold(pitch = 1) {
+    const c = audio('hold')
+    if (!c) return
+    const t = c.currentTime
+    tone(c, t, 'triangle', 260, 140, 0.06, 0.06, 0.002)
+    tone(c, t + 0.01, 'sine', 660 * pitch, 660 * pitch, 0.18, 0.035, 0.004)
+  },
   /** Garden Guard: a cartoon squeak from a bonked mole; pitch climbs with the streak. */
   squeak(pitch = 1) {
     const c = audio('squeak')

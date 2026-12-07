@@ -8,7 +8,7 @@ import { activeRun, useActivityHud } from '../games/activities'
 /** This frame's input, read once by InputPump and shared by the player and cameras. */
 export let frameInput: InputFrame = {
   moveX: 0, moveY: 0, lookX: 0, lookY: 0, up: false, down: false, sprint: false, steady: false, zoom: 0, actions: new Set(), gamepad: false,
-  throttle: 0, brake: 0, steer: 0, handbrake: false, aim: false, fireHeld: false,
+  throttle: 0, brake: 0, steer: 0, handbrake: false, aim: false, fireHeld: false, letGo: false,
 }
 
 /**
