@@ -9,13 +9,15 @@ import { hud, useHud, toggleMap } from './hudStore'
 import { drawCourse, drawGoalPin, drawNextGate, drawPlacePin, drawPlayer, fitCanvas, fmtDist, INK } from './draw'
 import { Icon } from './Icon'
 import { distTo } from './nav'
+import { settings } from './settings'
+import { currentRoute, drawRoute } from './route'
 
 /** Visible radius in metres: wider when you move fast. */
 const RANGE = { foot: 120, drive: 230, fly: 320 }
 
 /**
- * Round minimap, top right. Turns with the camera so "up" is where you're looking;
- * the N notch on the rim shows north. Click it for the full map.
+ * Round minimap, top right. Turns with the camera so "up" is where you're looking
+ * (or stays north-up, from Settings); the N notch on the rim shows north. Click it for the full map.
  */
 export function Minimap() {
   const hm = useWorld((s) => s.heightmap)
@@ -40,7 +42,10 @@ export function Minimap() {
       const want = nav.driving ? RANGE.drive : nav.flying ? RANGE.fly : RANGE.foot
       range.current += (want - range.current) * 0.04
       const ppm = (R - 4) / range.current // css px per metre
-      const b = (nav.bearing * Math.PI) / 180
+      const st = settings()
+      const look = (nav.bearing * Math.PI) / 180
+      // "Turns with you": up = where the camera looks. "North up": the arrow turns instead.
+      const b = st.minimapNorthUp ? 0 : look
       const cos = Math.cos(b), sin = Math.sin(b)
       // World offset -> screen, with "up" = camera bearing.
       const toScreen = (x: number, z: number): [number, number] => {
@@ -89,6 +94,10 @@ export function Minimap() {
         ctx.stroke()
       }
 
+      // Route to the tracked target.
+      const route = st.routeLine ? currentRoute(hm) : null
+      if (route) drawRoute(ctx, route, toScreen, 3)
+
       // Places.
       const h = hud()
       const tracked = h.tracked
@@ -126,7 +135,7 @@ export function Minimap() {
         drawGoalPin(ctx, sx, sy, d > edge ? 8 : 9.5, tracked?.kind === 'pin' ? 'map-pin' : 'star')
       }
 
-      drawPlayer(ctx, R, R, 9, 0)
+      drawPlayer(ctx, R, R, 9, look - b)
 
       // North notch on the rim.
       const na = -b

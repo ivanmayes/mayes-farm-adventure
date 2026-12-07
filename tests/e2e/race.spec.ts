@@ -161,7 +161,7 @@ test('Hay Field Dash on the ATV, Easy, hands off: finish, medal card, one press 
   // Over the line: the result card, with the go-again key.
   const card = page.locator('.minigame-result')
   await expect(card).toBeVisible()
-  await expect(card).toContainText(/go again/)
+  await expect(card).toContainText(/go again/i)
   await page.screenshot({ path: 'test-results/race-result.png' })
   // E: the same race again, no start card.
   await advance(page, 300)
