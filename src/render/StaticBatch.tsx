@@ -70,8 +70,27 @@ function collect(root: THREE.Object3D, out: Source[]) {
 const tmp = new THREE.Matrix4()
 
 /** One source geometry in the group's frame, with colour baked in when the material is plain. */
+/**
+ * Plain float copy of an attribute. glTF models may store positions, normals, uvs and colours
+ * as normalized integers (quantized); merging needs one layout, and transforming a quantized
+ * position in place would clip it to the integer range.
+ */
+function toFloat(a: THREE.BufferAttribute | THREE.InterleavedBufferAttribute, itemSize = a.itemSize) {
+  const out = new Float32Array(a.count * itemSize)
+  const get = [a.getX, a.getY, a.getZ, a.getW]
+  for (let i = 0; i < a.count; i++) {
+    for (let k = 0; k < itemSize; k++) out[i * itemSize + k] = k < a.itemSize ? get[k].call(a, i) : 1
+  }
+  return new THREE.BufferAttribute(out, itemSize)
+}
+
 function prepare(src: Source, rootInv: THREE.Matrix4, attrs: string[], withColor: boolean) {
   let g = src.mesh.geometry.index ? src.mesh.geometry.toNonIndexed() : src.mesh.geometry.clone()
+  for (const name of Object.keys(g.attributes)) {
+    if (!attrs.includes(name)) { g.deleteAttribute(name); continue }
+    // Colours become rgb (a few models carry rgba); everything else keeps its size.
+    g.setAttribute(name, toFloat(g.attributes[name], name === 'color' ? 3 : undefined))
+  }
   tmp.multiplyMatrices(rootInv, src.mesh.matrixWorld)
   g.applyMatrix4(tmp)
   if (!g.attributes.normal) g.computeVertexNormals()
@@ -88,11 +107,13 @@ function prepare(src: Source, rootInv: THREE.Matrix4, attrs: string[], withColor
       }
     }
   }
-  for (const name of Object.keys(g.attributes)) if (!attrs.includes(name)) g.deleteAttribute(name)
   for (const name of attrs) {
-    if (g.attributes[name] || name === 'color') continue
-    const size = name === 'uv' || name === 'uv1' || name === 'uv2' ? 2 : 4
-    g.setAttribute(name, new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * size), size))
+    if (g.attributes[name] || (name === 'color' && withColor)) continue
+    // A member without a vertex colour draws as white; other missing attributes as zeros.
+    const size = name === 'color' ? 3 : name === 'uv' || name === 'uv1' || name === 'uv2' ? 2 : 4
+    const arr = new Float32Array(g.attributes.position.count * size)
+    if (name === 'color') arr.fill(1)
+    g.setAttribute(name, new THREE.BufferAttribute(arr, size))
   }
   if (withColor) {
     const c = (src.mesh.material as THREE.MeshStandardMaterial).color ?? new THREE.Color(1, 1, 1)
@@ -123,6 +144,8 @@ function merge(root: THREE.Group, sources: Source[]) {
     const attrs = ['position', 'normal']
     if (!plain) {
       for (const name of ['uv', 'uv1', 'tangent']) if (list.every((s) => s.mesh.geometry.attributes[name])) attrs.push(name)
+      // The material reads vertex colours: keep them (members without get white).
+      if ((list[0].mesh.material as THREE.Material).vertexColors) attrs.push('color')
     } else attrs.push('color')
     const geos = list.map((s) => prepare(s, rootInv, attrs, plain))
     const g = mergeGeometries(geos, false)
