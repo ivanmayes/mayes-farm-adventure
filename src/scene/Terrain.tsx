@@ -7,6 +7,7 @@ import { computeTerrainColors } from '../terrain/terrainColors'
 import { groundMarks, MARKS_RES } from '../world/groundMarks'
 import { roadField, ROAD_RES, EDGE_IN, EDGE_OUT, TRACK_MAX } from '../world/roads'
 import { registerGameState } from '../debug/testHooks'
+import { stretchBounds, useStretch } from '../world/bluffStretch'
 
 // Kept here so existing imports (Trees, Bluffs, Water) keep working.
 export { BLUFF_FULL, BLUFF_START, creekHalfWidth } from '../terrain/terrainColors'
@@ -174,6 +175,19 @@ function Chunk({ shared, c0, r0 }: { shared: Shared; c0: number; r0: number }) {
       geos.clear()
     }
   }, [shared])
+
+  // The climbing bluff rose or fell (world/bluffStretch.ts): chunks it touches build again.
+  useEffect(() => {
+    const b = stretchBounds()
+    if (center.x + half < b.minX || center.x - half > b.maxX || center.z + half < b.minZ || center.z - half > b.maxZ) return
+    return useStretch.subscribe(() => {
+      const old = [...cache.current.values()]
+      cache.current.clear()
+      level.current = -1
+      // Dispose after the mesh has moved to the new geometry (next frame).
+      requestAnimationFrame(() => requestAnimationFrame(() => old.forEach((g) => g.dispose())))
+    })
+  }, [center, half])
 
   useFrame(({ camera }) => {
     const m = mesh.current

@@ -7,6 +7,7 @@ import { treeSpots, type TreeSpot } from './Trees'
 import { NATURE_URL, applySeasonToPlants, extractModels, type ModelLods, type ModelPart } from './natureModels'
 import { lightingAt, useTime, type Season } from '../world/time'
 import { registerGameState } from '../debug/testHooks'
+import { useStretch } from '../world/bluffStretch'
 import { patchSeeThrough } from './seeThrough'
 import { tickWind } from '../world/wind'
 import { fadeGeometry, patchDistanceFade, type FadeBands } from './distanceFade'
@@ -395,6 +396,8 @@ export function Forest({ hm }: { hm: Heightmap }) {
     center.set(1e9, 0, 1e9)
     applySeasonToPlants(season)
   }, [season, center])
+  // The climbing bluff rose or fell (world/bluffStretch.ts): its trees moved, so place them again.
+  useEffect(() => useStretch.subscribe(() => center.set(1e9, 0, 1e9)), [center])
   // Trees inside the near/mid radius that didn't fit the instance buffers (should stay 0).
   const stats = useMemo(() => ({ dropped: 0 }), [])
   useEffect(
@@ -425,6 +428,7 @@ export function Forest({ hm }: { hm: Heightmap }) {
         const cell = grid.get(`${gx},${gz}`)
         if (!cell) continue
         for (const t of cell) {
+          if (t.spot.hidden) continue
           tmp.p.set(t.spot.x, t.spot.y, t.spot.z)
           const d = tmp.p.distanceTo(center)
           if (d >= MID) continue

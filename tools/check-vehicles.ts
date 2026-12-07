@@ -110,7 +110,15 @@ for (const kind of ['atv', 'truck', 'tractor'] as VehicleKind[]) {
   // Acceleration and top speed.
   let t60 = -1, vmax = 0
   const start = v.pos.clone()
-  run(v, 16, { throttle: 1 }, (t) => { vmax = Math.max(vmax, v.speed); if (t60 < 0 && v.speed > SPECS[kind].engine.topSpeed * 0.6) t60 = t })
+  // Keep to the road: a gentle hand on the wheel (fences along it have colliders, and a truck drifts at 30 m/s).
+  const [rx, rz, rh] = ROAD
+  for (let i = 0; i < 16 * 60; i++) {
+    const off = (v.pos.x - rx) * -Math.cos(rh) + (v.pos.z - rz) * Math.sin(rh) // + is left of the line
+    const e = Math.atan2(Math.sin(rh - v.heading), Math.cos(rh - v.heading))
+    const steer = THREE.MathUtils.clamp(0.12 * off - 1.2 * e, -0.3, 0.3)
+    v.step(1 / 60, { ...NO_CONTROLS, throttle: 1, steer }); world.step()
+    vmax = Math.max(vmax, v.speed); if (t60 < 0 && v.speed > SPECS[kind].engine.topSpeed * 0.6) t60 = i / 60
+  }
   console.log(`  0-60% top in ${t60.toFixed(1)} s, max ${vmax.toFixed(1)} m/s (${(vmax * 2.237).toFixed(0)} mph), moved ${v.pos.distanceTo(start).toFixed(0)} m`, fmt(v))
   check(vmax > SPECS[kind].engine.topSpeed * 0.8 && vmax < SPECS[kind].engine.topSpeed * 1.08, `${kind} tops out near ${SPECS[kind].engine.topSpeed} m/s`)
   check(v.up.y > 0.9, `${kind} stays upright driving straight`)

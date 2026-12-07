@@ -1,3 +1,4 @@
+import * as THREE from 'three'
 import { useEffect } from 'react'
 import { useThree } from '@react-three/fiber'
 import type { Heightmap } from '../terrain/heightmap'
@@ -84,6 +85,17 @@ export function TestHooks({ hm }: { hm: Heightmap }) {
         s.gl.render = render
       }
       return game.frames
+    }
+
+    // Draw one frame from another viewpoint (screenshots of a detail, e.g. a climber's hands).
+    ;(window as unknown as { renderFrom: (p: number[], t: number[], fov?: number) => void }).renderFrom = (p, t, fov = 40) => {
+      const s = get()
+      const cam = (s.camera as THREE.PerspectiveCamera).clone()
+      cam.fov = fov
+      cam.position.set(p[0], p[1], p[2])
+      cam.lookAt(t[0], t[1], t[2])
+      cam.updateProjectionMatrix()
+      s.gl.render(s.scene, cam)
     }
 
     window.render_game_to_text = () => {

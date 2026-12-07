@@ -30,6 +30,8 @@ async function vehicles(page: Page) {
 const dist = (a: number[], b: number[]) => Math.hypot(a[0] - b[0], a[2] - b[2])
 
 test('get on the four-wheeler, ride it across the yard and get off', async ({ page }) => {
+  // About 10 s of driving; software WebGL steps the busier farmstead at ~6x slower than real time.
+  test.setTimeout(150_000)
   // Standing next to the four-wheeler, parked west of the house.
   await openAt(page, -144, -536, 0)
   await advance(page, 500)
@@ -67,7 +69,7 @@ test('get on the four-wheeler, ride it across the yard and get off', async ({ pa
 })
 
 test('the tractor is slow, and slower again in low range', async ({ page }) => {
-  await openAt(page, -177, -536, 0)
+  await openAt(page, -185.5, -538, 0) // tractor parks at (-182.5, -540), PARKED in specs.ts
   await advance(page, 500)
   await page.keyboard.press('KeyE')
   await advance(page, 300)

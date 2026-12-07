@@ -159,7 +159,7 @@ export default function App() {
     loadHeightmap().then((hm) => {
       // Scatter trees and bluff rocks on the survey terrain first (both are cached), so carving
       // the pond bowls doesn't re-roll the forest. Then carve, before anything else reads heights.
-      // The climbing bluff (north woods) is stretched for the climbing game the same way (src/world/bluffStretch.ts).
+      // The climbing bluff (north woods) gets ready to be raised for a climb (src/world/bluffStretch.ts); it stays real until one starts.
       treeSpots(hm)
       bluffRocks(hm)
       stretchBluffs(hm)
