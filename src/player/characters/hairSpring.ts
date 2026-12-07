@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { windAt, windClock } from './wind'
 
 /**
  * Long hair that swings. Characters whose GLB has the bones hair_01, hair_02, hair_03, hair_end
@@ -10,6 +11,8 @@ import * as THREE from 'three'
 const STIFF = [90, 60, 45] // pull back to the hanging shape (1/s^2), softer towards the tips
 const DAMP = 4.5 // 1/s
 const MAX_DT = 1 / 30
+const WIND_PULL = 0.9 // how much the wind's speed (m/s) pushes each point (1/s), times the point's number
+const FLUTTER = 0.5
 const MARGIN = 0.012 // keep the hair this far (m) behind the back plane
 
 export function createHairSpring(model: THREE.Object3D) {
@@ -42,6 +45,7 @@ export function createHairSpring(model: THREE.Object3D) {
   const p = restP.map(() => new THREE.Vector3())
   const v = restP.map(() => new THREE.Vector3())
   let ready = false
+  const headV = new THREE.Vector3(), wind = new THREE.Vector3()
   const t = {
     a: new THREE.Vector3(), q: new THREE.Quaternion(), s: new THREE.Vector3(), pos: new THREE.Vector3(), target: new THREE.Vector3(), pred: new THREE.Vector3(),
     back: new THREE.Vector3(), sp: new THREE.Vector3(), sq: new THREE.Quaternion(), cur: new THREE.Vector3(), want: new THREE.Vector3(),
@@ -66,6 +70,12 @@ export function createHairSpring(model: THREE.Object3D) {
     t.back.addScaledVector(t.want, -t.back.dot(t.want)).normalize()
 
     const jumped = !ready || p[0].distanceToSquared(t.a) > 1
+    // The air: the farm's wind, and how fast the head moves through it (for flutter).
+    if (!jumped && dt > 0) headV.copy(t.a).sub(p[0]).divideScalar(dt)
+    else headV.set(0, 0, 0)
+    windAt(t.a.x, t.a.z, wind)
+    const air = Math.min(t.cur.copy(wind).sub(headV).length(), 12)
+    const clock = windClock.value
     p[0].copy(t.a)
     for (let k = 1; k < 4; k++) {
       t.target.copy(restOff[k]).multiplyScalar(scale).applyQuaternion(t.q).add(t.a)
@@ -75,6 +85,9 @@ export function createHairSpring(model: THREE.Object3D) {
       }
       // spring to the hanging shape, with damping
       v[k].addScaledVector(t.pred.copy(t.target).sub(p[k]), STIFF[k - 1] * dt)
+      // lean with the wind, and ripple more the faster the air goes past (most at the tips)
+      v[k].addScaledVector(wind, WIND_PULL * k * dt)
+      v[k].addScaledVector(t.back, Math.sin(clock * 13 - k * 1.3) * air * FLUTTER * k * dt)
       v[k].multiplyScalar(Math.exp(-DAMP * dt))
       t.pred.copy(p[k]).addScaledVector(v[k], dt)
       // keep the lock's length
@@ -127,6 +140,7 @@ export function createSkirtSway(model: THREE.Object3D) {
   const LEN = 0.3, K = 70, C = 5, MAX = 0.5
   const p = new THREE.Vector3(), v = new THREE.Vector3()
   const a = new THREE.Vector3(), rq = new THREE.Quaternion(), s = new THREE.Vector3(), down = new THREE.Vector3(), dir = new THREE.Vector3()
+  const wnd = new THREE.Vector3(), lastA = new THREE.Vector3()
   const target = new THREE.Vector3(), qd = new THREE.Quaternion(), pq = new THREE.Quaternion(), tp = new THREE.Vector3()
   let ready = false
   return {
@@ -138,11 +152,18 @@ export function createSkirtSway(model: THREE.Object3D) {
       a.copy(b.position).applyMatrix4(b.parent!.matrixWorld)
       down.set(0, -1, 0).applyQuaternion(rq)
       target.copy(a).addScaledVector(down, len)
-      if (!ready || p.distanceToSquared(target) > 1) { p.copy(target); v.set(0, 0, 0); ready = true }
+      if (!ready || p.distanceToSquared(target) > 1) { p.copy(target); v.set(0, 0, 0); lastA.copy(a); ready = true }
       if (dt > 0) {
         v.addScaledVector(dir.copy(target).sub(p), K * dt).multiplyScalar(Math.exp(-C * dt))
+        // a breeze nudges the hem, and it flutters when she runs
+        windAt(a.x, a.z, wnd)
+        const sp = Math.min(dir.copy(a).sub(lastA).length() / dt, 10)
+        v.addScaledVector(wnd, 0.5 * dt)
+        v.x += Math.sin(windClock.value * 17) * sp * 0.25 * dt
+        v.z += Math.cos(windClock.value * 14.3) * sp * 0.25 * dt
         p.addScaledVector(v, dt)
       }
+      lastA.copy(a)
       dir.copy(p).sub(a).normalize()
       // not further than MAX radians from straight down
       const ang = Math.acos(THREE.MathUtils.clamp(dir.dot(down), -1, 1))

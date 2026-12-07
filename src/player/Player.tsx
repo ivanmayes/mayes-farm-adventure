@@ -46,8 +46,8 @@ import { useActivityHud } from '../games/activities'
 import { CHARACTERS, MANNEQUIN_URL, characterById } from './characters'
 import { stylize, toonify } from './characters/stylize'
 import { clipsFor } from './characters/retarget'
-import { createHairSpring, createSkirtSway } from './characters/hairSpring'
-import { createBlink } from './characters/blink'
+import { createCharacterFx } from './characters/fx'
+import { useCosmetics, wornBy } from './characters/cosmetics'
 
 // Every character is small, so load them all up front: switching is then instant.
 for (const c of CHARACTERS) useGLTF.preload(c.url)
@@ -151,9 +151,12 @@ export function Player({ hm }: { hm: Heightmap }) {
   const flyPose = useMemo(() => createFlyPose(model), [model])
   const bouncePose = useMemo(() => createBouncePose(model), [model])
   const swingPose = useMemo(() => createSwingPose(model), [model])
-  const hair = useMemo(() => createHairSpring(model), [model])
-  const blink = useMemo(() => createBlink(model), [model])
-  const skirt = useMemo(() => createSkirtSway(model), [model])
+  const fx = useMemo(() => createCharacterFx(model), [model])
+  const worn = useCosmetics((s) => wornBy(character.id, s.worn))
+  useEffect(() => {
+    fx.wear(worn)
+    return () => fx.dispose()
+  }, [fx, worn])
   const actions = useMemo(() => {
     const map = new Map<string, THREE.AnimationAction>()
     for (const clip of animations) map.set(clip.name, mixer.clipAction(clip))
@@ -194,6 +197,7 @@ export function Player({ hm }: { hm: Heightmap }) {
       status: world().status,
       animation: st.current.current,
       character: world().character,
+      wearing: wornBy(world().character, useCosmetics.getState().worn)?.id ?? null,
       driving: garage.driving?.spec.kind ?? null,
       /** Driving: the top of the driver's head in the vehicle's chassis frame (x right, y up, z forward). */
       driverHead: garage.driving ? st.current.driverHead.map(r2) : null,
@@ -494,9 +498,7 @@ export function Player({ hm }: { hm: Heightmap }) {
           g.position.add(seat.sub(pelvis.getWorldPosition(tmp.fwd)))
         }
         g.rotation.x = 0
-        hair.update(dt)
-        blink.update(dt)
-        skirt.update(dt)
+        fx.update(dt)
       }
     }
     if (flying) return 'flying'
@@ -708,9 +710,7 @@ export function Player({ hm }: { hm: Heightmap }) {
         }
         motor.pos.copy(driving.toWorld([0, 0, 0]))
       }
-      hair.update(dt)
-      blink.update(dt)
-      skirt.update(dt)
+      fx.update(dt)
       s.hudTimer += dt
       if (s.hudTimer > 0.15) {
         s.hudTimer = 0
@@ -927,9 +927,7 @@ export function Player({ hm }: { hm: Heightmap }) {
         flyPose.update(dt, { flying: false, local: tmp.dir.set(0, 0, 0), yawRate: 0 })
         bouncePose.update(dt, { tuck: 0, open: 0, wobble: 0 })
         swingPose.update(dt, { seated: 1, kick: THREE.MathUtils.clamp(omega * 1.2, -1, 1) })
-        hair.update(dt)
-        blink.update(dt)
-        skirt.update(dt)
+        fx.update(dt)
       } else if (g) {
         // Face the direction of travel (or the camera direction while hovering/swimming in place).
         // Flying always faces where the camera looks, so strafing banks and backing up leans back.
@@ -964,9 +962,7 @@ export function Player({ hm }: { hm: Heightmap }) {
         g.position.y -= 0.45 * ease
         const flipping = air.dir !== 0 && (motor.bouncing || swingRider.inFlight)
         bouncePose.update(dt, { tuck: flipping && air.tucked ? 1 : 0, open: flipping && !air.tucked ? 1 : 0, wobble: s.wobbleT > 0 ? 1 : 0 })
-        hair.update(dt)
-        blink.update(dt)
-        skirt.update(dt)
+        fx.update(dt)
         if (handBone) handBone.getWorldPosition(playerRequests.hand)
         else playerRequests.hand.set(motor.pos.x + Math.cos(g.rotation.y) * -0.25, motor.pos.y + 1.2, motor.pos.z + Math.sin(g.rotation.y) * 0.25)
       }
