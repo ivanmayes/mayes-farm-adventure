@@ -15,6 +15,8 @@ import { Props } from './scene/Props'
 import { FarmDetails } from './scene/FarmDetails'
 import { Fireflies } from './scene/Fireflies'
 import { Water } from './scene/Water'
+import { ChickenCoop } from './scene/ChickenCoop'
+import { Chickens } from './scene/Chickens'
 import { Fences } from './scene/Fences'
 import { CreekDetails } from './scene/CreekDetails'
 import { WoodsFloor } from './scene/WoodsFloor'
@@ -101,6 +103,8 @@ function World({ hm }: { hm: Heightmap }) {
       <Mist hm={hm} />
       <Fireflies hm={hm} />
       <Buildings hm={hm} />
+      <ChickenCoop hm={hm} />
+      {!OFF.has('chickens') && <Chickens hm={hm} />}
       <Trampolines hm={hm} />
       <RangeScene hm={hm} />
       <GardenScene hm={hm} />

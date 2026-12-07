@@ -14,6 +14,7 @@
  */
 import boundaryJson from './farm-boundary.json'
 import { FIELD_FENCES } from './fieldFences'
+import { FARMSTEAD_FENCES } from './farmsteadFences'
 import creeksJson from './creeks.json'
 
 export type Vec2 = [x: number, z: number]
@@ -213,10 +214,15 @@ export const layout: FarmLayout = {
 
   // Pasture fences along the tree lines, traced from the sharp aerial (scripts/field-fences.ts).
   // Each is clipped to the property line; gates and cattle guards are cut where roads cross (world/fences.ts).
-  fences: FIELD_FENCES,
+  // Plus the farmstead fences round the barns, yard pond and house (farmsteadFences.ts).
+  fences: [...FIELD_FENCES, ...FARMSTEAD_FENCES],
 
   clearings: [],
 
   // Garden Guard's bed and start ring on the north hay field (src/games/whack/rules.ts BED, START).
-  bare: [{ id: 'garden-guard', center: [62, -481.5], half: [5.6, 7.2] }],
+  bare: [
+    { id: 'garden-guard', center: [62, -481.5], half: [5.6, 7.2] },
+    // The hens have scratched the ground bare round their coop (world/chickens/coop.ts).
+    { id: 'chicken-yard', center: [-167.8, -534], half: [3.2, 2.8] },
+  ],
 }

@@ -43,7 +43,8 @@
     "check:race": "node tools/run-in-vite.mjs tools/check-race.ts",
     "dogfood:animals": "node tools/run-in-vite.mjs tools/dogfood-animals.ts",
     "check:whack": "node tools/run-in-vite.mjs tools/check-whack.ts",
-    "check:haying": "node tools/run-in-vite.mjs tools/check-haying.ts"
+    "check:haying": "node tools/run-in-vite.mjs tools/check-haying.ts",
+    "check:chickens": "node tools/run-in-vite.mjs tools/check-chickens.ts"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "0.19.2",

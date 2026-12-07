@@ -426,6 +426,61 @@ export const sfx = {
    * Score boards: a bright chime run with a shimmer. 0 = a new personal best, 1 = a podium place,
    * 2 = a family record (longer, higher, with a low "ta-da" under it). `pitch` lifts it (a pitch ladder).
    */
+  /** A hen's contented "buk-buk" (k: loudness 0..1, from distance; pitch varies per bird). */
+  cluck(k = 1, pitch = 1) {
+    const c = audio('cluck')
+    if (!c || k <= 0.01) return
+    const t = c.currentTime
+    const n = 2 + Math.floor(Math.random() * 2)
+    for (let i = 0; i < n; i++) {
+      const f = (330 + Math.random() * 40) * pitch, at = t + i * 0.13
+      tone(c, at, 'square', f * 1.25, f, 0.07, 0.035 * k, 0.004)
+      burst(c, at, 'bandpass', 1500 * pitch, 900 * pitch, 0.06, 0.05 * k, 3)
+    }
+  },
+  /** Startled squawk: a hen flapping off (k: loudness 0..1). */
+  squawk(k = 1, pitch = 1) {
+    const c = audio('squawk')
+    if (!c || k <= 0.01) return
+    const t = c.currentTime
+    const o = c.createOscillator()
+    o.type = 'sawtooth'
+    o.frequency.setValueAtTime(620 * pitch, t)
+    o.frequency.exponentialRampToValueAtTime(1150 * pitch, t + 0.08)
+    o.frequency.exponentialRampToValueAtTime(700 * pitch, t + 0.32)
+    const f = c.createBiquadFilter()
+    f.type = 'bandpass'
+    f.frequency.value = 1400 * pitch
+    f.Q.value = 2
+    o.connect(f).connect(env(c, t, 0.07 * k, 0.36, 0.01))
+    o.start(t)
+    o.stop(t + 0.4)
+    burst(c, t + 0.05, 'highpass', 2500, 4000, 0.3, 0.03 * k, 0.7)
+  },
+  /** The rooster's cock-a-doodle-doo (k: loudness 0..1). */
+  crow(k = 1) {
+    const c = audio('crow')
+    if (!c || k <= 0.01) return
+    const t = c.currentTime
+    const notes: [number, number, number, number][] = [[520, 560, 0, 0.14], [600, 640, 0.17, 0.14], [700, 760, 0.34, 0.16], [760, 540, 0.53, 0.75]]
+    for (const [f0, f1, at, len] of notes) {
+      const o = c.createOscillator()
+      o.type = 'sawtooth'
+      o.frequency.setValueAtTime(f0, t + at)
+      o.frequency.linearRampToValueAtTime(f1, t + at + len)
+      const lfo = c.createOscillator(), lg = c.createGain()
+      lfo.frequency.value = 28
+      lg.gain.value = 18
+      lfo.connect(lg).connect(o.frequency)
+      const f = c.createBiquadFilter()
+      f.type = 'bandpass'
+      f.frequency.value = 1300
+      f.Q.value = 1.5
+      o.connect(f).connect(env(c, t + at, 0.08 * k, len, 0.02))
+      o.start(t + at); o.stop(t + at + len + 0.05)
+      lfo.start(t + at); lfo.stop(t + at + len + 0.05)
+    }
+  },
   cheer(level: 0 | 1 | 2 = 0, pitch = 1) {
     const c = audio('cheer')
     if (!c) return

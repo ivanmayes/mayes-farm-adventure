@@ -268,6 +268,7 @@ export const PARKED: { kind: VehicleKind; x: number; z: number; heading: number 
   { kind: 'atv', x: -146.5, z: -538, heading: Math.PI },
   { kind: 'pickup', x: -153, z: -538, heading: 0 },
   { kind: 'truck', x: -160, z: -538, heading: 0 },
-  { kind: 'flatbed', x: -167, z: -538, heading: 0 },
-  { kind: 'tractor', x: -174, z: -538, heading: 0 },
+  // West of the chicken coop (world/chickens/coop.ts), which stands where the row used to go on.
+  { kind: 'flatbed', x: -176.5, z: -541, heading: 0 },
+  { kind: 'tractor', x: -182.5, z: -540, heading: 0 },
 ]
