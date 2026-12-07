@@ -551,14 +551,6 @@ export const sfx = {
     burst(c, t, 'lowpass', 900, 200, 0.18, 0.09 * k, 0.9)
     burst(c, t + 0.02, 'bandpass', 2200, 900, 0.12, 0.03 * k, 1)
   },
-  /** Horse: a whinny, a wobbling call that falls away. */
-  whinny(k = 1) {
-    const c = audio('whinny')
-    if (!c) return
-    const t = c.currentTime
-    for (let i = 0; i < 6; i++) tone(c, t + i * 0.09, 'sawtooth', 900 - i * 60, 760 - i * 70, 0.1, 0.035 * k, 0.01)
-    burst(c, t + 0.55, 'lowpass', 600, 200, 0.3, 0.05 * k)
-  },
   /** Bull: a deep bellow. */
   bellow(k = 1) {
     const c = audio('bellow')
