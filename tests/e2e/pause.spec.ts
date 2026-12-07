@@ -39,6 +39,14 @@ test('pause menu: Esc opens it, settings apply, Back to the house respawns', asy
   await expect(menu).toBeVisible()
   await expect(page.getByRole('button', { name: 'Keep playing' })).toBeFocused()
 
+  // Change player: right arrow swaps to the next player.
+  await page.getByRole('button', { name: 'Change player' }).click()
+  const picker = page.getByRole('radiogroup', { name: 'Player' })
+  await expect(picker).toBeFocused()
+  const before = await picker.locator('[aria-checked="true"]').innerText()
+  await page.keyboard.press('ArrowRight')
+  await expect(picker.locator('[aria-checked="true"]')).not.toHaveText(before)
+
   // Controls page lists both keyboard and controller.
   await page.getByRole('button', { name: 'Controls' }).click()
   await expect(page.locator('.pause-keylist h3')).toHaveText(['Keyboard and mouse', 'Controller'])
@@ -82,8 +90,8 @@ test('pause menu with a controller: Start opens, d-pad moves, A picks, B backs, 
   expect((await state(page)).hud).toBeTruthy()
   await expect(page.locator('.pause-keys')).toContainText('resume')
 
-  // Keep playing, Map, Controls, Settings.
-  for (let i = 0; i < 3; i++) await tap(page, BTN.DOWN)
+  // Keep playing, Change player, Map, Controls, Settings.
+  for (let i = 0; i < 4; i++) await tap(page, BTN.DOWN)
   expect(await focusedText(page)).toBe('Settings')
   await tap(page, BTN.A)
   await expect(page.locator('.pause-page[aria-label="Settings"]')).toBeVisible()
@@ -124,4 +132,27 @@ test('route line: a tracked place far away gets a planned route', async ({ page 
   const route = (await state(page)).route as { points: number; length: number } | undefined
   expect(route?.points ?? 0).toBeGreaterThan(5)
   expect(route!.length).toBeGreaterThan(50)
+})
+
+test('start screen: Play is focused, arrows pick the player, Enter plays; ?play skips it', async ({ page }) => {
+  await page.goto('/?test&title#at=-137,-534,90')
+  await expect(page.locator('canvas[data-ready="1"]')).toBeVisible({ timeout: 60_000 })
+  const title = page.locator('.start-screen')
+  await expect(title).toBeVisible()
+  await expect(page.locator('.minimap')).toHaveCount(0)
+  await expect(title.getByRole('button', { name: 'Play' })).toBeFocused()
+  await page.keyboard.press('ArrowDown')
+  const picker = title.getByRole('radiogroup', { name: 'Player' })
+  await expect(picker).toBeFocused()
+  await picker.getByRole('radio', { name: /Cora/ }).click()
+  await expect(picker.getByRole('radio', { name: /Cora/ })).toHaveAttribute('aria-checked', 'true')
+  await page.keyboard.press('ArrowUp')
+  await page.keyboard.press('Enter')
+  await expect(title).toHaveCount(0)
+  await expect(page.locator('.minimap')).toBeVisible()
+  expect(((await state(page)).hud as unknown) !== undefined).toBe(true)
+
+  await page.goto('/?test&title&play#at=-137,-534,90')
+  await expect(page.locator('canvas[data-ready="1"]')).toBeVisible({ timeout: 60_000 })
+  await expect(page.locator('.start-screen')).toHaveCount(0)
 })

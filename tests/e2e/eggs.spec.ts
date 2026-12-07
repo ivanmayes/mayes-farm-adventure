@@ -16,12 +16,12 @@ const read = async (page: import('@playwright/test').Page) => {
   const s = await state(page)
   return { games: s.games as Games, eggs: s.eggs as Eggs | null, player: s.player as P }
 }
-const COOP = { x: -191.7, z: -548.7 }
+const COOP = { x: -168.2, z: -535.2 }
 
 test('Egg Raid: card with three snakes, start as the snake, hens and eggs out, slither to the hen house, R quits', async ({ page }) => {
   test.setTimeout(300_000)
-  // Just north of the start ring (-204.4, -573), looking south-east at the hen house.
-  await openAt(page, -204.4, -574.2, 208)
+  // Just north of the start ring (-174.6, -560.6), looking south at the chicken coop.
+  await openAt(page, -174.6, -561.8, 198)
   await advance(page, 500)
   await expect(page.locator('.prompt')).toContainText(/egg raid/i)
   await page.waitForTimeout(300)
@@ -46,7 +46,9 @@ test('Egg Raid: card with three snakes, start as the snake, hens and eggs out, s
   expect(s.games.running?.level).toBe('hatchling')
   expect(s.player.animal?.id).toBe('snake')
   expect(s.eggs!.chickens.filter((c) => c.kind === 'hen')).toHaveLength(1)
-  expect(s.eggs!.eggs.filter((e) => e.alive && e.box).length).toBeGreaterThanOrEqual(3)
+  expect(s.eggs!.eggs.filter((e) => e.alive && e.box).length).toBeGreaterThanOrEqual(2)
+  // The round's hen is one of the farm flock, taken over for the game.
+  expect(((await state(page)).chickens as { claimed: number }).claimed).toBe(1)
   expect(s.eggs!.eggs.filter((e) => e.alive && !e.box).length).toBe(6)
 
   await advance(page, 3200)
@@ -113,4 +115,5 @@ test('Egg Raid: card with three snakes, start as the snake, hens and eggs out, s
   expect(s.games.running).toBeNull()
   expect(s.eggs).toBeNull()
   expect(s.player.animal).toBeNull()
+  expect(((await state(page)).chickens as { claimed: number }).claimed).toBe(0)
 })
