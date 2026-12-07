@@ -8,17 +8,17 @@ import { player } from '../../player/motor'
 import { animalState } from '../../animals/state'
 import { mulberry32 } from '../../world/geometry'
 import { eggRaid, eggRaidState, nearestEgg } from './eggs'
-import { DEN, GRASS, GROUND_NESTS, SHELF, SHELF_MID, COOP, boxZ, EggSession, type Chicken, type EggKind } from './rules'
+import { DEN, GRASS, GROUND_NESTS, COOP, EggSession, type EggKind } from './rules'
 import { eggSpots } from './spots'
-import { RAMP_ANGLE } from './shelf'
+import { eggPlank } from './shelf'
 
 /**
- * Egg Raid's world, always there: the nest-box shelf on the little red barn's
- * west wall (lean-to roof, six straw boxes, a ramp board), straw nests round the
- * yard, the snake's rock pile and patches of long grass to hide in. Hens scratch
- * about and lay even when nobody's playing; during a round it draws that round's
- * eggs and chickens, the lumps in the snake (snakeModel), and a glow on the eggs
- * when the snake tastes the air.
+ * Egg Raid's world, always there: an old board leaning on the chicken coop's nest
+ * boxes, straw nests round the yard, the snake's rock pile and patches of long
+ * grass to hide in, and eggs in the nests. During a round it draws that round's
+ * eggs, a "!" over chickens that have seen you and a glow on the eggs when the
+ * snake tastes the air. The coop (scene/ChickenCoop.tsx) and the chickens
+ * (scene/Chickens.tsx, the farm flock; eggs.ts claims the round's birds) are the farm's.
  */
 
 const std = (color: string, extra: Partial<THREE.MeshStandardMaterialParameters> = {}) =>
@@ -76,72 +76,17 @@ function nest(rand: () => number) {
   return g
 }
 
-/** The nest-box shelf, its lean-to roof and the ramp, in the barn's frame (metres, floor at y = 0). */
-function shelf(rand: () => number) {
+/** The old board leaning on the coop's nest boxes, with cleats for grip (world space, from shelf.ts). */
+function plankMesh(hm: Heightmap) {
+  const p = eggPlank(hm)
   const g = new THREE.Group()
-  const { back, depth, z0, z1, top, thick, boxes } = SHELF
-  const len = z1 - z0, front = back + depth
-  g.add(mesh(new THREE.BoxGeometry(depth, thick, len), mat.board, SHELF_MID, top - thick / 2, 0))
-  // Box tops, dividers and a low lip so the straw stays in.
-  const boxH = 0.42
-  g.add(mesh(new THREE.BoxGeometry(depth, 0.035, len), mat.board, SHELF_MID, top + boxH, 0))
-  for (let i = 0; i <= boxes; i++) g.add(mesh(new THREE.BoxGeometry(depth, boxH, 0.03), mat.boardDark, SHELF_MID, top + boxH / 2, z0 + (i * len) / boxes))
-  g.add(mesh(new THREE.BoxGeometry(0.035, 0.07, len), mat.boardDark, front - 0.02, top + 0.035, 0))
-  // Legs under the front edge.
-  for (const z of [z0 + 0.08, -0.9, 0.9, z1 - 0.08]) g.add(mesh(new THREE.BoxGeometry(0.07, top - thick, 0.07), mat.boardDark, front - 0.06, (top - thick) / 2, z))
-  // Straw in every box, spilling a little over the lip.
-  for (let i = 0; i < boxes; i++) {
-    const n = nest(rand)
-    n.position.set(SHELF_MID + 0.04, top, boxZ(i))
-    n.scale.setScalar(0.95)
-    g.add(n)
-  }
-  // Lean-to roof: corrugated tin on two posts, high at the wall.
-  const roofY = top + boxH + 0.55
-  const roof = mesh(new THREE.BoxGeometry(depth + 0.55, 0.03, len + 0.5), mat.tin, back + (depth + 0.55) / 2, roofY, 0)
-  roof.rotation.z = -0.32
-  g.add(roof)
-  for (let i = 0; i < 14; i++) {
-    const rib = mesh(new THREE.BoxGeometry(depth + 0.55, 0.02, 0.02), mat.tin, back + (depth + 0.55) / 2, roofY + 0.02, z0 - 0.2 + (i * (len + 0.4)) / 13)
-    rib.rotation.z = -0.32
-    rib.castShadow = false
-    g.add(rib)
-  }
-  for (const z of [z0 - 0.1, z1 + 0.1]) g.add(mesh(new THREE.BoxGeometry(0.08, roofY - 0.1, 0.08), mat.boardDark, front + 0.15, (roofY - 0.1) / 2, z))
-  // A painted board over the boxes.
-  const sign = mesh(new THREE.BoxGeometry(0.02, 0.16, 1.4), new THREE.MeshStandardMaterial({ map: signTexture(), roughness: 0.8 }), back + 0.012, top + boxH + 0.13, 0)
-  sign.castShadow = false
-  g.add(sign)
-  // The ramp board with its cleats, from the shelf's north end down to the ground.
-  const hyp = Math.hypot(SHELF.rampLen, top)
-  const ramp = new THREE.Group()
-  ramp.position.set(SHELF_MID, top, z1)
-  ramp.rotation.x = RAMP_ANGLE
-  ramp.add(mesh(new THREE.BoxGeometry(SHELF.rampWidth, thick, hyp + 0.06), mat.board, 0, -thick / 2, hyp / 2))
-  for (let i = 1; i < 7; i++) ramp.add(mesh(new THREE.BoxGeometry(SHELF.rampWidth * 0.9, 0.02, 0.025), mat.boardDark, 0, 0.008, (i * hyp) / 7))
-  g.add(ramp)
+  g.position.set(p.x, p.y, p.z)
+  g.quaternion.copy(p.q)
+  g.add(mesh(new THREE.BoxGeometry(p.length, p.hy * 2, p.hz * 2), mat.board))
+  for (let i = 1; i < 8; i++) g.add(mesh(new THREE.BoxGeometry(0.025, 0.02, p.hz * 1.8), mat.boardDark, -p.length / 2 + (i * p.length) / 8, p.hy + 0.008, 0))
   return g
 }
 
-function signTexture() {
-  const c = document.createElement('canvas')
-  c.width = 512
-  c.height = 64
-  const ctx = c.getContext('2d')!
-  ctx.fillStyle = '#efe5cf'
-  ctx.fillRect(0, 0, 512, 64)
-  ctx.fillStyle = '#8e2f24'
-  ctx.font = '900 44px Nunito, sans-serif'
-  ctx.textAlign = 'center'
-  ctx.textBaseline = 'middle'
-  ctx.fillText('FRESH EGGS', 256, 34)
-  const tex = new THREE.CanvasTexture(c)
-  tex.colorSpace = THREE.SRGBColorSpace
-  // The board faces out of the wall (local +x), where a box face's u already runs left to right.
-  return tex
-}
-
-/** The snake's rocks: a sunning slab and a jumble with a dark gap underneath. */
 function rocks(hm: Heightmap, rand: () => number) {
   const g = new THREE.Group()
   const list: [number, number, number, number, THREE.Material][] = [
@@ -199,18 +144,6 @@ function longGrass(hm: Heightmap, rand: () => number) {
 
 // ---- Chickens ----
 
-interface ChickenRig {
-  root: THREE.Group
-  body: THREE.Group
-  head: THREE.Group
-  wings: THREE.Group[]
-  legs: THREE.Group[]
-  bang: THREE.Sprite
-  phase: number
-  kind: 'hen' | 'rooster'
-}
-
-const HEN_COLOURS = ['#f3eee4', '#8f3d1f', '#d8a65b']
 function bangTexture() {
   const c = document.createElement('canvas')
   c.width = c.height = 128
@@ -233,114 +166,12 @@ function bangTexture() {
 }
 const bangMat = new THREE.SpriteMaterial({ depthTest: false, transparent: true })
 
-function chicken(kind: 'hen' | 'rooster', colour: string): ChickenRig {
-  const feather = std(colour)
-  const red = std('#d1281f', { roughness: 0.6 }), yellow = std('#f0a51c', { roughness: 0.6 }), eye = std('#161210', { roughness: 0.3 })
-  const root = new THREE.Group()
-  const body = new THREE.Group()
-  root.add(body)
-  const k = kind === 'rooster' ? 1.22 : 1
-  body.scale.setScalar(k)
-  // Body: a plump egg shape, breast forward (+z).
-  const torso = mesh(new THREE.SphereGeometry(0.15, 10, 8), feather, 0, 0.27, 0)
-  torso.scale.set(0.95, 0.9, 1.25)
-  body.add(torso)
-  // Tail: a fan up at the back; the rooster's is long dark sickle feathers.
-  if (kind === 'rooster') {
-    const tailMat = std('#1d3a2b', { roughness: 0.4, metalness: 0.2 })
-    for (let i = 0; i < 5; i++) {
-      const f = mesh(new THREE.TorusGeometry(0.16, 0.018, 4, 8, Math.PI * 0.8), tailMat, (i - 2) * 0.03, 0.34, -0.2)
-      f.rotation.set(0, Math.PI / 2, -0.4 - i * 0.12)
-      body.add(f)
-    }
-    const hackle = mesh(new THREE.ConeGeometry(0.09, 0.16, 8), std('#e0a040'), 0, 0.38, 0.12)
-    hackle.rotation.x = 0.3
-    body.add(hackle)
-  } else {
-    const tail = mesh(new THREE.ConeGeometry(0.08, 0.18, 6), feather, 0, 0.36, -0.17)
-    tail.rotation.x = -0.6
-    body.add(tail)
-  }
-  const wings = [-1, 1].map((sd) => {
-    const w = new THREE.Group()
-    w.position.set(sd * 0.13, 0.31, 0.02)
-    const m = mesh(new THREE.SphereGeometry(0.1, 8, 6), feather, sd * 0.01, -0.04, -0.03)
-    m.scale.set(0.28, 0.75, 1.3)
-    w.add(m)
-    body.add(w)
-    return w
-  })
-  // Head on a neck pivot, so it can bob and peck.
-  const head = new THREE.Group()
-  head.position.set(0, 0.34, 0.12)
-  body.add(head)
-  head.add(mesh(new THREE.CylinderGeometry(0.045, 0.06, 0.12, 8), feather, 0, 0.04, 0.02))
-  head.add(mesh(new THREE.SphereGeometry(0.058, 10, 8), feather, 0, 0.12, 0.05))
-  const beak = mesh(new THREE.ConeGeometry(0.02, 0.055, 6), yellow, 0, 0.11, 0.115)
-  beak.rotation.x = Math.PI / 2
-  head.add(beak)
-  for (const sd of [-1, 1]) head.add(mesh(new THREE.SphereGeometry(0.011, 6, 4), eye, sd * 0.042, 0.135, 0.08))
-  const combN = kind === 'rooster' ? 5 : 3
-  for (let i = 0; i < combN; i++) head.add(mesh(new THREE.SphereGeometry(kind === 'rooster' ? 0.03 : 0.022, 6, 5), red, 0, 0.18 + Math.sin((i / (combN - 1)) * Math.PI) * 0.02, 0.09 - i * 0.025))
-  head.add(mesh(new THREE.SphereGeometry(kind === 'rooster' ? 0.022 : 0.016, 6, 5), red, 0, 0.065, 0.1))
-  const legs = [-1, 1].map((sd) => {
-    const l = new THREE.Group()
-    l.position.set(sd * 0.05, 0.15, 0)
-    l.add(mesh(new THREE.CylinderGeometry(0.011, 0.013, 0.15, 5), yellow, 0, -0.075, 0))
-    for (let t = -1; t <= 1; t++) {
-      const toe = mesh(new THREE.BoxGeometry(0.012, 0.008, 0.055), yellow, Math.sin(t * 0.5) * 0.02, -0.148, 0.02)
-      toe.rotation.y = t * 0.5
-      l.add(toe)
-    }
-    body.add(l)
-    return l
-  })
-  bangMat.map ??= bangTexture()
-  const bang = new THREE.Sprite(bangMat)
-  bang.scale.setScalar(0.22)
-  bang.position.set(0, 0.68 * k, 0)
-  bang.visible = false
-  bang.renderOrder = 10
-  root.add(bang)
-  root.visible = false
-  return { root, body, head, wings, legs, bang, phase: Math.random() * 6, kind }
-}
-
-function animateChicken(r: ChickenRig, c: Chicken, hm: Heightmap, t: number, dt: number) {
-  r.root.visible = true
-  r.root.position.set(c.x, sampleHeight(hm, c.x, c.z), c.z)
-  r.root.rotation.y = c.heading
-  const run = c.mode === 'chase' || c.mode === 'flee'
-  r.phase += dt * (4 + c.speed * 9)
-  const stride = Math.min(1, c.speed / 0.6)
-  r.legs[0].rotation.x = Math.sin(r.phase) * 0.7 * stride
-  r.legs[1].rotation.x = -Math.sin(r.phase) * 0.7 * stride
-  r.body.position.y = Math.abs(Math.sin(r.phase)) * 0.025 * stride
-  // Head: bobs back and forth while walking, dips to peck, up and stiff when alert.
-  const alert = c.mode === 'alert'
-  r.head.position.z = 0.12 + Math.sin(r.phase * 2) * 0.025 * stride
-  r.head.rotation.x = THREE.MathUtils.lerp(r.head.rotation.x, c.peck > 0 ? 1.25 * Math.sin(c.peck * Math.PI) : alert ? -0.35 : run ? 0.35 : 0, 1 - Math.exp(-14 * dt))
-  // Wings: tucked, flapping when running, half out when puffed up.
-  const flap = run ? 0.4 + Math.sin(t * 28) * 0.55 : alert ? 0.35 : c.mode === 'rest' ? 0.15 + Math.sin(t * 18) * 0.1 : 0
-  r.wings[0].rotation.z = -flap
-  r.wings[1].rotation.z = flap
-  const puff = alert ? 1.15 : 1
-  const k = r.kind === 'rooster' ? 1.22 : 1
-  r.body.scale.setScalar(THREE.MathUtils.lerp(r.body.scale.x, k * puff, 1 - Math.exp(-10 * dt)))
-  r.bang.visible = alert || (c.mode === 'chase' && c.t < 1.5)
-  r.bang.position.y = 0.68 * k + Math.sin(t * 10) * 0.02
-}
-
 export function EggScene({ hm }: { hm: Heightmap }) {
   const spots = useMemo(() => eggSpots(hm), [hm])
   const statics = useMemo(() => {
     const rand = mulberry32(57)
     const g = new THREE.Group()
-    const barn = new THREE.Group()
-    barn.position.set(COOP.x, spots.floorY, COOP.z)
-    barn.rotation.y = COOP.rot
-    barn.add(shelf(rand))
-    g.add(barn)
+    g.add(plankMesh(hm))
     GROUND_NESTS.forEach((_, i) => {
       const n = nest(rand)
       const p = spots.ground[i]
@@ -365,15 +196,21 @@ export function EggScene({ hm }: { hm: Heightmap }) {
       m.renderOrder = 5
       return m
     })
-    const chickens = [
-      chicken('hen', HEN_COLOURS[0]), chicken('hen', HEN_COLOURS[1]), chicken('hen', HEN_COLOURS[2]), chicken('rooster', '#a2471f'),
-    ]
+    // "!" over a chicken that has seen you (the chickens themselves are the farm flock, scene/Chickens.tsx).
+    if (!bangMat.map) bangMat.map = bangTexture()
+    const bangs = Array.from({ length: 4 }, () => {
+      const b = new THREE.Sprite(bangMat)
+      b.scale.setScalar(0.24)
+      b.visible = false
+      b.renderOrder = 10
+      return b
+    })
     const g = new THREE.Group()
-    g.add(eggs, ...gold, ...glows, ...chickens.map((c) => c.root))
-    return { g, eggs, gold, glows, chickens }
+    g.add(eggs, ...gold, ...glows, ...bangs)
+    return { g, eggs, gold, glows, bangs }
   }, [])
 
-  // Between rounds the hens still scratch about and lay (Hatchling rules, nobody to chase).
+  // Between rounds the nests still hold eggs (a round starts from the same seed).
   const ambient = useMemo(() => new EggSession('hatchling', 5, spots), [spots])
 
   useEffect(() => registerGameState('eggs', eggRaidState), [])
@@ -385,8 +222,7 @@ export function EggScene({ hm }: { hm: Heightmap }) {
   }, [statics, dyn])
 
   const tmp = useMemo(() => ({ m: new THREE.Matrix4(), q: new THREE.Quaternion(), s: new THREE.Vector3(1, 1, 1), p: new THREE.Vector3(), c: new THREE.Color() }), [])
-  useFrame(({ clock }, dtRaw) => {
-    const dt = Math.min(dtRaw, 0.1)
+  useFrame(({ clock }) => {
     const t = clock.elapsedTime
     const run = eggRaid.session
     const pl = player.motor?.pos
@@ -395,10 +231,6 @@ export function EggScene({ hm }: { hm: Heightmap }) {
     dyn.g.visible = !far || !!run
     if (!dyn.g.visible) return
     const s = run ?? ambient
-    if (!run) {
-      ambient.tick(dt, 0, { x: 1e6, y: 0, z: 1e6, coiled: false, striking: false, sensing: false })
-      ambient.events.length = 0
-    }
     // Eggs: instanced; golden ones get their own shiny mesh.
     const snake = run && pl ? pl : null
     const showGlow = !!run && (run.level.guide || (eggRaid.testSnake?.sensing ?? false) || animalState.senseT > 0)
@@ -434,16 +266,13 @@ export function EggScene({ hm }: { hm: Heightmap }) {
     if (dyn.eggs.instanceColor) dyn.eggs.instanceColor.needsUpdate = true
     for (let i = g; i < dyn.gold.length; i++) dyn.gold[i].visible = false
     for (let i = gl; i < dyn.glows.length; i++) dyn.glows[i].visible = false
-    // Chickens: hens first, then the rooster (rigs 0-2 are hens, 3 the rooster).
-    let hen = 0
-    const used = new Set<ChickenRig>()
-    for (const c of s.chickens) {
-      const r = c.kind === 'rooster' ? dyn.chickens[3] : dyn.chickens[hen++]
-      if (!r) continue
-      used.add(r)
-      animateChicken(r, c, hm, t, dt)
-    }
-    for (const r of dyn.chickens) if (!used.has(r)) r.root.visible = false
+    // "!" over the round's chickens while they're alarmed or just set off after you.
+    const cs = run?.chickens ?? []
+    dyn.bangs.forEach((b, i) => {
+      const c = cs[i]
+      b.visible = !!c && (c.mode === 'alert' || (c.mode === 'chase' && c.t < 1.5))
+      if (b.visible) b.position.set(c.x, sampleHeight(hm, c.x, c.z) + (c.kind === 'rooster' ? 0.95 : 0.78) + Math.sin(t * 10) * 0.02, c.z)
+    })
   })
 
   return (

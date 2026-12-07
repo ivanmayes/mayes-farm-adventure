@@ -1,5 +1,5 @@
 /**
- * Egg Raid: be the rat snake from the rocks by the little red barn and steal the
+ * Egg Raid: be the rat snake from the rocks west of the farmyard and steal the
  * hens' eggs. Registers the game with the activity framework (start card,
  * countdown, clock, a best per level) and runs one EggSession (rules.ts) per
  * round, fed from the snake's position, coil (C / X), strike (Space / A) and
@@ -20,6 +20,7 @@ import { ANIMALS } from '../../animals/animals'
 import { SNAKE_LENGTH, snakeLook } from '../../animals/snakeModel'
 import { TEST_MODE } from '../../debug/testHooks'
 import { gameTimeout } from '../../debug/clock'
+import { flock, type Chicken as Bird } from '../../world/chickens/flock'
 import { BELLY_MAX, COOP, DEN, EGG_ID, LEAVE_RADIUS, LEVELS, LEVEL_ORDER, MISSION, ROUND, START, EggSession, inGrass, starsFor, type LevelId, type SnakeIn } from './rules'
 import { eggSpots } from './spots'
 
@@ -292,11 +293,49 @@ export function nearestEgg(s: EggSession, p: { x: number; z: number }) {
   return best as { i: number; d: number } | null
 }
 
+/** The farm flock's birds this round's chickens are drawn as (hens in order, then the rooster). */
+let birds: Bird[] = []
+function claimBirds(s: EggSession) {
+  flock.release('eggs')
+  const near: [number, number] = [COOP.x, COOP.z]
+  const hens = flock.claim('eggs', s.chickens.filter((c) => c.kind === 'hen').length, { near })
+  const rooster = s.level.rooster ? flock.claim('eggs', 1, { rooster: true, near }) : []
+  birds = [...hens, ...rooster]
+  // Start the round's chickens where the claimed birds already stand, so nobody jumps.
+  let h = 0
+  for (const c of s.chickens) {
+    const b = c.kind === 'rooster' ? rooster[0] : hens[h++]
+    if (!b) continue
+    c.x = b.x
+    c.z = b.z
+    c.tx = b.x
+    c.tz = b.z
+  }
+}
+/** Write the round's chickens onto the flock birds that draw them. */
+function syncBirds(s: EggSession) {
+  let h = 0
+  for (const c of s.chickens) {
+    const b = c.kind === 'rooster' ? birds.find((x) => x.kind === 'rooster') : birds.filter((x) => x.kind === 'hen')[h++]
+    if (!b) continue
+    b.x = c.x
+    b.z = c.z
+    // The rules face along (sin h, cos h); the flock along (cos, sin).
+    b.heading = Math.atan2(Math.cos(c.heading), Math.sin(c.heading))
+    b.speed = c.speed
+    b.peck = c.peck
+    b.flap = c.mode === 'flee' || c.mode === 'chase' ? 1 : c.mode === 'alert' ? 0.6 : c.mode === 'rest' ? 0.3 : 0
+    b.lift = 0
+    b.hidden = false
+  }
+}
+
 function onStart(run: Run) {
   const hm = eggRaid.hm!
   becomeAnimal('snake')
   const s = new EggSession(level, TEST_MODE ? 11 : (Math.random() * 2 ** 31) | 0, eggSpots(hm))
   eggRaid.session = s
+  if (!eggRaid.testSnake) claimBirds(s)
   eggRaid.quiet.clear()
   run.data.session = s
   snakeLook.length = SNAKE_LENGTH
@@ -319,6 +358,7 @@ function onTick(run: Run, dt: number) {
   s.tick(dt, run.elapsed, snake)
   play(s, snake)
   ambient(s, dt)
+  syncBirds(s)
   // Lumps: each egg slides from behind the head to the middle of the body and waits there.
   snakeLook.bulges = s.bellyAge.map((age, i) => Math.min(0.12 + age * 0.3, 0.52 - i * 0.075))
   // Each lump pops in big, wobbles, then settles.
@@ -334,6 +374,8 @@ function onTick(run: Run, dt: number) {
 function onEnd(run: Run) {
   const s = run.data.session as EggSession | undefined
   if (eggRaid.session === s) eggRaid.session = null
+  flock.release('eggs')
+  birds = []
   snakeLook.length = SNAKE_LENGTH
   snakeLook.bulges = []
   snakeLook.gulp = 0
@@ -358,8 +400,9 @@ export function registerEggRaid(hm: Heightmap): () => void {
     goal: 'Swallow eggs and bring them back to the rocks. 2½ minutes.',
     rules: [
       'Eggs count when you bring them home to the rocks.',
+      'Climb the old board by the coop to reach the nest boxes.',
       'Each egg in your belly slows you down. Five is full.',
-      'A hen that sees you will chase and peck. Coil (C) in long grass to hide.',
+      'Hens see what is in front of them. Sneak behind, or coil (C) in long grass or under the coop.',
       'Blue egg 2, golden egg 3 and the chickens run. Rotten eggs: yuck!',
     ],
     controls: animalGameControls('snake'),

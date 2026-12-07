@@ -32,7 +32,7 @@ const E = await import('../src/games/eggs/rules.ts')
 const { eggSpots } = await import('../src/games/eggs/spots.ts')
 const { eggRaid, EGG_DIFFICULTY } = await import('../src/games/eggs/eggs.ts')
 const { snakeLook, SNAKE_LENGTH } = await import('../src/animals/snakeModel.ts')
-const { BELLY_MAX, COOP, DEN, EGG_ID, LEVELS, LEVEL_ORDER, ROUND, SHELF, SHELF_MID, START, GRASS, EggSession, coopToWorld, worldToCoop, starsFor } = E
+const { BELLY_MAX, COOP, DEN, EGG_ID, LEVELS, LEVEL_ORDER, ROUND, PLANK, REACH, START, GRASS, EggSession, coopToWorld, worldToCoop, starsFor } = E
 type LevelId = import('../src/games/eggs/rules.ts').LevelId
 type SnakeIn = import('../src/games/eggs/rules.ts').SnakeIn
 type MotorInput = import('../src/player/motor.ts').MotorInput
@@ -74,42 +74,42 @@ spots.ground.forEach((p, i) => {
     `nest by ${n.name}: clear, dry, ${slopeDegrees(hm, p.x, p.z).toFixed(0)} deg, nearest trunk ${t.toFixed(1)} m`)
   check(Math.hypot(p.x - START.x, p.z - START.z) < E.LEAVE_RADIUS - 5, `  ...and inside the game area (${Math.hypot(p.x - START.x, p.z - START.z).toFixed(0)} m from the ring)`)
 })
-spots.boxes.forEach((p, i) => check(!blocked(p.x, p.y + 0.09, p.z, 0.07), `nest box ${i + 1}: room for an egg on the straw`))
-check(spots.boxes.every((p) => Math.abs(p.y - spots.floorY - SHELF.top) < 0.06), `the boxes are ${SHELF.top} m up, on the shelf`)
+check(spots.boxes.length === 3 && spots.boxes.every((p) => p.y - spots.floorY > 0.7 && p.y - spots.floorY < 1.1), `the coop's three nest boxes are ${(spots.boxes[0].y - spots.floorY).toFixed(2)} m up`)
+const [plankFootX, plankFootZ] = coopToWorld(PLANK.topX + PLANK.run + 0.4, PLANK.z)
+check(!blocked(plankFootX, sampleHeight(hm, plankFootX, plankFootZ) + 0.2, plankFootZ, 0.15) && slopeDegrees(hm, plankFootX, plankFootZ) < 12, 'the ground at the foot of the board is clear')
 
-// ---- The snake on the real physics: up the ramp, along the shelf, under it ----
+// ---- The snake on the real physics: up the board to the nest boxes, and under the coop ----
 const none: MotorInput = { wishX: 0, wishZ: 0, up: false, down: false, sprint: false, jump: false, toggleFly: false, analog: false }
 const at = (x: number, z: number) => new THREE.Vector3(x, sampleHeight(hm, x, z) + 0.05, z)
 const m = new PlayerMotor(R, world, hm, at(START.x, START.z))
 m.setBody(ANIMALS.snake.body)
 const run = (secs: number, inp: Partial<MotorInput> = {}) => { for (let i = 0; i < Math.round(secs * 60); i++) { m.step(dt, { ...none, ...inp }); world.step() } }
 const along = (lx: number, lz: number) => { const [x0, z0] = coopToWorld(0, 0), [x1, z1] = coopToWorld(lx, lz); const d = Math.hypot(x1 - x0, z1 - z0); return { wishX: (x1 - x0) / d, wishZ: (z1 - z0) / d } }
+const reachTop = { x: 0, y: 0, z: 0 }
 {
-  const [fx, fz] = coopToWorld(SHELF_MID, SHELF.z1 + SHELF.rampLen + 0.5)
-  m.teleport(at(fx, fz)); run(0.4)
-  // Up the ramp (towards -z along the wall).
-  let topY = -Infinity
-  for (let i = 0; i < 240 && m.pos.y < spots.floorY + SHELF.top - 0.05; i++) { run(1 / 60, along(0, -1)); topY = Math.max(topY, m.pos.y) }
+  m.teleport(at(plankFootX, plankFootZ)); run(0.4)
+  // Up the board, towards the coop (-x).
+  for (let i = 0; i < 300; i++) { run(1 / 60, along(-1, 0)) }
   const [lx, lz] = worldToCoop(m.pos.x, m.pos.z)
-  check(m.pos.y > spots.floorY + SHELF.top - 0.08, `the snake climbs the ramp onto the shelf (feet ${(m.pos.y - spots.floorY).toFixed(2)} m up, at lx ${lx.toFixed(2)}, lz ${lz.toFixed(2)})`)
-  // Along the shelf to the far box.
-  let minLz = Infinity
-  for (let i = 0; i < 400; i++) {
-    run(1 / 60, along(0, -1))
-    if (m.pos.y < spots.floorY + SHELF.top - 0.08) break
-    minLz = Math.min(minLz, worldToCoop(m.pos.x, m.pos.z)[1])
-    if (minLz < E.boxZ(0) - 0.1) break
-  }
-  check(minLz < E.boxZ(0) + 0.3, `...and slithers along it past every box (reached lz ${minLz.toFixed(2)} still up; far box at ${E.boxZ(0).toFixed(2)})`)
-  // Off the front edge, down to the ground.
-  run(1, along(1, 0))
-  check(m.pos.y < spots.floorY + 0.2, '...and drops off the front to the ground')
-  // Under the shelf: there's room, and you stay low.
-  const [ux, uz] = coopToWorld(SHELF_MID, 0)
-  m.teleport(new THREE.Vector3(ux, spots.floorY + 0.03, uz)); run(1)
-  const [ulx] = worldToCoop(m.pos.x, m.pos.z)
-  check(m.pos.y < spots.floorY + 0.2 && ulx > SHELF.back, `there's room under the shelf to hide (${(m.pos.y - spots.floorY).toFixed(2)} m)`)
-  check(E.underShelf(m.pos.x, m.pos.y, m.pos.z, spots.floorY), '...and the rules know you are under it')
+  Object.assign(reachTop, { x: m.pos.x, y: m.pos.y, z: m.pos.z })
+  check(m.pos.y > spots.floorY + PLANK.topY - 0.15 && lx < PLANK.topX + 0.3, `the snake climbs the board to the nest boxes (feet ${(m.pos.y - spots.floorY).toFixed(2)} m up, lx ${lx.toFixed(2)}, lz ${lz.toFixed(2)})`)
+  const d = spots.boxes.map((b) => Math.hypot(b.x - m.pos.x, b.z - m.pos.z))
+  const dy = spots.boxes.map((b) => Math.abs(b.y - m.pos.y))
+  check(Math.min(...d) < REACH.r && Math.max(...d) < REACH.strike && Math.max(...dy) < REACH.dy, `...where the middle egg is in reach and the others a strike away (${d.map((x) => x.toFixed(2)).join(', ')} m; up/down ${Math.max(...dy).toFixed(2)})`)
+  run(1.5)
+  const [lx2] = worldToCoop(m.pos.x, m.pos.z)
+  check(m.pos.y > spots.floorY + PLANK.topY - 0.2 && lx2 < PLANK.topX + 0.4, '...and can stay there (no sliding off)')
+  // Off the side, down to the ground.
+  run(1, along(0, 1))
+  check(m.pos.y < spots.floorY + 0.3, '...and drops off the side to the ground')
+  // Under the coop: there's room between the posts, and you stay low.
+  const [ux, uz] = coopToWorld(0.3, 0.2)
+  m.teleport(new THREE.Vector3(ux, sampleHeight(hm, ux, uz) + 0.05, uz)); run(1)
+  check(m.pos.y < spots.floorY + 0.3, `there's room under the coop to hide (${(m.pos.y - spots.floorY).toFixed(2)} m)`)
+  check(E.underCoop(m.pos.x, m.pos.y, m.pos.z, spots.floorY), '...and the rules know you are under it')
+  // And you can slither out from under it.
+  run(1.2, along(0, 1))
+  check(!E.underCoop(m.pos.x, m.pos.y, m.pos.z, spots.floorY), '...and slither out again')
 }
 
 // ---- Rules, one at a time ----
@@ -170,7 +170,9 @@ function henNextTo(level: LevelId, seed: number, extra: Partial<SnakeIn> = {}) {
   check(alertAt >= 0, 'a hen that sees you raises the alarm')
   check(s.pecks === 1 && s.belly.length === 3, `then chases and pecks: one egg lost (${t.toFixed(1)} s from spotting to peck)`)
   check(t > E.HEN.alert, `there's a warning before the chase (${E.HEN.alert} s)`)
-  check(h.mode === 'rest', 'and then the hen backs off')
+  const pk = s.events.find((x) => x.kind === 'peck') as { chicken: number } | undefined
+  check(!!pk && s.chickens[pk.chicken].mode === 'rest', 'and then the hen backs off')
+  void h
 }
 {
   const { s, p } = henNextTo('hatchling', 6)
@@ -248,8 +250,10 @@ const BOTS: Bot[] = [
   { name: 'bot', speed: 2.8, sprint: 5.5, react: 0.2, bankAt: 4, hide: true },
   { name: 'kid', speed: 2.2, sprint: 3.6, react: 1.0, bankAt: 2, hide: false },
 ]
-const [rampFootX, rampFootZ] = coopToWorld(SHELF_MID, SHELF.z1 + SHELF.rampLen + 0.3)
-const [rampTopX, rampTopZ] = coopToWorld(SHELF_MID, SHELF.z1 - 0.1)
+// The board: its foot, and where a snake ends up at its top (from the physics run above).
+const [rampFootX, rampFootZ] = coopToWorld(PLANK.topX + PLANK.run + 0.3, PLANK.z)
+const [rampTopX, rampTopZ] = [reachTop.x, reachTop.z]
+const PLANK_LEN = Math.hypot(PLANK.run, PLANK.topY)
 function playRound(lv: LevelId, bot: Bot, seed: number) {
   const s = new EggSession(lv, seed, spots)
   const p = snake(START.x, START.z)
@@ -262,7 +266,8 @@ function playRound(lv: LevelId, bot: Bot, seed: number) {
     const k = s.speedFactor()
     let speed = (scared ? bot.sprint : bot.speed) * k
     // Where to: home when the belly says so (or a hen's after you), else the nearest egg.
-    const goHome = s.belly.length >= bot.bankAt || (scared && s.belly.length > 0) || (ROUND - t < 20 && s.belly.length > 0)
+    // Once it has turned for home with eggs it keeps going (no dithering when a hen looks up).
+    const goHome = (plan === 'home' && s.belly.length > 0) || s.belly.length >= bot.bankAt || (scared && s.belly.length > 0) || (ROUND - t < 20 && s.belly.length > 0)
     // Plan only when the goal changes, so the route doesn't flip-flop at the ramp foot.
     const goal = goHome ? 'home' : target && target.alive ? target : null
     if (goal !== plan || route.length === 0) {
@@ -273,14 +278,14 @@ function playRound(lv: LevelId, bot: Bot, seed: number) {
         for (const e of s.eggs) {
           if (!e.alive || e.kind === 'rotten') continue
           const box = e.nest < spots.boxes.length
-          const d = box && !onShelf ? Math.hypot(rampFootX - p.x, rampFootZ - p.z) + SHELF.rampLen + Math.hypot(e.x - rampTopX, e.z - rampTopZ)
+          const d = box && !onShelf ? Math.hypot(rampFootX - p.x, rampFootZ - p.z) + PLANK_LEN
             : !box && onShelf ? 1 + Math.hypot(e.x - p.x, e.z - p.z) : Math.hypot(e.x - p.x, e.z - p.z)
           if (!best || d < best.d) best = { e, d }
         }
         target = best?.e ?? null
         plan = target
         if (!target) route = [{ x: DEN.x, z: DEN.z }]
-        else if (target.nest < spots.boxes.length) route = onShelf ? [{ x: target.x, z: target.z, shelf: true }] : [{ x: rampFootX, z: rampFootZ }, { x: rampTopX, z: rampTopZ, shelf: true }, { x: target.x, z: target.z, shelf: true }]
+        else if (target.nest < spots.boxes.length) route = onShelf ? [] : [{ x: rampFootX, z: rampFootZ }, { x: rampTopX, z: rampTopZ, shelf: true }]
         else { onShelf = false; route = [{ x: target.x, z: target.z }] }
       }
     }
@@ -294,7 +299,10 @@ function playRound(lv: LevelId, bot: Bot, seed: number) {
       if (d > 1e-6) { p.x += (dx / d) * step; p.z += (dz / d) * step }
       if (d < 0.05) { if (w.shelf) onShelf = true; route.shift(); if (route.length === 0 && plan === 'home') route = [{ x: DEN.x, z: DEN.z }] }
     }
-    p.y = onShelf ? spots.floorY + SHELF.top : sampleHeight(hm, p.x, p.z)
+    // At the top of the board: strike at a box egg (they're behind the nest boxes' front lip).
+    p.striking = onShelf && !!target && target.alive && target.nest < spots.boxes.length
+    if (onShelf && (!target || !target.alive || target.nest >= spots.boxes.length) && !goHome) route = []
+    p.y = onShelf ? reachTop.y : sampleHeight(hm, p.x, p.z)
     s.tick(dt, t, p)
     // What the game does to you: a peck knocks you back off the shelf, the rooster runs you home.
     for (const ev of s.events) {

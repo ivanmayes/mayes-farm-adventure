@@ -160,18 +160,20 @@ is `GardenScene.tsx` and uses the mole from `mole/moleModel.ts`. `layout.bare` k
 hay out of the bed. `npm run check:whack` plays whole rounds headless (bot and kid speed);
 `tests/e2e/whack.spec.ts` plays it in the browser.
 
-**Egg Raid** (`src/games/eggs/`): be the snake at the rocks west of the small red barn (the hen
-house). Nest boxes sit on an open lean-to shelf on its west wall, with a ramp up; six more eggs lie
-in ground nests around the yard. Touch an egg to swallow it (Space strikes for a longer reach),
+**Egg Raid** (`src/games/eggs/`): be the snake at the rocks just north of the chicken coop
+(`world/chickens/coop.ts`). The hens lay in the coop's three nest boxes, which you reach up an
+old board leaning on them (`shelf.ts`, also a collider); six more eggs lie in ground nests around the
+yard, one under the coop. Touch an egg to swallow it (Space strikes for a longer reach),
 each one is a lump that slows you 7%, five at most, and they only count once you bring them back
-to the rocks, where the snake grows longer. Hide coiled (C) in the long grass or under the shelf.
+to the rocks, where the snake grows longer. Hide coiled (C) in the long grass or under the coop.
 Blue eggs are 2, golden eggs (40 s and 95 s) are 3 and make every chicken run for 8 s, rotten
 eggs make you slow. Levels: Hatchling (one hen that never pecks, the way to an egg shows), Rat
 snake (two hens chase and a peck costs an egg), King of the coop (three hens and a rooster who
-runs you home and takes the lot). Rules are pure and seeded (`rules.ts`), the shelf, nests, grass
-and procedural chickens are `EggScene.tsx`, the shelf colliders `shelf.ts`. `npm run check:eggs`
-checks spots and the shelf on the real physics and plays whole rounds headless (bot and kid);
-`tests/e2e/eggs.spec.ts` plays it in the browser.
+runs you home and takes the lot). The round's chickens are birds of the farm flock taken over with
+`flock.claim('eggs')` and given back at the end; the rules (`rules.ts`, pure and seeded) move them and
+`eggs.ts` writes them onto the birds. `EggScene.tsx` draws the board, nests, rocks, grass and eggs.
+`npm run check:eggs` checks the spots and the board on the real physics and plays whole rounds
+headless (bot and kid); `tests/e2e/eggs.spec.ts` plays it in the browser.
 Feel (shared kit in `fx.ts`): each gulp climbs a pitch ladder with shell bits, a ring, a jaw stretch
 and a lump that pops in; hens see in a cone ahead (blind behind and while pecking), so slipping past
 is "Sneaky!"; being spotted stings, chasing hens shed feathers, a peck flashes red; banking chimes
@@ -224,7 +226,7 @@ while it runs you stay the animal (R quits).
 | Horse | gallops at 14 m/s, jumps | The north-hay horses: **Barrel race** (loop three barrels, back over the line) |
 | Bull | charge, buck | Bull ring of bales, middle pasture: **Eight-second rodeo** (lean to stay on) |
 | Bear | climbs slopes up to 40° (not the bluff rock), stands up | Bear den, south woods: **Honey hunt** (sniff out five hives) |
-| Snake | slithers, swims at the surface, coils | Snake rocks by the red hen house: **Egg Raid** (2.5 min, steal eggs, bank them at the rocks) |
+| Snake | slithers, swims at the surface, coils | Snake rocks by the chicken coop: **Egg Raid** (2.5 min, steal eggs, bank them at the rocks) |
 
 Bodies are `BodySpec`s in `src/animals/animals.ts`; `motor.setBody()` swaps the collider and the
 movement numbers in place (the human is `HUMAN_BODY`). Models: Fox from the Quaternius Ultimate
