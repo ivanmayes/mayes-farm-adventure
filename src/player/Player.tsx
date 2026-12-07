@@ -51,6 +51,7 @@ import { clipsFor } from './characters/retarget'
 import { createCharacterFx } from './characters/fx'
 import { outfitOf, useCosmetics, wornBy } from './characters/cosmetics'
 import { setOutfit } from './characters/outfit'
+import { useStretch } from '../world/bluffStretch'
 
 // Every character is small, so load them all up front: switching is then instant.
 for (const c of CHARACTERS) useGLTF.preload(c.url)
@@ -184,6 +185,8 @@ export function Player({ hm }: { hm: Heightmap }) {
     const [x, z] = SPAWN
     return { motor: new PlayerMotor(rapier, physics, hm, new THREE.Vector3(x, sampleHeight(hm, x, z) + 0.3, z)), staticWorld: sw }
   }, [rapier, physics, hm])
+  // The climbing bluff rose or fell (world/bluffStretch.ts): the physics ground follows.
+  useEffect(() => useStretch.subscribe((s, p) => { if (s.version !== p.version) staticWorld.refreshTerrain() }), [staticWorld])
   useEffect(() => {
     player.motor = motor
     const r2 = (n: number) => Math.round(n * 100) / 100
@@ -552,7 +555,7 @@ export function Player({ hm }: { hm: Heightmap }) {
       g.updateMatrixWorld(true)
       flyPose.update(dt, { flying: false, local: tmp.dir.set(0, 0, 0), yawRate: 0 })
       bouncePose.update(dt, { tuck: 0, open: 0, wobble: 0 })
-      climbPose.update(dt, { on: b.onWall, targets: { armL: b.handL, armR: b.handR, legL: b.footL, legR: b.footR }, out: b.out })
+      climbPose.update(dt, { on: b.onWall, targets: { armL: b.handL, armR: b.handR, legL: b.footL, legR: b.footR }, out: b.out, grip: { l: b.gripL, r: b.gripR }, footOn: { l: b.footOnL, r: b.footOnR } })
       fx.update(dt)
       if (handBone) handBone.getWorldPosition(playerRequests.hand)
     }

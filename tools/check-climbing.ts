@@ -11,7 +11,7 @@ import * as THREE from 'three'
 import { readFileSync } from 'node:fs'
 import { decodeHeights, sampleHeight, slopeDegrees } from '../src/terrain/heightmap.ts'
 import { prepareWater } from '../src/world/water.ts'
-import { stretchBluffs, STRETCH, raiseAt } from '../src/world/bluffStretch.ts'
+import { stretchBluffs, STRETCH, raiseAt, setStretched, useStretch } from '../src/world/bluffStretch.ts'
 import { levelBuildingPads } from '../src/world/pads.ts'
 import { buildStaticColliders } from '../src/physics/colliders.ts'
 import { treeSpots } from '../src/scene/Trees.tsx'
@@ -29,6 +29,7 @@ const { face, facePoint } = await import('../src/games/climbing/face.ts')
 const { routes, solve, routeStart, routePoint } = await import('../src/games/climbing/routes.ts')
 const C = await import('../src/games/climbing/climb.ts')
 const { climber, tickClimber, NO_CLIMB_INPUT } = await import('../src/games/climbing/climber.ts')
+const { tickRaise } = await import('../src/games/climbing/raise.ts')
 const { registerClimbing, CLIMB_DIFFICULTY, BLUFF_RUN, CAIRN, bluffLog } = await import('../src/games/climbing/climbingGames.ts')
 
 await R.init()
@@ -38,14 +39,26 @@ const hm = { meta, heights: decodeHeights(meta, new Uint16Array(b.buffer, b.byte
 ;(hm as { treeCover?: Float32Array }).treeCover = Float32Array.from(readFileSync('public/terrain/trees.bin'), (v) => v / 255)
 treeSpots(hm); bluffRocks(hm); stretchBluffs(hm); prepareWater(hm); levelBuildingPads(hm)
 const world = new R.World({ x: 0, y: -9.81, z: 0 })
-buildStaticColliders(R, world, hm)
+const sw = buildStaticColliders(R, world, hm)
+// The climbing bluff rises and falls during play: the physics ground follows (as Player.tsx does).
+useStretch.subscribe(() => sw.refreshTerrain())
 world.step()
+const real = hm.heights.slice()
 
 let failed = 0
 const check = (ok: boolean, what: string) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if (!ok) failed++ }
 const dt = 1 / 60
 
 const off = registerClimbing(hm)
+
+// ---- Raised only during a climb (Ivan, 2026-12-07) ----
+{
+  let same = true
+  for (let i = 0; i < real.length; i++) if (Math.abs(hm.heights[i] - real[i]) > 1e-3) { same = false; break }
+  check(same && !useStretch.getState().on, 'the open world keeps the real bluff (nothing raised after loading)')
+  setStretched(hm, true)
+  check(sampleHeight(hm, 535, 43) > sampleHeight({ meta, heights: real } as typeof hm, 535, 43) + 10, 'raised for a climb: the ground behind Phoebe Ledge is 10+ m up')
+}
 
 // ---- The face ----
 {
@@ -231,6 +244,22 @@ for (const r of routes) {
   const res = A.useActivityHud.getState().result
   check(!!res?.completed && res.name === 'Bluff Run', `Bluff Run finished at the cairn in ${res?.value.toFixed(1)} s`)
   check(bluffLog.tops >= 11, `the cairn grew a stone for every top (${bluffLog.tops})`)
+}
+
+// ---- Walk away after the climbing: it goes back to the real bluff, and you with it ----
+{
+  check(useStretch.getState().on, 'still raised right after the Bluff Run (you are on top)')
+  const yOnTop = motor.pos.y, dyHere = raiseAt(motor.pos.x, motor.pos.z)
+  tickRaise()
+  check(useStretch.getState().on, 'stays raised while you are near the face')
+  // Walk off east, along the top, then far away.
+  motor.teleport(new THREE.Vector3(CAIRN.x + 80, sampleHeight(hm, CAIRN.x + 80, CAIRN.z) + 0.1, CAIRN.z))
+  const dy = raiseAt(motor.pos.x, motor.pos.z), y0 = motor.pos.y
+  tickRaise()
+  let same = true
+  for (let i = 0; i < real.length; i++) if (Math.abs(hm.heights[i] - real[i]) > 1e-3) { same = false; break }
+  check(!useStretch.getState().on && same, `lowered once you walk away; the ground is the survey again (on top it was ${dyHere.toFixed(1)} m up at ${yOnTop.toFixed(1)} m)`)
+  check(Math.abs(motor.pos.y - (y0 - dy)) < 0.05, `and you went down with it (${dy.toFixed(1)} m)`)
 }
 
 off()

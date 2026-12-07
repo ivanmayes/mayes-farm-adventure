@@ -8,16 +8,16 @@
  * hollow are untouched. The Notch (the low dip in the wall) only gets NOTCH_STRETCH, so it stays the
  * easy way up and down.
  *
- * A heightfield pass like the pond carving (src/world/water.ts): run it once after the forest and the
- * bluff rocks are scattered, before prepareWater (App.tsx, and every tool that builds the world).
- * It moves the trees and rocks behind the edge up with the ground and clears the ones that would
- * stick out of the new wall. Data: src/world/bluffFaces.json (scripts/bluff-faces.ts, 1 m lidar).
+ * Raised only while a climb is on (Ivan, 2026-12-07: the open world keeps the real bluff). stretchBluffs
+ * gets it ready once (App.tsx, and every tool that builds the world); setStretched raises and lowers it
+ * in place, trees on top going with it; the climbing games call it, behind a screen fade. Data: src/world/bluffFaces.json (scripts/bluff-faces.ts, 1 m lidar).
  */
 import type { Heightmap } from '../terrain/heightmap'
-import { treeSpots } from '../scene/Trees'
+import { treeSpots, type TreeSpot } from '../scene/Trees'
 import { bluffRocks } from '../scene/Bluffs'
 import faces from './bluffFaces.json'
 import * as THREE from 'three'
+import { create } from 'zustand'
 
 export const STRETCH = 3
 export const NOTCH = { x: 512.7, z: 17, radius: 14, stretch: 2.2 }
@@ -139,41 +139,77 @@ export function stretchBounds() {
   return { minX: minX - FADE - 4, maxX: maxX + FADE + 4, minZ: minZ - FADE - 4, maxZ: maxZ + FADE + 4 }
 }
 
-const done = new WeakSet<Heightmap>()
+/** Whether the climbing bluff is raised right now; `version` bumps on every change (terrain, physics and
+ *  forest rebuild what the raise touches). Raised only while a climb is on (Ivan, 2026-12-07). */
+export const useStretch = create<{ on: boolean; version: number }>(() => ({ on: false, version: 0 }))
 
-/** Raise the ground behind the climbing bluff's edge (once per heightmap). Returns the highest raise, metres. */
+interface Prepared {
+  /** Ground cells the raise touches and how much each goes up. */
+  cells: Int32Array
+  raise: Float32Array
+  saved: Float32Array
+  /** Trees behind the edge (lifted with the ground) and in the new wall (hidden while raised). */
+  lift: { t: TreeSpot; dy: number }[]
+  wall: TreeSpot[]
+  on: boolean
+}
+const prepared = new WeakMap<Heightmap, Prepared>()
+
+/**
+ * Get the climbing bluff's raise ready (once per heightmap), without raising anything: the open world
+ * keeps the survey ground. Rocks that would stick out of the wall go deep underground for good (they keep
+ * their place in the list: Bluffs.tsx picks each rock's kit model by its index). Call after the forest and
+ * the bluff rocks are scattered (App.tsx, and every tool that builds the world). setStretched raises it.
+ */
 export function stretchBluffs(hm: Heightmap): number {
-  if (done.has(hm)) return 0
-  done.add(hm)
+  if (prepared.has(hm)) return 0
   const { width, depth, sizeX, sizeZ } = hm.meta
   const cx = sizeX / (width - 1), cz = sizeZ / (depth - 1)
   const b = stretchBounds()
   const j0 = Math.max(0, Math.floor((b.minX + sizeX / 2) / cx)), j1 = Math.min(width - 1, Math.ceil((b.maxX + sizeX / 2) / cx))
   const i0 = Math.max(0, Math.floor((b.minZ + sizeZ / 2) / cz)), i1 = Math.min(depth - 1, Math.ceil((b.maxZ + sizeZ / 2) / cz))
+  const cells: number[] = [], raise: number[] = []
   let most = 0
   for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
     const r = raiseAt(-sizeX / 2 + j * cx, -sizeZ / 2 + i * cz)
-    if (r > 0) { hm.heights[i * width + j] += r; most = Math.max(most, r) }
+    if (r > 0) { cells.push(i * width + j); raise.push(r); most = Math.max(most, r) }
   }
-  // The forest and the rocks were scattered on the survey ground: lift the ones behind the edge with it,
-  // and clear the ones that would stick out of the new wall.
-  const trees = treeSpots(hm)
-  for (let k = trees.length - 1; k >= 0; k--) {
-    const t = trees[k]
+  const lift: Prepared['lift'] = [], wall: TreeSpot[] = []
+  for (const t of treeSpots(hm)) {
     if (t.x < b.minX || t.x > b.maxX || t.z < b.minZ || t.z > b.maxZ) continue
-    if (inWall(t.x, t.z, 3.5)) { trees.splice(k, 1); continue }
-    t.y += raiseAt(t.x, t.z)
+    if (inWall(t.x, t.z, 3.5)) { wall.push(t); continue }
+    const r = raiseAt(t.x, t.z)
+    if (r > 0) lift.push({ t, dy: r })
   }
   const rocks = bluffRocks(hm)
   const p = new THREE.Vector3(), q = new THREE.Quaternion(), sc = new THREE.Vector3()
   for (let k = rocks.matrices.length - 1; k >= 0; k--) {
     rocks.matrices[k].decompose(p, q, sc)
     if (p.x < b.minX || p.x > b.maxX || p.z < b.minZ || p.z > b.maxZ) continue
-    // Rocks that would stick out of the new wall go deep underground, shrunk to nothing. They keep their
-    // place in the list: Bluffs.tsx picks each rock's kit model by its index.
-    if (inWall(p.x, p.z, 2.5)) { rocks.matrices[k].compose(p.set(p.x, -500, p.z), q, sc.setScalar(0.01)); continue }
-    const r = raiseAt(p.x, p.z)
-    if (r > 0) { p.y += r; rocks.matrices[k].compose(p, q, sc) }
+    if (inWall(p.x, p.z, 2.5)) rocks.matrices[k].compose(p.set(p.x, -500, p.z), q, sc.setScalar(0.01))
   }
+  prepared.set(hm, { cells: Int32Array.from(cells), raise: Float32Array.from(raise), saved: new Float32Array(cells.length), lift, wall, on: false })
   return most
 }
+
+/**
+ * Raise (on) or lower the climbing bluff: the ground behind its edge, the trees on it (the ones in the
+ * new wall hide). The heightmap is changed in place, so everything that samples it follows; the terrain
+ * mesh, the physics ground and the forest rebuild on useStretch's version. Returns false if nothing changed.
+ */
+export function setStretched(hm: Heightmap, on: boolean): boolean {
+  const pr = prepared.get(hm)
+  if (!pr || pr.on === on) return false
+  const sgn = on ? 1 : -1
+  // Up: keep the ground as it was, so coming down puts back exactly that.
+  if (on) for (let k = 0; k < pr.cells.length; k++) { pr.saved[k] = hm.heights[pr.cells[k]]; hm.heights[pr.cells[k]] += pr.raise[k] }
+  else for (let k = 0; k < pr.cells.length; k++) hm.heights[pr.cells[k]] = pr.saved[k]
+  for (const { t, dy } of pr.lift) t.y += sgn * dy
+  for (const t of pr.wall) t.hidden = on
+  pr.on = on
+  useStretch.setState((s) => ({ on, version: s.version + 1 }))
+  return true
+}
+
+/** Is (x, z) on ground the raise touches (so a body there moves with it)? */
+export const stretchedAt = (x: number, z: number) => raiseAt(x, z)
