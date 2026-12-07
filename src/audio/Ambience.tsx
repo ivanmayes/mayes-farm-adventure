@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef } from 'react'
-import { settings, useSettings } from '../ui/hud/settings'
+import { audioCtx, bus } from './mixer'
 import { useFrame } from '@react-three/fiber'
 import type { Heightmap } from '../terrain/heightmap'
 import * as THREE from 'three'
@@ -16,12 +16,8 @@ import { coverGrid } from '../scene/WoodsFloor'
  *   insects a cricket chorus on summer and fall nights
  *   wind    a low, slowly gusting rush
  * Built while the farm loads; plays from the first click or key press (browsers require a gesture).
- * M mutes and unmutes (remembered between visits).
+ * It plays on the mixer's ambience bus (mixer.ts), which applies the Outdoors slider and M mute.
  */
-
-const MUTE_KEY = 'farm-adventure:muted'
-/** Ambience loudness from the pause menu's settings. */
-const level = () => { const st = settings(); return st.volume * st.ambience }
 
 function noiseBuffer(ctx: AudioContext, seconds: number, pink: boolean) {
   const buf = ctx.createBuffer(1, ctx.sampleRate * seconds, ctx.sampleRate)
@@ -39,7 +35,7 @@ function noiseBuffer(ctx: AudioContext, seconds: number, pink: boolean) {
 }
 
 class Soundscape {
-  ctx = new AudioContext()
+  ctx = audioCtx()!
   master = this.ctx.createGain()
   creek = this.ctx.createGain()
   wind = this.ctx.createGain()
@@ -53,7 +49,7 @@ class Soundscape {
 
   constructor() {
     const { ctx } = this
-    this.master.connect(ctx.destination)
+    this.master.connect(bus('ambience'))
     for (const g of [this.creek, this.wind, this.insects, this.birds]) { g.gain.value = 0; g.connect(this.master) }
     this.birds.gain.value = 0.5
     this.riffle.gain.value = 0
@@ -167,7 +163,6 @@ class Soundscape {
 
 export function Ambience({ hm }: { hm: Heightmap }) {
   const sound = useRef<Soundscape | null>(null)
-  const muted = useRef(typeof localStorage !== 'undefined' && localStorage.getItem(MUTE_KEY) === '1')
   const cover = useMemo(() => coverGrid(hm), [hm])
 
   useEffect(() => {
@@ -176,8 +171,8 @@ export function Ambience({ hm }: { hm: Heightmap }) {
     // suspended (browsers need a gesture), so the first click or key press only resumes it.
     const build = () => {
       if (sound.current) return
+      if (!audioCtx()) return
       try { sound.current = new Soundscape() } catch { return }
-      sound.current.master.gain.value = muted.current ? 0 : level()
     }
     const idle = typeof requestIdleCallback === 'function'
       ? requestIdleCallback(build, { timeout: 3000 })
@@ -186,28 +181,15 @@ export function Ambience({ hm }: { hm: Heightmap }) {
       build()
       if (sound.current?.ctx.state === 'suspended') void sound.current.ctx.resume()
     }
-    const key = (e: KeyboardEvent) => {
-      if (e.code === 'KeyM' && !e.repeat) {
-        muted.current = !muted.current
-        localStorage.setItem(MUTE_KEY, muted.current ? '1' : '0')
-        if (sound.current) sound.current.set(sound.current.master, muted.current ? 0 : level())
-      }
-    }
     window.addEventListener('pointerdown', start)
     window.addEventListener('keydown', start)
-    window.addEventListener('keydown', key)
-    // Volume sliders in the pause menu.
-    const unsub = useSettings.subscribe(() => {
-      if (sound.current && !muted.current) sound.current.set(sound.current.master, level())
-    })
     return () => {
-      unsub()
       if (typeof cancelIdleCallback === 'function') cancelIdleCallback(idle)
       else window.clearTimeout(idle)
       window.removeEventListener('pointerdown', start)
       window.removeEventListener('keydown', start)
-      window.removeEventListener('keydown', key)
-      void sound.current?.ctx.close()
+      // The context is shared (mixer.ts): just unplug the soundscape.
+      sound.current?.master.disconnect()
       sound.current = null
     }
   }, [])

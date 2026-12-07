@@ -93,6 +93,14 @@ export interface StaticWorld {
  */
 export const STREAM = { cell: 64, radius: 160, cellsPerFrame: 2 }
 
+/**
+ * What you'd hear stepping on a collider, by its handle: building floors, porches and decks
+ * are wood, creek stepping stones are stone, bales are hay. The terrain and anything not
+ * listed fall back to the ground's own surface (src/audio/steps.ts).
+ */
+export const colliderSurface = new Map<number, 'wood' | 'stone' | 'hay'>()
+const SURFACE_OF: Record<string, 'wood' | 'stone' | 'hay'> = { building: 'wood', eggs: 'wood', stone: 'stone', bale: 'hay', range: 'hay' }
+
 export function buildStaticColliders(R: Rapier, world: RAPIER.World, hm: Heightmap, opts: { stream?: boolean } = {}): StaticWorld {
   const body = world.createRigidBody(R.RigidBodyDesc.fixed())
   const counts: Record<string, number> = {}
@@ -101,7 +109,8 @@ export function buildStaticColliders(R: Rapier, world: RAPIER.World, hm: Heightm
   // that cost ~9 ms a physics step, most of the frame (tools/perf.mjs, 2026-12-06).
   const g = groups(GROUP_WORLD, 0xffff & ~GROUP_WORLD)
   const add = (kind: string, desc: RAPIER.ColliderDesc) => {
-    world.createCollider(desc.setCollisionGroups(g).setFriction(0.8), body)
+    const col = world.createCollider(desc.setCollisionGroups(g).setFriction(0.8), body)
+    if (SURFACE_OF[kind]) colliderSurface.set(col.handle, SURFACE_OF[kind])
     counts[kind] = (counts[kind] ?? 0) + 1
   }
   // Trees and rocks: straight in, or into grid cells that streamAround fills and empties.

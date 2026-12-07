@@ -47,7 +47,8 @@
     "check:eggs": "node tools/run-in-vite.mjs tools/check-eggs.ts",
     "check:climbing": "node tools/run-in-vite.mjs tools/check-climbing.ts",
     "bluff:faces": "tsx scripts/bluff-faces.ts",
-    "check:chickens": "node tools/run-in-vite.mjs tools/check-chickens.ts"
+    "check:chickens": "node tools/run-in-vite.mjs tools/check-chickens.ts",
+    "check:sound": "node tools/run-in-vite.mjs tools/check-sound.ts"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "0.19.2",

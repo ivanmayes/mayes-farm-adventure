@@ -19,6 +19,12 @@ export interface Settings {
   volume: number
   ambience: number
   effects: number
+  /** Music (src/audio/music.ts), 0..1. */
+  music: number
+  /** Vehicles and the drone. */
+  engines: number
+  /** Farm animals and wildlife calls. */
+  animals: number
 }
 
 export const DEFAULTS: Settings = {
@@ -31,6 +37,9 @@ export const DEFAULTS: Settings = {
   volume: 0.8,
   ambience: 1,
   effects: 1,
+  music: 0.7,
+  engines: 0.8,
+  animals: 1,
 }
 
 const TEST = typeof location !== 'undefined' && new URLSearchParams(location.search).has('test')
@@ -53,6 +62,7 @@ if (!TEST && typeof localStorage !== 'undefined') {
     const out: Settings = {
       hudScale: s.hudScale, minimapNorthUp: s.minimapNorthUp, compass: s.compass, routeLine: s.routeLine,
       lookSpeed: s.lookSpeed, invertY: s.invertY, volume: s.volume, ambience: s.ambience, effects: s.effects,
+      music: s.music, engines: s.engines, animals: s.animals,
     }
     try { localStorage.setItem(KEY, JSON.stringify(out)) } catch { /* private mode */ }
   })
