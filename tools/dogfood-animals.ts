@@ -177,7 +177,15 @@ function start(id: string, x: number, z: number) {
 
 function finish(p: Person, cap: number, step: () => Partial<MotorInput>): Outcome {
   const t0 = clock
-  while (running() && clock - t0 < cap) { p.record(); frame(step()) }
+  let nextLog = 0
+  while (running() && clock - t0 < cap) {
+    p.record()
+    frame(step())
+    if (process.env.DOG_DEBUG && clock - t0 > nextLog) {
+      nextLog += 1
+      console.log(`  t=${(clock - t0).toFixed(0)} pos=${m.pos.x.toFixed(1)},${m.pos.z.toFixed(1)} v=${Math.hypot(m.vel.x, m.vel.z).toFixed(1)} ${status()}`)
+    }
+  }
   const timedOut = !!running()
   if (timedOut) quitActivity()
   const res = activityState().lastResult
@@ -254,8 +262,11 @@ function barrelRace(p: Person): Outcome {
     const a = Math.atan2(me.x - b.x, me.z - b.z)
     if (lastA !== null) swept += Math.abs(Math.atan2(Math.sin(a - lastA), Math.cos(a - lastA)))
     lastA = a
-    // Once round (by what they can see), head for the next one.
-    if (swept > Math.PI * 2 * 0.95) { i++; swept = 0; lastA = null }
+    // Once round (the HUD says which barrel is next), head for the next one.
+    const st = status()
+    const n = /Barrel (\d)/.exec(st)
+    const now = st.startsWith('Back') ? barrels.length : n ? Number(n[1]) - 1 : i
+    if (now !== i) { i = now; swept = 0; lastA = null }
     const s = p.stick(b.x + Math.sin(a - 0.7) * radius, b.z + Math.cos(a - 0.7) * radius)
     return { wishX: s.wishX, wishZ: s.wishZ, sprint: false }
   })
@@ -319,7 +330,7 @@ function honeyHunt(p: Person): Outcome {
     // A hive you can see (within 12 m, not behind you in the trees) you just walk up to.
     const hive = allProps().filter((h) => h.kind === 'hive' && !h.hidden).find((h) => Math.hypot(h.x - me.x, h.z - me.z) < 12)
     const st = status()
-    const dir = COMPASS.findIndex((c) => st.includes(`to the ${c},`))
+    const dir = COMPASS.indexOf(/to the ([a-z-]+)/.exec(st)?.[1] ?? '')
     if (dir >= 0) heading = (dir * Math.PI) / 4
     if (clock - sniffAt > 4.5) { sniffAt = clock; p.press('sniff', p.react) }
     // Stuck on a trunk or a rock face: step sideways for a moment.

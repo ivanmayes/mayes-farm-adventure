@@ -417,7 +417,9 @@ export class PlayerMotor {
         if (M.jumpForward) {
           // Pounce / leap: push along the way you're going (or facing, standing still).
           const h = Math.hypot(this.vel.x, this.vel.z)
-          if (h > 0.5) { this.vel.x += (this.vel.x / h) * M.jumpForward; this.vel.z += (this.vel.z / h) * M.jumpForward }
+          // From low (a fox stalking), it's a tall short hop: up and over, nose down.
+          const push = M.jumpForward * (this.crouching ? 0.4 : 1)
+          if (h > 0.5) { this.vel.x += (this.vel.x / h) * push; this.vel.z += (this.vel.z / h) * push }
         }
         this.jumpedAt = this.time
         this.grounded = false

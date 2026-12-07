@@ -24,8 +24,8 @@ export const RIDGE_RINGS: [number, number, number][] = [
 
 export const RIDGE_LEVEL = easyPro('ridge-rings')
 export const RIDGE_MEDALS = {
-  easy: { gold: 36, silver: 42, bronze: 55 },
-  pro: { gold: 40, silver: 50, bronze: 70 },
+  easy: { gold: 36, silver: 39, bronze: 48 },
+  pro: { gold: 39, silver: 42, bronze: 52 },
 }
 /** Ring width (m) per level. */
 export const RING_WIDTH = { easy: 10, pro: 5.5 }

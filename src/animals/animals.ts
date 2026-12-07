@@ -35,6 +35,13 @@ export interface AnimalSpec {
 
 const move = (m: Partial<MoveSpec>): MoveSpec => ({ ...MOVE, ...m })
 
+/** How fast the horse can turn at a full gallop (rad/s): free play and Easy, and Pro barrel racing. */
+export const HORSE_GRIP = { easy: 3.5, pro: 3 }
+/** Pro barrel racing rides a heavier horse; set back to easy when the race ends. */
+export function setHorseGrip(level: 'easy' | 'pro') {
+  ANIMALS.horse.body.move.turnAtSpeed = HORSE_GRIP[level]
+}
+
 export const ANIMALS: Record<AnimalId, AnimalSpec> = {
   fox: {
     id: 'fox', name: 'Fox', blurb: 'Quick and low. Pounce on mice in the long grass.', den: 'fox-den',
@@ -60,7 +67,7 @@ export const ANIMALS: Record<AnimalId, AnimalSpec> = {
     verbs: { jump: 'jump', low: 'walk on', fast: 'gallop', sense: 'whinny' },
     body: {
       id: 'horse', radius: 0.55, halfHeight: 0.45, canFly: false,
-      move: move({ walk: 1.8, jog: 6, sprint: 14, crouch: 1.5, jump: 6.8, jumpForward: 4, turnAtSpeed: 1.6, swim: 1.5, swimSprint: 2.4, wadeDepth: 0.7, swimEnter: 1.3, swimExit: 1.05, swimFloat: 1.1 }),
+      move: move({ walk: 1.8, jog: 6, sprint: 14, crouch: 1.5, jump: 6.8, jumpForward: 4, turnAtSpeed: HORSE_GRIP.easy, swim: 1.5, swimSprint: 2.4, wadeDepth: 0.7, swimEnter: 1.3, swimExit: 1.05, swimFloat: 1.1 }),
     },
   },
   bull: {
@@ -69,7 +76,7 @@ export const ANIMALS: Record<AnimalId, AnimalSpec> = {
     verbs: { jump: 'buck', low: 'paw the ground', fast: 'charge', sense: 'snort' },
     body: {
       id: 'bull', radius: 0.6, halfHeight: 0.35, canFly: false,
-      move: move({ walk: 1.5, jog: 4.8, sprint: 11, crouch: 1.2, jump: 5.2, jumpForward: 1.5, turnAtSpeed: 1.4, swim: 1.3, swimSprint: 2, wadeDepth: 0.7, swimEnter: 1.3, swimExit: 1.05, swimFloat: 1.1 }),
+      move: move({ walk: 1.5, jog: 4.8, sprint: 11, crouch: 1.2, jump: 5.2, jumpForward: 1.5, turnAtSpeed: 2, swim: 1.3, swimSprint: 2, wadeDepth: 0.7, swimEnter: 1.3, swimExit: 1.05, swimFloat: 1.1 }),
     },
   },
   bear: {

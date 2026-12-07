@@ -37,8 +37,8 @@ export const HONEY_HUNT = {
 
 export const HONEY_LEVEL = easyPro('honey-hunt')
 export const HONEY_MEDALS = {
-  easy: { gold: 22, silver: 30, bronze: 45 },
-  pro: { gold: 45, silver: 60, bronze: 90 },
+  easy: { gold: 20, silver: 28, bronze: 40 },
+  pro: { gold: 38, silver: 48, bronze: 65 },
 }
 const hiveCount = () => (HONEY_LEVEL.pro() ? HONEY_HUNT.proHives : HONEY_HUNT.hives)
 

@@ -3,7 +3,7 @@
  * in order (a full loop, either way), then gallop back through the start line.
  * Brushing a barrel costs two seconds. Fastest time wins. The horse can't turn
  * on the spot at a gallop (turnAtSpeed), so ease off before each barrel.
- * Pro: tighter loops round the barrels and a bump costs five seconds.
+ * Pro: a heavier horse that turns wider, tighter loops, and a bump costs five seconds.
  */
 import * as THREE from 'three'
 import type { Heightmap } from '../../terrain/heightmap'
@@ -15,6 +15,7 @@ import { fx } from '../fx'
 import { placeById } from '../../world/places'
 import { becomeAnimal, becomeHuman } from '../../animals/state'
 import { animalGameControls } from '../../animals/controls'
+import { setHorseGrip } from '../../animals/animals'
 import { player } from '../../player/motor'
 import { easyPro, medalNote } from './levels'
 import { sfx } from '../../audio/sfx'
@@ -30,15 +31,15 @@ export const BARREL_RACE = {
   knockPenalty: 2,
   cutoff: 180,
   /** Pro. */
-  proLoopRadius: 6.5,
+  proLoopRadius: 8,
   proKnockRadius: 1.3,
   proKnockPenalty: 5,
 }
 
 export const BARREL_LEVEL = easyPro('barrel-race')
 export const BARREL_MEDALS = {
-  easy: { gold: 24, silver: 28, bronze: 36 },
-  pro: { gold: 26, silver: 31, bronze: 40 },
+  easy: { gold: 30, silver: 32, bronze: 38 },
+  pro: { gold: 33, silver: 42, bronze: 60 },
 }
 const rules = () => BARREL_LEVEL.pro()
   ? { loop: BARREL_RACE.proLoopRadius, knock: BARREL_RACE.proKnockRadius, penalty: BARREL_RACE.proKnockPenalty }
@@ -65,7 +66,7 @@ export function registerBarrelRace(hm: Heightmap): () => void {
       'Ride all the way round each barrel (left or right, your choice).',
       'Touching a barrel adds 2 seconds (5 on Pro).',
       'Gallop (Shift / LT) on the straights. A galloping horse turns wide: ease off to turn tight.',
-      'Pro: you have to loop closer to each barrel.',
+      'Pro: the horse turns wider at a gallop, you loop closer to each barrel, and a bump costs 5 s.',
     ],
     difficulty: BARREL_LEVEL.difficulty,
     resultNote: medalNote(BARREL_MEDALS, 'time', 's', BARREL_LEVEL.pro),
@@ -77,6 +78,7 @@ export function registerBarrelRace(hm: Heightmap): () => void {
     leaveRadius: 90,
     holdForGo: true,
     onStart: () => {
+      setHorseGrip(BARREL_LEVEL.pro() ? 'pro' : 'easy')
       becomeAnimal('horse')
       next = 0
       swept = 0
@@ -133,6 +135,7 @@ export function registerBarrelRace(hm: Heightmap): () => void {
     onEnd: () => {
       // The game is over: back to being you.
       becomeHuman()
+      setHorseGrip('easy')
       clearProps('barrel-race')
       showCourse(null)
       finishLine = null

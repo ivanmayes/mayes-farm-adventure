@@ -38,8 +38,8 @@ export const MOUSE_HUNT = {
 
 export const MOUSE_LEVEL = easyPro('mouse-hunt')
 export const MOUSE_MEDALS = {
-  easy: { gold: 45, silver: 35, bronze: 20 },
-  pro: { gold: 30, silver: 20, bronze: 10 },
+  easy: { gold: 48, silver: 42, bronze: 30 },
+  pro: { gold: 16, silver: 11, bronze: 6 },
 }
 
 /** show: seconds it stays in sight (scurrying or caught); caught: hopping up, then hides somewhere new. */
@@ -122,6 +122,7 @@ export function registerMouseHunt(hm: Heightmap): () => void {
           m.prop.y = m.caught ? g + Math.sin(Math.min(1, 1 - m.show / 0.6) * Math.PI) * 0.35 : g
           if (m.show <= 0) {
             if (m.caught) hide(m)
+            else if (Math.hypot(m.prop.x - den[0], m.prop.z - den[1]) > MOUSE_HUNT.far + 4) hide(m)
             else {
               m.prop.hidden = true
               fx.puff(m.prop.x, m.prop.y + 0.1, m.prop.z, 0.5)
