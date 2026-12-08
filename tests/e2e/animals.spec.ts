@@ -24,7 +24,7 @@ async function run(page: Page, key: string, ms: number) {
 test('B opens the picker, 1 is the fox, F turns you back without flying', async ({ page }) => {
   test.setTimeout(180_000)
   // Open hay field (the fox den itself is in the woods, where trees slow you down).
-  await openAt(page, 52, -478, 300)
+  await openAt(page, -408, -538, 300)
   await advance(page, 400)
   expect((await player(page)).animal).toBeNull()
 
@@ -151,7 +151,7 @@ test('Each animal moves: bear, snake', async ({ page }) => {
 
 test('E next to a horse rides it; E again gets off and the horse stays there', async ({ page }) => {
   test.setTimeout(180_000)
-  await openAt(page, 52, -478, 300)
+  await openAt(page, -408, -538, 300)
   await advance(page, 600)
   const herd = (await state(page)).animals as { kind: string; x: number; z: number }[]
   const horse = herd.find((a) => a.kind === 'Horse')!
@@ -193,7 +193,7 @@ test('E next to a horse rides it; E again gets off and the horse stays there', a
 const GAMES: [id: string, x: number, z: number, animal: string][] = [
   ['mouse-hunt', -231, -631, 'fox'],
   ['ridge-rings', -258, 36, 'eagle'],
-  ['barrel-race', 52, -478, 'horse'],
+  ['barrel-race', -408, -538, 'horse'],
   ['rodeo', 129, -137, 'bull'],
   ['honey-hunt', -114, 442, 'bear'],
 ]

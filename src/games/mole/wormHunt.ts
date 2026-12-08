@@ -21,7 +21,7 @@ export function registerWormHunt(_hm: Heightmap): () => void {
     blurb: 'Burrow round the den and eat as many worms as you can in 90 seconds.',
     goal: 'Eat as many worms as you can before the 90 seconds run out.',
     rules: [
-      'You start as the mole, under the hay field.',
+      'You start as the mole, under the pasture.',
       'Burrow into a worm to eat it. Golden worms count 3.',
       'Q (pad B) sniffs out worms further away.',
       'Stay up too long and the hawk swoops. On Pro it snatches 2 worms, and worms dive away the first time you get close.',

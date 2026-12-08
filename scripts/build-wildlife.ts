@@ -21,7 +21,8 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 
 import { basename, extname, join, resolve } from 'node:path'
 import { NodeIO, type Animation, type Document } from '@gltf-transform/core'
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions'
-import { dedup, getBounds, metalRough, prune, resample } from '@gltf-transform/functions'
+import { dedup, getBounds, metalRough, prune, resample, textureCompress } from '@gltf-transform/functions'
+import sharp from 'sharp'
 import { MeshoptDecoder, MeshoptEncoder } from 'meshoptimizer'
 import { joinQuaternius } from './quaternius'
 
@@ -48,7 +49,7 @@ function dropClip(a: Animation) {
 const QUATERNIUS: Record<string, string> = { Fox: 'fox', Wolf: 'wolf' }
 const QUATERNIUS_CLIPS = new Set(['Eating', 'Walk', 'Idle', 'Idle_2_HeadLow', 'Gallop'])
 /** Ids accepted from the downloads folder. */
-const DOWNLOAD_IDS = ['elk', 'squirrel', 'bird', 'crow', 'eagle', 'vulture', 'owl', 'bear', 'skunk', 'heron', 'rabbit', 'raccoon', 'frog', 'bat', 'rat']
+const DOWNLOAD_IDS = ['elk', 'squirrel', 'bird', 'crow', 'eagle', 'vulture', 'owl', 'bear', 'skunk', 'heron', 'rabbit', 'raccoon', 'frog', 'bat', 'rat', 'opossum']
 /**
  * Clip choices that the name patterns get wrong for a download (clip names after
  * dropping any "Rig|Rig|" prefix), and a turn so the model faces +z like the rest.
@@ -141,8 +142,11 @@ const POLY_PIZZA: Record<string, string> = {
   rat: 'https://poly.pizza/m/iltq5bVNaV',
 }
 /** Sketchfab downloads name their author, licence and page in asset.extras. */
+/** Species modelled and animated in Blender here (scripts/blender/wildlife/<id>.py, built into a downloads folder). */
+const OURS = new Set(['rabbit', 'raccoon', 'opossum', 'coyote', 'hawk', 'songbird', 'crow', 'heron'])
 function sourceOf(asset: { extras?: Record<string, unknown> }, id: string, file: string): string {
   const x = asset.extras ?? {}
+  if (!x.source && OURS.has(id)) return `ours, modelled in Blender: scripts/blender/wildlife/${id}.py`
   if (x.source) return `${x.title} by ${x.author}, ${x.license}: ${x.source}`
   if (POLY_PIZZA[id]) return `Quaternius (CC0) via Poly Pizza: ${POLY_PIZZA[id]}`
   return `free download: ${file}`
@@ -166,6 +170,8 @@ if (dlDir) {
     }
     // metalRough: the game's three.js no longer reads spec-gloss materials (they come out white).
     await doc.transform(metalRough(), resample(), prune(), dedup())
+    // our Blender fur maps come out as PNG (~1.3 MB a critter); webp keeps them ~10x smaller
+    if (OURS.has(id)) await doc.transform(textureCompress({ encoder: sharp, targetFormat: 'webp', quality: 85 }))
     await io.write(join(outDir, `${id}.glb`), doc)
     const m = describe(doc, `${id}.glb`, sourceOf(root.getAsset(), id, f))
     m.verbs = { ...m.verbs, ...over.verbs }

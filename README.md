@@ -139,8 +139,8 @@ real aim and throw and writes scores to `dogfood-runs/`. Easy and Normal bend a 
 
 ### The mole
 
-On the north hay field, south of the county road, a mole peeks out of a molehill (the den at
-40, -440; map place "Molehill"). E there makes you the mole (`src/games/mole/`): a storybook
+In the middle pasture, south over the creek, a mole peeks out of a molehill (the den at
+30, -190; map place "Molehill"). E there makes you the mole (`src/games/mole/`): a storybook
 mole about 35 cm long, built from shapes in `moleModel.ts` (`buildMole()`, shared with
 whack-a-mole). WASD burrows just under the grass (Shift digs fast), leaving a dirt ridge; Space
 pops up or digs back in, leaving molehills; Q sniffs out worms nearby; C digs deep into a
@@ -151,8 +151,8 @@ hawk circles in; dig in or it swoops (no harm, it just sends you under). **Worm 
 beside the den): 90 s to eat as many worms as you can, golden ones count 3, the hawk takes 2.
 `npm run check:mole` checks it all headless; `tests/e2e/mole.spec.ts` plays it.
 
-**Garden Guard** (whack-a-mole, `src/games/whack/`): a garden bed on the north hay field, 60 m
-from the mole's den. Moles pop out of nine mounds; E, a click or pad RT swings the mallet, and
+**Garden Guard** (whack-a-mole, `src/games/whack/`): a garden bed in the west field, by the
+county road where the west-ford track turns off (-310, -445). Moles pop out of nine mounds; E, a click or pad RT swings the mallet, and
 Space then E slams the ground. Hard hats take two bonks, gold moles are 50, don't bonk the barn
 cat, five in a row grows a big mallet, and a mole you miss takes a carrot. Levels: Little farmer
 (no thieves, long reach), Garden guard, Mole storm. The rules are pure (`rules.ts`), the scene
@@ -223,7 +223,7 @@ while it runs you stay the animal (R quits).
 | --- | --- | --- |
 | Fox | fast, low, pounce carries forward | Fox den, woods SW of the big barn: **Mouse hunt** (90 s, pounce on rustling grass) |
 | Eagle | flap to climb, glide, dive, lands by itself | Eagle nest on the west bluff: **Ridge rings** (8 rings down to the creek bend) |
-| Horse | gallops at 14 m/s, jumps | The north-hay horses: **Barrel race** (loop three barrels, back over the line) |
+| Horse | gallops at 14 m/s, jumps | The west-field horses: **Barrel race** (loop three barrels, back over the line) |
 | Bull | charge, buck | Bull ring of bales, middle pasture: **Eight-second rodeo** (lean to stay on) |
 | Bear | climbs slopes up to 40° (not the bluff rock), stands up | Bear den, south woods: **Honey hunt** (sniff out five hives) |
 | Snake | slithers, swims at the surface, coils | Snake rocks by the chicken coop: **Egg Raid** (2.5 min, steal eggs, bank them at the rocks) |

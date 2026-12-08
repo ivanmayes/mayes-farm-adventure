@@ -23,6 +23,7 @@ def P(x, y, z):
 def reset(name='props'):
     """Headless: start from an empty file. Inside a running Blender (the Blender MCP), build
     into a fresh scene of its own instead, so the open file is left alone."""
+    _mats.clear()
     if bpy.app.background:
         bpy.ops.wm.read_factory_settings(use_empty=True)
         return
@@ -88,7 +89,11 @@ def material(name, rough=0.5, metal=0.0, emissive=None, strength=1.0, alpha=None
     """A Principled material whose base colour is the 'Col' vertex colour (times `base`)."""
     key = (name, rough, metal, emissive, strength, alpha, base)
     if key in _mats:
-        return _mats[key]
+        try:
+            _mats[key].name  # still alive? (reset() in a running Blender removes old data)
+            return _mats[key]
+        except ReferenceError:
+            del _mats[key]
     m = bpy.data.materials.new(name)
     m.use_nodes = True
     nt = m.node_tree
@@ -285,6 +290,7 @@ def preview(path, roots, cols=4, size=420, cam_dir=(0.9, 0.55, 1.0), fit=0.62, s
     scn.collection.objects.link(sun)
     cam = bpy.data.objects.new('cam', bpy.data.cameras.new('cam'))
     cam.data.lens = 50
+    cam.data.clip_start = 0.002  # small props (darts, slingshots) sit closer than the default 0.1 m
     scn.collection.objects.link(cam)
     scn.camera = cam
     tiles = []

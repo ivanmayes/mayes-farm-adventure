@@ -10,6 +10,10 @@ Contract (glTF axes, metres; vertex colours carry the colour, one material each)
          and 0.07 at the top, real size across
   tie    rope wound four times round a 0.09 m limb whose axis is x, centred 0.2 m above the
          origin, the drop leaving straight down from the origin
+  flag_pole  white-painted pole, radius 0.022, y 0 .. 1 (stretched to the flag's height)
+  flag_top   gold ball finial r 0.04, origin at its foot (sits on the pole top)
+  flag_cloth rippled pennant 0.42 long along +x from the pole, 0.28 tall hanging below y 0,
+         near-white (the game tints its material to the medal colour)
 
 usage: python scripts/blender/props/swing.py public/models/props/swing.glb [preview.png]
 """
@@ -186,10 +190,41 @@ def tie():
     return o
 
 
+def flag_pole():
+    rings = [[(0.022 * math.cos(k * 2 * math.pi / 10), y, 0.022 * math.sin(k * 2 * math.pi / 10)) for k in range(10)] for y in (0.0, 0.5, 1.0)]
+    o = new_obj('flag_pole_mesh', loft(rings))
+    paint(o, lambda p, n: mix(hexc('#f2efe6'), hexc('#c9c3b5'), 0.3 * vnoise(0, p.y * 30, 0)))
+    return o
+
+
+def flag_top():
+    o = new_obj('flag_top_mesh', uv_sphere((0, 0.035, 0), 0.04, 14, 10))
+    paint(o, lambda p, n: hexc('#e8b830'))
+    return o
+
+
+def flag_cloth():
+    L, H, nu, nv = 0.42, 0.28, 16, 8
+
+    def at(u, v):
+        x = 0.025 + u * L
+        y = -v * H * (1 - 0.18 * u)  # the free end droops a little
+        z = 0.035 * math.sin(u * math.pi * 2.2 + v * 0.8) * u ** 0.7
+        return (x, y - 0.02 * u * u, z)
+    from lib import sheet
+    bm = sheet(at, nu, nv)
+    bmesh.ops.solidify(bm, geom=bm.faces[:], thickness=0.004)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    o = new_obj('flag_cloth_mesh', bm)
+    # a hem down the pole side, the rest plain (tinted in the game)
+    paint(o, lambda p, n: hexc('#d8d2c4') if p.x < 0.045 else mix(hexc('#ffffff'), hexc('#e6e0d6'), 0.5 * vnoise(p.x * 40, p.y * 40, 0)))
+    return o
+
+
 def main():
     reset('props_swing')
     roots = []
-    for fn, rough in ((rope, 0.95), (seat, 0.7), (limb, 0.95), (tie, 0.95)):
+    for fn, rough in ((rope, 0.95), (seat, 0.7), (limb, 0.95), (tie, 0.95), (flag_pole, 0.5), (flag_top, 0.3), (flag_cloth, 0.9)):
         root = empty(fn.__name__)
         o = fn()
         o.data.materials.append(material('swing_' + fn.__name__, rough=rough))
@@ -198,7 +233,7 @@ def main():
         print(fn.__name__, tri_count(o))
     os.makedirs(os.path.dirname(os.path.abspath(OUT)), exist_ok=True)
     from surface import texture_all
-    print('textured materials:', texture_all(keys=[('swing_seat', 'wood'), ('swing_limb', 'bark')]))
+    print('textured materials:', texture_all(keys=[('swing_seat', 'wood'), ('swing_limb', 'bark'), ('swing_flag_pole', 'paint', 0.3, 0.3)]))
     export(OUT)
     print('wrote', OUT)
     if PREVIEW:

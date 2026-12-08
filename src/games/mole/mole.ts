@@ -1,5 +1,5 @@
 /**
- * The playable mole, live: the den molehill in the north hay field where you
+ * The playable mole, live: the den molehill in the middle pasture where you
  * become the mole, worms to find, the hawk, and the switch into the deep dig.
  * Pure TypeScript (no React, store or Rapier), so Node checks drive it with
  * tickMole(); MoleView.tsx draws it and Player.tsx hands over the controls.
@@ -22,8 +22,8 @@ import { CELL, COLS, DeepDig, TREASURE_NAME, TREASURES, foundTreasures } from '.
 import { tuning } from './level'
 import { moleJuice, onDive, onEat, onHawkMissed, onPop, onSwoop, onTreasure, resetMoleJuice, tickMoleJuice } from './moleJuice'
 
-/** The den molehill: on the north hay field, south of the county road (Ivan, 2026-12-06: away from the house). */
-export const DEN = { x: 40, z: -440 }
+/** The den molehill: in the middle pasture over the creek (Ivan, 2026-12-07: off the crowded north hay field). */
+export const DEN = { x: 30, z: -190 }
 export const HUNT_ID = 'worm-hunt'
 
 /** Deep dig is refused on ground steeper than this (the slice is drawn flat). */

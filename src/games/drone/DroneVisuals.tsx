@@ -17,10 +17,12 @@
  * best run, the boost orbs, and the particles (prop wash dust, boost trail, ring
  * and orb bursts).
  */
-import { useMemo, useRef, type RefObject } from 'react'
+import { useEffect, useMemo, useRef, type RefObject } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import { useGLTF } from '@react-three/drei'
 import * as THREE from 'three'
+import { useModel } from '../../scene/useModel'
+import { modelPart } from '../../scene/modelPart'
 import type { Heightmap } from '../../terrain/heightmap'
 import { sampleHeight } from '../../terrain/heightmap'
 import { sfx } from '../../audio/sfx'
@@ -447,6 +449,17 @@ export function BoostOrbs() {
       return { g, halo, c1 }
     })
   }, [])
+  // Blender gem core and bevelled chevron (dronekit.py) once loaded; the glow materials stay.
+  const kit = useModel('/models/props/dronekit.glb')
+  useEffect(() => {
+    const core = kit && modelPart(kit, 'boost_core')
+    const chev = kit && modelPart(kit, 'boost_chevron')
+    if (!core || !chev) return
+    for (const o of pool) {
+      ;(o.g.children[0] as THREE.Mesh).geometry = core.geometry
+      ;(o.c1 as THREE.Mesh).geometry = chev.geometry
+    }
+  }, [kit, pool])
   const camera = useThree((s) => s.camera)
   useFrame(({ clock }) => {
     const list = pilot.active ? droneBoosts.list : []

@@ -202,6 +202,9 @@ export const layout: FarmLayout = {
     { id: 'west-ford', points: [
       [-298, -502], [-330, -470], [-370, -452], [-396, -440], [-402, -428], [-404, -410], [-410, -385], [-425, -355],
     ], width: 3.4, kind: 'track', ford: 'gravel' },
+    // East ford (Ivan, 2026-12-07): a light track from the east pasture across creek-19 into the
+    // north hay field, through a gate in the fence on each bank. Shallow gravel ford for the vehicles.
+    { id: 'east-ford', points: [[312, -543], [292, -540], [276, -539], [264, -539], [251, -539], [238, -538], [222, -535], [206, -531]], width: 3, kind: 'track', ford: 'gravel' },
     { id: 'hay-track', points: [
       [-97, -398], [-96, -365], [-102, -340], [-115, -318], [-124, -298], [-121, -270], [-109, -244],
       [-96, -210], [-84, -175], [-69, -131], [-55, -105], [-41, -81], [-29, -60], [0, -25], [30, -5],
@@ -222,9 +225,9 @@ export const layout: FarmLayout = {
 
   clearings: [],
 
-  // Garden Guard's bed and start ring on the north hay field (src/games/whack/rules.ts BED, START).
+  // Garden Guard's bed and start ring in the west field (src/games/whack/rules.ts BED, START).
   bare: [
-    { id: 'garden-guard', center: [62, -481.5], half: [5.6, 7.2] },
+    { id: 'garden-guard', center: [-310, -446.5], half: [5.6, 7.2] },
     // The hens have scratched the ground bare round their coop (world/chickens/coop.ts).
     { id: 'chicken-yard', center: [-167.8, -534], half: [3.2, 2.8] },
   ],

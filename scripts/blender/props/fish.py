@@ -699,6 +699,8 @@ def main():
     for r in roots:
         for c in r.children:
             print(r.name, tri_count(c), 'tris')
+    from surface import texture_all
+    print('textured materials:', texture_all(keys=[('boot', 'seat'), ('turtle', 'bark')]))
     os.makedirs(os.path.dirname(os.path.abspath(OUT)), exist_ok=True)
     export(OUT)
     print('wrote', OUT)

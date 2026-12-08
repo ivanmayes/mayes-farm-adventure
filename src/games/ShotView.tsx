@@ -4,10 +4,12 @@
  * foam darts as darts pointing where they fly, and a fading streak behind each
  * shot. Where a shot first lands it leaves a ring (fx.mark, drawn by <Effects/>).
  */
-import { useMemo } from 'react'
+import { useEffect, useMemo } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { liveProjectiles, SHOT_COLOUR, type Projectile, type ProjectileKind } from './projectiles'
+import { modelPart } from '../scene/modelPart'
+import { useShootingModels } from './HeldTool'
 
 const MAX_SHOTS = 64
 /** Smallest drawn half-size, as a fraction of the distance to the camera (about 0.4 degrees, ~6 px at 720p). */
@@ -73,6 +75,18 @@ export function Shots() {
     }
     return { throws, bright, dartBody, dartTip, streak, colour, streakColour }
   }, [])
+  // The Blender dart (shooting.py: same units, finned body and a suction tip) once it loads.
+  const shooting = useShootingModels()
+  useEffect(() => {
+    if (!shooting) return
+    const body = modelPart(shooting, 'dart_body')
+    const tip = modelPart(shooting, 'dart_tip')
+    if (!body || !tip) return
+    const old = [parts.dartBody.geometry, parts.dartTip.geometry]
+    parts.dartBody.geometry = body.geometry
+    parts.dartTip.geometry = tip.geometry
+    return () => { parts.dartBody.geometry = old[0]; parts.dartTip.geometry = old[1] }
+  }, [shooting, parts])
 
   const state = useMemo(() => ({
     trails: new Map<number, Trail>(),

@@ -1,7 +1,7 @@
 /**
  * Garden Guard (whack-a-mole): the rules, as pure TypeScript so Node checks can
- * play whole rounds. Moles pop out of nine mounds in a garden bed on the north
- * hay field; bonk them with the mallet before they grab a carrot and dive.
+ * play whole rounds. Moles pop out of nine mounds in a garden bed in the west
+ * field; bonk them with the mallet before they grab a carrot and dive.
  *
  *   const s = new WhackSession('guard', seed)
  *   s.swing(player)          // E / click: starts a swing (or a slam in the air)
@@ -15,10 +15,11 @@ import { mulberry32 } from '../../world/geometry'
 export const WHACK_ID = 'garden-guard'
 
 /**
- * The bed: 9 x 9 m on the north hay field, ~32 m south of the county road and
- * ~46 m from the mole's den (40, -440). Flat (3 deg), 20 m from the nearest bale.
+ * The bed: 9 x 9 m in the west field, ~35 m south-west of the county road and ~25 m
+ * east of the west-ford track (Ivan moved it off the crowded north hay field, 2026-12-07).
+ * Flat: 2 deg, 0.6 m drop over 20 m.
  */
-export const BED = { x: 62, z: -480, half: 4.5 }
+export const BED = { x: -310, z: -445, half: 4.5 }
 /** Mounds in a 3 x 3 grid, this far apart. */
 export const SPACING = 2.4
 export const HOLES: { dx: number; dz: number }[] = []

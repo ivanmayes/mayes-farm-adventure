@@ -18,6 +18,7 @@ import { freezePlayer, playerRequests } from './playerApi'
 import { useWorld } from '../world/store'
 import { initProjectiles, liveProjectiles, tickProjectiles } from './projectiles'
 import { Shots } from './ShotView'
+import { HeldTool } from './HeldTool'
 import { ScopeView, scopeState } from './ScopeView'
 import { listTargets, targetsVersion, tickTargets, type Target } from './targets'
 import { liveFx, tickFx } from './fx'
@@ -153,6 +154,7 @@ export function Games({ hm }: { hm: Heightmap }) {
         <Targets />
       </Suspense>
       <Shots />
+      <HeldTool />
       <ScopeView />
       <Effects />
       <JuiceView />

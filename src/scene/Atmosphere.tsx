@@ -20,7 +20,7 @@ const SHADOW_HALF = 220
 const SHADOW_TEXEL = (SHADOW_HALF * 2) / SHADOW_MAP
 /**
  * The shadow camera moves in steps of this many texels (about 7 m). Every move redraws the
- * cached static shadows (render/shadowCache.ts), so it moves rarely; whole texels keep the
+ * cached static shadows (render/shadowMapCache.ts), so it moves rarely; whole texels keep the
  * edges from shimmering when it does.
  */
 const SNAP_TEXELS = 64

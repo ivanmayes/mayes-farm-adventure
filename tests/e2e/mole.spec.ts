@@ -1,7 +1,7 @@
 import { test, expect, type Page } from '@playwright/test'
 import { openAt, advance, hold, playerState, state } from './game'
 
-/** The playable mole on the north hay field (src/games/mole/). Den at (40, -440). */
+/** The playable mole in the middle pasture (src/games/mole/). Den at (30, -190). */
 interface MoleState {
   mode: '' | 'under' | 'up' | 'deep'
   x: number; z: number; eaten: number; hills: number; ridge: number; wormsAlive: number
@@ -14,7 +14,7 @@ const shot = (page: Page, name: string) => page.screenshot({ path: `test-results
 test('E at the den makes you the mole: burrow, pop up, the hawk, dig deep, and back', async ({ page }) => {
   test.setTimeout(400_000)
   // Just east of the den, looking west at it.
-  await openAt(page, 41.5, -440, 90)
+  await openAt(page, 31.5, -190, 90)
   await advance(page, 400)
   await page.keyboard.press('KeyE')
   await advance(page, 200)
@@ -73,7 +73,7 @@ test('E at the den makes you the mole: burrow, pop up, the hawk, dig deep, and b
 
 test('Worm Hunt: E at the ring opens the card, Start makes you the mole, R quits and you stand by the ring', async ({ page }) => {
   test.setTimeout(300_000)
-  await openAt(page, 46, -446, 0)
+  await openAt(page, 36, -196, 0)
   await advance(page, 400)
   await shot(page, 'hunt-ring')
   await expect(page.locator('.prompt')).toContainText(/worm hunt/i)
@@ -98,14 +98,14 @@ test('Worm Hunt: E at the ring opens the card, Start makes you the mole, R quits
   await advance(page, 400)
   expect((await moleOf(page)).mode).toBe('')
   const p = await playerState(page)
-  expect(Math.hypot(p.position[0] - 46, p.position[2] + 446)).toBeLessThan(5)
+  expect(Math.hypot(p.position[0] - 36, p.position[2] + 196)).toBeLessThan(5)
 })
 
 test('the treasure shelf by the den shows what the deep dig turned up', async ({ page }) => {
   test.setTimeout(120_000)
   await page.addInitScript(() => localStorage.setItem('farm-adventure:mole-treasures', JSON.stringify(['arrowhead', 'marble', 'horseshoe'])))
   // South of the shelf (den + (1.8, -0.6)), looking north with it to the right of the character.
-  await openAt(page, 39.5, -436.5, 0)
+  await openAt(page, 29.5, -186.5, 0)
   await advance(page, 600)
   await shot(page, 'shelf')
 })

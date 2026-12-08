@@ -1,8 +1,8 @@
 import { useEffect, type ReactNode } from 'react'
 import { useThree } from '@react-three/fiber'
-import { installShadowCache } from './shadowCache'
+import { installShadowCache } from './shadowMapCache'
 
-/** Installs the sun shadow cache on the renderer (see shadowCache.ts). */
+/** Installs the sun shadow cache on the renderer (see shadowMapCache.ts). */
 export function ShadowCache() {
   const gl = useThree((s) => s.gl)
   useEffect(() => installShadowCache(gl), [gl])

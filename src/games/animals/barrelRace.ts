@@ -1,5 +1,5 @@
 /**
- * Horse: Barrel race. Three barrels in the north hay field. Ride round each one
+ * Horse: Barrel race. Three barrels in the west field. Ride round each one
  * in order (a full loop, either way), then gallop back through the start line.
  * Brushing a barrel costs two seconds. Fastest time wins. The horse can't turn
  * on the spot at a gallop (turnAtSpeed), so ease off before each barrel.
@@ -21,7 +21,7 @@ import { easyPro, medalNote } from './levels'
 import { sfx } from '../../audio/sfx'
 
 export const BARREL_RACE = {
-  /** Barrels relative to the start line, metres east (x) and south (z): out east into the open hay field. */
+  /** Barrels relative to the start line, metres east (x) and south (z): out east into the open west field. */
   barrels: [[22, -12], [22, 12], [46, 0]] as [number, number][],
   /** Loop round a barrel within this distance. */
   loopRadius: 9,

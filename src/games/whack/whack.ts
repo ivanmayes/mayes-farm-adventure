@@ -1,5 +1,5 @@
 /**
- * Garden Guard: whack-a-mole on the north hay field. Registers the game with
+ * Garden Guard: whack-a-mole in the west field. Registers the game with
  * the activity framework (start card, countdown, clock, per-level bests) and
  * runs one WhackSession (rules.ts) per round, fed from the player's position
  * and E / click / pad RT. The garden, moles and mallet are drawn by

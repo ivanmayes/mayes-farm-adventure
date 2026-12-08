@@ -13,6 +13,10 @@ import { MOLE } from './moleSim'
 import { HAWK } from './hawk'
 import { animateMole, buildMole, useMoleModel } from './moleModel'
 import { modelPart } from '../../scene/modelPart'
+import { useModel } from '../../scene/useModel'
+
+/** Blender hawk, worm, treasures and deep-dig roots (scripts/blender/props/molekit.py). */
+export const MOLE_KIT_URL = '/models/props/molekit.glb'
 import { DeepDigView } from './DeepDigView'
 import { foundTreasures, TREASURES, type Treasure } from './deepDig'
 import { rumble } from '../../controls/rumble'
@@ -33,7 +37,8 @@ export function MoleView({ hm }: { hm: Heightmap }) {
   const moleObj = useMemo(() => buildMole(model), [model])
   const ghost = useMemo(() => ghostOf(moleObj), [moleObj])
   const peeker = useMemo(() => buildMole(model), [model])
-  const hawk = useMemo(() => buildHawk(), [])
+  const kit = useModel(MOLE_KIT_URL)
+  const hawk = useMemo(() => buildHawk(kit), [kit])
   const shadow = useMemo(() => {
     const m = new THREE.Mesh(new THREE.CircleGeometry(0.9, 24), new THREE.MeshBasicMaterial({ color: '#1e1a14', transparent: true, opacity: 0.35, depthWrite: false, depthTest: false }))
     m.rotation.x = -Math.PI / 2
@@ -60,6 +65,12 @@ export function MoleView({ hm }: { hm: Heightmap }) {
     for (const m of [den, hills.mesh]) { m.geometry = part.geometry; m.material = part.material; m.castShadow = true }
     return () => { for (const m of [den, hills.mesh]) { m.geometry = hillGeo; m.material = dirtMat } }
   }, [model, den, hills])
+  // The Blender worm and treasures once the kit is in.
+  useEffect(() => {
+    const w = kit && modelPart(kit, 'worm')
+    if (w) worms.setGeometry(w.geometry)
+    if (kit) shelf.useModels(kit)
+  }, [kit, worms, shelf])
   const cam = useRef({ pos: new THREE.Vector3(), target: new THREE.Vector3(), hud: 0, snap: true, mode: '' as MoleMode, t: 0, seen: { bonk: -9, eat: -9, swoop: -9, pop: -9, dive: -9, treasure: -9 }, shelfN: -1 })
 
   useEffect(() => registerGameState('mole', () => ({
@@ -197,8 +208,8 @@ export function MoleView({ hm }: { hm: Heightmap }) {
       // Fly along the circle (tangent), wings flapping lazily.
       hawk.rotation.y = Math.atan2(hk.x - sim.x, hk.z - sim.z)
       const flap = Math.sin(c.t * (hk.state === 'swoop' ? 2 : 5)) * 0.35
-      hawk.children[1].rotation.x = -flap
-      hawk.children[2].rotation.x = flap
+      ;(hawk.userData.wings as THREE.Object3D[])[0].rotation.x = -flap
+      ;(hawk.userData.wings as THREE.Object3D[])[1].rotation.x = flap
       shadow.position.set(hk.x, gy + 0.04, hk.z)
       const near = 1 - Math.min(1, hk.alt / HAWK.alt)
       shadow.scale.setScalar(0.7 + near * 0.6)
@@ -286,8 +297,17 @@ function ghostOf(src: THREE.Group) {
   return g
 }
 /** A friendly round red-tailed hawk: body, two wings (children 1 and 2, flap about x), a tail fan, a head. Faces +x. */
-function buildHawk() {
+function buildHawk(kit: THREE.Object3D | null) {
   const g = new THREE.Group()
+  const src = kit?.getObjectByName('hawk')
+  if (src) {
+    const m = src.clone()
+    m.position.set(0, 0, 0)
+    m.traverse((o) => { o.castShadow = true })
+    g.add(m)
+    g.userData.wings = [m.getObjectByName('wing_l')!, m.getObjectByName('wing_r')!]
+    return g
+  }
   const brown = new THREE.MeshLambertMaterial({ color: '#7a5634' })
   const pale = new THREE.MeshLambertMaterial({ color: '#e6d3b0' })
   const rust = new THREE.MeshLambertMaterial({ color: '#b5553a' })
@@ -311,6 +331,7 @@ function buildHawk() {
   const head = new THREE.Mesh(new THREE.SphereGeometry(0.13, 10, 8), brown)
   head.position.x = 0.38
   g.add(body, wing(1), wing(-1), tail, head)
+  g.userData.wings = [g.children[1], g.children[2]]
   return g
 }
 
@@ -485,6 +506,15 @@ class WormsView {
     this.beads = new THREE.InstancedMesh(new THREE.SphereGeometry(0.07, 10, 8), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.9 }), 32)
     for (const m of [this.pink, this.gold, this.rings, this.beads]) { m.count = 0; m.frustumCulled = false }
     this.group.add(this.pink, this.gold, this.rings, this.beads)
+  }
+
+  /** The Blender worm (upright, origin at its bottom); its vertex colours carry the saddle band. */
+  setGeometry(geo: THREE.BufferGeometry) {
+    for (const m of [this.pink, this.gold]) {
+      m.geometry = geo
+      ;(m.material as THREE.MeshLambertMaterial).vertexColors = !!geo.attributes.color
+      ;(m.material as THREE.Material).needsUpdate = true
+    }
   }
 
   update(on: boolean, t: number) {
@@ -668,9 +698,31 @@ function buildShelf(hm: Heightmap) {
     group.add(slot)
     return { t, empty, item: items[t] }
   })
+  let shown: readonly Treasure[] = []
   return {
     group,
+    /** Swap the code treasures for the Blender ones (lying on the plank). */
+    useModels(kit: THREE.Object3D) {
+      const lay: Record<Treasure, (o: THREE.Object3D) => void> = {
+        arrowhead: (o) => { o.rotation.set(-Math.PI / 2, 0, 0.5); o.position.y = 0.012 },
+        marble: (o) => { o.position.y = 0.06 },
+        horseshoe: (o) => { o.rotation.y = 0.6; o.position.y = 0.012 },
+      }
+      for (const s of slots) {
+        const src = kit.getObjectByName(s.t)
+        if (!src) continue
+        const o = src.clone()
+        o.position.set(0, 0, 0)
+        lay[s.t](o)
+        o.traverse((c) => { c.castShadow = true })
+        s.item.parent?.remove(s.item)
+        s.item = o
+        s.empty.parent?.add(o)
+      }
+      this.show(shown)
+    },
     show(found: readonly Treasure[]) {
+      shown = found
       for (const s of slots) {
         const has = found.includes(s.t)
         s.item.visible = has

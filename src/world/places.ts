@@ -46,6 +46,8 @@ export const PLACES: Place[] = [
   // ---- Land and water ----
   { id: 'north-hay', name: 'North hay field', kind: 'land', icon: 'wheat', at: [80, -470], discoverRadius: 70,
     blurb: 'Round bales on the slope below the barns.' },
+  { id: 'west-field', name: 'West field', kind: 'land', icon: 'trees', at: [-430, -530], discoverRadius: 80,
+    blurb: 'The big flat field between the county road and the creek. Horses, and Garden Guard by the road.' },
   { id: 'creek-bend', name: 'Creek bend', kind: 'water', icon: 'waves', at: [-150, -158], arrive: [-128, -168, 70], discoverRadius: 50,
     blurb: 'Where the creek swings west. Good for wading.' },
   { id: 'west-bluff', name: 'West bluff', kind: 'land', icon: 'mountain', at: [-250, 0], arrive: [-205, 4, 90], discoverRadius: 70,
@@ -72,11 +74,13 @@ export const PLACES: Place[] = [
     blurb: 'Pump high, then fly off, or kick your boot at the hay bale. Free swing, Swing Jump, Shoe Kick.', game: { status: 'ready' } },
   { id: 'targets', name: 'Hay Bale Range', kind: 'game', icon: 'target', at: [-138, -610], arrive: [-138, -604, 0], discoverRadius: 30,
     blurb: 'Slingshot and foam blaster: cans, bullseyes, balloons. Win a ribbon.', game: { status: 'ready' } },
-  // Ivan (2026-12-06): too many games by the house, so the mole lives on the north hay field, south of the county road.
-  { id: 'mole', name: 'Molehill', kind: 'game', icon: 'footprints', at: [40, -440], arrive: [50, -452, 40], discoverRadius: 30,
+  // Ivan (2026-12-07): the north hay field got crowded, so the mole moved south over the creek to the
+  // middle pasture (open, ~4 deg, short grass shows the ridges), ~110 m west of the bull ring.
+  { id: 'mole', name: 'Molehill', kind: 'game', icon: 'footprints', at: [30, -190], arrive: [40, -202, 40], discoverRadius: 30,
     blurb: 'Be the mole: burrow under the hay field, hunt worms, dig deep. Worm Hunt.', game: { status: 'ready' } },
-  // Garden Guard's bed, beside the mole on the north hay field (src/games/whack/rules.ts BED); the ring is on its road side.
-  { id: 'whack', name: 'Garden Guard', kind: 'game', icon: 'hammer', at: [62, -480], arrive: [62, -490, 180], discoverRadius: 30,
+  // Garden Guard's bed in the west field, by the county road where the west-ford track turns off (Ivan, 2026-12-07;
+  // src/games/whack/rules.ts BED); the ring is on its north side.
+  { id: 'whack', name: 'Garden Guard', kind: 'game', icon: 'hammer', at: [-310, -445], arrive: [-310, -455, 180], discoverRadius: 30,
     blurb: 'Whack-a-mole: bonk the moles before they steal the carrots.', game: { status: 'ready' } },
   // West bank of the big pond (Ivan, 2026-12-06): throw east along its 40 m length. Spots in src/games/rocks/layout.ts.
   { id: 'rocks', name: 'Rock throwing', kind: 'game', icon: 'waves', at: [342, 505], arrive: [338, 505, 270], discoverRadius: 35,
@@ -121,7 +125,9 @@ export const PLACES: Place[] = [
     blurb: 'Be the fox: Mouse hunt in the long grass.', game: { status: 'ready' } },
   { id: 'snake-den', name: 'Snake rocks', kind: 'game', icon: 'paw-print', at: [-169.5, -560], arrive: [-176.5, -561.5, 198], discoverRadius: 25,
     blurb: 'Be the snake: Egg Raid on the chicken coop.', game: { status: 'ready' } },
-  { id: 'horse-herd', name: 'Horses', kind: 'game', icon: 'paw-print', at: [60, -470], arrive: [52, -478, 300], discoverRadius: 50,
+  // The horses graze the west field, the flat bottom between the county road and the creek (Ivan, 2026-12-07).
+  // The barrel race is laid out from this spot (src/games/animals/barrelRace.ts).
+  { id: 'horse-herd', name: 'Horses', kind: 'game', icon: 'paw-print', at: [-400, -530], arrive: [-414, -538, 270], discoverRadius: 50,
     blurb: 'Ride a horse: Barrel race.', game: { status: 'ready' } },
   { id: 'bull-ring', name: 'Bull ring', kind: 'game', icon: 'paw-print', at: [129, -140], arrive: [129, -125, 0], discoverRadius: 50,
     blurb: 'Ride the bull: Eight-second rodeo.', game: { status: 'ready' } },
@@ -191,6 +197,7 @@ export function bearingTo(x: number, z: number, tx: number, tz: number) {
 export const AREAS: { name: string; at: [number, number]; r: number }[] = [
   { name: 'The farmstead', at: [-130, -550], r: 110 },
   { name: 'North hay field', at: [80, -470], r: 130 },
+  { name: 'West field', at: [-420, -520], r: 130 },
   { name: 'Machine shed clearing', at: [150, -590], r: 80 },
   { name: 'Creek bottom', at: [-150, -158], r: 120 },
   { name: 'West bluff', at: [-250, 0], r: 110 },
