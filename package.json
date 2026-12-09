@@ -51,7 +51,8 @@
     "check:chickens": "node tools/run-in-vite.mjs tools/check-chickens.ts",
     "check:lodge": "node tools/run-in-vite.mjs tools/check-lodge.ts",
     "check:sound": "node tools/run-in-vite.mjs tools/check-sound.ts",
-    "models:impostors": "node tools/bake-impostors.mjs"
+    "models:impostors": "node tools/bake-impostors.mjs",
+    "check:multiplayer": "tsx tools/check-multiplayer.ts"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "0.19.2",

@@ -1,5 +1,6 @@
 import { useTakenCharacters } from '../net/roster'
 import { PlayersHere } from './hud/PlayersHere'
+import { LobbyHud } from './hud/LobbyHud'
 import { Fragment, useEffect, useRef, useState } from 'react'
 import { ActivityPanel } from './ActivityPanel'
 import { ClimbHud } from './ClimbHud'
@@ -367,6 +368,7 @@ export function Hud() {
           <RaceHud />
           <ClimbHud />
           <DroneHud />
+          <LobbyHud />
           {mode === 'walk' && <AnimalPicker />}
         </>
       )}

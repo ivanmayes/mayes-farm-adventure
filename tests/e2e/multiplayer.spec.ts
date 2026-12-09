@@ -125,3 +125,115 @@ test('a vehicle has one driver: the other page sees it driven and cannot get in'
   await a.context().close()
   await b.context().close()
 })
+
+interface LobbyHudState {
+  waiting: { name: string; secondsLeft: number; racers: string[] } | null
+  placings: { name: string; rows: { name: string; place: number | null; time: number | null; me: boolean }[] } | null
+}
+const games = async (page: Page) => (await state(page)).games as { running: { id: string; phase: string; elapsed?: number } | null }
+const lobbyHud = async (page: Page) => (await mp(page) as unknown as { lobbyHud: LobbyHudState }).lobbyHud
+
+test('a head-to-head drone race: one lobby, one Go, placings for both', async ({ browser }) => {
+  test.setTimeout(480_000)
+  // Hay Field Hop's start ring, 6 m north of the drone pad (95, -455).
+  const a = await openTogether(browser, '95,-461,180', 'cora')
+  const b = await openTogether(browser, '96,-461.5,180', 'roland')
+  await settle([a, b])
+
+  // A starts the race: a lobby opens instead of the run.
+  await a.keyboard.press('KeyE')
+  await advance(a, 200)
+  await a.keyboard.press('KeyE')
+  await advance(a, 200)
+  await settle([a, b])
+  expect((await games(a)).running).toBeNull()
+  expect((await lobbyHud(a)).waiting?.name).toMatch(/hay field hop/i)
+
+  // B hears about it and joins at the same ring.
+  await b.keyboard.press('KeyE')
+  await advance(b, 200)
+  await b.keyboard.press('KeyE')
+  await settle([a, b])
+  await settle([a, b])
+  const bMp = await mp(b) as unknown as { lobbies: unknown[] }
+  expect((await lobbyHud(a)).waiting?.racers, JSON.stringify({ b: bMp.lobbies, bRun: (await games(b)).running })).toHaveLength(2)
+
+  // The window closes: both runs start on the same countdown.
+  await a.waitForTimeout(10_500)
+  await advance(a, 100)
+  await advance(b, 100)
+  const ga = await games(a), gb = await games(b)
+  expect(ga.running?.id).toBe('drone-hay')
+  expect(gb.running?.id).toBe('drone-hay')
+  expect(ga.running?.phase).toBe('countdown')
+  await advance(a, 3300)
+  await advance(b, 3300)
+  expect((await games(a)).running?.phase).toBe('running')
+  expect((await games(b)).running?.phase).toBe('running')
+  // B sees A's drone up.
+  await settle([a, b])
+
+  // A finishes first, B second: both see A in 1st place.
+  await advance(a, 2000)
+  await a.evaluate(() => (window as unknown as { __games__: { finishActivity: () => void } }).__games__.finishActivity())
+  await advance(b, 3000)
+  await b.evaluate(() => (window as unknown as { __games__: { finishActivity: () => void } }).__games__.finishActivity())
+  await settle([a, b], 800)
+  const pa = (await lobbyHud(a)).placings, pb = (await lobbyHud(b)).placings
+  expect(pa?.rows).toHaveLength(2)
+  expect(pb?.rows).toHaveLength(2)
+  expect(pa!.rows[0].name).toBe('Cora')
+  expect(pa!.rows[0].place).toBe(1)
+  expect(pb!.rows[1].name).toBe('Roland')
+  expect(pb!.rows[1].me).toBe(true)
+  await expect(a.locator('.lobby-placings')).toBeVisible()
+  await a.screenshot({ path: 'test-results/mp-placings.png' })
+  await a.context().close()
+  await b.context().close()
+})
+
+test('a race course for two: one ATV, so the second racer runs on foot from the next grid slot', async ({ browser }) => {
+  test.setTimeout(480_000)
+  // Hay Field Dash's ring (-88, -383), 8 m behind the start line.
+  const a = await openTogether(browser, '-88,-383,-50', 'cora')
+  const b = await openTogether(browser, '-87,-384,-50', 'roland')
+  await settle([a, b])
+  // Both pick the ATV tab and start.
+  for (const p of [a, b]) {
+    await p.keyboard.press('KeyE')
+    await advance(p, 200)
+    await p.keyboard.press('ArrowRight')
+    await advance(p, 100)
+    await p.keyboard.press('KeyE')
+    await settle([a, b])
+    await settle([a, b])
+  }
+  const lobbies = (await mp(a) as unknown as { lobbies: { racers: { ride: string; slot: number }[] }[] }).lobbies
+  expect(lobbies[0].racers.map((r) => r.ride)).toEqual(['race-dash-atv', 'race-dash-foot'])
+
+  await a.waitForTimeout(10_500)
+  await advance(a, 300)
+  await advance(b, 300)
+  expect((await games(a)).running?.id).toBe('race-dash-atv')
+  expect((await games(b)).running?.id).toBe('race-dash-foot')
+  // A is in the ATV on the line; B stands on the next slot, ~3.6 m to the side.
+  const aDrive = ((await state(a)).player as { driving: string | null }).driving
+  expect(aDrive).toBe('atv')
+  const bPos = ((await state(b)).player as { position: [number, number, number] }).position
+  expect(Math.hypot(bPos[0] + 82, bPos[2] + 388)).toBeGreaterThan(2.5)
+  expect(Math.hypot(bPos[0] + 82, bPos[2] + 388)).toBeLessThan(5)
+  await settle([a, b])
+  expect((await mp(b)).remoteVehicles.map((v) => v.kind)).toContain('atv')
+
+  // Both quit: the lobby ends with nobody finishing.
+  await a.keyboard.press('KeyR')
+  await advance(a, 200)
+  await b.keyboard.press('KeyR')
+  await advance(b, 200)
+  await settle([a, b], 800)
+  const rows = (await lobbyHud(a)).placings?.rows ?? []
+  expect(rows).toHaveLength(2)
+  expect(rows.every((r) => r.place === null)).toBe(true)
+  await a.context().close()
+  await b.context().close()
+})

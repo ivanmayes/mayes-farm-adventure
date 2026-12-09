@@ -28,6 +28,7 @@ import { hud } from '../ui/hud/hudStore'
 import { registerGameState, TEST_MODE } from '../debug/testHooks'
 import { useWorld } from '../world/store'
 import { remoteView } from './RemotePlayers'
+import { installLobby, tickLobby, useLobbyHud } from './lobby'
 
 const r2 = (n: number) => Math.round(n * 100) / 100
 const r4 = (n: number) => Math.round(n * 1e4) / 1e4
@@ -161,6 +162,7 @@ export function NetSync() {
   useWorldSync()
   useSeats()
   useEffect(() => void startNet(), [])
+  useEffect(() => installLobby(), [])
   // Tests: who's here, what this device sees of them, seats and lobbies.
   useEffect(() => registerGameState('mp', () => {
     const n = useNet.getState()
@@ -171,6 +173,8 @@ export function NetSync() {
       seats: n.seats,
       remoteVehicles: garage.sims.flatMap((v, i) => (v.remote ? [{ i, kind: v.spec.kind, position: [r2(v.pos.x), r2(v.pos.y), r2(v.pos.z)] }] : [])),
       hour: r2(useTime.getState().hour),
+      lobbies: Object.values(n.lobbies),
+      lobbyHud: useLobbyHud.getState(),
     }
   }), [])
   useEffect(() => {
@@ -186,6 +190,7 @@ export function NetSync() {
     }
     const s = st.current
     const dt = Math.min(rawDt, 0.1)
+    tickLobby()
 
     // ---- Seats: getting in and out ----
     if (garage.driving !== s.driving) {

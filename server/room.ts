@@ -138,8 +138,10 @@ export class Room {
         const lobby = this.lobbies.get(msg.lobby)
         if (!lobby || lobby.done || !this.players.has(id) || this.now() >= lobby.closesAt) return
         if (lobby.racers.some((r) => r.id === id) || this.racing(id)) return
-        // Two racers can't share a vehicle: a ride already taken in this lobby means going on foot.
-        const ride = msg.ride !== 'foot' && lobby.racers.some((r) => r.ride === msg.ride) ? 'foot' : msg.ride
+        // Race courses: two racers can't share a vehicle, so a ride already taken in this lobby
+        // means going on foot (ids are race-<course>-<ride>). Drones each fly their own.
+        const clash = lobby.kind === 'race' && !msg.ride.endsWith('-foot') && lobby.racers.some((r) => r.ride === msg.ride)
+        const ride = clash ? msg.ride.replace(/-[^-]+$/, '-foot') : msg.ride
         lobby.racers.push({ id, ride, slot: lobby.racers.length, time: null })
         this.send({ all: true }, { k: 'lobby', lobby })
         return

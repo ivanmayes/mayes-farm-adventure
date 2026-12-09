@@ -14,6 +14,8 @@ export interface GameEvents {
   'swing:landed': { distance: number; grade: Grade; slack: boolean; x: number; y: number; z: number; trail: number[] }
   'activity:start': { id: string }
   'activity:end': { id: string; value: number; completed: boolean; newBest: boolean; level: string | null }
+  /** Stopped with no result (quit, walked away). */
+  'activity:cancel': { id: string }
   'target:hit': { id: string; kind: string; points: number }
   'projectile:water': { kind: string; skips: number }
   'course:gate': { course: string; index: number; total: number }

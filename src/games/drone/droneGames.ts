@@ -124,6 +124,7 @@ function timeTrial(hm: Heightmap, spec: DroneCourseSpec, assist: Assist): Activi
     id,
     name: spec.name,
     difficulty: DRONE_DIFFICULTY,
+    multiplayer: 'drone',
     blurb: spec.blurb,
     place: 'drone',
     start: startSpot(spec.id),

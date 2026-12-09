@@ -78,7 +78,8 @@ export type RaceKind = 'drone' | 'race'
 
 export interface LobbyRacer {
   id: PlayerId
-  /** Race courses: the ride this racer chose ('foot', 'atv', ...). */
+  /** The activity this racer runs: the same as the lobby's for drones; for race courses the
+   *  course with their own ride (race-<course>-atv). A ride someone else took becomes -foot. */
   ride: string
   /** Grid slot: 0 is the starter. */
   slot: number
@@ -88,7 +89,7 @@ export interface LobbyRacer {
 
 export interface Lobby {
   id: string
-  /** The activity id being raced (src/games/activities.ts). */
+  /** What is raced: the course's card group for race courses (race-<course>), else the activity id. */
   activity: string
   kind: RaceKind
   /** Difficulty level the starter chose; joiners race it too. */
