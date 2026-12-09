@@ -85,6 +85,8 @@ export function Vehicles({ hm }: { hm: Heightmap }) {
     const dt = w.timestep
     for (const v of sims) {
       v.ignore = player.motor?.collider ?? null
+      // Someone else in the shared farm is driving it: their device moves it (src/net/NetSync.tsx).
+      if (v.remote) continue
       const driven = garage.driving === v
       // Parked and asleep: nothing to do (bumping it wakes it up).
       if (!driven && v.body.isSleeping()) { v.speed = 0; continue }
@@ -297,9 +299,9 @@ function placeModel(v: VehicleSim, m: VehicleModel) {
     const len = c.wheelSuspensionLength(i) ?? v.spec.suspension.rest
     const g = m.wheels[i]
     setIfMoved(g.position, w.x, w.y - len, w.z)
-    tmpQ.setFromAxisAngle(Y, c.wheelSteering(i) ?? 0)
+    tmpQ.setFromAxisAngle(Y, v.remote ? (w.steer ? v.steer : 0) : (c.wheelSteering(i) ?? 0))
     if (Math.abs(g.quaternion.y - tmpQ.y) + Math.abs(g.quaternion.w - tmpQ.w) > 1e-4) g.quaternion.copy(tmpQ)
-    const spin = c.wheelRotation(i) ?? 0
+    const spin = v.remote ? v.remoteSpin : (c.wheelRotation(i) ?? 0)
     if (Math.abs(g.children[0].rotation.x - spin) > 1e-3) g.children[0].rotation.x = spin
   }
 }

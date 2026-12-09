@@ -1,0 +1,73 @@
+/* The shared farm: who's here, race lobbies and placings (src/net, docs/multiplayer.md). */
+.hud .players-here {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 6px 10px;
+  border-radius: 12px;
+  background: rgb(40 30 20 / 0.45);
+  color: var(--cream);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.5;
+}
+.hud .players-here li::before {
+  content: '';
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 7px;
+  border-radius: 50%;
+  background: #7fb069;
+  vertical-align: 1px;
+}
+.hud .players-here li.me { opacity: 0.75; }
+
+.hud .player-chip.taken {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.hud .lobby-waiting {
+  position: absolute;
+  top: 18%;
+  left: 50%;
+  transform: translateX(-50%);
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  padding: 10px 20px;
+  border-radius: 16px;
+  background: rgb(40 30 20 / 0.6);
+  color: var(--cream);
+  font-weight: 700;
+  pointer-events: none;
+}
+.hud .lobby-waiting strong { font-size: 20px; }
+.hud .lobby-waiting .lobby-racers { font-size: 14px; opacity: 0.85; }
+
+.hud .lobby-placings {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  min-width: 300px;
+  padding: 18px 22px;
+  border-radius: 18px;
+  background: var(--cream);
+  color: var(--umber);
+  box-shadow: 0 10px 40px rgb(0 0 0 / 0.35);
+  pointer-events: auto;
+}
+.hud .lobby-placings h2 { margin: 0 0 10px; font-size: 22px; }
+.hud .lobby-placings ol { list-style: none; margin: 0 0 12px; padding: 0; }
+.hud .lobby-placings li {
+  display: grid;
+  grid-template-columns: 48px 1fr auto;
+  gap: 10px;
+  padding: 6px 4px;
+  font-weight: 700;
+  border-bottom: 1px solid rgb(0 0 0 / 0.08);
+}
+.hud .lobby-placings li.winner .place { color: #c58a12; }
+.hud .lobby-placings li.me { background: rgb(232 176 74 / 0.18); border-radius: 8px; }
+.hud .lobby-placings .time { font-variant-numeric: tabular-nums; }

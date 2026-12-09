@@ -1,3 +1,4 @@
+import { takenCharacters } from '../net/roster'
 import { Suspense, useEffect, useMemo, useRef } from 'react'
 import { create } from 'zustand'
 import { Canvas, useFrame } from '@react-three/fiber'
@@ -96,7 +97,11 @@ function Room() {
   const step = useRef({ kid: (_d: number) => {}, item: (_d: number) => {} })
   step.current.kid = (d) => {
     const i = CHARACTERS.findIndex((c) => c.id === character)
-    setCharacter(CHARACTERS[(i + d + CHARACTERS.length) % CHARACTERS.length].id)
+    const taken = takenCharacters()
+    for (let k = 1; k <= CHARACTERS.length; k++) {
+      const c = CHARACTERS[(i + d * k + CHARACTERS.length * k) % CHARACTERS.length]
+      if (!taken.has(c.id)) return setCharacter(c.id)
+    }
   }
   step.current.item = (d) => {
     // skip the ones not earned yet

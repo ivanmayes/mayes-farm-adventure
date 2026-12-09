@@ -45,6 +45,8 @@ import { Physics } from '@react-three/rapier'
 import { CameraRig } from './controls/CameraRig'
 import { InputPump } from './controls/frameInput'
 import { Player } from './player/Player'
+import { NetSync } from './net/NetSync'
+import { RemotePlayers } from './net/RemotePlayers'
 import { Vehicles } from './vehicles/Vehicles'
 import { VehicleEffects } from './vehicles/VehicleEffects'
 import { player } from './player/motor'
@@ -172,6 +174,9 @@ function World({ hm }: { hm: Heightmap }) {
         <Drone hm={hm} />
         <Swing hm={hm} />
         <MoleView hm={hm} />
+        {/* The shared farm (src/net, docs/multiplayer.md): after Vehicles, so the parked list exists. */}
+        <NetSync />
+        <RemotePlayers />
       </Physics>
       <VehicleEffects hm={hm} />
       <ShadowCache />

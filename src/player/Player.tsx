@@ -134,6 +134,12 @@ const faceAway = (camYaw: number) => camYaw + Math.PI
 /** Swings the third-person camera around the character without turning them (tests, photos). */
 export const playerCamera = { orbit: 0 }
 
+/**
+ * What the character looks like this frame, for others in the shared farm (src/net/NetSync.tsx):
+ * the drawn root (position, facing, hidden or not) and the main clip with its playback rate.
+ */
+export const playerView: { root: THREE.Object3D | null; clip: string; rate: number } = { root: null, clip: '', rate: 1 }
+
 export function Player({ hm }: { hm: Heightmap }) {
   const { world: physics, rapier } = useRapier()
   const camera = useThree((s) => s.camera)
@@ -416,6 +422,8 @@ export function Player({ hm }: { hm: Heightmap }) {
     const next = actions.get(name)
     if (!next) return
     next.timeScale = rate
+    playerView.clip = name
+    playerView.rate = rate
     if (s.current === name) return
     const prev = actions.get(s.current)
     next.reset().setEffectiveWeight(1).fadeIn(fade).play()
@@ -1290,6 +1298,11 @@ export function Player({ hm }: { hm: Heightmap }) {
       if (prompt !== w.prompt) useWorld.setState({ prompt })
     }
   })
+
+  useEffect(() => {
+    playerView.root = group.current
+    return () => { playerView.root = null }
+  }, [])
 
   return (
     <>
