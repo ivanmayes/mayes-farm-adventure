@@ -135,7 +135,7 @@ const faceAway = (camYaw: number) => camYaw + Math.PI
 export const playerCamera = { orbit: 0 }
 
 /**
- * What the character looks like this frame, for others in the shared farm (src/net/sendLocal.ts):
+ * What the character looks like this frame, for others in the shared farm (src/net/NetSync.tsx):
  * the drawn root (position, facing, hidden or not) and the main clip with its playback rate.
  */
 export const playerView: { root: THREE.Object3D | null; clip: string; rate: number } = { root: null, clip: '', rate: 1 }

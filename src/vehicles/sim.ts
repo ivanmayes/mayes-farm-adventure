@@ -489,7 +489,7 @@ export class VehicleSim {
   private stillFor = 0
 
   /**
-   * Driven by someone else in the shared farm (src/net/vehicleSync.ts): the body is kinematic
+   * Driven by someone else in the shared farm (src/net/NetSync.tsx): the body is kinematic
    * and follows their device; step() isn't called. Wheels turn from `remoteSpin`.
    */
   remote = false

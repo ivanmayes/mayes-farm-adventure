@@ -85,7 +85,7 @@ export function Vehicles({ hm }: { hm: Heightmap }) {
     const dt = w.timestep
     for (const v of sims) {
       v.ignore = player.motor?.collider ?? null
-      // Someone else in the shared farm is driving it: their device moves it (src/net/vehicleSync.ts).
+      // Someone else in the shared farm is driving it: their device moves it (src/net/NetSync.tsx).
       if (v.remote) continue
       const driven = garage.driving === v
       // Parked and asleep: nothing to do (bumping it wakes it up).

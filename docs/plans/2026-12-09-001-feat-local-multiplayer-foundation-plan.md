@@ -149,18 +149,18 @@ U1 (protocol + room server) and U2 (client connection, clock, roster) first; the
 - On welcome, ask for the saved character; apply the granted one. `setCharacter` / `nextCharacter` ask the server when connected and skip taken characters; picker shows "taken by Roland".
 - Test: second page asking for the same character gets another one.
 
-### U4. Sending my state and drawing remote players (`src/net/sendLocal.ts`, `src/net/RemotePlayers.tsx`, `src/player/Player.tsx`)
+### U4. Sending my state and drawing remote players (`src/net/NetSync.tsx`, `src/net/RemotePlayers.tsx`, `src/player/Player.tsx`)
 
 - 30 Hz sampler of motor position, facing, main clip and its speed, mode (foot / driving vehicle kind / drone / swing...), drone pose.
 - Player exposes the clip it chose this frame (`playerView.clip`, `playerView.facing`, `playerView.clipSpeed`) without changing what it does.
 - RemotePlayers: one avatar per remote player, name tag above the head, kinematic capsule collider, drawn seated in a vehicle when driving.
 - Test: e2e two pages, page B sees page A's player near A's position after A walks.
 
-### U5. Shared clock and weather (`src/net/worldSync.ts`)
+### U5. Shared clock and weather (`src/net/NetSync.tsx`)
 
 - Server holds `{hour, season, weather}`, plus the time it was set; clients advance hour locally and resync when someone changes it. Local changes (store subscriptions) are sent; received ones applied without echo.
 
-### U6. Vehicles and drones (`src/net/vehicleSync.ts`, `src/vehicles/sim.ts`, `Vehicles.tsx`, `src/player/Player.tsx`, `src/net/RemoteDrones.tsx`)
+### U6. Vehicles and drones (`src/net/NetSync.tsx`, `src/vehicles/sim.ts`, `Vehicles.tsx`, `src/player/Player.tsx`, `src/net/RemoteDrones.tsx`)
 
 - Seat request on get-in; "X is driving" prompt for taken vehicles.
 - Driver sends vehicle pose (position, rotation, speed, steer) with its state; others mark the sim `remote = true` (kinematic, step skipped) and set the interpolated pose; on leave, last pose kept and the sim returns to dynamic.
