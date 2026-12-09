@@ -135,6 +135,9 @@ function useSeats() {
     }
     const off = onNet((msg) => {
       if (msg.k === 'welcome') {
+        // Back after a dropped connection while driving: ask for the seat again.
+        const mine = garage.driving ? garage.sims.indexOf(garage.driving) : -1
+        if (mine >= 0) sendNet({ k: 'seat', vehicle: mine, take: true })
         for (const [i, pose] of Object.entries(msg.parked)) {
           const v = garage.sims[Number(i)]
           if (v && garage.driving !== v) v.putAt(pose.p, pose.q)

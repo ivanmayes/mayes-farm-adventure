@@ -28,6 +28,10 @@ vehicle to the line with `playerRequests.enter`, switch off flying and sprint fo
 `playerRequests.noFly` / `autoSprint`, and set medal times from a headless bot on the real physics
 (`tools/check-race.ts`).
 
+## Playing together
+
+Race courses and drone time trials can be raced against others in the shared farm. To make another game multiplayer, follow the checklist in `docs/multiplayer.md`.
+
 ## What every game gets for free
 
 You get these by calling `registerActivity` (`src/games/activities.ts`). Don't rebuild them.
