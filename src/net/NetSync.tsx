@@ -25,6 +25,9 @@ import { playerRequests } from '../games/playerApi'
 import { useTime, type Season } from '../world/time'
 import { setWeather, useWeather, WEATHER_KINDS, type WeatherKind } from '../world/sky'
 import { hud } from '../ui/hud/hudStore'
+import { registerGameState, TEST_MODE } from '../debug/testHooks'
+import { useWorld } from '../world/store'
+import { remoteView } from './RemotePlayers'
 
 const r2 = (n: number) => Math.round(n * 100) / 100
 const r4 = (n: number) => Math.round(n * 1e4) / 1e4
@@ -158,6 +161,22 @@ export function NetSync() {
   useWorldSync()
   useSeats()
   useEffect(() => void startNet(), [])
+  // Tests: who's here, what this device sees of them, seats and lobbies.
+  useEffect(() => registerGameState('mp', () => {
+    const n = useNet.getState()
+    return {
+      connected: n.connected, me: n.me, character: useWorld.getState().character,
+      players: Object.values(n.players).map((p) => ({ id: p.id, character: p.character })),
+      remotes: Object.fromEntries([...remoteView].map(([id, r]) => [id, { position: [r2(r.x), r2(r.y), r2(r.z)], clip: r.clip, mode: r.mode }])),
+      seats: n.seats,
+      remoteVehicles: garage.sims.flatMap((v, i) => (v.remote ? [{ i, kind: v.spec.kind, position: [r2(v.pos.x), r2(v.pos.y), r2(v.pos.z)] }] : [])),
+      hour: r2(useTime.getState().hour),
+    }
+  }), [])
+  useEffect(() => {
+    if (!TEST_MODE) return
+    ;(window as unknown as { __mp__: unknown }).__mp__ = { pick: (id: string) => useWorld.getState().setCharacter(id) }
+  }, [])
   const st = useRef({ acc: 0, lastT: 0, driving: null as VehicleSim | null, worldAcc: 0 })
 
   useFrame((_, rawDt) => {
