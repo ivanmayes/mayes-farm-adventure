@@ -1,0 +1,28 @@
+/* The shared farm: who's here, race lobbies and placings (src/net, docs/multiplayer.md). */
+.hud .players-here {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 6px 10px;
+  border-radius: 12px;
+  background: rgb(40 30 20 / 0.45);
+  color: var(--cream);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.5;
+}
+.hud .players-here li::before {
+  content: '';
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 7px;
+  border-radius: 50%;
+  background: #7fb069;
+  vertical-align: 1px;
+}
+.hud .players-here li.me { opacity: 0.75; }
+
+.hud .player-chip.taken {
+  opacity: 0.4;
+  cursor: not-allowed;
+}

@@ -488,6 +488,48 @@ export class VehicleSim {
   }
   private stillFor = 0
 
+  /**
+   * Driven by someone else in the shared farm (src/net/vehicleSync.ts): the body is kinematic
+   * and follows their device; step() isn't called. Wheels turn from `remoteSpin`.
+   */
+  remote = false
+  remoteSpin = 0
+
+  setRemote(on: boolean) {
+    if (this.remote === on) return
+    this.remote = on
+    const T = this.R.RigidBodyType
+    this.body.setBodyType(on ? T.KinematicPositionBased : T.Dynamic, true)
+    if (!on) {
+      this.body.setLinvel({ x: 0, y: 0, z: 0 }, true)
+      this.body.setAngvel({ x: 0, y: 0, z: 0 }, true)
+      this.speed = 0
+      this.steer = 0
+    }
+  }
+
+  /** Remote: the pose for the next physics step, plus what the wheels should show. */
+  follow(p: readonly number[], q: readonly number[], speed: number, steer: number, dt: number) {
+    this.body.setNextKinematicTranslation({ x: p[0], y: p[1], z: p[2] })
+    this.body.setNextKinematicRotation({ x: q[0], y: q[1], z: q[2], w: q[3] })
+    this.speed = speed
+    this.steer = steer
+    this.remoteSpin += (speed * dt) / (this.spec.wheels[0]?.radius || 0.4)
+    this.pos.set(p[0], p[1], p[2])
+    this.quat.set(q[0], q[1], q[2], q[3])
+    this.up.set(0, 1, 0).applyQuaternion(this.quat)
+    this.forward.set(0, 0, 1).applyQuaternion(this.quat)
+  }
+
+  /** Put down where another device left it (dynamic again, at rest). */
+  putAt(p: readonly number[], q: readonly number[]) {
+    this.body.setTranslation({ x: p[0], y: p[1], z: p[2] }, true)
+    this.body.setRotation({ x: q[0], y: q[1], z: q[2], w: q[3] }, true)
+    this.body.setLinvel({ x: 0, y: 0, z: 0 }, true)
+    this.body.setAngvel({ x: 0, y: 0, z: 0 }, true)
+    this.readPose()
+  }
+
   /** Remember where the vehicle starts as a safe place. */
   rememberHere() {
     this.readPose()

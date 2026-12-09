@@ -1,3 +1,5 @@
+import { useTakenCharacters } from '../net/roster'
+import { PlayersHere } from './hud/PlayersHere'
 import { Fragment, useEffect, useRef, useState } from 'react'
 import { ActivityPanel } from './ActivityPanel'
 import { ClimbHud } from './ClimbHud'
@@ -259,6 +261,7 @@ function DevLayer() {
   const gamepad = useWorld((s) => s.gamepad)
   const character = useWorld((s) => s.character)
   const setCharacter = useWorld((s) => s.setCharacter)
+  const taken = useTakenCharacters()
   const unlockAll = useHud((s) => s.unlockAll)
   return (
     <>
@@ -283,8 +286,8 @@ function DevLayer() {
               aria-label="Character"
             >
               {CHARACTERS.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
+                <option key={c.id} value={c.id} disabled={taken.has(c.id)}>
+                  {c.name}{taken.has(c.id) ? ' (taken)' : ''}
                 </option>
               ))}
             </select>
@@ -355,6 +358,7 @@ export function Hud() {
           <div className="nav-right">
             <Minimap />
             <Clock />
+            <PlayersHere />
             {mode === 'walk' && <GoalTracker />}
           </div>
           <AreaBanner />
