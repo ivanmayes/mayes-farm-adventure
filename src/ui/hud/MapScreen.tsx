@@ -14,7 +14,7 @@ import { startTravel } from './travel'
 import { BTN, firstPad, heldNow, readPad } from './mapPad'
 import { lastInputWasPad } from '../../controls/input'
 import { openRecords } from '../RecordsRoom'
-import { bestsByLevel, formatValue, lastTab, listActivities, openBriefing, type ActivitySpec } from '../../games/activities'
+import { bestsByLevel, formatValue, lastTab, listActivities, openBriefing, placePlaysTogether, playsTogether, type ActivitySpec } from '../../games/activities'
 
 /** The games that start at a place, one per group (a grouped card has tabs for the rest). */
 function gamesAt(placeId: string): ActivitySpec[] {
@@ -151,7 +151,7 @@ export function MapScreen() {
         const isFound = h.found.includes(p.id)
         const hi = p.id === selected || p.id === hoverRef.current || (tr?.kind === 'place' && tr.id === p.id)
         if (goalAt && Math.hypot(goalAt[0] - p.at[0], goalAt[1] - p.at[1]) < 1 && !hi) continue
-        drawPlacePin(ctx, p, sx, sy, PIN_R, isFound, hi)
+        drawPlacePin(ctx, p, sx, sy, PIN_R, isFound, hi, placePlaysTogether(p.id))
         if (isFound && (v.zoom > 2.4 || hi)) labels.push([p.name, sx, sy + PIN_R + 5, hi])
       }
       // A race or flight: its line, gates and the next one.
@@ -500,6 +500,7 @@ export function MapScreen() {
                     <button data-id={p.id} className={`map-row ${selected === p.id ? 'on' : ''} ${f ? '' : 'locked'}`} onClick={() => select(p)}>
                       <span className="map-row-icon"><Icon name={f ? p.icon : 'lock'} size={16} /></span>
                       <span className="map-row-name">{p.name}</span>
+                      {placePlaysTogether(p.id) && <span className="map-row-tag map-row-tag--together" title="Play together"><Icon name="users" size={12} />together</span>}
                       {p.game?.status === 'soon' ? <span className="map-row-tag">soon</span>
                         : !f && <span className="map-row-tag map-row-tag--find">find it</span>}
                     </button>
@@ -529,7 +530,7 @@ export function MapScreen() {
                   const best = bestLine(g)
                   return (
                     <li key={g.id}>
-                      <span className="map-game-name">{g.group?.tab ?? g.name}</span>
+                      <span className="map-game-name">{g.group?.tab ?? g.name}{playsTogether(g) && <span className="map-together-chip" title="Play together"><Icon name="users" size={12} />together</span>}</span>
                       <span className="map-game-best">{best ? <><Icon name="trophy" size={13} /> {best}</> : g.scoreless ? 'just play' : 'not played yet'}</span>
                     </li>
                   )
@@ -562,6 +563,7 @@ export function MapScreen() {
           <div><dt className="sw sw-water" /><dd>Creek and pond</dd></div>
           <div><dt className="sw sw-contour" /><dd>Contour, every 5 m</dd></div>
           <div><dt className="sw sw-line" /><dd>Property line</dd></div>
+          <div><dt className="sw sw-together"><Icon name="users" size={11} /></dt><dd>Play together</dd></div>
         </dl>
       )}
 

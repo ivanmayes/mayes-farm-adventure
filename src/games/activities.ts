@@ -103,6 +103,12 @@ export interface ActivitySpec {
  */
 export const startGate: { fn: ((spec: ActivitySpec) => boolean) | null } = { fn: null }
 
+/** Can be played with others in the shared farm (a lobby race). The map and start card badge these. */
+export const playsTogether = (spec: ActivitySpec) => !!spec.multiplayer
+
+/** Any game that starts at this place can be played together. */
+export const placePlaysTogether = (placeId: string) => listActivities().some((a) => a.place === placeId && playsTogether(a))
+
 /** A registered activity by id. */
 export const activitySpec = (id: string): ActivitySpec | null => specs.get(id) ?? null
 

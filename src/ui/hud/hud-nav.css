@@ -727,6 +727,24 @@
   color: var(--cream);
 }
 
+.map-row-tag--together,
+.map-together-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: #6fb59c;
+  color: var(--umber);
+}
+
+.map-together-chip {
+  margin-left: 8px;
+  padding: 1px 7px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 800;
+  vertical-align: 1px;
+}
+
 .map-row-tag--find {
   background: rgb(246 241 228 / 0.16);
   color: var(--cream-soft);
@@ -772,6 +790,7 @@
 .sw-rock { background: #b0987c; }
 .sw-water { background: #68a0ba; border-color: #3a6a88; }
 .sw-contour { background: linear-gradient(transparent 6px, #96542e 6px, #96542e 8px, transparent 8px); border: 0; }
+.sw-together { display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: #6fb59c; color: var(--umber); border: 1px solid var(--umber); }
 .sw-line { background: repeating-linear-gradient(90deg, #e8b04a 0 6px, transparent 6px 9px); height: 3px; border: 0; box-shadow: 0 0 0 1px rgb(52 36 18 / 0.4); }
 
 .map-keys {

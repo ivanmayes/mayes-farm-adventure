@@ -54,7 +54,8 @@ the address) plays exactly as before. `?test` pages stay alone unless the URL al
 
 1. Decide what it is: **racing** (everyone does the same thing, best time or score wins) or
    **shared** (players affect the same things: targets, balls, eggs).
-2. Racing: set `multiplayer: 'race'` or `'drone'` on its `ActivitySpec`, or add a new kind to
+2. Racing: set `multiplayer: 'race'` or `'drone'` on its `ActivitySpec` (that also puts the green
+   "Play together" badge on its map pin, map list row, map card and start card), or add a new kind to
    `RaceKind` in `protocol.ts` and handle it in `lobby.ts`. The lobby starts every racer's own
    run on one countdown and collects times; nothing else in the game changes. If racers would
    stand on the same spot, give them grid slots like `raceGrid` in `src/games/race/race.ts`.

@@ -2,9 +2,10 @@
  * Icon paths from Lucide (https://lucide.dev, ISC licence), 24 x 24, drawn as 2 px strokes.
  * Generated: circles, rects and lines are converted to path data so canvas Path2D can draw them too.
  */
-export type IconName = 'paw-print' | 'house' | 'warehouse' | 'fish' | 'waves' | 'mountain' | 'star' | 'flag' | 'map-pin' | 'tractor' | 'car-front' | 'target' | 'trophy' | 'drone' | 'footprints' | 'wheat' | 'trees' | 'chevrons-up' | 'droplet' | 'hammer' | 'timer' | 'tree-deciduous' | 'x' | 'plus' | 'minus' | 'map' | 'keyboard' | 'lock' | 'zap' | 'sun' | 'moon' | 'locate-fixed' | 'play' | 'settings' | 'compass' | 'route' | 'cloud' | 'cloud-rain' | 'cloud-lightning' | 'cloud-fog' | 'snowflake'
+export type IconName = 'paw-print' | 'house' | 'warehouse' | 'fish' | 'waves' | 'mountain' | 'star' | 'flag' | 'map-pin' | 'tractor' | 'car-front' | 'target' | 'trophy' | 'drone' | 'footprints' | 'wheat' | 'trees' | 'chevrons-up' | 'droplet' | 'hammer' | 'timer' | 'tree-deciduous' | 'x' | 'plus' | 'minus' | 'map' | 'keyboard' | 'lock' | 'zap' | 'sun' | 'moon' | 'locate-fixed' | 'play' | 'settings' | 'compass' | 'route' | 'cloud' | 'cloud-rain' | 'cloud-lightning' | 'cloud-fog' | 'snowflake' | 'users'
 
 export const ICONS: Record<IconName, string[]> = {
+  'users': ["M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2", "M5.0 7.0a4.0 4.0 0 1 0 8.0 0a4.0 4.0 0 1 0 -8.0 0", "M22 21v-2a4 4 0 0 0-3-3.87", "M16 3.13a4 4 0 0 1 0 7.75"],
   'paw-print': ["M9.0 4.0a2.0 2.0 0 1 0 4.0 0a2.0 2.0 0 1 0 -4.0 0", "M16.0 8.0a2.0 2.0 0 1 0 4.0 0a2.0 2.0 0 1 0 -4.0 0", "M18.0 16.0a2.0 2.0 0 1 0 4.0 0a2.0 2.0 0 1 0 -4.0 0", "M9 10a5 5 0 0 1 5 5v3.5a3.5 3.5 0 0 1-6.84 1.045q-.64-2.065-2.7-2.705A3.5 3.5 0 0 1 5.5 10Z"],
   'house': ["M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8", "M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"],
   'warehouse': ["M18 21V10a1 1 0 0 0-1-1H7a1 1 0 0 0-1 1v11", "M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 1.132-1.803l7.95-3.974a2 2 0 0 1 1.837 0l7.948 3.974A2 2 0 0 1 22 8z", "M6 13h12", "M6 17h12"],

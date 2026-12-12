@@ -12,6 +12,7 @@ import { Icon } from './Icon'
 import type { IconName } from './icons'
 import { distTo } from './nav'
 import { settings } from './settings'
+import { placePlaysTogether } from '../../games/activities'
 import { currentRoute, drawRoute } from './route'
 
 /** Visible radius in metres: wider when you move fast. */
@@ -110,7 +111,7 @@ export function Minimap() {
         const [sx, sy] = toScreen(p.at[0], p.at[1])
         if (Math.hypot(sx - R, sy - R) > R - 10) continue
         const isTracked = tracked?.kind === 'place' && tracked.id === p.id
-        drawPlacePin(ctx, p, sx, sy, 8.5, h.found.includes(p.id), isTracked)
+        drawPlacePin(ctx, p, sx, sy, 8.5, h.found.includes(p.id), isTracked, placePlaysTogether(p.id))
       }
       // A race or flight: its line and gates, over the pins.
       const nextGate = drawCourse(ctx, toScreen, 0.8)
