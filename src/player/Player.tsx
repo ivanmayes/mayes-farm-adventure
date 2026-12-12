@@ -312,6 +312,8 @@ export function Player({ hm }: { hm: Heightmap }) {
     /** A one-shot clip a tool or a game asked for (throw, swing, cheer), and how long it's played. */
     action: '',
     actionT: 0,
+    actionRate: 1,
+    actionFrom: 0,
     // Trampoline
     /** What the body is doing in the air this bounce (src/games/trampoline/tricks.ts). */
     air: newAir(),
@@ -412,7 +414,7 @@ export function Player({ hm }: { hm: Heightmap }) {
     if (mode === 'walk') st.current.snapCamera = true
   }, [mode])
 
-  const play = (name: string, fade = 0.2, rate = 1) => {
+  const play = (name: string, fade = 0.2, rate = 1, from = 0) => {
     const s = st.current
     const next = actions.get(name)
     if (!next) return
@@ -420,6 +422,7 @@ export function Player({ hm }: { hm: Heightmap }) {
     if (s.current === name) return
     const prev = actions.get(s.current)
     next.reset().setEffectiveWeight(1).fadeIn(fade).play()
+    if (from) next.time = from
     prev?.fadeOut(fade)
     s.current = name
   }
@@ -962,7 +965,7 @@ export function Player({ hm }: { hm: Heightmap }) {
       const look = camera.getWorldDirection(new THREE.Vector3())
       const hand = new THREE.Vector3(motor.pos.x, motor.pos.y + 1.55, motor.pos.z).addScaledVector(tmp.right, 0.25)
       const fired = updateAim(dt, { aim: inp.aim, fireHeld: inp.fireHeld, firePressed: a.has('fire') }, hand, look, camera.position)
-      if (fired) { s.action = fired; s.actionT = 0; s.current = '' }
+      if (fired) { s.action = fired; s.actionT = 0; s.actionRate = 1; s.actionFrom = 0; s.current = '' }
     } else if (aimState.aiming || aimState.path.length) {
       aimState.aiming = aimState.charging = false
       aimState.path.length = 0
@@ -972,8 +975,12 @@ export function Player({ hm }: { hm: Heightmap }) {
     if (playerRequests.clip) {
       s.action = playerRequests.clip
       s.actionT = 0
+      s.actionRate = playerRequests.clipRate
+      s.actionFrom = playerRequests.clipFrom
       s.current = ''
       playerRequests.clip = ''
+      playerRequests.clipRate = 1
+      playerRequests.clipFrom = 0
     }
     const aimingNow = !!tool && (aimState.aiming || aimState.charging)
 
@@ -1038,7 +1045,7 @@ export function Player({ hm }: { hm: Heightmap }) {
       // One-shot action clips (a throw, a swing) play over everything on the ground.
       if (s.action) {
         s.actionT += dt
-        const len = actions.get(s.action)?.getClip().duration ?? 0.8
+        const len = ((actions.get(s.action)?.getClip().duration ?? 0.8) - s.actionFrom) / s.actionRate
         if (s.actionT > len || motor.swimming || motor.flying) s.action = ''
       }
       if (swingRider.seated) {
@@ -1048,7 +1055,7 @@ export function Player({ hm }: { hm: Heightmap }) {
         play(pose, 0.2)
         status = 'idle'
       } else if (s.action && !motor.swimming && !motor.flying) {
-        play(s.action, 0.08)
+        play(s.action, 0.08, s.actionRate, s.actionFrom)
         status = 'emote'
       } else if (aimingNow && motor.grounded && tool?.clip?.aim && hv < 2.6) {
         play(tool.clip.aim, 0.15)

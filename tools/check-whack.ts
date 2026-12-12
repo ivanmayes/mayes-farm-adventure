@@ -221,5 +221,24 @@ A.tickActivities(dt, { x: ring.x + 30, z: ring.z })
 check(!A.activeRun() && whack.session === null, 'walking away cancels it and clears the garden')
 off()
 
+// The mallet swing (drawn by GardenScene): face down on the mole exactly at the hit, smooth all the way.
+{
+  const { malletAngle, MALLET } = await import('../src/games/whack/feel.ts')
+  const { SWING } = R
+  const at = (t: number) => malletAngle(t, SWING.time, SWING.hitAt)
+  let jump = 0, peak = -Infinity, peakT = 0, minT = 0, min = Infinity
+  for (let t = 0; t <= SWING.time + 0.0005; t += 0.001) {
+    jump = Math.max(jump, Math.abs(at(t + 0.001) - at(t)))
+    if (at(t) > peak) { peak = at(t); peakT = t }
+    if (at(t) < min) { min = at(t); minT = t }
+  }
+  check(Math.abs(at(0) - MALLET.rest) < 1e-9 && Math.abs(at(SWING.time) - MALLET.rest) < 1e-6, 'the mallet starts and ends a swing in the carry pose')
+  check(minT < SWING.hitAt && min < -1, `it lifts behind the shoulder first (${min.toFixed(2)} rad at ${minT.toFixed(3)} s)`)
+  check(Math.abs(peakT - SWING.hitAt) < 0.002 && peak > Math.PI / 2, `it is furthest down, past level, right at the hit (${peak.toFixed(2)} rad at ${peakT.toFixed(3)} s)`)
+  check(jump < 0.15, `no jumps: at most ${jump.toFixed(3)} rad per ms`)
+  const { malletImpact } = await import('../src/games/whack/feel.ts')
+  check(malletImpact(0.9, -0.2) < malletImpact(0.6, -0.9) && malletImpact(0.6, -0.9) <= MALLET.maxImpact, 'a hand held higher over the mole tips the mallet further down to reach it')
+}
+
 console.log(failed ? `\n${failed} check(s) failed` : '\nall checks passed')
 if (failed) process.exitCode = 1
