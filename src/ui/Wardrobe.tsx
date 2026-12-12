@@ -17,6 +17,7 @@ import { COSTUMES } from '../player/characters/costumes'
 import { dress } from '../player/characters/dress'
 import { UNLOCKS } from '../games/unlocks'
 import { readPad, heldNow, BTN } from './hud/mapPad'
+import { PadGlyph } from './hud/MapScreen'
 import { useWorld } from '../world/store'
 import './hud/games.css'
 import './wardrobe.css'
@@ -115,6 +116,7 @@ const itemFits = (shelf: Shelf, id: string, character: string) => {
 function Room() {
   const character = useWorld((s) => s.character)
   const setCharacter = useWorld((s) => s.setCharacter)
+  const pad = useWorld((s) => !!s.gamepad)
   const wornMap = useCosmetics((s) => s.worn)
   const wear = useCosmetics((s) => s.wear)
   const def = characterById(character)
@@ -193,7 +195,16 @@ function Room() {
       <div className="records wardrobe" role="dialog" aria-label="Dressing room">
         <div className="records-head">
           <h2>Dressing room</h2>
-          <span className="records-keys">Drag to turn <span className="keycap">Q</span><span className="keycap">E</span> shelf <span className="keycap">O</span> close</span>
+          {pad ? (
+            <span className="records-keys">
+              <PadGlyph b="LB" /><PadGlyph b="RB" /> kid
+              <PadGlyph b="X" /><PadGlyph b="Y" /> shelf
+              <kbd className="keycap">D-pad ↕</kbd> pick
+              <PadGlyph b="B" /> close
+            </span>
+          ) : (
+            <span className="records-keys">Drag to turn <kbd className="keycap">←→</kbd> kid <kbd className="keycap">Q</kbd><kbd className="keycap">E</kbd> shelf <kbd className="keycap">↑↓</kbd> pick <kbd className="keycap">Esc</kbd> close</span>
+          )}
         </div>
         <div className="wardrobe-body">
           <div className="wardrobe-stage">

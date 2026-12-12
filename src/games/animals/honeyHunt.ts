@@ -7,7 +7,7 @@
  */
 import type { Heightmap } from '../../terrain/heightmap'
 import { sampleHeight } from '../../terrain/heightmap'
-import { registerActivity, addPoints, setStatus, setMission, finishActivity, shout, type Run } from '../activities'
+import { registerActivity, addPoints, setStatus, setMission, finishActivity, shout, padOn, type Run } from '../activities'
 import { setProps, clearProps, type Prop } from '../props'
 import { fx, juice, pitchLadder } from '../fx'
 import { placeById, bearingTo } from '../../world/places'
@@ -146,7 +146,7 @@ export function registerHoneyHunt(hm: Heightmap): () => void {
         }
         const dir = COMPASS[Math.round(bearingTo(p.x, p.z, best.x, best.z) / 45) % 8]
         setStatus(`${found} of ${hiveCount()} · honey to the ${dir}${pro ? '' : `, ${Math.round(bd)} m`}`)
-      } else setStatus(bees ? `${found} of ${hiveCount()} · bees! run (Shift)` : `${found} of ${hiveCount()} · sniff (Q) to smell honey`)
+      } else setStatus(bees ? `${found} of ${hiveCount()} · bees! run (${padOn() ? 'LT' : 'Shift'})` : `${found} of ${hiveCount()} · sniff (${padOn() ? 'B' : 'Q'}) to smell honey`)
     },
     onEnd: () => {
       // The game is over: back to being you.

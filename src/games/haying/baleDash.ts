@@ -15,7 +15,7 @@
 import * as THREE from 'three'
 import type { Heightmap } from '../../terrain/heightmap'
 import { sampleHeight } from '../../terrain/heightmap'
-import { activeRun, cancelActivity, dismissResult, finishActivity, registerActivity, setMeter, setMission, setStatus, shout, startActivity, type ActivitySpec, type Difficulty, type GameControl, type Run } from '../activities'
+import { activeRun, cancelActivity, dismissResult, finishActivity, registerActivity, setMeter, setMission, setStatus, shout, startActivity, getInKey, type ActivitySpec, type Difficulty, type GameControl, type Run } from '../activities'
 import { clearProps, setProps, type Prop } from '../props'
 import { playerRequests } from '../playerApi'
 import { driveHelp, garage } from '../../vehicles/garage'
@@ -376,6 +376,8 @@ export function registerBaleDash(hm: Heightmap): () => void {
     start: RING,
     leaveRadius: 270,
     scoring: 'time',
+    // E / pad Y on the results card goes again straight away (A / Enter too: HayingView).
+    quickRetry: true,
     duration: 900,
     countdown: 3,
     difficulty: HAY_DIFFICULTY,
@@ -419,7 +421,7 @@ export function registerBaleDash(hm: Heightmap): () => void {
       const drop = frameInput.actions.has('seatDrop') || hay.testDrop
       hay.testDrop = false
       if (garage.driving !== sim) {
-        setStatus('Get back in the tractor (E)')
+        setStatus(`Get back in the tractor (${getInKey()})`)
         return
       }
       tickBaleDash(hm, sim, drop)

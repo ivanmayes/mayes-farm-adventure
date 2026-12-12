@@ -98,7 +98,7 @@ function GameKeys({ controls }: { controls: GameControl[] }) {
   return (
     <section className="minigame-keys" aria-label="Game controls">
       {controls.map((c) => {
-        const k = <kbd className="keycap">{pad ? c.pad : c.key}</kbd>
+        const k = <ControlKey pad={pad} c={c} />
         const click = STRIP_BUTTONS[c.label]
         return click
           ? <button key={c.label} type="button" className={`minigame-key${c.label === "quit game" ? " is-quit" : ""}`} onClick={click}>{k}{c.label}</button>
@@ -139,12 +139,12 @@ function StartCard() {
       <section className="minigame-card" role="dialog" aria-modal="true" aria-labelledby="minigame-card-title">
         {tabs.length > 1 && (
           <div className="minigame-card-tabs" role="tablist" aria-label={spec.group!.name}>
-            <kbd className="keycap">{pad ? 'LB' : '←'}</kbd>
+            <ButtonKey pad={pad} b="LB" k="←" />
             {tabs.map((t) => (
               <button key={t.id} type="button" role="tab" aria-selected={t === spec} className={`minigame-card-tab${t === spec ? ' is-on' : ''}`}
                 onClick={() => openBriefing(t.id)}>{t.group!.tab}</button>
             ))}
-            <kbd className="keycap">{pad ? 'RB' : '→'}</kbd>
+            <ButtonKey pad={pad} b="RB" k="→" />
           </div>
         )}
         <h2 id="minigame-card-title" className="minigame-card-title">{spec.name}</h2>
@@ -164,14 +164,14 @@ function StartCard() {
         <div className="minigame-card-block">
           <h3>Controls</h3>
           <ul className="minigame-card-keys">
-            {controls.map((c) => <li key={c.label}><kbd className="keycap">{pad ? c.pad : c.key}</kbd>{c.label}</li>)}
+            {controls.map((c) => <li key={c.label}><ControlKey pad={pad} c={c} />{c.label}</li>)}
           </ul>
         </div>
         {levels ? (
           <div className="minigame-card-block minigame-board" role="radiogroup" aria-label={spec.difficulty!.label}>
             <h3>
               <span>{spec.difficulty!.label}</span>
-              <span className="minigame-board-keys"><kbd className="keycap">X</kbd><kbd className="keycap">{pad ? 'D-pad' : '↑↓'}</kbd>change</span>
+              <span className="minigame-board-keys"><ButtonKey pad={pad} b="X" k="X" /><kbd className="keycap">{pad ? 'D-pad' : '↑↓'}</kbd>change</span>
             </h3>
             {levels.map((l) => {
               const rows = boardFor(spec, l.level)
@@ -197,21 +197,21 @@ function StartCard() {
           </div>
         ) : spec.difficulty && spec.scoreless ? (
           <button type="button" className="minigame-card-option" onClick={() => cycleCardOption()}>
-            <kbd className="keycap">X</kbd>{spec.difficulty.label}: <strong>{spec.difficulty.levels.find((l) => l.id === spec.difficulty!.current())?.name}</strong>
+            <ButtonKey pad={pad} b="X" k="X" />{spec.difficulty.label}: <strong>{spec.difficulty.levels.find((l) => l.id === spec.difficulty!.current())?.name}</strong>
           </button>
         ) : null}
         {!levels && spec.cardOption && (
           <button type="button" className="minigame-card-option" onClick={() => cycleCardOption()}>
-            <kbd className="keycap">X</kbd>{spec.cardOption.label}: <strong>{spec.cardOption.value()}</strong>
+            <ButtonKey pad={pad} b="X" k="X" />{spec.cardOption.label}: <strong>{spec.cardOption.value()}</strong>
           </button>
         )}
         <div className="minigame-card-score">{score.filter(Boolean).join(' · ')}</div>
         <div className="minigame-card-buttons">
           <button type="button" className="minigame-card-cancel" onClick={closeBriefing}>
-            <kbd className="keycap">{pad ? 'B' : 'Esc'}</kbd>Cancel
+            <ButtonKey pad={pad} b="B" k="Esc" />Cancel
           </button>
           <button type="button" className="minigame-card-start" onClick={confirmBriefing} autoFocus>
-            <kbd className="keycap">{pad ? 'A' : 'E'}</kbd>Start
+            <ButtonKey pad={pad} b="A" k="E" />Start
           </button>
         </div>
       </section>
@@ -250,6 +250,14 @@ function ResultCard() {
   useEffect(() => {
     return gameTimeout(dismissResult, r.unlocked.length ? 11000 : r.rank ? 9000 : 7000)
   }, [r])
+  // Esc closes the card (the pause menu waits for the next Esc); E / pad Y and pad B are in Games.tsx.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.code === 'Escape' && !e.repeat) { e.preventDefault(); dismissResult() }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
   const medal = r.rank && r.rank <= 3 ? ` is-medal-${r.rank}` : ''
   const lv = r.levelName ? `${r.levelName} ` : ''
   const headline = !r.completed || !r.rank ? null
@@ -283,13 +291,26 @@ function ResultCard() {
       )}
       <div className="minigame-result-actions">
         <button className="minigame-again" onClick={(e) => { e.stopPropagation(); const p = player.motor?.pos; playAgain(p ? { x: p.x, z: p.z } : undefined) }}>
-          {r.retry && (pad ? <PadGlyph b="Y" /> : <kbd className="keycap">E</kbd>)} Go again
+          <ButtonKey pad={pad} b="Y" k="E" /> Go again
         </button>
-        <button className="minigame-done" onClick={(e) => { e.stopPropagation(); dismissResult() }}>Done</button>
+        <button className="minigame-done" onClick={(e) => { e.stopPropagation(); dismissResult() }}>
+          <ButtonKey pad={pad} b="B" k="Esc" /> Done
+        </button>
       </div>
       <div className="minigame-result-hint">{r.blurb}</div>
     </section>
   )
+}
+
+const PAD_BUTTON = /^(A|B|X|Y|LB|RB|LT|RT|Start|Select)$/
+/** A control's key: the coloured controller button for a single pad button, else a plain cap. */
+function ControlKey({ pad, c }: { pad: boolean; c: GameControl }) {
+  return pad && PAD_BUTTON.test(c.pad) ? <PadGlyph b={c.pad} /> : <kbd className="keycap">{pad ? c.pad : c.key}</kbd>
+}
+
+/** A button's key: the coloured controller button when a pad is plugged in, else the keyboard key. */
+function ButtonKey({ pad, b, k }: { pad: boolean; b: string; k: string }) {
+  return pad ? <PadGlyph b={b} /> : <kbd className="keycap">{k}</kbd>
 }
 
 type Fmt = Parameters<typeof formatValue>[0]

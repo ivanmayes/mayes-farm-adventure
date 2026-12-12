@@ -13,7 +13,7 @@
 import * as THREE from 'three'
 import type { Heightmap } from '../../terrain/heightmap'
 import { sampleHeight } from '../../terrain/heightmap'
-import { activeRun, failActivity, finishActivity, registerActivity, setStatus, shout, type ActivitySpec, type Difficulty, type GameControl, type Run } from '../activities'
+import { activeRun, failActivity, finishActivity, registerActivity, setStatus, shout, getInKey, type ActivitySpec, type Difficulty, type GameControl, type Run } from '../activities'
 import { CourseRun, showCourse } from '../course'
 import { freezePlayer, playerRequests } from '../playerApi'
 import { player } from '../../player/motor'
@@ -460,7 +460,7 @@ function tickRace(hm: Heightmap, run: Run, dt = 1 / 60) {
   }
   updateProgress(run, p, dt)
   // Out of the ride: the race goes on, but only the ride counts.
-  if (raceState.sim && garage.driving !== raceState.sim) setStatus(`Get back in the ${raceState.ride!.name} (E)`)
+  if (raceState.sim && garage.driving !== raceState.sim) setStatus(`Get back in the ${raceState.ride!.name} (${getInKey()})`)
   else if (statusStale()) setStatus(statusLine())
   prevPos.copy(p)
 }

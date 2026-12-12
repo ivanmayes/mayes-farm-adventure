@@ -191,7 +191,7 @@ function Room() {
                 <span className="records-unlock is-got">{got.length} of {UNLOCKS.length} prizes won</span>
                 {got.slice(-2).map((u) => <span key={u.id} className="records-unlock is-got">{u.name}</span>)}
                 {next.map((u) => <span key={u.id} className="records-unlock" title={u.name}>🔒 {u.name}: {u.how}</span>)}
-                <span className="records-unlock" title="Dressing room">All prizes: press O</span>
+                <span className="records-unlock" title="Dressing room">{pad ? 'Wear them: Start, then Dressing room' : 'All prizes: press O'}</span>
               </>
             )
           })()}

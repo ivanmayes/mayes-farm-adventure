@@ -249,14 +249,22 @@ button.minigame-key:hover {
 }
 
 .hud .minigame-again .keycap,
-.hud .minigame-again .pad-glyph {
+.hud .minigame-again .pad-glyph,
+.hud .minigame-done .keycap,
+.hud .minigame-done .pad-glyph {
   min-width: 24px;
   height: 24px;
 }
 
 .hud .minigame-done {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 18px 8px 8px;
   background: rgb(246 241 228 / 0.14);
   color: var(--cream);
+  font-size: 15px;
+  font-weight: 900;
   box-shadow: none;
 }
 

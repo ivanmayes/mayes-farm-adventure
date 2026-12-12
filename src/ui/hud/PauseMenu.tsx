@@ -8,6 +8,7 @@ import { PlayerPicker, nudgePicker } from './PlayerPicker'
 import { PadGlyph } from './MapScreen'
 import { Icon } from './Icon'
 import { openRecords } from '../RecordsRoom'
+import { openWardrobe } from '../Wardrobe'
 import { juiceSettings, setJuiceStrength, setReducedMotion } from '../../games/fx'
 import { WALK_KEYS, PAD_KEYS, DRIVE_KEYS, DRIVE_PAD_KEYS } from '../Hud'
 
@@ -56,6 +57,7 @@ export function PauseMenu() {
         <button data-nav data-page="controls" className={`pause-item ${page === 'controls' ? 'on' : ''}`} onClick={() => usePause.setState({ page: 'controls' })}><Icon name="keyboard" size={18} /> Controls</button>
         <button data-nav data-page="settings" className={`pause-item ${page === 'settings' ? 'on' : ''}`} onClick={() => usePause.setState({ page: 'settings' })}><Icon name="settings" size={18} /> Settings</button>
         <button data-nav className="pause-item" onClick={() => { closePause(); openRecords(true) }}><Icon name="trophy" size={18} /> Records</button>
+        <button data-nav className="pause-item" onClick={() => { closePause(); openWardrobe(true) }}><Icon name="shirt" size={18} /> Dressing room</button>
         <button data-nav className="pause-item" onClick={respawn}><Icon name="house" size={18} /> Back to the house</button>
       </nav>
 

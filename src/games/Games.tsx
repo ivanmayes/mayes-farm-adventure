@@ -13,7 +13,7 @@ import { frameInput } from '../controls/frameInput'
 import { player } from '../player/motor'
 import { garage } from '../vehicles/garage'
 import { registerGameState, TEST_MODE } from '../debug/testHooks'
-import { activeRun, activityState, addPoints, canRetry, retryActivity, finishActivity, closeBriefing, confirmBriefing, cycleBriefing, cycleCardOption, stepCardLevel, listActivities, onQuit, ownsRing, quitActivity, quitSpot, startOf, tickActivities, useActivityHud } from './activities'
+import { activeRun, activityState, addPoints, againFromCard, dismissResult, finishActivity, closeBriefing, confirmBriefing, cycleBriefing, cycleCardOption, stepCardLevel, listActivities, onQuit, ownsRing, quitActivity, quitSpot, startOf, tickActivities, useActivityHud } from './activities'
 import { freezePlayer, playerRequests } from './playerApi'
 import { useWorld } from '../world/store'
 import { initProjectiles, liveProjectiles, tickProjectiles } from './projectiles'
@@ -131,10 +131,17 @@ export function Games({ hm }: { hm: Heightmap }) {
       }
     } else {
       cardFrames.current = 0
-      // One-press retry from a result card (games with spec.quickRetry): E / Y goes again.
-      if (a.has('interact') && canRetry() && retryActivity()) {
-        a.delete('interact')
-        a.delete('toggleFly')
+      // A results card is up: E / Y goes again (quickRetry games start at once, the rest open
+      // their start card), B closes it. Those presses are used up: no getting out, flying or lights.
+      if (useActivityHud.getState().result && !activeRun()) {
+        if (a.has('interact') && againFromCard()) {
+          a.delete('interact')
+          a.delete('toggleFly')
+        } else if (a.has('seatDrop')) {
+          dismissResult()
+          a.delete('seatDrop')
+          a.delete('lights')
+        }
       }
     }
     // R / Start during a game quits it (frameInput.ts skips the respawn then).

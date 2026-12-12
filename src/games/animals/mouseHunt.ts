@@ -7,7 +7,7 @@
  */
 import type { Heightmap } from '../../terrain/heightmap'
 import { sampleHeight } from '../../terrain/heightmap'
-import { registerActivity, addPoints, setStatus, setMission } from '../activities'
+import { registerActivity, addPoints, setStatus, setMission, padOn } from '../activities'
 import { onGameEvent } from '../events'
 import { fx, juice, pitchLadder } from '../fx'
 import { sfx } from '../../audio/sfx'
@@ -170,7 +170,7 @@ export function registerMouseHunt(hm: Heightmap): () => void {
         }
         if (p) nearest = Math.min(nearest, Math.hypot(m.prop.x - p.x, m.prop.z - p.z))
       }
-      setStatus(nearest < 3 ? 'Right here! Pounce!' : nearest < 8 ? 'Close… listen (Q)' : 'Look for rustling grass')
+      setStatus(nearest < 3 ? 'Right here! Pounce!' : nearest < 8 ? `Close… listen (${padOn() ? 'B' : 'Q'})` : 'Look for rustling grass')
     },
     onEnd: () => {
       // The game is over: back to being you.

@@ -24,6 +24,7 @@ import { fileScore, noteLastPlayed, readBoard, type ScoreRow } from './scoreboar
 import { playerName } from './players'
 import { celebrate } from './celebrate'
 import { checkUnlocks, standingOf, type Unlock } from './unlocks'
+import { useWorld } from '../world/store'
 
 export type Scoring = 'time' | 'points'
 export type Phase = 'countdown' | 'running' | 'done'
@@ -520,6 +521,15 @@ export function setMeter(m: { fill: number; label: string; hot: boolean } | null
 }
 
 /** The game's standing line under the score; '' hides it. */
+/** Whether a controller is plugged in: status lines and shouts then name its buttons, not keys. */
+export function padOn() {
+  return !!useWorld.getState().gamepad
+}
+/** The get-in / use key for status lines: pad Y when a controller is plugged in, else E. */
+export function getInKey() {
+  return padOn() ? 'Y' : 'E'
+}
+
 export function setStatus(text: string) {
   if (useActivityHud.getState().status !== text) useActivityHud.setState({ status: text })
 }
@@ -581,6 +591,20 @@ export function playAgain(from?: { x: number; z: number }) {
   useActivityHud.setState({ result: null })
   if (near) startActivity(spec.id)
   else openBriefing(spec.id)
+}
+
+/**
+ * E / pad Y while a results card is up: quickRetry games start again at once; every other game
+ * opens its start card (A starts, B backs out), so a stray press never throws you into a run.
+ * Returns whether the press was used.
+ */
+export function againFromCard() {
+  const r = useActivityHud.getState().result
+  if (!r || run) return false
+  if (r.retry && retryActivity()) return true
+  if (!specs.has(r.id)) return false
+  openBriefing(r.id)
+  return true
 }
 
 function end(completed: boolean) {

@@ -175,6 +175,11 @@ const STUCK_HINT: Record<Exclude<StuckReason, ''>, string> = {
   spinning: "Wheels are spinning without getting anywhere. Try 4WD (X), back up and take another line, or press R.",
 }
 
+/** The stuck hint in controller buttons: R is Start, Z is R3, W / S are the triggers. */
+function padHint(hint: string) {
+  return hint.replace(/\bR\b/g, 'Start').replace('(Z)', '(R3)').replace('with W and S', 'with RT and LT').replace('(S)', '(LT)')
+}
+
 function Dashboard() {
   const dash = useWorld((s) => s.dash)
   const driving = useWorld((s) => s.driving)
@@ -195,7 +200,7 @@ function Dashboard() {
         {dash.lights && <span className="dash-tag on">LIGHTS</span>}
         <span className="dash-surface">{dash.surface}</span>
       </div>
-      {hint && <div className="dash-hint" role="status">{pad ? hint.replace(/\bR\b/g, 'Start').replace('(Z)', '(R3)') : hint}</div>}
+      {hint && <div className="dash-hint" role="status">{pad ? padHint(hint) : hint}</div>}
     </>
   )
 }
@@ -328,6 +333,8 @@ export function Hud() {
   const hudScale = useSettings((s) => s.hudScale)
   const showCompass = useSettings((s) => s.compass)
   const padHints = !!gamepad
+  // A results card has the buttons (and the spot the prompt sits in): no ring prompt under it.
+  const resultUp = useActivityHud((s) => !!s.result)
 
   // HUD keys: Tab map, K records, H controls, F3 builder tools, Esc menu. The map, menu and Records room handle their own keys while open.
   useEffect(() => {
@@ -337,8 +344,8 @@ export function Hud() {
       else if (e.code === 'KeyK' && !useActivityHud.getState().briefing && !activeRun()) openRecords(true)
       else if (e.code === 'KeyO' && !useActivityHud.getState().briefing && !activeRun()) openWardrobe(true)
       // Esc: the first press releases the mouse (the browser does that); the next opens the menu.
-      // A start card closes on Esc itself (ActivityPanel), so leave that one alone.
-      else if (e.code === 'Escape' && !document.pointerLockElement && !useActivityHud.getState().briefing) { e.preventDefault(); openPause() }
+      // A start card or results card closes on Esc itself (ActivityPanel), so leave those alone.
+      else if (e.code === 'Escape' && !document.pointerLockElement && !useActivityHud.getState().briefing && !useActivityHud.getState().result) { e.preventDefault(); openPause() }
       else if (e.code === 'F3') { e.preventDefault(); useHud.getState().toggleDev() }
       else if (e.code === 'KeyH') useHud.getState().toggleHelp()
     }
@@ -404,7 +411,7 @@ export function Hud() {
         </div>
       )}
 
-      {mode === 'walk' && prompt && !driving && <Prompt text={prompt} />}
+      {mode === 'walk' && prompt && !driving && !resultUp && <Prompt text={prompt} />}
       {mode === 'walk' && <Dashboard />}
 
       {touch && play && (
