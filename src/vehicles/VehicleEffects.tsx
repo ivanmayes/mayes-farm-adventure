@@ -45,6 +45,8 @@ const TRACK: Record<Surface, number> = { mud: 0.6, dirt: 0.38, grass: 0.22, grav
 function exhaustPoint(kind: VehicleKind, spec: VehicleSpec): [number, number, number] {
   if (kind === 'tractor') return [0.55, 3.12, -0.05]
   if (kind === 'atv') return [0.22, 0.62, -0.95]
+  if (kind === 'dirtbike') return [0.16, 0.95, -0.95]
+  if (kind === 'skidsteer') return [0.35, 1.95, -0.85]
   const rear = Math.min(...spec.boxes.map((b) => b[2] - b[5]))
   const low = Math.min(...spec.boxes.map((b) => b[1] - b[4]))
   return [-0.55, low + 0.08, rear + 0.1]
@@ -238,6 +240,8 @@ export function VehicleEffects({ hm }: { hm: Heightmap }) {
       if (!trails) { trails = s.wheels.map(() => ({ x: 0, z: 0, y: 0, along: 0, ok: false })); fx.trails.set(v, trails) }
       for (let i = 0; i < s.wheels.length; i++) {
         const w = s.wheels[i]
+        // The dirt bike's second ray of each pair: one wheel, one track.
+        if (w.hidden) continue
         const tr = trails[i]
         const p = c.wheelIsInContact(i) ? c.wheelContactPoint(i) : null
         const gy = p ? sampleHeight(hm, p.x, p.z) : 0
@@ -296,7 +300,8 @@ export function VehicleEffects({ hm }: { hm: Heightmap }) {
       }
       // Exhaust from the vehicle you're in: a steady wisp, a puff when you floor it.
       const dtn = driven ? garage.drivetrain : null
-      if (dtn && dtn.rpm > 100 && !v.flooded) {
+      // (The golf cart is electric: no exhaust.)
+      if (dtn && dtn.rpm > 100 && !v.flooded && s.kind !== 'golfcart') {
         const ex = v.toWorld(exhaustPoint(s.kind, s), tmp.v)
         const last = fx.lastLoad.get(v) ?? 0
         const kick = Math.max(0, dtn.load - last) / Math.max(dt, 1e-3)
@@ -305,7 +310,7 @@ export function VehicleEffects({ hm }: { hm: Heightmap }) {
         const rate = 2.5 + dtn.load * 7 + Math.min(40, kick * 6) * diesel
         const dark = diesel * Math.min(1, dtn.load * 0.6 + kick * 0.15)
         const col = tmp.c.set('#8a8780').lerp(new THREE.Color('#2a2826'), dark)
-        const up = s.kind === 'tractor'
+        const up = s.kind === 'tractor' || s.kind === 'skidsteer'
         emit(s.kind + 'x', rate, dt, () => {
           spawn('smoke', ex.x, ex.y, ex.z,
             (up ? 0 : -fwd.x * 1.2) + (Math.random() - 0.5) * 0.4, (up ? 2.2 : 0.4) + Math.random() * 0.5, (up ? 0 : -fwd.z * 1.2) + (Math.random() - 0.5) * 0.4,

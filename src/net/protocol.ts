@@ -26,7 +26,8 @@ export const LOBBY_COUNTDOWN_S = 3
 export type PlayerId = string
 
 /** What a player is doing, so others can draw them right. */
-export type MoveMode = 'foot' | 'drive' | 'drone' | 'other'
+/** 'ride': in a vehicle's passenger seat (see `rd`). */
+export type MoveMode = 'foot' | 'drive' | 'ride' | 'drone' | 'other'
 
 /** One device's state, ~30 times a second. Short keys: it is the bulk of the traffic. */
 export interface PlayerState {
@@ -44,6 +45,12 @@ export interface PlayerState {
   m: MoveMode
   /** The vehicle being driven (index into the parked list) and its pose. */
   veh?: VehicleState
+  /** Riding as a passenger: the vehicle's index. Others draw you on that vehicle's passenger
+   *  seat as they see it, so a passenger never trails behind the truck. */
+  rd?: number
+  /** In a vehicle (either seat): the character's position in the vehicle's frame, so others
+   *  draw it on the vehicle where they see that vehicle. */
+  rp?: [number, number, number]
   /** The drone being flown. */
   dr?: { p: [number, number, number]; /** yaw, pitch, roll */ r: [number, number, number] }
 }
@@ -111,6 +118,8 @@ export type ClientMsg =
   | { k: 'claim'; character: string }
   | { k: 'state'; s: PlayerState }
   | { k: 'seat'; vehicle: number; take: boolean; pose?: VehicleState }
+  /** The passenger seat: climb in beside the driver (or wait in a parked one), or get out. */
+  | { k: 'ride'; vehicle: number; take: boolean }
   | { k: 'world'; hour?: number; season?: string; weather?: string }
   | { k: 'lobby-open'; activity: string; kind: RaceKind; level: string; ride: string }
   | { k: 'lobby-join'; lobby: string; ride: string }
@@ -120,13 +129,14 @@ export type ClientMsg =
 
 /** Room to client. */
 export type ServerMsg =
-  | { k: 'welcome'; id: PlayerId; now: number; players: PlayerInfo[]; seats: Record<number, PlayerId>; world: WorldShared | null; lobbies: Lobby[]; parked: Record<number, VehicleState> }
+  | { k: 'welcome'; id: PlayerId; now: number; players: PlayerInfo[]; seats: Record<number, PlayerId>; riders: Record<number, PlayerId>; world: WorldShared | null; lobbies: Lobby[]; parked: Record<number, VehicleState> }
   | { k: 'join'; player: PlayerInfo }
   | { k: 'leave'; id: PlayerId }
   | { k: 'claimed'; id: PlayerId; character: string; wanted: string }
   | { k: 'state'; id: PlayerId; s: PlayerState }
-  | { k: 'seats'; seats: Record<number, PlayerId>; parked?: { i: number; pose: VehicleState } }
-  | { k: 'seat-denied'; vehicle: number; by: PlayerId }
+  | { k: 'seats'; seats: Record<number, PlayerId>; riders: Record<number, PlayerId>; parked?: { i: number; pose: VehicleState } }
+  /** That seat is taken (`ride`: the passenger seat, else the driver's). */
+  | { k: 'seat-denied'; vehicle: number; by: PlayerId; ride?: boolean }
   | { k: 'world'; world: WorldShared; by: PlayerId }
   | { k: 'lobby'; lobby: Lobby }
   | { k: 'pong'; t: number; now: number }

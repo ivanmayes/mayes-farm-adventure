@@ -36,6 +36,14 @@ export const VOICES: Record<VehicleKind, EngineVoice> = {
   flatbed: { idle: 700, redline: 3600, gears: [0.16, 0.32, 0.5, 0.72, 1], pulses: 3, diesel: 0.85, volume: 1.05, rasp: 0.4 },
   // Kubota: three-cylinder diesel, slow revs, lots of gears.
   tractor: { idle: 850, redline: 2800, gears: [0.3, 0.55, 0.78, 1], pulses: 1.5, diesel: 1, volume: 1.1, rasp: 0.35 },
+  // 250 cc four-stroke single, 5 speeds: revvy and raspy.
+  dirtbike: { idle: 1500, redline: 10500, gears: [0.2, 0.36, 0.55, 0.76, 1], pulses: 0.5, diesel: 0, volume: 0.95, rasp: 1 },
+  // Electric: a high, soft whine that follows speed, no gears, barely any idle.
+  golfcart: { idle: 300, redline: 6000, gears: [], pulses: 6, diesel: 0, volume: 0.35, rasp: 0.1 },
+  // Small V-twin lawn engine.
+  mower: { idle: 1800, redline: 3600, gears: [], pulses: 1, diesel: 0, volume: 0.8, rasp: 0.75 },
+  // Small diesel, hydrostatic drive.
+  skidsteer: { idle: 900, redline: 2700, gears: [], pulses: 1.5, diesel: 0.9, volume: 1.05, rasp: 0.4 },
 }
 
 export class Drivetrain {

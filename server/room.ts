@@ -21,6 +21,8 @@ export class Room {
   readonly players = new Map<PlayerId, PlayerInfo>()
   /** Vehicle index -> driver. */
   readonly seats = new Map<number, PlayerId>()
+  /** Vehicle index -> passenger (the two-seaters: UTV, trucks). */
+  readonly riders = new Map<number, PlayerId>()
   /** Where each vehicle was last left (so a newcomer puts it there too). */
   readonly parked = new Map<number, VehicleState>()
   readonly lobbies = new Map<string, Lobby>()
@@ -45,6 +47,20 @@ export class Room {
     return Object.fromEntries(this.seats) as Record<number, PlayerId>
   }
 
+  private ridersObj() {
+    return Object.fromEntries(this.riders) as Record<number, PlayerId>
+  }
+
+  private seatsMsg(parked?: { i: number; pose: VehicleState }): ServerMsg {
+    return { k: 'seats', seats: this.seatsObj(), riders: this.ridersObj(), parked }
+  }
+
+  /** One seat per player: frees every seat (driver's or passenger's) `id` holds, except one. */
+  private leaveSeats(id: PlayerId, keep?: { vehicle: number; ride: boolean }) {
+    for (const [v, w] of this.seats) if (w === id && !(keep && !keep.ride && keep.vehicle === v)) this.seats.delete(v)
+    for (const [v, w] of this.riders) if (w === id && !(keep && keep.ride && keep.vehicle === v)) this.riders.delete(v)
+  }
+
   /** A device opened the socket: it is not a player until it says hello. */
   connect(id: PlayerId) {
     void id
@@ -52,10 +68,10 @@ export class Room {
 
   close(id: PlayerId) {
     if (!this.players.delete(id)) return
-    let seatsChanged = false
-    for (const [v, who] of this.seats) if (who === id) { this.seats.delete(v); seatsChanged = true }
+    const before = this.seats.size + this.riders.size
+    this.leaveSeats(id)
     this.send({ all: true }, { k: 'leave', id })
-    if (seatsChanged) this.send({ all: true }, { k: 'seats', seats: this.seatsObj() })
+    if (this.seats.size + this.riders.size !== before) this.send({ all: true }, this.seatsMsg())
     for (const lobby of this.lobbies.values()) {
       const r = lobby.racers.find((x) => x.id === id)
       if (r && !lobby.done && r.time === null) {
@@ -74,7 +90,7 @@ export class Room {
         const isNew = !this.players.has(id)
         this.players.set(id, me)
         this.send({ only: id }, {
-          k: 'welcome', id, now: this.now(), players: [...this.players.values()], seats: this.seatsObj(),
+          k: 'welcome', id, now: this.now(), players: [...this.players.values()], seats: this.seatsObj(), riders: this.ridersObj(),
           world: this.world, lobbies: [...this.lobbies.values()].filter((l) => !l.done), parked: Object.fromEntries(this.parked),
         })
         if (isNew) this.send({ except: id }, { k: 'join', player: me })
@@ -99,14 +115,31 @@ export class Room {
             this.send({ only: id }, { k: 'seat-denied', vehicle: msg.vehicle, by: who })
             return
           }
-          // One vehicle at a time: taking a new one frees the old.
-          for (const [v, w] of this.seats) if (w === id && v !== msg.vehicle) this.seats.delete(v)
+          // One seat at a time: taking a new one frees the old (a passenger who slides over too).
+          this.leaveSeats(id, { vehicle: msg.vehicle, ride: false })
           this.seats.set(msg.vehicle, id)
-          this.send({ all: true }, { k: 'seats', seats: this.seatsObj() })
+          this.send({ all: true }, this.seatsMsg())
         } else if (who === id) {
           this.seats.delete(msg.vehicle)
           if (msg.pose) this.parked.set(msg.vehicle, msg.pose)
-          this.send({ all: true }, { k: 'seats', seats: this.seatsObj(), parked: msg.pose ? { i: msg.vehicle, pose: msg.pose } : undefined })
+          this.send({ all: true }, this.seatsMsg(msg.pose ? { i: msg.vehicle, pose: msg.pose } : undefined))
+        }
+        return
+      }
+      case 'ride': {
+        if (!this.players.has(id)) return
+        const who = this.riders.get(msg.vehicle)
+        if (msg.take) {
+          if (who && who !== id) {
+            this.send({ only: id }, { k: 'seat-denied', vehicle: msg.vehicle, by: who, ride: true })
+            return
+          }
+          this.leaveSeats(id, { vehicle: msg.vehicle, ride: true })
+          this.riders.set(msg.vehicle, id)
+          this.send({ all: true }, this.seatsMsg())
+        } else if (who === id) {
+          this.riders.delete(msg.vehicle)
+          this.send({ all: true }, this.seatsMsg())
         }
         return
       }

@@ -56,7 +56,7 @@ function handle(msg: ServerMsg) {
       useNet.setState({
         connected: true, me: msg.id,
         players: Object.fromEntries(msg.players.map((p) => [p.id, p])),
-        seats: msg.seats, lobbies: Object.fromEntries(msg.lobbies.map((l) => [l.id, l])),
+        seats: msg.seats, riders: msg.riders ?? {}, lobbies: Object.fromEntries(msg.lobbies.map((l) => [l.id, l])),
       })
       characterGate.claim = (character) => sendNet({ k: 'claim', character })
       characterGate.taken = () => takenCharacters()
@@ -88,7 +88,13 @@ function handle(msg: ServerMsg) {
       remoteBuffer(msg.id).push(msg.s)
       break
     case 'seats':
-      useNet.setState({ seats: msg.seats })
+      {
+      // A passenger climbed in beside you: say so on the driver's screen.
+      const mine = Object.entries(msg.seats).find(([, w]) => w === net.me)?.[0]
+      const rider = mine !== undefined ? msg.riders?.[Number(mine)] : undefined
+      if (rider && rider !== net.me && net.riders[Number(mine)] !== rider) toast(`${nameOf(rider)} hopped in`, 'Riding with you')
+      useNet.setState({ seats: msg.seats, riders: msg.riders ?? {} })
+    }
       break
     case 'lobby':
       useNet.setState({ lobbies: { ...net.lobbies, [msg.lobby.id]: msg.lobby } })
@@ -126,7 +132,7 @@ function open(url: string) {
     remotes.clear()
     characterGate.claim = null
     characterGate.taken = () => new Set()
-    useNet.setState({ connected: false, players: {}, seats: {}, lobbies: {} })
+    useNet.setState({ connected: false, players: {}, seats: {}, riders: {}, lobbies: {} })
     for (const fn of listeners) fn({ k: 'leave', id: '*' })
     if (was) toast('Lost the shared farm', 'Trying again...')
     retry = Math.min(retry + 1, 5)

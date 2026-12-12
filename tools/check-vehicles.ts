@@ -49,7 +49,8 @@ console.log('\n== parked ==')
 for (let i = 0; i < 120; i++) { for (const v of Object.values(sims)) v!.step(1 / 60, NO_CONTROLS); world.step() }
 for (const v of Object.values(sims)) {
   console.log(v!.spec.kind, fmt(v!))
-  check(v!.up.y > 0.97 && v!.wheelsInContact === 4 && Math.abs(v!.speed) < 0.2, `${v!.spec.kind} parks on its wheels`)
+  // The mower's short wheelbase sits ~15 degrees off level on the yard's slope: 0.95 still means parked flat.
+  check(v!.up.y > 0.95 && v!.wheelsInContact === 4 && Math.abs(v!.speed) < 0.2, `${v!.spec.kind} parks on its wheels`)
 }
 
 // Each one can drive straight off from where it's parked without hitting anything.
@@ -59,7 +60,9 @@ for (const v of Object.values(sims)) {
   run(v!, 4, { throttle: 1 })
   const d = v!.pos.distanceTo(start)
   console.log(`  ${v!.spec.kind} drove ${d.toFixed(0)} m`, fmt(v!))
-  check(d > 18 && v!.speed > 6, `${v!.spec.kind} has a clear run from where it's parked`)
+  // The slow ones (mower, skid steer, golf cart) can't cover 18 m in 4 s: ask for most of their top speed.
+  const top = v!.spec.engine.topSpeed
+  check(d > Math.min(18, top * 2.6) && v!.speed > Math.min(6, top * 0.8), `${v!.spec.kind} has a clear run from where it's parked`)
   const park = PARKED.find((p) => p.kind === v!.spec.kind)!
   v!.place(park.x, park.z, park.heading) // back, so the next one has a clear run too
 }
@@ -87,6 +90,44 @@ const summary = () => {
   console.log(failures.length ? `\n${failures.length} FAILED:\n - ${failures.join('\n - ')}` : '\nall vehicle checks passed')
   if (failures.length) process.exitCode = 1
 }
+// The new rides (2026-12-12): the dirt bike keeps its wheels under it (full throttle, then a hard
+// turn at speed) and leans into the turn; the skid steer turns on the spot.
+// `npm run check:vehicles -- rides` runs just this.
+if (!only || only === 'rides' || only === 'park') {
+  console.log('\n== new rides ==')
+  const open: [number, number, number] = [-10, -420, -Math.PI / 2 + 0.45] // the north hay field
+  const bike = sims.dirtbike!
+  bike.place(...open)
+  bike.occupied = true
+  run(bike, 1, {})
+  let minUp = 1, maxPitch = 0
+  run(bike, 2, { throttle: 1 }, () => { minUp = Math.min(minUp, bike.up.y); maxPitch = Math.max(maxPitch, bike.forward.y) })
+  const fast = bike.speed
+  let maxLean = 0
+  const h0 = bike.heading
+  run(bike, 1.5, { throttle: 1, steer: 1 }, () => { minUp = Math.min(minUp, bike.up.y); maxLean = Math.max(maxLean, Math.abs(bike.lean)) })
+  const turned = Math.abs(bike.heading - h0) * 57.3
+  console.log(`  dirtbike ${fast.toFixed(1)} m/s after 2 s, nose up at most ${(Math.asin(maxPitch) * 57.3).toFixed(0)} deg, turned ${turned.toFixed(0)} deg, lean ${(maxLean * 57.3).toFixed(0)} deg, lowest up ${minUp.toFixed(2)}`, fmt(bike))
+  check(fast > 14 && maxPitch < 0.45, 'dirtbike pulls hard without looping over backwards')
+  check(minUp > 0.9 && turned > 20 && maxLean > 0.2, 'dirtbike stays on its wheels through a fast turn and leans into it')
+  bike.occupied = false
+  const skid = sims.skidsteer!
+  skid.place(...open)
+  skid.occupied = true
+  run(skid, 1, {})
+  const s0 = skid.pos.clone(), k0 = skid.heading
+  run(skid, 2, { steer: 1 })
+  const spun = (skid.heading - k0) * 57.3
+  console.log(`  skidsteer spun ${spun.toFixed(0)} deg, moved ${skid.pos.distanceTo(s0).toFixed(2)} m`, fmt(skid))
+  check(spun < -60 && skid.pos.distanceTo(s0) < 1.5, 'skid steer turns right on the spot')
+  skid.occupied = false
+  for (const k of ['dirtbike', 'skidsteer'] as VehicleKind[]) {
+    const park = PARKED.find((p) => p.kind === k)!
+    sims[k]!.place(park.x, park.z, park.heading)
+  }
+}
+if (only === 'rides') { summary(); process.exit() }
+
 // `npm run check:vehicles -- park` stops here: just the parking spots.
 if (only === 'park') { summary(); process.exit() }
 

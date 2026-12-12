@@ -14,6 +14,7 @@ interface MpState {
   players: { id: string; character: string }[]
   remotes: Record<string, { position: [number, number, number]; clip: string; mode: string }>
   seats: Record<string, string>
+  riders: Record<string, string>
   remoteVehicles: { i: number; kind: string; position: [number, number, number] }[]
   hour: number
 }
@@ -122,6 +123,53 @@ test('a vehicle has one driver: the other page sees it driven and cannot get in'
   await advance(a, 300)
   await settle([a, b])
   expect((await mp(b)).remoteVehicles).toHaveLength(0)
+  await a.context().close()
+  await b.context().close()
+})
+
+test('a passenger rides along: climbs in beside the driver, moves with the vehicle, climbs out', async ({ browser }) => {
+  test.setTimeout(480_000)
+  // Either side of the parked UTV (-141.5, -538, facing south: the driver's side is the west).
+  const a = await openTogether(browser, '-143.5,-536,180', 'roland')
+  const b = await openTogether(browser, '-139.5,-536,180', 'amirah')
+  await settle([a, b])
+  const sb = await mp(b)
+
+  // B climbs in on the passenger side of the parked UTV and waits there.
+  await b.keyboard.press('KeyE')
+  await advance(b, 300)
+  const pb = (await state(b)).player as { driving: string | null; riding: string | null }
+  expect(pb.driving).toBeNull()
+  expect(pb.riding).toBe('utv')
+  await settle([a, b])
+  expect(Object.values((await mp(a)).riders)).toContain(sb.me)
+
+  // A takes the wheel from the driver's side.
+  await a.keyboard.press('KeyE')
+  await advance(a, 300)
+  expect(((await state(a)).player as { driving: string | null }).driving).toBe('utv')
+  await settle([a, b])
+  expect((await mp(a)).remotes[sb.me]?.mode).toBe('ride')
+  expect(((await state(b)).player as { riding: string | null }).riding).toBe('utv')
+
+  // A drives off: on A's screen B sits in the UTV the whole way.
+  await hold(a, 'KeyW', 2500)
+  await settle([a, b], 500)
+  const veh = ((await state(a)).vehicles as { list: { kind: string; position: [number, number, number] }[] }).list.find((v) => v.kind === 'utv')!
+  expect(veh.position[2]).toBeGreaterThan(-536) // it went south, nose first
+  const bOnA = (await mp(a)).remotes[sb.me].position
+  expect(Math.hypot(bOnA[0] - veh.position[0], bOnA[2] - veh.position[2])).toBeLessThan(1.5)
+  // And on B's own screen B is in the vehicle A is driving.
+  const vOnB = (await mp(b)).remoteVehicles.find((v) => v.kind === 'utv')!
+  const bSelf = ((await state(b)).player as { position: [number, number, number] }).position
+  expect(Math.hypot(bSelf[0] - vOnB.position[0], bSelf[2] - vOnB.position[2])).toBeLessThan(1.5)
+
+  // B climbs out on the passenger side; the seat is free again.
+  await b.keyboard.press('KeyE')
+  await advance(b, 300)
+  expect(((await state(b)).player as { riding: string | null }).riding).toBeNull()
+  await settle([a, b])
+  expect(Object.values((await mp(a)).riders)).not.toContain(sb.me)
   await a.context().close()
   await b.context().close()
 })

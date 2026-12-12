@@ -33,6 +33,7 @@ import { installLobby, tickLobby, useLobbyHud } from './lobby'
 const r2 = (n: number) => Math.round(n * 100) / 100
 const r4 = (n: number) => Math.round(n * 1e4) / 1e4
 const tmpV = new THREE.Vector3()
+const tmpQ = new THREE.Quaternion()
 
 export function vehicleState(v: VehicleSim, i: number): VehicleState {
   const t = v.body.translation(), q = v.body.rotation(), lv = v.body.linvel()
@@ -44,8 +45,9 @@ function localState(t: number): PlayerState {
   const m = player.motor
   const root = playerView.root
   const v = garage.driving
+  const ride = garage.riding
   const p = root?.visible !== false && root ? root.getWorldPosition(tmpV) : m ? tmpV.copy(m.pos) : tmpV.set(0, 0, 0)
-  const vel = v ? v.body.linvel() : m ? m.actualVel : { x: 0, y: 0, z: 0 }
+  const vel = v ? v.body.linvel() : ride ? (ride.remote ? ride.remoteVel : ride.body.linvel()) : m ? m.actualVel : { x: 0, y: 0, z: 0 }
   const s: PlayerState = {
     t,
     p: [r2(p.x), r2(p.y), r2(p.z)],
@@ -53,9 +55,15 @@ function localState(t: number): PlayerState {
     y: r4(root?.rotation.y ?? 0),
     c: playerView.clip,
     cs: r2(playerView.rate),
-    m: v ? 'drive' : pilot.active ? 'drone' : 'foot',
+    m: v ? 'drive' : ride ? 'ride' : pilot.active ? 'drone' : 'foot',
   }
   if (v) s.veh = vehicleState(v, garage.sims.indexOf(v))
+  if (ride) s.rd = garage.sims.indexOf(ride)
+  const inside = v ?? ride
+  if (inside) {
+    const l = tmpV.set(s.p[0], s.p[1], s.p[2]).sub(inside.pos).applyQuaternion(inside.drawnQuat(tmpQ).invert())
+    s.rp = [r2(l.x), r2(l.y), r2(l.z)]
+  }
   const d = pilot.active ? pilot.sim : null
   if (d) s.dr = { p: [r2(d.pos.x), r2(d.pos.y), r2(d.pos.z)], r: [r4(d.yaw), r4(d.pitch), r4(d.roll)] }
   return s
@@ -121,7 +129,9 @@ function applyWorld(hour: number, season: string, weather: string) {
 function useSeats() {
   useEffect(() => {
     const apply = () => {
-      const { seats, me } = useNet.getState()
+      const { seats, riders, me } = useNet.getState()
+      garage.shared = isConnected()
+      garage.ridersTaken = new Set(Object.entries(riders).filter(([, w]) => w !== me).map(([i]) => Number(i)))
       garage.sims.forEach((v, i) => {
         const who = seats[i]
         const other = !!who && who !== me
@@ -138,15 +148,21 @@ function useSeats() {
         // Back after a dropped connection while driving: ask for the seat again.
         const mine = garage.driving ? garage.sims.indexOf(garage.driving) : -1
         if (mine >= 0) sendNet({ k: 'seat', vehicle: mine, take: true })
+        const riding = garage.riding ? garage.sims.indexOf(garage.riding) : -1
+        if (riding >= 0) sendNet({ k: 'ride', vehicle: riding, take: true })
         for (const [i, pose] of Object.entries(msg.parked)) {
           const v = garage.sims[Number(i)]
           if (v && garage.driving !== v) v.putAt(pose.p, pose.q)
         }
       }
       if (msg.k === 'seats' && msg.parked) lastPose.set(msg.parked.i, msg.parked.pose)
-      if (msg.k === 'seat-denied' && garage.driving === garage.sims[msg.vehicle]) {
+      if (msg.k === 'seat-denied' && !msg.ride && garage.driving === garage.sims[msg.vehicle]) {
         playerRequests.exit = true
         hud().toast({ tone: 'info', title: `${nameOf(msg.by)} is driving that` })
+      }
+      if (msg.k === 'seat-denied' && msg.ride && garage.riding === garage.sims[msg.vehicle]) {
+        playerRequests.exit = true
+        hud().toast({ tone: 'info', title: `${nameOf(msg.by)} is already riding there` })
       }
       if (msg.k === 'welcome' || msg.k === 'seats' || msg.k === 'leave' || msg.k === 'join') apply()
     })
@@ -174,6 +190,7 @@ export function NetSync() {
       players: Object.values(n.players).map((p) => ({ id: p.id, character: p.character })),
       remotes: Object.fromEntries([...remoteView].map(([id, r]) => [id, { position: [r2(r.x), r2(r.y), r2(r.z)], clip: r.clip, mode: r.mode }])),
       seats: n.seats,
+      riders: n.riders,
       remoteVehicles: garage.sims.flatMap((v, i) => (v.remote ? [{ i, kind: v.spec.kind, position: [r2(v.pos.x), r2(v.pos.y), r2(v.pos.z)] }] : [])),
       hour: r2(useTime.getState().hour),
       lobbies: Object.values(n.lobbies),
@@ -184,13 +201,16 @@ export function NetSync() {
     if (!TEST_MODE) return
     ;(window as unknown as { __mp__: unknown }).__mp__ = { pick: (id: string) => useWorld.getState().setCharacter(id) }
   }, [])
-  const st = useRef({ acc: 0, lastT: 0, driving: null as VehicleSim | null, worldAcc: 0 })
+  const st = useRef({ acc: 0, lastT: 0, driving: null as VehicleSim | null, riding: null as VehicleSim | null, worldAcc: 0 })
 
   useFrame((_, rawDt) => {
     if (!isConnected()) {
       st.current.driving = garage.driving
+      st.current.riding = garage.riding
+      garage.shared = false
       return
     }
+    garage.shared = true
     const s = st.current
     const dt = Math.min(rawDt, 0.1)
     tickLobby()
@@ -207,6 +227,18 @@ export function NetSync() {
         if (i >= 0) sendNet({ k: 'seat', vehicle: i, take: true })
       }
       s.driving = now
+    }
+    if (garage.riding !== s.riding) {
+      const was = s.riding, now = garage.riding
+      if (was) {
+        const i = garage.sims.indexOf(was)
+        if (i >= 0) sendNet({ k: 'ride', vehicle: i, take: false })
+      }
+      if (now) {
+        const i = garage.sims.indexOf(now)
+        if (i >= 0) sendNet({ k: 'ride', vehicle: i, take: true })
+      }
+      s.riding = now
     }
 
     // ---- My state, 30 times a second (in game time, so tests that step time send too) ----

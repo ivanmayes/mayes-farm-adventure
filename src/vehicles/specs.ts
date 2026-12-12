@@ -5,7 +5,7 @@
  * then tuned by feel with `npm run check:vehicles`.
  */
 
-export type VehicleKind = 'atv' | 'utv' | 'truck' | 'pickup' | 'flatbed' | 'tractor'
+export type VehicleKind = 'atv' | 'utv' | 'truck' | 'pickup' | 'flatbed' | 'tractor' | 'dirtbike' | 'golfcart' | 'mower' | 'skidsteer'
 
 export interface WheelSpec {
   /** Where the suspension is mounted on the chassis (the wheel centre at full droop is `rest` below). */
@@ -17,6 +17,10 @@ export interface WheelSpec {
   steer: boolean
   /** 'always': driven in every mode. 'awd': only when 4WD is engaged. */
   drive: 'always' | 'awd' | 'never'
+  /** Drawn at this x instead (the dirt bike: two rays a side for balance, one wheel drawn in the middle). */
+  drawX?: number
+  /** Not drawn at all (the dirt bike's second ray of each pair). */
+  hidden?: boolean
 }
 
 export interface VehicleSpec {
@@ -72,6 +76,20 @@ export interface VehicleSpec {
    */
   eye?: number
   exit: [number, number, number]
+  /**
+   * Two-seaters (the UTV, the trucks): a second player climbs in the other side and rides along
+   * (src/net, docs/multiplayer.md). The passenger's hips and where they step out (right side).
+   */
+  passenger?: { seat: [number, number, number]; exit: [number, number, number] }
+  /**
+   * Two wheels (the dirt bike): the rays come in pairs so Rapier can carry it, a righting torque
+   * keeps it upright, and the body and rider lean into turns (VehicleSim.lean).
+   */
+  bike?: boolean
+  /** Skid steer: no steering wheels; the sides drive against each other and it turns on the spot. */
+  skid?: { yawRate: number }
+  /** A tool on X (instead of 4WD): the mower's cutting deck, the skid steer's lift arms. */
+  tool?: { name: string; on: string; off: string }
   /** Chase camera distance and height. */
   camera: { dist: number; height: number }
   /** How far from the vehicle's centre you can get in. */
@@ -143,6 +161,7 @@ const BASE_SPECS: Record<Exclude<VehicleKind, 'pickup' | 'flatbed'>, VehicleSpec
     seat: [-0.32, 1.04, -0.2],
     eye: 1.62,
     exit: [-1.4, 0, 0],
+    passenger: { seat: [0.32, 1.04, -0.2], exit: [1.4, 0, 0] },
     camera: { dist: 6.5, height: 2.4 },
     reach: 2.6,
   },
@@ -180,6 +199,7 @@ const BASE_SPECS: Record<Exclude<VehicleKind, 'pickup' | 'flatbed'>, VehicleSpec
     seat: [-0.42, 1.2, -0.08],
     eye: 1.86,
     exit: [-1.75, 0, 0.3],
+    passenger: { seat: [0.42, 1.2, -0.08], exit: [1.75, 0, 0.3] },
     camera: { dist: 9, height: 3.2 },
     reach: 3.2,
   },
@@ -220,6 +240,147 @@ const BASE_SPECS: Record<Exclude<VehicleKind, 'pickup' | 'flatbed'>, VehicleSpec
     exit: [-1.9, 0, -0.1],
     camera: { dist: 10, height: 3.8 },
     reach: 3.2,
+  },
+  // A farm / trail dirt bike (Ivan, 2026-12-12: "we want to do a motorcycle"). Light, quick and
+  // the best jumper on the farm. Physics rides on two pairs of rays 0.36 m apart (drawn as one
+  // wheel each end); sim.ts holds it upright and leans the body into the turns.
+  dirtbike: {
+    kind: 'dirtbike',
+    name: 'Dirt bike',
+    mass: 190, // ~115 kg bike + rider
+    com: [0, 0.45, 0.12],
+    inertia: [150, 150, 70],
+    boxes: [
+      [0, 0.78, -0.1, 0.16, 0.24, 0.6], // frame, tank, engine
+      [0, 1.02, -0.4, 0.14, 0.06, 0.38], // seat
+    ],
+    wheels: [
+      { x: -0.18, y: 0.66, z: 0.72, radius: 0.355, width: 0.11, steer: true, drive: 'never', drawX: 0 },
+      { x: 0.18, y: 0.66, z: 0.72, radius: 0.355, width: 0.11, steer: true, drive: 'never', drawX: 0, hidden: true },
+      { x: -0.18, y: 0.64, z: -0.73, radius: 0.34, width: 0.13, steer: false, drive: 'always', drawX: 0 },
+      { x: 0.18, y: 0.64, z: -0.73, radius: 0.34, width: 0.13, steer: false, drive: 'always', drawX: 0, hidden: true },
+    ],
+    suspension: { rest: 0.3, travel: 0.26, stiffness: 26, compression: 2.4, relaxation: 3.0, maxForce: 7000 },
+    engine: { maxForce: 2000, power: 24_000, topSpeed: 23, reverseSpeed: 2.5, coastBrake: 220 },
+    switchable4wd: false,
+    brakeForce: 2200,
+    handbrakeForce: 1400,
+    steerMax: 0.55,
+    steerRate: 4,
+    steerFadeSpeed: 2,
+    grip: 1.1,
+    sideStiffness: 1.0,
+    wadeDepth: 0.42,
+    seat: [0, 1.06, -0.32],
+    exit: [-1.0, 0, -0.1],
+    bike: true,
+    camera: { dist: 4.6, height: 1.8 },
+    reach: 1.9,
+  },
+  // A two-seat electric golf cart: slow, steady and quiet, with a roof. Easy for the little ones.
+  golfcart: {
+    kind: 'golfcart',
+    name: 'Golf cart',
+    mass: 520,
+    com: [0, 0.4, 0],
+    inertia: [170, 200, 90],
+    boxes: [
+      [0, 0.52, 0.05, 0.58, 0.18, 1.15], // body and floor
+      [0, 0.9, -0.33, 0.56, 0.14, 0.3], // seat back and bench
+      [0, 1.95, -0.05, 0.6, 0.05, 0.85], // roof
+    ],
+    wheels: [
+      { x: -0.5, y: 0.42, z: 0.82, radius: 0.23, width: 0.18, steer: true, drive: 'never' },
+      { x: 0.5, y: 0.42, z: 0.82, radius: 0.23, width: 0.18, steer: true, drive: 'never' },
+      { x: -0.5, y: 0.42, z: -0.83, radius: 0.23, width: 0.18, steer: false, drive: 'always' },
+      { x: 0.5, y: 0.42, z: -0.83, radius: 0.23, width: 0.18, steer: false, drive: 'always' },
+    ],
+    suspension: { rest: 0.2, travel: 0.12, stiffness: 30, compression: 2.6, relaxation: 3.2, maxForce: 12000 },
+    engine: { maxForce: 1900, power: 9000, topSpeed: 7.5, reverseSpeed: 3.5, coastBrake: 450 },
+    switchable4wd: false,
+    brakeForce: 4200,
+    handbrakeForce: 3200,
+    steerMax: 0.62,
+    steerRate: 2.6,
+    steerFadeSpeed: 5,
+    grip: 0.95,
+    sideStiffness: 1.0,
+    wadeDepth: 0.3,
+    seat: [-0.3, 0.8, -0.32],
+    exit: [-1.1, 0, -0.3],
+    passenger: { seat: [0.3, 0.8, -0.32], exit: [1.1, 0, -0.3] },
+    camera: { dist: 5.5, height: 2.2 },
+    reach: 2.2,
+  },
+  // A riding lawn mower: walking pace, tight turns. X drops the cutting deck.
+  mower: {
+    kind: 'mower',
+    name: 'Riding mower',
+    mass: 300,
+    com: [0, 0.38, -0.05],
+    inertia: [60, 70, 40],
+    boxes: [
+      [0, 0.6, 0.05, 0.42, 0.2, 0.72], // frame, hood, seat pan
+      [0, 0.92, -0.5, 0.25, 0.15, 0.08], // seat back
+    ],
+    // Mounts above the frame's underside (rest 0.22), so a mower that sat unsimulated never has its rays start underground.
+    wheels: [
+      { x: -0.36, y: 0.41, z: 0.52, radius: 0.19, width: 0.14, steer: true, drive: 'never' },
+      { x: 0.36, y: 0.41, z: 0.52, radius: 0.19, width: 0.14, steer: true, drive: 'never' },
+      { x: -0.42, y: 0.48, z: -0.5, radius: 0.26, width: 0.2, steer: false, drive: 'always' },
+      { x: 0.42, y: 0.48, z: -0.5, radius: 0.26, width: 0.2, steer: false, drive: 'always' },
+    ],
+    suspension: { rest: 0.22, travel: 0.06, stiffness: 45, compression: 3.4, relaxation: 4.0, maxForce: 9000 },
+    engine: { maxForce: 1500, power: 5000, topSpeed: 3.6, reverseSpeed: 1.8, coastBrake: 700 },
+    switchable4wd: false,
+    brakeForce: 2600,
+    handbrakeForce: 2000,
+    steerMax: 0.75,
+    steerRate: 2.6,
+    steerFadeSpeed: 3,
+    grip: 1.0,
+    sideStiffness: 1.0,
+    wadeDepth: 0.22,
+    seat: [0, 0.78, -0.35],
+    exit: [-1.0, 0, -0.2],
+    tool: { name: 'deck', on: 'BLADES ON', off: 'BLADES UP' },
+    camera: { dist: 4.4, height: 1.9 },
+    reach: 1.9,
+  },
+  // A small skid-steer loader: turns on the spot, X lifts the bucket.
+  skidsteer: {
+    kind: 'skidsteer',
+    name: 'Skid steer',
+    mass: 2900,
+    com: [0, 0.6, -0.15],
+    inertia: [1600, 1500, 1200],
+    boxes: [
+      [0, 1.1, -0.1, 0.6, 0.62, 0.95], // body, cab, engine
+      [0, 0.5, 1.2, 0.86, 0.3, 0.22], // bucket (lowered)
+    ],
+    wheels: [
+      { x: -0.66, y: 0.57, z: 0.5, radius: 0.37, width: 0.3, steer: false, drive: 'always' },
+      { x: 0.66, y: 0.57, z: 0.5, radius: 0.37, width: 0.3, steer: false, drive: 'always' },
+      { x: -0.66, y: 0.57, z: -0.5, radius: 0.37, width: 0.3, steer: false, drive: 'always' },
+      { x: 0.66, y: 0.57, z: -0.5, radius: 0.37, width: 0.3, steer: false, drive: 'always' },
+    ],
+    suspension: { rest: 0.2, travel: 0.08, stiffness: 50, compression: 3.6, relaxation: 4.2, maxForce: 60000 },
+    engine: { maxForce: 22_000, power: 45_000, topSpeed: 4.2, reverseSpeed: 3.5, coastBrake: 9000 },
+    switchable4wd: false,
+    brakeForce: 26000,
+    handbrakeForce: 20000,
+    steerMax: 0,
+    steerRate: 1,
+    steerFadeSpeed: 3,
+    grip: 1.0,
+    sideStiffness: 0.35,
+    wadeDepth: 0.6,
+    seat: [0, 1.0, -0.08],
+    exit: [-1.5, 0, -0.1],
+    skid: { yawRate: 1.6 },
+    tool: { name: 'arms', on: 'BUCKET UP', off: 'BUCKET DOWN' },
+    camera: { dist: 6.5, height: 2.8 },
+    reach: 2.4,
   },
 }
 
@@ -271,4 +432,10 @@ export const PARKED: { kind: VehicleKind; x: number; z: number; heading: number 
   // West of the chicken coop (world/chickens/coop.ts), which stands where the row used to go on.
   { kind: 'flatbed', x: -176.5, z: -541, heading: 0 },
   { kind: 'tractor', x: -182.5, z: -540, heading: 0 },
+  // The new rides (2026-12-12): the golf cart, skid steer and bike on past the tractor, the mower
+  // beside the UTV by the yard. Added at the end: the shared farm names vehicles by their place in this list.
+  { kind: 'dirtbike', x: -205.5, z: -540, heading: 0 },
+  { kind: 'golfcart', x: -196.5, z: -540, heading: 0 },
+  { kind: 'mower', x: -136.5, z: -538, heading: Math.PI },
+  { kind: 'skidsteer', x: -201, z: -540, heading: 0 },
 ]

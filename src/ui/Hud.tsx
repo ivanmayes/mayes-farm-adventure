@@ -94,6 +94,7 @@ const STATUS_LABEL: Record<PlayerStatus, string> = {
   flying: 'Flying',
   emote: 'Animation test',
   driving: 'Driving',
+  riding: 'Riding along',
   burrowing: 'Burrowing',
   scurrying: 'Scurrying',
   digging: 'Digging deep',
@@ -190,7 +191,9 @@ function Dashboard() {
         <span className="dash-gear" aria-label="Gear">{dash.gear}</span>
         <span className="dash-speed">{dash.speed}</span>
         <span className="dash-unit">mph</span>
-        <span className={`dash-tag ${dash.fourWD ? 'on' : ''}`}>{dash.fourWD ? '4WD' : '2WD'}</span>
+        {dash.tool
+          ? <span className={`dash-tag ${dash.toolOn ? 'on' : ''}`}>{dash.tool}</span>
+          : <span className={`dash-tag ${dash.fourWD ? 'on' : ''}`}>{dash.fourWD ? '4WD' : '2WD'}</span>}
         {dash.hasRange && <span className={`dash-tag ${dash.lowRange ? 'on' : ''}`}>{dash.lowRange ? 'LOW' : 'HIGH'}</span>}
         {dash.lights && <span className="dash-tag on">LIGHTS</span>}
         <span className="dash-surface">{dash.surface}</span>

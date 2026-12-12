@@ -83,7 +83,7 @@ export function NavProbe() {
   useFrame((_, dt) => {
     const w = world()
     const m = player.motor
-    const car = garage.driving
+    const car = garage.driving ?? garage.riding
     if (w.mode === 'walk' && m) {
       const p = car ? car.pos : m.pos
       nav.x = p.x

@@ -84,6 +84,11 @@ export function surfaceAt(x: number, z: number, groundY: number): Surface {
 interface Crumb { x: number; z: number; heading: number; t: number }
 
 const UP = new THREE.Vector3(0, 1, 0)
+const FWD = new THREE.Vector3(0, 0, 1)
+const tmpV = new THREE.Vector3()
+const tmpLeanQ = new THREE.Quaternion()
+/** Which way the skid steer's sides push for a steer to the right (checked in tools/check-vehicles.ts). */
+const SKID_SIGN = 1
 /** Vehicle bodies hit the ground, the player, each other and the drone. */
 export const VEHICLE_GROUPS = groups(GROUP_VEHICLE, GROUP_WORLD | GROUP_PLAYER | GROUP_VEHICLE | GROUP_DRONE)
 /** Ground steeper than this under a wheel counts as bluff rock (CLAUDE.md: bluffs are barriers). */
@@ -303,6 +308,39 @@ export class VehicleSim {
     return this.lowRange
   }
 
+  /** The mower's deck down / the skid steer's bucket up (spec.tool), and how far it has moved (0..1). */
+  toolOn = false
+  toolPos = 0
+  toggleTool() {
+    if (this.spec.tool) this.toolOn = !this.toolOn
+    return this.toolOn
+  }
+
+  /**
+   * The dirt bike's lean into a turn, radians about its forward axis (drawn only: the physics
+   * body stays upright on its paired rays). Positive tips the top toward chassis -x.
+   */
+  lean = 0
+  private updateLean(dt: number, forwardSpeed: number, yawRate: number) {
+    if (!this.spec.bike) return
+    const want = THREE.MathUtils.clamp(-Math.atan((forwardSpeed * yawRate) / 9.81), -0.75, 0.75)
+    this.lean += (want - this.lean) * (1 - Math.exp(-dt * 4))
+  }
+
+  /** A point in the chassis frame as drawn, i.e. leaned with the bike (the rider's seat). */
+  toDrawn(local: readonly number[], out = new THREE.Vector3()) {
+    out.set(local[0], local[1], local[2])
+    if (this.lean) out.applyAxisAngle(FWD, this.lean)
+    return this.toWorld(out, out)
+  }
+
+  /** The drawn orientation: the body's, leaned with the bike. */
+  drawnQuat(out = new THREE.Quaternion()) {
+    out.copy(this.quat)
+    if (this.lean) out.multiply(tmpLeanQ.setFromAxisAngle(FWD, this.lean))
+    return out
+  }
+
   /** Call once per physics step, before world.step(). */
   step(dt: number, ctl: DriveControls) {
     const s = this.spec
@@ -315,7 +353,7 @@ export class VehicleSim {
     const fwdSpeed = c.currentVehicleSpeed()
     this.speed = fwdSpeed
     const lock = s.steerMax / (1 + Math.max(0, Math.abs(fwdSpeed) - 2) / s.steerFadeSpeed)
-    const targetSteer = -ctl.steer * lock
+    const targetSteer = s.skid ? 0 : -ctl.steer * lock
     const maxStep = s.steerRate * dt
     this.steer += THREE.MathUtils.clamp(targetSteer - this.steer, -maxStep, maxStep)
 
@@ -372,7 +410,9 @@ export class VehicleSim {
       c.setWheelSteering(i, w.steer ? this.steer : 0)
       // Rapier's brake is an impulse per step, and only acts on wheels with no engine force.
       const handbrake = ctl.handbrake && !w.steer
-      c.setWheelEngineForce(i, driven[i] && !handbrake ? drive / nDriven : 0)
+      // Skid steer: one side drives against the other.
+      const skidPush = s.skid && !this.flooded ? SKID_SIGN * Math.sign(w.x) * ctl.steer * forceMax * 0.35 / s.wheels.length : 0
+      c.setWheelEngineForce(i, driven[i] && !handbrake ? drive / nDriven + skidPush : 0)
       let b = brake / s.wheels.length
       // Parked (stopped, or nobody in it at all, like a truck just towed onto a bank): brakes on.
       if (coasting) b = (Math.abs(fwdSpeed) < 0.4 || (!this.occupied && !ctl.throttle && !ctl.brake) ? s.brakeForce : s.engine.coastBrake) / s.wheels.length
@@ -427,6 +467,37 @@ export class VehicleSim {
           this.body.setLinvel({ x: lv.x - ux * into * k, y: lv.y > 0 ? lv.y * (1 - k) : lv.y, z: lv.z - uz * into * k }, true)
         }
       }
+    }
+
+    // ---- Skid steer: turn on the spot. Tyres scrub sideways (low side grip), the yaw follows the stick. ----
+    if (s.skid && inContact >= 2 && !this.flooded) {
+      const av = this.body.angvel()
+      const want = SKID_SIGN * -ctl.steer * s.skid.yawRate * (Math.abs(fwdSpeed) > 0.5 && fwdSpeed < 0 ? -1 : 1)
+      if (ctl.steer || Math.abs(av.y) > 0.05) {
+        const k = 1 - Math.exp(-dt * 6)
+        this.body.setAngvel({ x: av.x, y: av.y + (want - av.y) * k, z: av.z }, true)
+      }
+    }
+
+    // ---- Dirt bike: hold it upright (the rays keep it on its wheels, this keeps it off its side) ----
+    if (s.bike) {
+      const av = this.body.angvel()
+      // How far the body rolls about its forward axis, and how fast.
+      const roll = tmpV.crossVectors(this.up, UP).dot(this.forward)
+      const rollRate = av.x * this.forward.x + av.y * this.forward.y + av.z * this.forward.z
+      // Stiffer on the ground, gentle in the air (so jumps still look like jumps).
+      const k = inContact > 0 ? 60 : 12
+      const imp = (roll * k - rollRate * 9) * s.inertia[2] * dt
+      this.body.applyTorqueImpulse({ x: this.forward.x * imp, y: this.forward.y * imp, z: this.forward.z * imp }, true)
+      // Wheelies, yes; looping it over backwards, no: past ~10 degrees nose-up a torque eases it back down.
+      const noseUp = this.forward.y - 0.17
+      if (noseUp > 0 && inContact > 0) {
+        const n = tmpV.crossVectors(UP, this.forward).normalize()
+        const rising = Math.max(0, -(av.x * n.x + av.y * n.y + av.z * n.z))
+        const p = (noseUp * 90 + rising * 8) * s.inertia[0] * dt
+        this.body.applyTorqueImpulse({ x: n.x * p, y: n.y * p, z: n.z * p }, true)
+      }
+      this.updateLean(dt, fwdSpeed, av.y)
     }
 
     const self = this
@@ -494,6 +565,9 @@ export class VehicleSim {
    */
   remote = false
   remoteSpin = 0
+  /** Remote: velocity and yaw rate worked out from the poses it follows (a passenger's camera and engine note). */
+  readonly remoteVel = { x: 0, y: 0, z: 0 }
+  remoteYawRate = 0
 
   setRemote(on: boolean) {
     if (this.remote === on) return
@@ -515,6 +589,19 @@ export class VehicleSim {
     this.speed = speed
     this.steer = steer
     this.remoteSpin += (speed * dt) / (this.spec.wheels[0]?.radius || 0.4)
+    if (dt > 0) {
+      const k = 1 - Math.exp(-dt * 10)
+      this.remoteVel.x += ((p[0] - this.pos.x) / dt - this.remoteVel.x) * k
+      this.remoteVel.y += ((p[1] - this.pos.y) / dt - this.remoteVel.y) * k
+      this.remoteVel.z += ((p[2] - this.pos.z) / dt - this.remoteVel.z) * k
+      const before = this.heading
+      this.pos.set(p[0], p[1], p[2])
+      this.quat.set(q[0], q[1], q[2], q[3])
+      this.forward.set(0, 0, 1).applyQuaternion(this.quat)
+      const turn = Math.atan2(Math.sin(this.heading - before), Math.cos(this.heading - before))
+      this.remoteYawRate += (turn / dt - this.remoteYawRate) * k
+      this.updateLean(dt, speed, this.remoteYawRate)
+    }
     this.pos.set(p[0], p[1], p[2])
     this.quat.set(q[0], q[1], q[2], q[3])
     this.up.set(0, 1, 0).applyQuaternion(this.quat)

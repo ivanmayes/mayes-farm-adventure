@@ -43,6 +43,12 @@ export interface VehicleModel {
   /** Glowing parts that turn on with the lights. */
   lamps: THREE.MeshStandardMaterial
   brakeLamps: THREE.MeshStandardMaterial
+  /** The dirt bike: everything drawn sits in here, rolled by VehicleSim.lean about the ground line. */
+  lean?: THREE.Group
+  /** The dirt bike's fork (steers about its own y; the front wheel rides in it) and its rest turn. */
+  fork?: { obj: THREE.Object3D; base: THREE.Quaternion; pos: THREE.Vector3 }
+  /** spec.tool's moving part (the mower's deck, the skid steer's arms) and its rest pose. */
+  tool?: { obj: THREE.Object3D; base: THREE.Vector3; baseQ: THREE.Quaternion }
 }
 
 const mats = new Map<string, THREE.MeshStandardMaterial>()
@@ -98,11 +104,42 @@ function wheel(w: WheelSpec, rimColor: string, lugs = 0): THREE.Group {
 
 function wheels(spec: VehicleSpec, rim: string, lugs = (_w: WheelSpec) => 0) {
   return spec.wheels.map((w) => {
-    const g = wheel(w, rim, lugs(w))
-    g.position.set(w.x, w.y - spec.suspension.rest, w.z)
+    const g = w.hidden ? emptyWheel() : wheel(w, rim, lugs(w))
+    g.position.set(w.drawX ?? w.x, w.y - spec.suspension.rest, w.z)
     return g
   })
 }
+
+/** A wheel group with nothing in it (the dirt bike's second ray of a pair). */
+function emptyWheel() {
+  const outer = new THREE.Group()
+  outer.add(new THREE.Group())
+  return outer
+}
+
+/** Code stand-in for the newer rides until their Blender models load: the collision boxes, painted. */
+function blocky(spec: VehicleSpec, paint: string, lightAt: [number, number, number]): VehicleModel {
+  const root = new THREE.Group()
+  const { lamps, brakeLamps } = lampMats()
+  const body = mat(paint, 0.6, 0.1)
+  for (const [cx, cy, cz, hx, hy, hz] of spec.boxes) root.add(mesh(box(hx * 2, hy * 2, hz * 2), body, cx, cy, cz))
+  root.add(mesh(box(0.2, 0.08, 0.04), lamps, lightAt[0], lightAt[1], lightAt[2]))
+  const back = Math.min(...spec.boxes.map(([, , cz, , , hz]) => cz - hz))
+  root.add(mesh(box(0.2, 0.06, 0.04), brakeLamps, 0, lightAt[1], back - 0.01))
+  const ws = wheels(spec, '#9a9a9a')
+  ws.forEach((w) => root.add(w))
+  const lights = new THREE.Object3D()
+  lights.position.set(...lightAt)
+  root.add(lights)
+  return { root, wheels: ws, lights, lamps, brakeLamps }
+}
+
+/** Headlights, chassis frame. */
+const LIGHT_AT: Partial<Record<VehicleKind, [number, number, number]>> = {
+  atv: [0, 0.8, 0.9], tractor: [0, 1.7, 2.1], utv: [0, 0.95, 1.5],
+  dirtbike: [0, 1.05, 0.75], golfcart: [0, 0.7, 1.3], mower: [0, 0.62, 0.97], skidsteer: [0, 1.78, 0.6],
+}
+const PAINT: Partial<Record<VehicleKind, string>> = { dirtbike: '#d8661e', golfcart: '#e9e4d6', mower: '#2f7a32', skidsteer: '#e0a019' }
 
 function lampMats() {
   return {
@@ -376,31 +413,48 @@ function fromModel(kind: VehicleKind, spec: VehicleSpec, scene: THREE.Object3D):
     else if (m.name.endsWith('_brake')) m.material = brakeLamps
     else if (m.name.endsWith('_glass')) m.castShadow = false
   })
-  root.add(b)
+  // The dirt bike leans: everything drawn goes in a group that rolls about the ground line.
+  const holder = spec.bike ? new THREE.Group() : root
+  if (spec.bike) root.add(holder)
+  holder.add(b)
+  const forkObj = spec.bike ? b.getObjectByName(`${kind}_fork`) : undefined
+  const fork = forkObj ? { obj: forkObj, base: forkObj.quaternion.clone(), pos: forkObj.position.clone() } : undefined
+  const toolObj = spec.tool ? b.getObjectByName(`${kind}_${spec.tool.name}`) : undefined
+  const tool = toolObj ? { obj: toolObj, base: toolObj.position.clone(), baseQ: toolObj.quaternion.clone() } : undefined
   // The two pairs are told apart by their fore/aft place: front axle = the larger z.
   const frontZ = Math.max(...spec.wheels.map((w) => w.z))
   const ws = spec.wheels.map((w) => {
+    if (w.hidden) {
+      const e = emptyWheel()
+      holder.add(e)
+      return e
+    }
     const outer = new THREE.Group()
     const spin = new THREE.Group()
     outer.add(spin)
     const src = (w.z === frontZ ? front : rear).clone(true)
     src.position.set(0, 0, 0)
-    if (w.x < 0) src.scale.x = -1
+    // Mirrored on the left; a wheel drawn in the middle (the bike's) is left as modelled.
+    if ((w.drawX ?? w.x) < 0) src.scale.x = -1
     src.traverse((o) => { if ((o as THREE.Mesh).isMesh) o.castShadow = true })
     spin.add(src)
-    outer.position.set(w.x, w.y - spec.suspension.rest, w.z)
-    root.add(outer)
+    outer.position.set(w.drawX ?? w.x, w.y - spec.suspension.rest, w.z)
+    // The bike's front wheel rides in the fork, so it steers with it (placeModel keeps it there).
+    if (fork && w.steer) fork.obj.add(outer)
+    else holder.add(outer)
     return outer
   })
   const lights = new THREE.Object3D()
-  const code = kind === 'atv' ? [0, 0.8, 0.9] : kind === 'tractor' ? [0, 1.7, 2.1] : kind === 'utv' ? [0, 0.95, 1.5] : [0, 1.2, 2.8]
+  const code = LIGHT_AT[kind] ?? [0, 1.2, 2.8]
   lights.position.set(code[0], code[1], code[2])
-  root.add(lights)
-  return { root, wheels: ws, lights, lamps, brakeLamps }
+  holder.add(lights)
+  return { root, wheels: ws, lights, lamps, brakeLamps, lean: spec.bike ? (holder as THREE.Group) : undefined, fork, tool }
 }
 
 export function buildVehicleModel(kind: VehicleKind, spec: VehicleSpec, scene: THREE.Object3D | null = model): VehicleModel {
   const m = scene && fromModel(kind, spec, scene)
   if (m) return m
-  return kind === 'atv' ? atv(spec) : kind === 'tractor' ? tractor(spec) : kind === 'utv' ? utv(spec) : truck(spec, TRUCK_STYLES[kind])
+  if (kind === 'truck' || kind === 'pickup' || kind === 'flatbed') return truck(spec, TRUCK_STYLES[kind])
+  return kind === 'atv' ? atv(spec) : kind === 'tractor' ? tractor(spec) : kind === 'utv' ? utv(spec)
+    : blocky(spec, PAINT[kind] ?? '#888888', LIGHT_AT[kind] ?? [0, 1, 1])
 }

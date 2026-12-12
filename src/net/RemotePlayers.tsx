@@ -21,6 +21,9 @@ import { clipsFor } from '../player/characters/retarget'
 import { CAPSULE } from '../player/motor'
 import { GROUP_WORLD, groups } from '../physics/colliders'
 import { DRONE_SCALE, DRONE_URL, buildDrone } from '../games/drone/DroneVisuals'
+import { garage } from '../vehicles/garage'
+
+const tmpSeat = new THREE.Vector3()
 
 /** A remote player's state, read by tests (window.__mp__.remotes). */
 export const remoteView = new Map<PlayerId, { x: number; y: number; z: number; clip: string; visible: boolean; mode: string }>()
@@ -139,10 +142,21 @@ function RemoteAvatar({ id, character }: { id: PlayerId; character: string }) {
     const a = br.a, b = br.b
     const p = samplePos(br, a.p as Vec3, b.p as Vec3, b.v as Vec3)
     g.visible = true
-    g.position.set(p[0], p[1], p[2])
-    g.rotation.y = lerpAngle(a.y, b.y, br.k)
+    // In a vehicle (driving or riding along): sat on it where this screen draws that vehicle, so a
+    // passenger never trails behind the truck it's in.
+    const vi = b.m === 'drive' ? b.veh?.i : b.m === 'ride' ? b.rd : undefined
+    const inside = vi !== undefined && b.rp ? garage.sims[vi] : undefined
+    if (inside && b.rp) {
+      inside.toDrawn(b.rp, tmpSeat)
+      g.position.copy(tmpSeat)
+      inside.drawnQuat(g.quaternion)
+      p[0] = tmpSeat.x; p[1] = tmpSeat.y; p[2] = tmpSeat.z
+    } else {
+      g.position.set(p[0], p[1], p[2])
+      g.rotation.set(0, lerpAngle(a.y, b.y, br.k), 0)
+    }
     // In a vehicle the vehicle is the thing to bump into.
-    const onFoot = b.m !== 'drive'
+    const onFoot = b.m !== 'drive' && b.m !== 'ride'
     body.col.setEnabled(onFoot)
     if (onFoot) body.b.setNextKinematicTranslation({ x: p[0], y: p[1] + CAPSULE.halfHeight + CAPSULE.radius, z: p[2] })
 
