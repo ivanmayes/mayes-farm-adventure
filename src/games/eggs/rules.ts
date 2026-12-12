@@ -12,7 +12,7 @@
  * game", https://claude.ai/artifact/VuYKgaWhe32H5q2Gk39yBx); tune them with the kids.
  */
 import { mulberry32 } from '../../world/geometry'
-import { COOP as HEN_HOUSE, NEST_ROW, coopToWorld, worldToCoop } from '../../world/chickens/coop'
+import { COOP as HEN_HOUSE, NEST_ROW, RUN, coopToWorld, worldToCoop } from '../../world/chickens/coop'
 
 export const EGG_ID = 'egg-raid'
 export const ROUND = 150
@@ -25,8 +25,8 @@ export const BELLY_SLOW = 0.07
 
 /**
  * The coop in its own frame (local x across the front, z out of the front where the pop door
- * and the hens' ramp are). The nest boxes are a row of three on its east (+x) wall; an old
- * board leans up against their front so a snake can get at the eggs. It stands on posts:
+ * and the hens' ramp are). The nest boxes are a row of three on its east (+x) wall; a row of small
+ * square bales against their front is the way up to the eggs. It stands on posts:
  * the gap under the floor is a hiding place.
  */
 export const COOP = {
@@ -35,13 +35,23 @@ export const COOP = {
 }
 export { coopToWorld, worldToCoop }
 
-/** The board leaning on the nest boxes: its top rests on their front lip, foot `run` further out (+x). */
-export const PLANK = {
-  /** Local x of the top end (just off the nest row's front) and its height above the coop's ground. */
-  topX: NEST_ROW.x + NEST_ROW.depth + 0.04, topY: NEST_ROW.floor + 0.2,
-  /** Local z it runs along, how far out its foot is, and the board's size. */
-  z: 0, run: 2.3, width: 0.28, thick: 0.045,
+/**
+ * Hay bales up to the nest boxes (Ivan 2026-12-12: the old board was a weird way up). The yard
+ * rises toward the nest boxes, so one row of small square bales lying along the nest row brings
+ * you right up under the nest lips: hop up and slither along the top to all three boxes.
+ * Sizes in metres, local frame; `x0` is the bales' face against the nest row.
+ */
+export const BALES = {
+  /** Across (x), tall (y), long (z, along the nest row). */
+  w: 0.46, h: 0.36, l: 0.94,
+  x0: NEST_ROW.x + NEST_ROW.depth + 0.03,
+  z: 0,
 }
+/** The bales' top stays at least this far under the eggs in the nest boxes. */
+export const NEST_TOP_GAP = 0.14
+/** Local x of the bales' middle and of their outer face. */
+export const BALE_TOP_X = BALES.x0 + BALES.w / 2
+export const BALE_OUT_X = BALES.x0 + BALES.w
 
 /** The snake's rocks (place 'snake-den'): bring eggs back inside this to bank them. */
 export const DEN = { x: -169.5, z: -560.0, r: 2.3 }
@@ -51,23 +61,34 @@ export const START = { x: -174.6, z: -560.6, radius: 1.4 }
 export const LEAVE_RADIUS = 60
 
 /**
- * Nests on the ground around the yard: hens that won't use the boxes lay where
- * they like. Checked clear of buildings, props and water by tools/check-eggs.ts.
+ * Nests on the ground around the yard: hens that won't use the boxes lay where they like.
+ * A `clutch` is a hidden nest with that many eggs: one trip can fill your belly there,
+ * so raiding the yard is another way to win, away from the hens at the coop.
+ * Checked clear of buildings, props and water by tools/check-eggs.ts.
  */
-export const GROUND_NESTS: { id: string; name: string; x: number; z: number }[] = [
+export const GROUND_NESTS: { id: string; name: string; x: number; z: number; clutch?: number }[] = [
   { id: 'hay', name: 'the hay ring by the big barn', x: -162.4, z: -578.2 },
   { id: 'tank', name: 'the stock tank', x: -136.6, z: -579.4 },
   { id: 'pole-shed', name: 'the gravel yard', x: -144.6, z: -549.4 },
   { id: 'bales', name: 'the wrapped bales', x: -202.3, z: -532.2 },
-  { id: 'grass', name: 'the long grass by the woods', x: -213.2, z: -557.6 },
+  { id: 'grass', name: 'the long grass by the woods', x: -213.2, z: -557.6, clutch: 3 },
   { id: 'under-coop', name: 'under the hen house', x: 0, z: 0 },
+  { id: 'run', name: 'behind the chicken run', x: 0, z: 0 },
+  { id: 'shed-grass', name: 'the long grass by the west shed', x: -181.6, z: -549.2, clutch: 2 },
 ]
 {
-  // Under the hen house, between the posts: hens lay where they like.
-  const [x, z] = coopToWorld(-0.45, -0.35)
-  const n = GROUND_NESTS.find((g) => g.id === 'under-coop')!
-  n.x = x
-  n.z = z
+  // Under the hen house, between the posts, and tucked behind the wire run (the hens scratch out front).
+  const set = (id: string, lx: number, lz: number) => {
+    const n = GROUND_NESTS.find((g) => g.id === id)!
+    ;[n.x, n.z] = coopToWorld(lx, lz)
+  }
+  set('under-coop', -0.45, -0.35)
+  set('run', -COOP.halfX - 2.4, -COOP.halfZ - 0.55)
+}
+/** Where each egg of a nest sits, from its middle: one in the middle, or a little ring for a clutch. */
+export function clutchOffsets(n: number): [number, number][] {
+  if (n <= 1) return [[0, 0]]
+  return Array.from({ length: n }, (_, i) => { const a = (i / n) * Math.PI * 2 + 0.4; return [Math.sin(a) * 0.075, Math.cos(a) * 0.075] as [number, number] })
 }
 
 /** Long grass where a still snake is hard to see (drawn as tall tufts). */
@@ -75,9 +96,9 @@ export const GRASS: { x: number; z: number; r: number }[] = [
   { x: -213.6, z: -556.4, r: 6.5 },
   { x: -207.8, z: -567.5, r: 4 },
   { x: -199.5, z: -582.5, r: 3.6 },
-  // Round the rocks and on the way to the coop.
+  // Round the rocks, and by the west shed on the way to the coop (off the drive).
   { x: -172.5, z: -564.5, r: 3.2 },
-  { x: -185.5, z: -557.5, r: 3 },
+  { x: -181.5, z: -549.5, r: 2.8 },
 ]
 
 // ---- The mission chip: one small goal per round, with a bonus ----
@@ -114,9 +135,9 @@ export interface Level {
   stars: [number, number, number]
 }
 export const LEVELS: Record<LevelId, Level> = {
-  hatchling: { name: 'Hatchling', hens: 1, rooster: false, chase: false, sight: 0, henRun: 0, loss: 'none', guide: true, layEvery: 8, stars: [5, 10, 16] },
-  rat: { name: 'Rat snake', hens: 2, rooster: false, chase: true, sight: 7, henRun: 2.7, loss: 'one', guide: false, layEvery: 11, stars: [6, 12, 18] },
-  king: { name: 'King of the coop', hens: 3, rooster: true, chase: true, sight: 9, henRun: 3.2, loss: 'one', guide: false, layEvery: 13, stars: [6, 12, 18] },
+  hatchling: { name: 'Hatchling', hens: 1, rooster: false, chase: false, sight: 0, henRun: 0, loss: 'none', guide: true, layEvery: 8, stars: [6, 12, 18] },
+  rat: { name: 'Rat snake', hens: 2, rooster: false, chase: true, sight: 7, henRun: 2.7, loss: 'one', guide: false, layEvery: 11, stars: [7, 14, 21] },
+  king: { name: 'King of the coop', hens: 3, rooster: true, chase: true, sight: 9, henRun: 3.2, loss: 'one', guide: false, layEvery: 13, stars: [7, 14, 21] },
 }
 
 export const ROOSTER = { sight: 11, run: 4.1, walk: 1.0 }
@@ -139,8 +160,12 @@ export interface P3 { x: number; y: number; z: number }
 export interface EggSpots {
   /** Nest boxes, left to right, world positions of the straw's top. */
   boxes: P3[]
+  /** One spot per ground egg (a clutch has several), and which GROUND_NESTS nest each is in. */
   ground: P3[]
-  /** Ground height the coop stands on (its posts, the plank's foot, the gap under it). */
+  groundNest: number[]
+  /** The middle of each of GROUND_NESTS, on the ground. */
+  nests: P3[]
+  /** Ground height the coop stands on (its posts, the bales, the gap under it). */
   floorY: number
 }
 
@@ -189,9 +214,9 @@ export function underCoop(x: number, y: number, z: number, floorY: number) {
   const [lx, lz] = worldToCoop(x, z)
   return Math.abs(lx) < COOP.halfX && Math.abs(lz) < COOP.halfZ && y < floorY + COOP.floor - 0.15
 }
-/** Half-size of the ground the chickens keep off round the hen house (the nest row on +x), local frame. */
+/** Half-size of the ground the chickens keep off round the hen house (the nest row and bales on +x, the wire run on -x), local frame. */
 function coopKeepOut(lx: number) {
-  return { hx: COOP.halfX + 0.35 + (lx > 0 ? NEST_ROW.depth : 0), hz: COOP.halfZ + 0.35 }
+  return { hx: lx > 0 ? BALE_OUT_X + 0.3 : COOP.halfX + RUN.length + 0.3, hz: COOP.halfZ + 0.35 }
 }
 /** Where the hens scratch about: round the front of the coop by the feeder, and by the nest boxes. */
 export function henHome(i: number): [number, number] {
@@ -260,7 +285,7 @@ export class EggSession {
     return nest < b.length ? b[nest] : this.spots.ground[nest - b.length]
   }
   nestName(nest: number) {
-    return nest < this.spots.boxes.length ? 'the nest boxes' : GROUND_NESTS[nest - this.spots.boxes.length].name
+    return nest < this.spots.boxes.length ? 'the nest boxes' : GROUND_NESTS[this.spots.groundNest[nest - this.spots.boxes.length]].name
   }
   private addEgg(nest: number, kind: EggKind) {
     const p = this.nestPos(nest)
@@ -304,10 +329,15 @@ export class EggSession {
     this.slow = Math.max(0, this.slow - dt)
     for (let i = 0; i < this.bellyAge.length; i++) this.bellyAge[i] += dt
 
-    // Eat: an egg by your nose (further while striking).
+    // Eat: the egg nearest your nose (further while striking), one at a time (nests and clutches sit close together).
     const reach = s.striking ? REACH.strike : REACH.r
+    let nearest: Egg | null = null, nd = Infinity
     for (const e of this.eggs) {
       if (!e.alive || !near(e, s, reach) || Math.abs(e.y - s.y) > REACH.dy) continue
+      const d = Math.hypot(e.x - s.x, e.z - s.z)
+      if (d < nd) { nd = d; nearest = e }
+    }
+    for (const e of nearest ? [nearest] : []) {
       if (this.belly.length >= BELLY_MAX) {
         if (!this.events.some((x) => x.kind === 'full')) this.events.push({ kind: 'full' })
         break
@@ -326,8 +356,6 @@ export class EggSession {
         this.events.push({ kind: 'flee' })
       }
       this.events.push({ kind: 'gulp', egg: e.kind, x: e.x, y: e.y, z: e.z, belly: this.belly.length })
-      // One at a time (nest boxes sit close together).
-      break
     }
 
     // Bank at the rocks.

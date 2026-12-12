@@ -1,34 +1,40 @@
 /**
- * The old board Egg Raid leans against the coop's nest boxes, as a box in the world:
- * the collider the snake climbs to reach the eggs, and the shape the scene draws.
+ * The hay bales Egg Raid lays against the coop's nest boxes, as boxes in the world:
+ * the colliders the snake climbs to reach the eggs, and the bales the scene draws.
  * No React, so Node checks share it.
  */
 import * as THREE from 'three'
 import type { Heightmap } from '../../terrain/heightmap'
 import { sampleHeight } from '../../terrain/heightmap'
-import { COOP, PLANK, coopToWorld } from './rules'
+import { BALES, BALE_TOP_X, COOP, NEST_TOP_GAP, coopToWorld } from './rules'
 import { eggSpots } from './spots'
 
-export interface PlankBox { x: number; y: number; z: number; hx: number; hy: number; hz: number; q: THREE.Quaternion; name: 'plank'; angle: number; length: number }
+export interface BaleBox { x: number; y: number; z: number; hx: number; hy: number; hz: number; q: THREE.Quaternion; name: 'bales'; top: number }
 
-/** The plank: top end at the nest row's lip, foot on the ground PLANK.run further out (+x). */
-export function eggPlank(hm: Heightmap): PlankBox {
-  const { floorY } = eggSpots(hm)
-  const [fx, fz] = coopToWorld(PLANK.topX + PLANK.run, PLANK.z)
-  const topY = floorY + PLANK.topY, footY = sampleHeight(hm, fx, fz)
-  const rise = topY - footY
-  const angle = Math.atan2(rise, PLANK.run)
-  const length = Math.hypot(rise, PLANK.run) + 0.06
-  const t = PLANK.thick
-  // Centre: half way along, dropped by half the board's thickness under the walking face.
-  const [cx, cz] = coopToWorld(PLANK.topX + PLANK.run / 2 - (t / 2) * Math.sin(angle), PLANK.z)
-  const yaw = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), COOP.rot)
-  // Local x runs down the board: tip it about local z so +x goes down toward the foot.
-  const q = yaw.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), -angle))
-  return { name: 'plank', x: cx, y: (topY + footY) / 2 - (t / 2) * Math.cos(angle), z: cz, hx: length / 2, hy: t / 2, hz: PLANK.width / 2, q, angle, length }
+/** How far the boxes reach down into the ground, so a slope never leaves a gap under them. */
+const SINK = 0.25
+
+/**
+ * The bale row against the nest boxes: one bale high on the ground there, but never higher
+ * than just under the nest boxes' lip (so a snake on top looks straight into the straw).
+ */
+export function eggBales(hm: Heightmap): BaleBox[] {
+  const { floorY, boxes } = eggSpots(hm)
+  const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), COOP.rot)
+  const [x, z] = coopToWorld(BALE_TOP_X, BALES.z)
+  // The lowest ground under the bale's corners.
+  let low = Infinity
+  for (const [dx, dz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+    const [cx, cz] = coopToWorld(BALE_TOP_X + (dx * BALES.w) / 2, BALES.z + (dz * BALES.l) / 2)
+    low = Math.min(low, sampleHeight(hm, cx, cz))
+  }
+  const lip = Math.min(...boxes.map((b) => b.y)) - NEST_TOP_GAP
+  const top = Math.min(sampleHeight(hm, x, z) + BALES.h, lip)
+  const bottom = Math.min(low, floorY) - SINK
+  return [{ name: 'bales', x, y: (top + bottom) / 2, z, hx: BALES.w / 2, hy: (top - bottom) / 2, hz: BALES.l / 2, q, top }]
 }
 
 /** The colliders Egg Raid adds (physics/colliders.ts). */
-export function eggColliderBoxes(hm: Heightmap): PlankBox[] {
-  return [eggPlank(hm)]
+export function eggColliderBoxes(hm: Heightmap): BaleBox[] {
+  return eggBales(hm)
 }
