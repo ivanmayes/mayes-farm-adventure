@@ -36,6 +36,7 @@ export type Action =
   | 'lastGate' // race: back to the last gate you passed (Backspace, pad D-pad down)
   | 'climbLeft' // climbing: left hand (Q, pad LT)
   | 'climbRight' // climbing: right hand (E, pad RT)
+  | 'joinRace' // shared farm: join the race someone just started, from anywhere (J, pad D-pad right)
   | `emote${number}`
 
 export interface InputFrame {
@@ -135,6 +136,7 @@ export function attachInput(canvas: HTMLCanvasElement) {
       case 'KeyQ': pending.add('seatDrop'); pending.add('climbLeft'); break
       case 'KeyB': pending.add('animalPicker'); break
       case 'Backspace': pending.add('lastGate'); break
+      case 'KeyJ': pending.add('joinRace'); break
     }
     const digit = e.code.match(/^Digit([1-9])$/)
     if (digit) pending.add(`emote${Number(digit[1])}`)
@@ -361,7 +363,7 @@ export function readInput(dt: number): InputFrame {
     if (pressed(PAD.UP)) { f.actions.add('emote1'); f.actions.add('levelDown') }
     if (pressed(PAD.DOWN)) { f.actions.add('animalPicker'); f.actions.add('levelUp'); f.actions.add('lastGate') }
     if (pressed(PAD.LEFT)) f.actions.add('emote2')
-    if (pressed(PAD.RIGHT)) f.actions.add('emote3')
+    if (pressed(PAD.RIGHT)) { f.actions.add('emote3'); f.actions.add('joinRace') }
     prevButtons = b
   } else {
     prevButtons = []

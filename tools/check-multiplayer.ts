@@ -5,7 +5,7 @@
  */
 import assert from 'node:assert/strict'
 import { Room } from '../server/room.ts'
-import { DNF_AFTER_S, LOBBY_COUNTDOWN_S, LOBBY_JOIN_S, type ServerMsg } from '../src/net/protocol.ts'
+import { DNF_AFTER_S, LOBBY_ALL_IN_S, LOBBY_COUNTDOWN_S, LOBBY_JOIN_S, type ServerMsg } from '../src/net/protocol.ts'
 import { SnapshotBuffer, Smoother, delayFor, lerpAngle, nlerpQuat, samplePos, samplePosCurve, type Vec3 } from '../src/net/snapshots.ts'
 import { RoomClock } from '../src/net/clock.ts'
 
@@ -144,6 +144,18 @@ check('lobby: join window, one start time, ride clash goes on foot, placings and
   assert.equal(l.done, true)
   assert.equal(l.racers[0].time, -1)
   assert.equal(r.last('p1', 'lobby')!.lobby.done, true)
+})
+
+check('lobby: once everyone in the farm has joined, the window closes soon', () => {
+  const r = makeRoom()
+  r.join('p1', 'cora')
+  r.join('p2', 'roland')
+  r.room.handle('p1', { k: 'lobby-open', activity: 'race-rally', kind: 'race', level: 'easy', ride: 'race-rally-atv' })
+  const l = [...r.room.lobbies.values()][0]
+  assert.equal(l.closesAt - r.now(), LOBBY_JOIN_S * 1000)
+  r.room.handle('p2', { k: 'lobby-join', lobby: l.id, ride: 'race-rally-pickup' })
+  assert.equal(l.closesAt - r.now(), LOBBY_ALL_IN_S * 1000)
+  assert.equal(l.goAt - l.closesAt, LOBBY_COUNTDOWN_S * 1000)
 })
 
 check('lobby: drones never clash; alone, the window closes at once; leaving counts as quitting', () => {

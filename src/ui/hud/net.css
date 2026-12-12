@@ -71,3 +71,38 @@
 .hud .lobby-placings li.winner .place { color: #c58a12; }
 .hud .lobby-placings li.me { background: rgb(232 176 74 / 0.18); border-radius: 8px; }
 .hud .lobby-placings .time { font-variant-numeric: tabular-nums; }
+
+/* Someone opened a race: join from anywhere (src/net/lobby.ts joinLobby). */
+.hud .lobby-invite {
+  position: absolute;
+  top: 18%;
+  left: 50%;
+  transform: translateX(-50%);
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  padding: 12px 22px;
+  border: 3px solid var(--cream);
+  border-radius: 16px;
+  background: rgb(40 30 20 / 0.78);
+  color: var(--cream);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  pointer-events: auto;
+  animation: lobby-invite-pulse 1.2s ease-in-out infinite;
+}
+.hud .lobby-invite strong { font-size: 20px; }
+.hud .lobby-invite span { font-size: 15px; }
+.hud .lobby-invite kbd {
+  padding: 0 6px;
+  border-radius: 5px;
+  background: var(--cream);
+  color: var(--umber);
+}
+@keyframes lobby-invite-pulse {
+  50% { transform: translateX(-50%) scale(1.04); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hud .lobby-invite { animation: none; }
+}

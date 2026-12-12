@@ -127,6 +127,7 @@ test('a vehicle has one driver: the other page sees it driven and cannot get in'
 })
 
 interface LobbyHudState {
+  invite: { id: string; name: string; host: string; secondsLeft: number; racers: number } | null
   waiting: { name: string; secondsLeft: number; racers: string[] } | null
   placings: { name: string; rows: { name: string; place: number | null; time: number | null; me: boolean }[] } | null
 }
@@ -149,17 +150,18 @@ test('a head-to-head drone race: one lobby, one Go, placings for both', async ({
   expect((await games(a)).running).toBeNull()
   expect((await lobbyHud(a)).waiting?.name).toMatch(/hay field hop/i)
 
-  // B hears about it and joins at the same ring.
-  await b.keyboard.press('KeyE')
+  // B sees the invite and joins from where it stands with J (pad D-pad right).
+  await expect(b.locator('.lobby-invite')).toBeVisible()
+  expect((await lobbyHud(b)).invite?.name).toMatch(/hay field hop/i)
+  await b.keyboard.press('KeyJ')
   await advance(b, 200)
-  await b.keyboard.press('KeyE')
   await settle([a, b])
   await settle([a, b])
   const bMp = await mp(b) as unknown as { lobbies: unknown[] }
   expect((await lobbyHud(a)).waiting?.racers, JSON.stringify({ b: bMp.lobbies, bRun: (await games(b)).running })).toHaveLength(2)
 
-  // The window closes: both runs start on the same countdown.
-  await a.waitForTimeout(10_500)
+  // Everyone is in, so the window closes in 2 s: both runs start on the same countdown.
+  await a.waitForTimeout(2_500)
   await advance(a, 100)
   await advance(b, 100)
   const ga = await games(a), gb = await games(b)
@@ -211,7 +213,7 @@ test('a race course for two: one ATV, so the second racer runs on foot from the 
   const lobbies = (await mp(a) as unknown as { lobbies: { racers: { ride: string; slot: number }[] }[] }).lobbies
   expect(lobbies[0].racers.map((r) => r.ride)).toEqual(['race-dash-atv', 'race-dash-foot'])
 
-  await a.waitForTimeout(10_500)
+  await a.waitForTimeout(2_500)
   await advance(a, 300)
   await advance(b, 300)
   expect((await games(a)).running?.id).toBe('race-dash-atv')

@@ -1,12 +1,13 @@
 /** Racing together: the "waiting for racers" line and the placings card (src/net/lobby.ts). */
 import { useEffect } from 'react'
-import { dismissPlacings, useLobbyHud } from '../../net/lobby'
+import { dismissPlacings, joinLobby, useLobbyHud } from '../../net/lobby'
 import './net.css'
 
 const PLACE = ['1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th']
 const fmt = (s: number) => (s >= 60 ? `${Math.floor(s / 60)}:${(s % 60).toFixed(2).padStart(5, '0')}` : `${s.toFixed(2)} s`)
 
 export function LobbyHud() {
+  const invite = useLobbyHud((s) => s.invite)
   const waiting = useLobbyHud((s) => s.waiting)
   const placings = useLobbyHud((s) => s.placings)
   useEffect(() => {
@@ -16,6 +17,12 @@ export function LobbyHud() {
   }, [placings])
   return (
     <>
+      {invite && (
+        <button className="lobby-invite" onClick={() => joinLobby(invite.id)}>
+          <strong>{invite.host} started {invite.name}</strong>
+          <span>Join: press <kbd>J</kbd> or D-pad right, or tap here · {invite.secondsLeft} s</span>
+        </button>
+      )}
       {waiting && (
         <div className="lobby-waiting" role="status">
           <strong>{waiting.name}</strong>

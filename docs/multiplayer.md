@@ -29,6 +29,30 @@ the address) plays exactly as before. `?test` pages stay alone unless the URL al
 | Others | `src/net/RemotePlayers.tsx` | Their characters (animation, facing, name tag, a capsule to bump into) and their drones. |
 | Racing together | `src/net/lobby.ts`, `src/ui/hud/LobbyHud.tsx` | Lobbies, one countdown for everyone, placings. |
 
+## Racing together
+
+- Starting a race course or a drone time trial while someone else is in the farm opens a
+  lobby for 30 seconds instead of starting at once.
+- Everyone else gets a pulsing invite at the top of the screen. Press **J**, **D-pad right**
+  on a pad, or tap the invite to join from wherever you are; the race puts you on the start
+  line (race courses take the first ride nobody else picked). Pressing E at the start ring
+  still joins too.
+- Once everyone in the farm has joined, the window closes 2 seconds later. Then one countdown,
+  the same "Go" on every screen, and placings at the end.
+
+## Smooth driving together
+
+- Each device drives its own vehicle with no network wait. Vehicles are drawn between physics
+  steps (`VehicleSim.updateDraw`), so they move smoothly at any frame rate, and the state sent
+  to others is that drawn pose.
+- Driving or flying fast, a device sends 60 states a second instead of 30, and others draw a
+  driver 60 ms behind instead of 100 ms (`DRIVE_INTERP_DELAY_MS`).
+- Other drivers' cars follow a curve through their states using their velocities, and any hop
+  when a guess meets the next real state fades out over about a tenth of a second
+  (`Smoother`, `src/net/remoteVehicles.ts`). The room clock eases toward better estimates.
+- Another driver's car can't be pushed on your screen, so cars pass through each other rather
+  than shoving you hard. People and the world still bump into it.
+
 ## Who decides what
 
 - **Your device** decides everything it controls: your character, the vehicle you drive, your

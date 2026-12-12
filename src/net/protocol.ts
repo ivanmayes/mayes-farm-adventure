@@ -23,7 +23,9 @@ export const DRIVE_INTERP_DELAY_MS = 60
 /** Past the newest snapshot, keep moving along its velocity for at most this long, ms. */
 export const MAX_EXTRAPOLATE_MS = 250
 /** Seconds a race lobby stays open for others to join. */
-export const LOBBY_JOIN_S = 10
+export const LOBBY_JOIN_S = 30
+/** Once everyone in the farm has joined, the window closes this soon instead, seconds. */
+export const LOBBY_ALL_IN_S = 2
 /** Seconds after the first finisher before the rest are "did not finish". */
 export const DNF_AFTER_S = 60
 /** Seconds from the lobby closing to "Go" (the countdown everyone sees). */

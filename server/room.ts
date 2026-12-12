@@ -7,7 +7,7 @@
  * closes; tools/check-multiplayer.ts drives it directly.
  */
 import {
-  DNF_AFTER_S, LOBBY_COUNTDOWN_S, LOBBY_JOIN_S, firstFree,
+  DNF_AFTER_S, LOBBY_ALL_IN_S, LOBBY_COUNTDOWN_S, LOBBY_JOIN_S, firstFree,
   type ClientMsg, type Lobby, type PlayerId, type PlayerInfo, type ServerMsg, type VehicleState, type WorldShared,
 } from '../src/net/protocol.ts'
 
@@ -143,6 +143,14 @@ export class Room {
         const clash = lobby.kind === 'race' && !msg.ride.endsWith('-foot') && lobby.racers.some((r) => r.ride === msg.ride)
         const ride = clash ? msg.ride.replace(/-[^-]+$/, '-foot') : msg.ride
         lobby.racers.push({ id, ride, slot: lobby.racers.length, time: null })
+        // Everyone in the farm is in: no need to wait out the window.
+        if (lobby.racers.length >= this.players.size) {
+          const soon = this.now() + LOBBY_ALL_IN_S * 1000
+          if (soon < lobby.closesAt) {
+            lobby.closesAt = soon
+            lobby.goAt = soon + LOBBY_COUNTDOWN_S * 1000
+          }
+        }
         this.send({ all: true }, { k: 'lobby', lobby })
         return
       }
