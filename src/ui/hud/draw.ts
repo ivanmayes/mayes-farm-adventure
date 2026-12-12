@@ -11,6 +11,8 @@ export const INK = {
   gold: '#d9a441',
   goldBright: '#f0c86a',
   rust: '#96542e',
+  /** Games you can play with others on the farm. */
+  together: '#6fb59c',
   water: '#3a6a88',
   muted: 'rgba(246, 241, 228, 0.55)',
 }
@@ -50,7 +52,7 @@ export function pinFill(p: Place, found: boolean): string {
  * A round map pin: cream disc with a dark edge and a drawn glyph.
  * Not found yet: a small hollow ring with a question dot, no glyph.
  */
-export function drawPlacePin(ctx: CanvasRenderingContext2D, p: Place, x: number, y: number, r: number, found: boolean, highlight = false) {
+export function drawPlacePin(ctx: CanvasRenderingContext2D, p: Place, x: number, y: number, r: number, found: boolean, highlight = false, together = false) {
   ctx.save()
   ctx.shadowColor = 'rgba(30, 20, 8, 0.45)'
   ctx.shadowBlur = 4
@@ -71,6 +73,17 @@ export function drawPlacePin(ctx: CanvasRenderingContext2D, p: Place, x: number,
       ctx.arc(x + r * 0.72, y - r * 0.72, r * 0.32, 0, Math.PI * 2)
       ctx.fillStyle = INK.rust
       ctx.fill()
+    } else if (together) {
+      // "Play together": a green badge with two people, top right.
+      const bx = x + r * 0.8, by = y - r * 0.8, br = Math.max(4.5, r * 0.5)
+      ctx.beginPath()
+      ctx.arc(bx, by, br, 0, Math.PI * 2)
+      ctx.fillStyle = INK.together
+      ctx.fill()
+      ctx.lineWidth = 1.2
+      ctx.strokeStyle = INK.umber
+      ctx.stroke()
+      if (br >= 6) drawIcon(ctx, 'users', bx, by, br * 1.25, INK.umber, 2.8)
     }
   } else {
     ctx.beginPath()

@@ -1,5 +1,8 @@
 import { useEffect, useState } from 'react'
-import { useActivityHud, formatValue, dismissResult, playAgain, quitActivity, briefingSpec, bestFor, bestsByLevel, boardFor, setCardLevel, confirmBriefing, closeBriefing, cycleCardOption, groupMembers, openBriefing, QUIT_CONTROL, type GameControl } from '../games/activities'
+import { useActivityHud, formatValue, dismissResult, playAgain, quitActivity, briefingSpec, bestFor, bestsByLevel, boardFor, setCardLevel, confirmBriefing, closeBriefing, cycleCardOption, groupMembers, openBriefing, playsTogether, QUIT_CONTROL, type GameControl } from '../games/activities'
+import { others, useNet } from '../net/roster'
+import { LOBBY_JOIN_S } from '../net/protocol'
+import { Icon } from './hud/Icon'
 import { BOUNCE_CONTROLS } from '../games/trampoline/controls'
 import { FISHING_CONTROLS, useFishingHud } from '../games/fishing/fishing'
 import { FishingPanel, FishingStage } from './FishingPanel'
@@ -148,6 +151,7 @@ function StartCard() {
           </div>
         )}
         <h2 id="minigame-card-title" className="minigame-card-title">{spec.name}</h2>
+        {playsTogether(spec) && <TogetherBadge race={spec.multiplayer === 'race'} />}
         <p className="minigame-card-blurb">{spec.blurb}</p>
         {spec.goal && (
           <div className="minigame-card-block">
@@ -216,6 +220,20 @@ function StartCard() {
         </div>
       </section>
     </div>
+  )
+}
+
+/** On a game you can play with others: says so, and who on the farm could join. */
+function TogetherBadge({ race }: { race: boolean }) {
+  const n = useNet((s) => (s.connected ? others(s).length : 0))
+  const how = n > 0
+    ? `${n === 1 ? '1 other player is' : `${n} other players are`} on the farm. Start, and anyone who presses E at this ring in the next ${LOBBY_JOIN_S} seconds races with you.`
+    : race ? 'When others join the farm, they can race you here, each on their own ride.' : 'When others join the farm, they can race you here, each with their own drone.'
+  return (
+    <p className="minigame-card-together">
+      <span className="minigame-card-together-tag"><Icon name="users" size={14} />Play together</span>
+      <span>{how}</span>
+    </p>
   )
 }
 
