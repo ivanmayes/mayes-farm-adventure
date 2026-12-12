@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useWorld } from '../../world/store'
 import { CHARACTERS } from '../../player/characters'
+import { useTakenCharacters } from '../../net/roster'
 
 /** Warm, distinct disc colours for the players' initials, in list order. */
 const DISC = ['#c9b48a', '#d9694f', '#6fa3d1', '#e8b04a', '#7fb069', '#b48ad1', '#d18aa8', '#8ac9c2']
@@ -41,7 +42,14 @@ export function PlayerPicker({ autoFocus = false }: { autoFocus?: boolean }) {
     else timer.current = window.setTimeout(apply, SETTLE_MS)
   }
   const i = Math.max(0, CHARACTERS.findIndex((c) => c.id === shown))
-  const step = (d: number) => pick(CHARACTERS[(i + d + CHARACTERS.length) % CHARACTERS.length].id)
+  // In the shared farm, characters other people are playing are skipped.
+  const taken = useTakenCharacters()
+  const step = (d: number) => {
+    for (let k = 1; k <= CHARACTERS.length; k++) {
+      const c = CHARACTERS[(i + d * k + CHARACTERS.length * k) % CHARACTERS.length]
+      if (!taken.has(c.id)) return pick(c.id)
+    }
+  }
 
   useEffect(() => {
     const n = el.current!
@@ -70,7 +78,9 @@ export function PlayerPicker({ autoFocus = false }: { autoFocus?: boolean }) {
           tabIndex={-1}
           role="radio"
           aria-checked={k === i}
-          className={`player-chip ${k === i ? 'on' : ''}`}
+          className={`player-chip ${k === i ? 'on' : ''} ${taken.has(c.id) ? 'taken' : ''}`}
+          disabled={taken.has(c.id)}
+          title={taken.has(c.id) ? `${c.name} is being played on another device` : undefined}
           onClick={() => { pick(c.id, true); el.current?.focus({ preventScroll: true }) }}
         >
           <span className="player-disc" style={{ background: DISC[k % DISC.length] }} aria-hidden>{c.name.replace(/^Kid /, '').slice(0, 1)}</span>

@@ -89,7 +89,22 @@ export interface ActivitySpec {
   resultStats?: (run: Run, result: Result) => ResultStat[]
   /** Always called when the run ends: finished, out of time, failed or cancelled. Clean up here. */
   onEnd?: (run: Run, result: Result | null) => void
+  /**
+   * Raced against others in the shared farm (src/net/lobby.ts): starting it while someone else
+   * is in the farm opens a lobby, and everyone who joins starts on one countdown. 'race' is a
+   * race course (each racer brings their own ride), 'drone' a drone time trial.
+   */
+  multiplayer?: 'race' | 'drone'
 }
+
+/**
+ * The shared farm's say before a run starts (src/net/lobby.ts): return true to take over
+ * (it opens or joins a lobby and starts the run itself, with `viaLobby`).
+ */
+export const startGate: { fn: ((spec: ActivitySpec) => boolean) | null } = { fn: null }
+
+/** A registered activity by id. */
+export const activitySpec = (id: string): ActivitySpec | null => specs.get(id) ?? null
 
 /** A game's difficulty levels, easiest first, and where the game keeps the chosen one. */
 export interface Difficulty {
@@ -453,11 +468,12 @@ export function quitSpot(spec: ActivitySpec, from: { x: number; z: number }): { 
 }
 
 // ---- Lifecycle ----
-export function startActivity(id: string) {
+export function startActivity(id: string, opts: { countdown?: number; viaLobby?: boolean } = {}) {
   const spec = specs.get(id)
   if (!spec) throw new Error(`no activity ${id}`)
+  if (!opts.viaLobby && startGate.fn?.(spec)) return
   if (run) cancelActivity()
-  const cd = spec.countdown ?? 3
+  const cd = opts.countdown ?? spec.countdown ?? 3
   const level = levelOf(spec)
   run = { spec, phase: cd > 0 ? 'countdown' : 'running', elapsed: 0, countdown: cd, score: 0, level, data: {} }
   useActivityHud.setState({
@@ -529,6 +545,7 @@ export function cancelActivity() {
   run = null
   r.spec.onEnd?.(r, null)
   useActivityHud.setState({ id: null, phase: null, result: null, callout: '', status: '', mission: null, meter: null, controls: [], chase: '', chaseWon: false })
+  emitGameEvent('activity:cancel', { id: r.spec.id })
 }
 /** The game the result card can start again with one press (spec.quickRetry), if any. */
 let retryId: string | null = null

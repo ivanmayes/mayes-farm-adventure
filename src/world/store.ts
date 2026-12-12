@@ -68,6 +68,25 @@ interface WorldState {
   animalPicker: number | null
 }
 
+/**
+ * In the shared farm (src/net) the room decides who is which character: picking one asks the
+ * room (claim), and only its answer (apply) switches. Playing alone, claim is null and picking
+ * switches at once. taken() lists characters other people are playing.
+ */
+export const characterGate: {
+  claim: ((id: string) => void) | null
+  taken: () => ReadonlySet<string>
+  apply: (id: string) => void
+} = {
+  claim: null,
+  taken: () => new Set(),
+  apply: (id) => {
+    const character = characterById(id).id
+    saveCharacter(character)
+    useWorld.setState({ character })
+  },
+}
+
 const CHARACTER_KEY = 'farm-adventure.character'
 function initialCharacter() {
   const fromHash = location.hash.match(/char=([\w-]+)/)?.[1]
@@ -108,16 +127,25 @@ export const useWorld = create<WorldState>((set) => ({
   character: initialCharacter(),
   setCharacter: (id) => {
     const character = characterById(id).id
+    if (characterGate.claim) return characterGate.claim(character)
     saveCharacter(character)
     set({ character })
   },
-  nextCharacter: () =>
-    set((s) => {
-      const i = CHARACTERS.findIndex((c) => c.id === s.character)
-      const character = CHARACTERS[(i + 1) % CHARACTERS.length].id
-      saveCharacter(character)
-      return { character }
-    }),
+  nextCharacter: () => {
+    const s = useWorld.getState()
+    const taken = characterGate.taken()
+    const i = CHARACTERS.findIndex((c) => c.id === s.character)
+    // The next one nobody else is playing.
+    let character = s.character
+    for (let k = 1; k <= CHARACTERS.length; k++) {
+      const c = CHARACTERS[(i + k) % CHARACTERS.length].id
+      if (!taken.has(c)) { character = c; break }
+    }
+    if (character === s.character) return
+    if (characterGate.claim) return characterGate.claim(character)
+    saveCharacter(character)
+    set({ character })
+  },
   animal: null,
   animalPicker: null,
   driving: null,

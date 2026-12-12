@@ -224,7 +224,7 @@ const ARMS = [[1, -1], [-1, -1], [1, 1], [-1, 1]] as const // front right, front
 export const DRONE_URL = '/models/props/drone.glb'
 useGLTF.preload(DRONE_URL)
 
-function buildDrone(ghost: boolean, model?: THREE.Object3D) {
+export function buildDrone(ghost: boolean, model?: THREE.Object3D) {
   if (model) return buildFromModel(ghost, model)
   const g = new THREE.Group()
   const ghostMat = new THREE.MeshBasicMaterial({ color: '#bfe6ff', transparent: true, opacity: 0.28, depthWrite: false })

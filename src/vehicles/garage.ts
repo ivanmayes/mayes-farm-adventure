@@ -23,6 +23,8 @@ export function vehicleWithinReach(x: number, z: number, y = NaN): VehicleSim | 
   let best: VehicleSim | null = null
   let bestD = Infinity
   for (const v of garage.sims) {
+    // Someone else in the shared farm is driving it.
+    if (v.remote) continue
     if (Math.abs(v.pos.y - y) > 6) continue
     const d = Math.hypot(v.pos.x - x, v.pos.z - z)
     const reach = v.spec.reach + 1.2

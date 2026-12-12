@@ -230,6 +230,7 @@ function raceSpec(hm: Heightmap, c: CourseSpec, ride: Ride, order: number): Acti
     start: { x: ringSpot(c)[0], z: ringSpot(c)[1], radius: 2.5 },
     group: { id: `race-${c.id}`, name: c.name, tab: ride.name, order },
     difficulty: RACE_DIFFICULTY,
+    multiplayer: 'race',
     scoring: 'time',
     duration: c.cutoff,
     controls: ride.vehicle ? CONTROLS.drive : CONTROLS.foot,
@@ -261,10 +262,26 @@ function raceSpec(hm: Heightmap, c: CourseSpec, ride: Ride, order: number): Acti
   }
 }
 
+/**
+ * Racing others in the shared farm (src/net/lobby.ts): your place on the grid. 0 is the line
+ * itself; 1, 2, 3... stand GRID_GAP m to the right, left, further right... of it.
+ */
+export const raceGrid = { slot: 0 }
+export const GRID_GAP = 3.6
+
+/** The start pose moved sideways to a grid slot. */
+export function gridPose(st: { x: number; z: number; heading: number }, slot: number) {
+  if (!slot) return st
+  const side = (slot % 2 ? 1 : -1) * Math.ceil(slot / 2) * GRID_GAP
+  // Heading 0 = north (-z), PI/2 = west: right of it is (cos h, -sin h).
+  return { x: st.x + Math.cos(st.heading) * side, z: st.z - Math.sin(st.heading) * side, heading: st.heading }
+}
+
 function startRace(hm: Heightmap, run: Run, c: CourseSpec, ride: Ride) {
   const lv = (run.level ?? 'easy') as RaceLevel
   const course = raceCourse(c, ride, lv)
-  const st = startPose(c)
+  const st = gridPose(startPose(c), raceGrid.slot)
+  raceGrid.slot = 0
   raceState.course = c
   raceState.ride = ride
   raceState.level = lv

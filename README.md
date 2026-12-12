@@ -13,6 +13,10 @@ npm run dev
 
 Open the URL Vite prints (usually http://localhost:5173).
 
+### Playing together
+
+Run `npm run dev -- --host` on the Mac and open the Network address it prints on the other devices on the home Wi-Fi: everyone is in the same farm, each as a different family character. Race courses and drone time trials can be raced head to head. See `docs/multiplayer.md`.
+
 ### Controls
 
 You start as a character next to the farmhouse, looking west at the house pond.
