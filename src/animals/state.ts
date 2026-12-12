@@ -14,6 +14,7 @@ import { emitGameEvent } from '../games/events'
 import { nearestRideable, type Rideable } from '../scene/Animals'
 import { ANIMALS, ANIMAL_ORDER, type AnimalId } from './animals'
 import { eagleFlight } from './eagle'
+import { becomeMole, DEN as MOLE_DEN, leaveMole, mole } from '../games/mole/mole'
 
 /** Herd kinds the picker and the den games claim for each ridden animal (the nearest one, from anywhere). */
 export const RIDE_KINDS = { horse: ['Horse', 'Horse_White'], bull: ['Bull'] } as const
@@ -52,6 +53,8 @@ export function becomeAnimal(id: AnimalId, ride?: Rideable | null) {
   const m = player.motor
   if (!m) return
   if (animalState.id === id && !ride) return
+  // The mole is a body of its own (src/games/mole): climb out of the ground first.
+  if (mole.active) leaveMole()
   releaseRide()
   const spec = ANIMALS[id]
   if (spec.ride) {
@@ -117,18 +120,54 @@ export const rideKind = () => animalState.ride?.kind ?? (animalState.id === 'bul
 
 // ---- The picker (B / d-pad down) ----
 
-export const openPicker = () => useWorld.setState({ animalPicker: Math.max(0, ANIMAL_ORDER.indexOf(animalState.id ?? 'fox')) })
+/** Picker entries: the animals (ANIMAL_ORDER), then the mole, then "Me". */
+export const PICK_MOLE = ANIMAL_ORDER.length
+export const PICK_ME = PICK_MOLE + 1
+const PICK_COUNT = PICK_ME + 1
+
+export const openPicker = () => useWorld.setState({ animalPicker: mole.active ? PICK_MOLE : Math.max(0, ANIMAL_ORDER.indexOf(animalState.id ?? 'fox')) })
 export const closePicker = () => useWorld.setState({ animalPicker: null })
 export function movePicker(step: number) {
   const i = useWorld.getState().animalPicker
   if (i === null) return
-  const n = ANIMAL_ORDER.length + 1 // the last entry is "Me"
-  useWorld.setState({ animalPicker: (i + step + n) % n })
+  useWorld.setState({ animalPicker: (i + step + PICK_COUNT) % PICK_COUNT })
 }
-/** Pick entry i: 0-5 are the animals, 6 is "back to me". */
+/** Pick entry i: 0-5 are the animals, 6 the mole, 7 "back to me". */
 export function pickEntry(i: number) {
   const id = ANIMAL_ORDER[i]
   if (id) becomeAnimal(id)
-  else becomeHuman()
+  else if (i === PICK_MOLE) moleHere()
+  else {
+    leaveMole()
+    becomeHuman()
+  }
   closePicker()
+}
+
+/**
+ * Become the mole right where you stand (the picker), not only at the den molehill.
+ * Standing on a road, a floor or in the pond, it digs in at the nearest soft
+ * ground within 15 m; with none that close, it pops up at the den.
+ */
+export function moleHere() {
+  const m = player.motor
+  if (!m || mole.active || !mole.dig) return
+  const spot = softGroundNear(m.pos.x, m.pos.z, 15) ?? MOLE_DEN
+  becomeMole(spot.x, spot.z)
+}
+
+/** The nearest diggable ground (soft or slow) within r metres, searched in rings. */
+export function softGroundNear(x: number, z: number, r: number): { x: number; z: number } | null {
+  const dig = mole.dig
+  if (!dig) return null
+  if (dig.at(x, z).level <= 1) return { x, z }
+  for (let d = 1; d <= r; d += 1) {
+    const n = Math.max(8, Math.round(d * 4))
+    for (let k = 0; k < n; k++) {
+      const a = (k / n) * Math.PI * 2
+      const px = x + Math.sin(a) * d, pz = z + Math.cos(a) * d
+      if (dig.at(px, pz).level <= 1) return { x: px, z: pz }
+    }
+  }
+  return null
 }

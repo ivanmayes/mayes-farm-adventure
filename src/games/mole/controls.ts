@@ -11,6 +11,7 @@ export const MOLE_CONTROLS: GameControl[] = [
   { key: 'Q', pad: 'B', label: 'worm sense' },
   { key: 'C', pad: 'X', label: 'dig deep' },
   { key: 'E', pad: 'Y', label: 'be yourself again' },
+  { key: 'B', pad: 'D-pad down', label: 'animals' },
 ]
 
 export const DEEP_CONTROLS: GameControl[] = [
