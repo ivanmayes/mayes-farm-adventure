@@ -219,8 +219,12 @@ test('a head-to-head drone race: one lobby, one Go, placings for both', async ({
 
   // Everyone is in, so the window closes in 2 s: both runs start on the same countdown.
   await a.waitForTimeout(2_500)
-  await advance(a, 100)
-  await advance(b, 100)
+  for (let i = 0; i < 20; i++) {
+    await advance(a, 100)
+    await advance(b, 100)
+    if ((await games(a)).running && (await games(b)).running) break
+    await a.waitForTimeout(250)
+  }
   const ga = await games(a), gb = await games(b)
   expect(ga.running?.id).toBe('drone-hay')
   expect(gb.running?.id).toBe('drone-hay')
@@ -246,9 +250,9 @@ test('a head-to-head drone race: one lobby, one Go, placings for both', async ({
   expect(pb!.rows[1].name).toBe('Roland')
   expect(pb!.rows[1].me).toBe(true)
   await expect(a.locator('.lobby-placings')).toBeVisible()
-  await a.screenshot({ path: 'test-results/mp-placings.png' })
-  // Q (pad B) closes it, and its button says so.
+  // Its button shows the key that closes it (B on a pad); Q / pad B closes it.
   await expect(a.locator('.lobby-placings button kbd')).toHaveText('Esc')
+  await a.screenshot({ path: 'test-results/mp-placings.png' })
   await a.keyboard.press('KeyQ')
   await advance(a, 100)
   await expect(a.locator('.lobby-placings')).toBeHidden()
