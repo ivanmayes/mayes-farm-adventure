@@ -61,7 +61,7 @@ function localState(t: number): PlayerState {
   if (ride) s.rd = garage.sims.indexOf(ride)
   const inside = v ?? ride
   if (inside) {
-    const l = tmpV.set(s.p[0], s.p[1], s.p[2]).sub(inside.pos).applyQuaternion(tmpQ.copy(inside.quat).invert())
+    const l = tmpV.set(s.p[0], s.p[1], s.p[2]).sub(inside.pos).applyQuaternion(inside.drawnQuat(tmpQ).invert())
     s.rp = [r2(l.x), r2(l.y), r2(l.z)]
   }
   const d = pilot.active ? pilot.sim : null

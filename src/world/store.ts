@@ -50,7 +50,7 @@ interface WorldState {
   /** The vehicle you ride in as a passenger (shared farm), if any. */
   riding: VehicleKind | null
   /** Dashboard for the HUD, written a few times a second while driving. */
-  dash: { speed: number; fourWD: boolean; lowRange: boolean; hasRange: boolean; switchable: boolean; lights: boolean; stuck: StuckReason; surface: string; gear: string; tach: number }
+  dash: { speed: number; fourWD: boolean; lowRange: boolean; hasRange: boolean; switchable: boolean; lights: boolean; stuck: StuckReason; surface: string; gear: string; tach: number; tool: string; toolOn: boolean }
   /** "Get in" hint when you're next to a vehicle. */
   prompt: string
   /** A full-screen HUD panel (the map) has the controls; the game ignores input. */
@@ -152,7 +152,7 @@ export const useWorld = create<WorldState>((set) => ({
   animalPicker: null,
   driving: null,
   riding: null,
-  dash: { speed: 0, fourWD: false, lowRange: false, hasRange: false, switchable: false, lights: false, stuck: '', surface: '', gear: 'N', tach: 0 },
+  dash: { speed: 0, fourWD: false, lowRange: false, hasRange: false, switchable: false, lights: false, stuck: '', surface: '', gear: 'N', tach: 0, tool: '', toolOn: false },
   prompt: '',
   uiBlocking: false,
   paused: false,

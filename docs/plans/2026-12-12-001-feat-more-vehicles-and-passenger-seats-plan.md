@@ -41,9 +41,22 @@ close together (x about ±0.1 m), drawn as one front and one rear wheel, plus a 
 `sim.ts` that holds the roll at a lean target (steer x speed). The body and rider lean visually.
 The rider sits astride (the horse-riding leg pose in Player.tsx).
 
-Order: dirt bike, golf cart, mower, skid steer. Each one: Blender model (contract below), spec +
-voice + code fallback model, parking spot (`check:vehicles -- park`), race rides where it makes
-sense, e2e drive test. None is parked in the farm until its Blender model is in.
+Status (2026-12-12): all four built. Blender models came in as Mac main 893336f (b51d975); the
+specs, physics, voices, parking spots and model hookup are on branch `passenger-seats` (PR 2).
+
+- Parking: golf cart (-196.5, -540), skid steer (-201, -540) and dirt bike (-205.5, -540) on past
+  the tractor facing north; the mower by the yard beside the side-by-side (-136.5, -538) facing south.
+- Dirt bike: rays in pairs at x = ±0.18 (`drawX: 0`, the second of each pair `hidden`); a righting
+  torque in `sim.ts` and a nose-up limiter past ~10 degrees (it looped over backwards on full
+  throttle without it); `VehicleSim.lean` from speed x yaw rate, drawn by rolling the model and
+  the rider (`toDrawn`, `drawnQuat`); the fork steers with the front wheel in it; the rider sits astride.
+- Skid steer: `spec.skid`, the sides push against each other and the yaw follows the stick.
+- X on the mower and skid steer is the tool (`spec.tool`): deck down ("BLADES ON") / bucket up.
+- Golf cart: electric (quiet voice, no exhaust) and a passenger seat.
+- Checks: `npm run check:vehicles -- rides`; e2e "the dirt bike" and "the riding mower".
+
+Not yet: race rides for the new kinds, mown stripes and a mowing game, the bucket carrying things,
+the tool position shown to others in the shared farm.
 
 ## Blender contract (scripts/blender/props/vehicles.py, same as the others)
 

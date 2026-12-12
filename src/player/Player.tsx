@@ -894,8 +894,9 @@ export function Player({ hm }: { hm: Heightmap }) {
       mixer.update(dt)
       const g = group.current
       if (g) {
-        const seat = driving.toWorld(seatPos)
-        g.quaternion.copy(driving.quat)
+        // Drawn frame: the dirt bike leans into turns and its rider leans with it.
+        const seat = driving.toDrawn(seatPos)
+        driving.drawnQuat(g.quaternion)
         g.position.copy(seat)
         model.quaternion.identity()
         model.position.set(0, 0, 0)
@@ -912,6 +913,12 @@ export function Player({ hm }: { hm: Heightmap }) {
             if (lift > 0) seat.addScaledVector(up, Math.min(lift, 0.3))
           }
           g.position.add(seat.sub(hip))
+          if (driving.spec.bike) {
+            // Astride the bike: knees forward and down its sides, feet back on the pegs.
+            g.updateMatrixWorld(true)
+            aimBones(g, thighs, [0.22, -0.5, 0.8])
+            aimBones(g, calves, [0.06, -1, -0.35])
+          }
           if (headBone && TEST_MODE) {
             g.updateMatrixWorld(true)
             const h = headBone.getWorldPosition(tmp.side)

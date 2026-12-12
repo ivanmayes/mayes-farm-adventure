@@ -123,7 +123,8 @@ export function Vehicles({ hm }: { hm: Heightmap }) {
       controls.current = { throttle: inp.throttle, brake: inp.brake, steer: inp.steer, handbrake: inp.handbrake }
       if (driveHelp.fn) controls.current = driveHelp.fn(v, controls.current)
       const a = inp.actions
-      if (a.has('driveMode')) v.toggle4wd()
+      // X: the mower's deck or the skid steer's bucket where there's a tool, else 4WD.
+      if (a.has('driveMode')) { if (v.spec.tool) v.toggleTool(); else v.toggle4wd() }
       if (a.has('toggleWalk')) v.toggleRange()
       if (a.has('lights')) lightsOn.current = !lightsOn.current
       // In a mini game R / Start quits it (Games.tsx); a race has its own "last gate" for getting unstuck.
@@ -169,6 +170,7 @@ export function Vehicles({ hm }: { hm: Heightmap }) {
     }
 
     // ---- Place the models ----
+    for (const s of sims) if (s.spec.tool) s.toolPos = THREE.MathUtils.clamp(s.toolPos + (s.toolOn ? dt : -dt) / 0.7, 0, 1)
     for (let i = 0; i < sims.length; i++) placeModel(sims[i], models[i])
 
     // ---- Headlights on the vehicle you're in ----
@@ -277,6 +279,8 @@ export function Vehicles({ hm }: { hm: Heightmap }) {
         surface: v.surface,
         gear: dtn?.gearLabel ?? 'N',
         tach: Math.round((dtn?.tach ?? 0) * 20) / 20,
+        tool: v.spec.tool ? (v.toolOn ? v.spec.tool.on : v.spec.tool.off) : '',
+        toolOn: v.toolOn,
       }
       if ((Object.keys(next) as (keyof typeof next)[]).some((k) => next[k] !== d[k])) useWorld.setState({ dash: next })
     }
@@ -293,7 +297,10 @@ export function Vehicles({ hm }: { hm: Heightmap }) {
 const velOf = (v: VehicleSim) => (v.remote ? v.remoteVel : v.body.linvel())
 
 const tmpQ = new THREE.Quaternion()
+const tmpQ2 = new THREE.Quaternion()
+const tmpP = new THREE.Vector3()
 const Y = new THREE.Vector3(0, 1, 0)
+const X = new THREE.Vector3(1, 0, 0)
 
 function setIfMoved(p: THREE.Vector3, x: number, y: number, z: number) {
   if (Math.abs(p.x - x) + Math.abs(p.y - y) + Math.abs(p.z - z) > 1e-3) p.set(x, y, z)
@@ -306,13 +313,37 @@ function placeModel(v: VehicleSim, m: VehicleModel) {
   setIfMoved(m.root.position, t.x, t.y, t.z)
   if (Math.abs(m.root.quaternion.x - r.x) + Math.abs(m.root.quaternion.y - r.y) + Math.abs(m.root.quaternion.z - r.z) + Math.abs(m.root.quaternion.w - r.w) > 1e-4) m.root.quaternion.set(r.x, r.y, r.z, r.w)
   const c = v.controller
+  // The dirt bike: lean the whole drawing into the turn, and turn the fork (the front wheel rides in it).
+  if (m.lean && Math.abs(m.lean.rotation.z - v.lean) > 1e-4) m.lean.rotation.z = v.lean
+  const fork = m.fork
+  if (fork) {
+    tmpQ.setFromAxisAngle(Y, v.steer)
+    tmpQ2.copy(fork.base).multiply(tmpQ)
+    if (Math.abs(fork.obj.quaternion.y - tmpQ2.y) + Math.abs(fork.obj.quaternion.w - tmpQ2.w) + Math.abs(fork.obj.quaternion.x - tmpQ2.x) > 1e-4) fork.obj.quaternion.copy(tmpQ2)
+  }
+  // The mower's deck drops to cut, the skid steer's arms lift the bucket (spec.tool, X).
+  const tool = m.tool
+  if (tool) {
+    const k = v.toolPos
+    if (v.spec.kind === 'mower') setIfMoved(tool.obj.position, tool.base.x, tool.base.y + 0.08 * (1 - k), tool.base.z)
+    else {
+      tmpQ2.copy(tool.baseQ).multiply(tmpQ.setFromAxisAngle(X, -0.95 * k))
+      if (Math.abs(tool.obj.quaternion.x - tmpQ2.x) + Math.abs(tool.obj.quaternion.w - tmpQ2.w) > 1e-4) tool.obj.quaternion.copy(tmpQ2)
+    }
+  }
   for (let i = 0; i < m.wheels.length; i++) {
     const w = v.spec.wheels[i]
     const len = c.wheelSuspensionLength(i) ?? v.spec.suspension.rest
     const g = m.wheels[i]
-    setIfMoved(g.position, w.x, w.y - len, w.z)
-    tmpQ.setFromAxisAngle(Y, v.remote ? (w.steer ? v.steer : 0) : (c.wheelSteering(i) ?? 0))
-    if (Math.abs(g.quaternion.y - tmpQ.y) + Math.abs(g.quaternion.w - tmpQ.w) > 1e-4) g.quaternion.copy(tmpQ)
+    if (fork && w.steer) {
+      // In the fork's frame: where the wheel is on the bike, less the fork's pivot and rest turn.
+      tmpP.set(w.drawX ?? w.x, w.y - len, w.z).sub(fork.pos).applyQuaternion(tmpQ2.copy(fork.base).invert())
+      setIfMoved(g.position, tmpP.x, tmpP.y, tmpP.z)
+    } else {
+      setIfMoved(g.position, w.drawX ?? w.x, w.y - len, w.z)
+      tmpQ.setFromAxisAngle(Y, v.remote ? (w.steer ? v.steer : 0) : (c.wheelSteering(i) ?? 0))
+      if (Math.abs(g.quaternion.y - tmpQ.y) + Math.abs(g.quaternion.w - tmpQ.w) > 1e-4) g.quaternion.copy(tmpQ)
+    }
     const spin = v.remote ? v.remoteSpin : (c.wheelRotation(i) ?? 0)
     if (Math.abs(g.children[0].rotation.x - spin) > 1e-3) g.children[0].rotation.x = spin
   }

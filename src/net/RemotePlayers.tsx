@@ -147,9 +147,9 @@ function RemoteAvatar({ id, character }: { id: PlayerId; character: string }) {
     const vi = b.m === 'drive' ? b.veh?.i : b.m === 'ride' ? b.rd : undefined
     const inside = vi !== undefined && b.rp ? garage.sims[vi] : undefined
     if (inside && b.rp) {
-      inside.toWorld(b.rp, tmpSeat)
+      inside.toDrawn(b.rp, tmpSeat)
       g.position.copy(tmpSeat)
-      g.quaternion.copy(inside.quat)
+      inside.drawnQuat(g.quaternion)
       p[0] = tmpSeat.x; p[1] = tmpSeat.y; p[2] = tmpSeat.z
     } else {
       g.position.set(p[0], p[1], p[2])
