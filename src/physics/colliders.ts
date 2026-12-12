@@ -214,7 +214,7 @@ export function buildStaticColliders(R: Rapier, world: RAPIER.World, hm: Heightm
   add('range', R.ColliderDesc.cuboid(LAYOUT.plank.halfWidth, 0.025, 0.13).setTranslation(rs.plank.x, rs.plankTop - 0.025, rs.plank.z))
   // The critters' stumps.
   for (const c of rs.critters) add('range', R.ColliderDesc.cylinder(CRITTER.stump / 2, 0.22).setTranslation(c.x, c.ground + CRITTER.stump / 2, c.z))
-  // Egg Raid: the board leaning on the coop's nest boxes, so the snake can climb up to the eggs.
+  // Egg Raid: the hay bale steps against the coop's nest boxes, so the snake can climb up to the eggs.
   for (const b of eggColliderBoxes(hm)) add('eggs', R.ColliderDesc.cuboid(b.hx, b.hy, b.hz).setTranslation(b.x, b.y, b.z).setRotation(b.q))
   // Stepping stones across the creek: flat-topped discs you can hop along without a swim.
   for (const st of creekFeatures(hm).stones) {

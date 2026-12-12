@@ -10,13 +10,13 @@ import { player } from '../../player/motor'
 import { animalState } from '../../animals/state'
 import { mulberry32 } from '../../world/geometry'
 import { eggRaid, eggRaidState, nearestEgg } from './eggs'
-import { DEN, GRASS, GROUND_NESTS, COOP, EggSession, type EggKind } from './rules'
+import { BALES, DEN, GRASS, GROUND_NESTS, COOP, EggSession, type EggKind } from './rules'
 import { eggSpots } from './spots'
-import { eggPlank } from './shelf'
+import { eggBales } from './shelf'
 
 /**
- * Egg Raid's world, always there: an old board leaning on the chicken coop's nest
- * boxes, straw nests round the yard, the snake's rock pile and patches of long
+ * Egg Raid's world, always there: hay bales up to the chicken coop's nest
+ * boxes, straw nests round the yard (bigger ones for a clutch), the snake's rock pile and patches of long
  * grass to hide in, and eggs in the nests. During a round it draws that round's
  * eggs, a "!" over chickens that have seen you and a glow on the eggs when the
  * snake tastes the air. The coop (scene/ChickenCoop.tsx) and the chickens
@@ -78,14 +78,55 @@ function nest(rand: () => number) {
   return g
 }
 
-/** The old board leaning on the coop's nest boxes, with cleats for grip (world space, from shelf.ts). */
-function plankMesh(hm: Heightmap) {
-  const p = eggPlank(hm)
+/** Straw running along a small square bale: streaky gold, a few dark stalks. */
+function baleTexture() {
+  const c = document.createElement('canvas')
+  c.width = 128
+  c.height = 64
+  const g = c.getContext('2d')!
+  g.fillStyle = '#d6b55c'
+  g.fillRect(0, 0, 128, 64)
+  const rand = mulberry32(91)
+  for (let i = 0; i < 260; i++) {
+    const y = rand() * 64, x = rand() * 128, len = 12 + rand() * 40
+    g.strokeStyle = ['#e8cd7a', '#bf9a45', '#f0dc94', '#a98838'][Math.floor(rand() * 4)]
+    g.lineWidth = 1 + rand() * 1.5
+    g.beginPath()
+    g.moveTo(x, y)
+    g.lineTo(x + len, y + (rand() - 0.5) * 3)
+    g.stroke()
+  }
+  const t = new THREE.CanvasTexture(c)
+  t.colorSpace = THREE.SRGBColorSpace
+  t.wrapS = t.wrapT = THREE.RepeatWrapping
+  return t
+}
+let baleMat: THREE.MeshStandardMaterial | null = null
+const twineMat = std('#c2462e')
+
+/**
+ * The hay bales against the coop's nest boxes (shelf.ts): small square bales with two strings
+ * of twine round each.
+ */
+function baleMeshes(hm: Heightmap) {
+  baleMat ??= new THREE.MeshStandardMaterial({ map: baleTexture(), roughness: 1 })
   const g = new THREE.Group()
-  g.position.set(p.x, p.y, p.z)
-  g.quaternion.copy(p.q)
-  g.add(mesh(new THREE.BoxGeometry(p.length, p.hy * 2, p.hz * 2), mat.board))
-  for (let i = 1; i < 8; i++) g.add(mesh(new THREE.BoxGeometry(0.025, 0.02, p.hz * 1.8), mat.boardDark, -p.length / 2 + (i * p.length) / 8, p.hy + 0.008, 0))
+  const { w, h, l } = BALES
+  const geo = new THREE.BoxGeometry(w, h, l)
+  const band = new THREE.BoxGeometry(w + 0.012, h + 0.012, 0.018)
+  for (const b of eggBales(hm)) {
+    const ground = sampleHeight(hm, b.x, b.z)
+    for (let k = 0, y = b.top - h / 2; y + h / 2 > ground + 0.03 && k < 3; k++, y -= h) {
+      const bale = new THREE.Group()
+      bale.position.set(b.x, y, b.z)
+      bale.quaternion.copy(b.q)
+      // A touch untidy: each bale sits a little off square.
+      bale.rotateY((k % 2 ? 1 : -1) * 0.035)
+      bale.add(mesh(geo, baleMat))
+      for (const z of [-l * 0.27, l * 0.27]) bale.add(mesh(band, twineMat, 0, 0, z))
+      g.add(bale)
+    }
+  }
   return g
 }
 
@@ -174,11 +215,12 @@ export function EggScene({ hm }: { hm: Heightmap }) {
   const statics = useMemo(() => {
     const rand = mulberry32(57)
     const g = new THREE.Group()
-    g.add(plankMesh(hm))
-    GROUND_NESTS.forEach((_, i) => {
+    g.add(baleMeshes(hm))
+    GROUND_NESTS.forEach((gn, i) => {
       const n = nest(rand)
-      const p = spots.ground[i]
+      const p = spots.nests[i]
       n.position.set(p.x, p.y - 0.03, p.z)
+      if ((gn.clutch ?? 1) > 1) n.scale.setScalar(1.45)
       n.rotation.y = rand() * 6
       g.add(n)
     })
@@ -239,7 +281,7 @@ export function EggScene({ hm }: { hm: Heightmap }) {
     const t = clock.elapsedTime
     const run = eggRaid.session
     const pl = player.motor?.pos
-    // Far away: nothing to draw or tick (the static boards stay).
+    // Far away: nothing to draw or tick (the bales and nests stay).
     const far = !pl || Math.hypot(pl.x - COOP.x, pl.z - COOP.z) > 150
     dyn.g.visible = !far || !!run
     if (!dyn.g.visible) return

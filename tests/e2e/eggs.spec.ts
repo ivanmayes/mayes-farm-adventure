@@ -49,7 +49,7 @@ test('Egg Raid: card with three snakes, start as the snake, hens and eggs out, s
   expect(s.eggs!.eggs.filter((e) => e.alive && e.box).length).toBeGreaterThanOrEqual(2)
   // The round's hen is one of the farm flock, taken over for the game.
   expect(((await state(page)).chickens as { claimed: number }).claimed).toBe(1)
-  expect(s.eggs!.eggs.filter((e) => e.alive && !e.box).length).toBe(6)
+  expect(s.eggs!.eggs.filter((e) => e.alive && !e.box).length).toBe(11) // 8 yard nests, two of them clutches
 
   await advance(page, 3200)
   s = await read(page)

@@ -161,9 +161,10 @@ hay out of the bed. `npm run check:whack` plays whole rounds headless (bot and k
 `tests/e2e/whack.spec.ts` plays it in the browser.
 
 **Egg Raid** (`src/games/eggs/`): be the snake at the rocks just north of the chicken coop
-(`world/chickens/coop.ts`). The hens lay in the coop's three nest boxes, which you reach up an
-old board leaning on them (`shelf.ts`, also a collider); six more eggs lie in ground nests around the
-yard, one under the coop. Touch an egg to swallow it (Space strikes for a longer reach),
+(`world/chickens/coop.ts`). The hens lay in the coop's three nest boxes, which you reach by hopping
+onto the row of hay bales against them and slithering along the top (`shelf.ts`, also a collider).
+Eleven more eggs lie in eight ground nests round the yard (under the coop, behind the wire run, and
+two hidden clutches in long grass, by the west shed and by the woods): the yard alone is a second way to win. Touch an egg to swallow it (Space strikes for a longer reach),
 each one is a lump that slows you 7%, five at most, and they only count once you bring them back
 to the rocks, where the snake grows longer. Hide coiled (C) in the long grass or under the coop.
 Blue eggs are 2, golden eggs (40 s and 95 s) are 3 and make every chicken run for 8 s, rotten
@@ -171,8 +172,8 @@ eggs make you slow. Levels: Hatchling (one hen that never pecks, the way to an e
 snake (two hens chase and a peck costs an egg), King of the coop (three hens and a rooster who
 runs you home and takes the lot). The round's chickens are birds of the farm flock taken over with
 `flock.claim('eggs')` and given back at the end; the rules (`rules.ts`, pure and seeded) move them and
-`eggs.ts` writes them onto the birds. `EggScene.tsx` draws the board, nests, rocks, grass and eggs.
-`npm run check:eggs` checks the spots and the board on the real physics and plays whole rounds
+`eggs.ts` writes them onto the birds. `EggScene.tsx` draws the bales, nests, rocks, grass and eggs.
+`npm run check:eggs` checks the spots and the bales on the real physics and plays whole rounds
 headless (bot and kid); `tests/e2e/eggs.spec.ts` plays it in the browser.
 Feel (shared kit in `fx.ts`): each gulp climbs a pitch ladder with shell bits, a ring, a jaw stretch
 and a lump that pops in; hens see in a cone ahead (blind behind and while pecking), so slipping past

@@ -400,7 +400,7 @@ export function registerEggRaid(hm: Heightmap): () => void {
     goal: 'Swallow eggs and bring them back to the rocks. 2½ minutes.',
     rules: [
       'Eggs count when you bring them home to the rocks.',
-      'Climb the old board by the coop to reach the nest boxes.',
+      'Climb the hay bales by the coop to reach the nest boxes, or hunt the nests out in the yard.',
       'Each egg in your belly slows you down. Five is full.',
       'Hens see what is in front of them. Sneak behind, or coil (C) in long grass or under the coop.',
       'Blue egg 2, golden egg 3 and the chickens run. Rotten eggs: yuck!',
