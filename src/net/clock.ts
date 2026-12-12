@@ -27,11 +27,30 @@ export class RoomClock {
     if (!this.samples.length) this.offset = server - now
   }
 
+  /**
+   * The offset actually used: it eases toward `offset` (at most 0.1 ms per ms) instead of
+   * jumping when a better sample arrives, so things drawn on the room clock don't hop. A big
+   * change (over 50 ms: the first samples, a sleep) jumps.
+   */
+  private shown = NaN
+  private shownAt = 0
+  private ease(local: number) {
+    const d = this.offset - this.shown
+    if (!Number.isFinite(this.shown) || Math.abs(d) > 50) this.shown = this.offset
+    else if (d) {
+      const step = Math.max(0, local - this.shownAt) * 0.1
+      this.shown += Math.max(-step, Math.min(step, d))
+    }
+    this.shownAt = Math.max(this.shownAt, local)
+  }
+
   toRoom(local: number) {
-    return local + this.offset
+    this.ease(local)
+    return local + this.shown
   }
   toLocal(room: number) {
-    return room - this.offset
+    this.ease(room - this.shown)
+    return room - this.shown
   }
 }
 

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
-import { useBeforePhysicsStep, useRapier } from '@react-three/rapier'
+import { useAfterPhysicsStep, useBeforePhysicsStep, useRapier } from '@react-three/rapier'
 import * as THREE from 'three'
 import type { Heightmap } from '../terrain/heightmap'
 import { sampleHeight } from '../terrain/heightmap'
@@ -9,9 +9,9 @@ import { frameInput } from '../controls/frameInput'
 import { registerGameState } from '../debug/testHooks'
 import { player } from '../player/motor'
 import { PARKED, SPECS } from './specs'
-import { NO_CONTROLS, VehicleSim, type DriveControls } from './sim'
+import { NO_CONTROLS, VehicleSim, tickVehicleClock, vehicleClock, type DriveControls } from './sim'
 import { buildVehicleModel, useVehicleModels, type VehicleModel } from './models'
-import { camFx, driveHelp, garage } from './garage'
+import { camFx, driveHelp, garage, vehicleHooks } from './garage'
 import { activeRun } from '../games/activities'
 import { gameNow } from '../debug/clock'
 import { Drivetrain, VOICES } from './drivetrain'
@@ -95,6 +95,13 @@ export function Vehicles({ hm }: { hm: Heightmap }) {
     }
   })
 
+  // Remember each step's pose so the models can be drawn between steps (VehicleSim.updateDraw).
+  useAfterPhysicsStep((w) => {
+    vehicleClock.stepMs = w.timestep * 1000
+    vehicleClock.stepT += vehicleClock.stepMs
+    for (const v of sims) v.markStep(vehicleClock.stepT)
+  })
+
   const cam = useRef({
     yawOffset: 0, pitch: -0.18, dist: 1, idle: 0, pos: new THREE.Vector3(), target: new THREE.Vector3(), snap: true, hud: 0, recoverHeld: 0,
     // Feel: speed widens the view, bumps and landings shake it, the view leans into turns.
@@ -109,11 +116,14 @@ export function Vehicles({ hm }: { hm: Heightmap }) {
   const lightsOn = useRef(false)
   const lastDriven = useRef<VehicleSim | null>(null)
 
-  useFrame((_, rawDt) => {
+  useFrame((state, rawDt) => {
     const dt = Math.min(rawDt, 1 / 20)
     const inp = frameInput
     const v = garage.driving
     const c = cam.current
+    tickVehicleClock(state.clock.elapsedTime)
+    vehicleHooks.beforeDraw?.(state.clock.elapsedTime)
+    for (const sim of sims) sim.updateDraw()
 
     // ---- Controls and one-shot actions for the vehicle you're in ----
     if (v && world().mode === 'walk') {
@@ -194,7 +204,7 @@ export function Vehicles({ hm }: { hm: Heightmap }) {
       }
       // Reversing: look back the way you're going.
       const behind = v.heading + c.yawOffset + (v.speed < -1.5 && c.idle > 1.5 ? Math.PI : 0)
-      const target = v.toWorld([0, spec.camera.height * 0.55, 0], new THREE.Vector3())
+      const target = v.toDraw([0, spec.camera.height * 0.55, 0], new THREE.Vector3())
       // Look a little ahead of where you're going, more at speed.
       const lv = v.body.linvel()
       const ahead = THREE.MathUtils.clamp(Math.abs(v.speed) / 20, 0, 1) * 1.6
@@ -288,7 +298,8 @@ function setIfMoved(p: THREE.Vector3, x: number, y: number, z: number) {
 }
 
 function placeModel(v: VehicleSim, m: VehicleModel) {
-  const t = v.body.translation(), r = v.body.rotation()
+  // Drawn between physics steps (smooth at any frame rate); see VehicleSim.updateDraw.
+  const t = v.drawPos, r = v.drawQuat
   // Only write real changes: a parked car's physics jiggles by tiny amounts every frame, which
   // would keep it out of the shadow cache and the static merge (src/render).
   setIfMoved(m.root.position, t.x, t.y, t.z)

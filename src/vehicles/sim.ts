@@ -81,11 +81,38 @@ export function surfaceAt(x: number, z: number, groundY: number): Surface {
 }
 
 /** A safe place to put the vehicle back to: on its wheels, on dry and gentle ground. */
+/**
+ * The vehicles' drawing clock (ms). stepT moves one physics step per step; drawT moves with the
+ * frames and is kept about one step behind stepT, so models are drawn between real steps.
+ */
+export const vehicleClock = { stepT: 0, drawT: 0, stepMs: 1000 / 60 }
+
+/**
+ * Once a frame, before drawing a vehicle: move the drawing clock on to this frame. `elapsed` is
+ * the frame's clock (seconds, the same for every useFrame in a frame), so calling it from more
+ * than one place in a frame moves it once.
+ */
+let lastElapsed = -1
+export function tickVehicleClock(elapsed: number) {
+  if (elapsed === lastElapsed) return
+  const dtMs = lastElapsed < 0 ? 0 : Math.min(500, Math.max(0, (elapsed - lastElapsed) * 1000))
+  lastElapsed = elapsed
+  const c = vehicleClock
+  const want = c.stepT - c.stepMs
+  c.drawT += dtMs
+  // Far off (a pause, a hitch, the first frame): jump. Near: ease toward one step behind.
+  if (Math.abs(c.drawT - want) > c.stepMs * 4) c.drawT = want
+  else c.drawT += (want - c.drawT) * 0.1
+  if (c.drawT > c.stepT) c.drawT = c.stepT
+}
+
 interface Crumb { x: number; z: number; heading: number; t: number }
 
 const UP = new THREE.Vector3(0, 1, 0)
 /** Vehicle bodies hit the ground, the player, each other and the drone. */
 export const VEHICLE_GROUPS = groups(GROUP_VEHICLE, GROUP_WORLD | GROUP_PLAYER | GROUP_VEHICLE | GROUP_DRONE)
+/** Driven by someone else in the shared farm: other vehicles pass through it. */
+export const REMOTE_VEHICLE_GROUPS = groups(GROUP_VEHICLE, GROUP_WORLD | GROUP_PLAYER | GROUP_DRONE)
 /** Ground steeper than this under a wheel counts as bluff rock (CLAUDE.md: bluffs are barriers). */
 const BLUFF_DEG = 36
 
@@ -123,6 +150,17 @@ export class VehicleSim {
   readonly quat = new THREE.Quaternion()
   readonly up = new THREE.Vector3()
   readonly forward = new THREE.Vector3()
+
+  /**
+   * Where the vehicle is drawn: between two physics steps, so it moves smoothly at any frame
+   * rate (physics steps at a fixed 60 Hz in bursts; a 120 Hz screen or a 45 fps laptop would
+   * otherwise see it hitch). The model, the chase camera and the driver all use it.
+   */
+  readonly drawPos = new THREE.Vector3()
+  readonly drawQuat = new THREE.Quaternion()
+  /** The last few steps' poses, at their step clock times (vehicleClock.stepT). */
+  private readonly steps = Array.from({ length: 4 }, () => ({ t: -1, p: new THREE.Vector3(), q: new THREE.Quaternion() }))
+  private snapDraw = true
 
   private readonly hm: Heightmap
   private readonly world: RAPIER.World
@@ -216,6 +254,59 @@ export class VehicleSim {
     this.quat.set(r.x, r.y, r.z, r.w)
     this.up.set(0, 1, 0).applyQuaternion(this.quat)
     this.forward.set(0, 0, 1).applyQuaternion(this.quat)
+  }
+
+  /** After each physics step: remember its pose at step clock time `t` (Vehicles.tsx). */
+  markStep(t: number) {
+    const r = this.body.rotation(), tr = this.body.translation()
+    const first = this.steps.shift()!
+    first.t = t
+    first.p.set(tr.x, tr.y, tr.z)
+    first.q.set(r.x, r.y, r.z, r.w)
+    this.steps.push(first)
+    if (this.snapDraw) {
+      for (const s of this.steps) { s.t = t; s.p.copy(first.p); s.q.copy(first.q) }
+      this.snapDraw = false
+    }
+  }
+
+  /**
+   * The drawn pose for this frame. Driven here: blended between the two steps around
+   * vehicleClock.drawT (about one step behind the newest). Driven by someone else: the pose
+   * follow() was given this frame.
+   */
+  updateDraw() {
+    if (this.remote) {
+      this.drawPos.copy(this.pos)
+      this.drawQuat.copy(this.quat)
+      return
+    }
+    const st = this.steps, last = st[st.length - 1]
+    const t = vehicleClock.drawT
+    if (last.t < 0 || t >= last.t) {
+      if (last.t < 0) {
+        const tr = this.body.translation(), r = this.body.rotation()
+        this.drawPos.set(tr.x, tr.y, tr.z)
+        this.drawQuat.set(r.x, r.y, r.z, r.w)
+      } else {
+        this.drawPos.copy(last.p)
+        this.drawQuat.copy(last.q)
+      }
+      return
+    }
+    let i = st.length - 1
+    while (i > 0 && st[i - 1].t > t) i--
+    const a = st[Math.max(0, i - 1)], b = st[i]
+    const k = b.t > a.t ? Math.min(1, Math.max(0, (t - a.t) / (b.t - a.t))) : 1
+    this.drawPos.lerpVectors(a.p, b.p, k)
+    this.drawQuat.slerpQuaternions(a.q, b.q, k)
+  }
+
+  /** Drawn position of a point given in the chassis frame (for things you see, not physics). */
+  toDraw(local: [number, number, number] | THREE.Vector3, out = new THREE.Vector3()) {
+    if (Array.isArray(local)) out.set(local[0], local[1], local[2])
+    else out.copy(local)
+    return out.applyQuaternion(this.drawQuat).add(this.drawPos)
   }
 
   /** World position of a point given in the chassis frame. */
@@ -500,6 +591,10 @@ export class VehicleSim {
     this.remote = on
     const T = this.R.RigidBodyType
     this.body.setBodyType(on ? T.KinematicPositionBased : T.Dynamic, true)
+    this.snapDraw = true
+    // Someone else's car can't be pushed on this screen, so touching it would shove you hard:
+    // cars pass through each other instead (people and the world still hit it).
+    for (const c of this.colliders) c.setCollisionGroups(on ? REMOTE_VEHICLE_GROUPS : VEHICLE_GROUPS)
     if (!on) {
       this.body.setLinvel({ x: 0, y: 0, z: 0 }, true)
       this.body.setAngvel({ x: 0, y: 0, z: 0 }, true)
@@ -527,6 +622,7 @@ export class VehicleSim {
     this.body.setRotation({ x: q[0], y: q[1], z: q[2], w: q[3] }, true)
     this.body.setLinvel({ x: 0, y: 0, z: 0 }, true)
     this.body.setAngvel({ x: 0, y: 0, z: 0 }, true)
+    this.snapDraw = true
     this.readPose()
   }
 

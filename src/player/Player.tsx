@@ -19,7 +19,7 @@ import { createClimbPose } from './climbPose'
 import { safeSpot } from '../ui/hud/nav'
 import { registerGameState, TEST_MODE } from '../debug/testHooks'
 import { garage, isStranded, strandedNear, vehicleWithinReach } from '../vehicles/garage'
-import type { VehicleSim } from '../vehicles/sim'
+import { tickVehicleClock, type VehicleSim } from '../vehicles/sim'
 import { TRAMPOLINES, matTop, trampolineFx } from '../world/trampolines'
 import { boing, sfx } from '../audio/sfx'
 import { nearestInteractable } from '../games/interact'
@@ -667,7 +667,7 @@ export function Player({ hm }: { hm: Heightmap }) {
     }
   }
 
-  useFrame((_, rawDt) => {
+  useFrame((frame, rawDt) => {
     // Trees and rocks only have colliders near the character and whatever it's driving.
     const drivingAt = garage.driving?.pos
     staticWorld.streamAround(drivingAt ? [motor.pos, drivingAt] : [motor.pos])
@@ -869,8 +869,11 @@ export function Player({ hm }: { hm: Heightmap }) {
       mixer.update(dt)
       const g = group.current
       if (g) {
-        const seat = driving.toWorld(driving.spec.seat)
-        g.quaternion.copy(driving.quat)
+        // Where the vehicle is drawn this frame, so the driver sits still in the seat.
+        tickVehicleClock(frame.clock.elapsedTime)
+        driving.updateDraw()
+        const seat = driving.toDraw(driving.spec.seat)
+        g.quaternion.copy(driving.drawQuat)
         g.position.copy(seat)
         model.quaternion.identity()
         model.position.set(0, 0, 0)
@@ -881,7 +884,7 @@ export function Player({ hm }: { hm: Heightmap }) {
           // Small drivers sit up until their eyes reach spec.eye (a booster cushion), so they see out.
           const eye = driving.spec.eye
           if (eye !== undefined && headBone) {
-            const up = tmp.up.set(0, 1, 0).applyQuaternion(driving.quat)
+            const up = tmp.up.set(0, 1, 0).applyQuaternion(driving.drawQuat)
             const headAbove = headBone.getWorldPosition(tmp.side).sub(hip).dot(up) + 0.06
             const lift = eye - (driving.spec.seat[1] + headAbove)
             if (lift > 0) seat.addScaledVector(up, Math.min(lift, 0.3))
@@ -890,7 +893,7 @@ export function Player({ hm }: { hm: Heightmap }) {
           if (headBone && TEST_MODE) {
             g.updateMatrixWorld(true)
             const h = headBone.getWorldPosition(tmp.side)
-            h.sub(driving.toWorld([0, 0, 0])).applyQuaternion(tmp.q.copy(driving.quat).invert())
+            h.sub(driving.toDraw([0, 0, 0])).applyQuaternion(tmp.q.copy(driving.drawQuat).invert())
             s.driverHead = [h.x, h.y + 0.2, h.z]
           }
         }

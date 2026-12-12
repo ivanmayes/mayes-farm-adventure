@@ -12,8 +12,14 @@
 export const MP_PATH = '/mp'
 /** States a second each device sends. */
 export const SEND_HZ = 30
+/** ... and while driving or flying fast, so others see fast things move smoothly. */
+export const SEND_HZ_FAST = 60
+/** Speed (m/s) from which a device sends at SEND_HZ_FAST. */
+export const FAST_SPEED = 6
 /** Remote things are drawn this far behind the room clock, ms (snapshot interpolation). */
 export const INTERP_DELAY_MS = 100
+/** ... and someone driving (sending at SEND_HZ_FAST): closer to now, so racers are less far behind. */
+export const DRIVE_INTERP_DELAY_MS = 60
 /** Past the newest snapshot, keep moving along its velocity for at most this long, ms. */
 export const MAX_EXTRAPOLATE_MS = 250
 /** Seconds a race lobby stays open for others to join. */

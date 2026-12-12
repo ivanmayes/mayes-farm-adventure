@@ -3,7 +3,7 @@
  * between the two states around that time. Past the newest state they keep moving along its
  * velocity for up to MAX_EXTRAPOLATE_MS, then hold. Pure maths, checked in tools/check-multiplayer.ts.
  */
-import { INTERP_DELAY_MS, MAX_EXTRAPOLATE_MS } from './protocol'
+import { DRIVE_INTERP_DELAY_MS, INTERP_DELAY_MS, MAX_EXTRAPOLATE_MS } from './protocol'
 
 export type Vec3 = [number, number, number]
 export type Quat = [number, number, number, number]
@@ -83,4 +83,61 @@ export function samplePos(br: Bracket<Timed>, pa: Vec3, pb: Vec3, v: Vec3): Vec3
     return [pb[0] + v[0] * s, pb[1] + v[1] * s, pb[2] + v[2] * s]
   }
   return lerp3(pa, pb, br.k)
+}
+
+/** How far behind to draw someone: closer to now while they drive (they send faster then). */
+export function delayFor(newest: { m?: string } | null) {
+  return newest?.m === 'drive' ? DRIVE_INTERP_DELAY_MS : INTERP_DELAY_MS
+}
+
+/**
+ * Between two states, a curve that also matches their velocities (cubic Hermite), so a car
+ * going round a bend follows the bend instead of cutting straight lines between states.
+ * Past the newest state, along its velocity. `va` / `vb` in m/s.
+ */
+export function samplePosCurve(br: Bracket<Timed>, pa: Vec3, pb: Vec3, va: Vec3, vb: Vec3): Vec3 {
+  if (br.ahead > 0 || br.a === br.b) return samplePos(br, pa, pb, vb)
+  const T = (br.b.t - br.a.t) / 1000
+  // Too far apart (a dropped run of states, a teleport): a straight line is safer.
+  if (T <= 0 || T > 0.25) return lerp3(pa, pb, br.k)
+  const k = br.k, k2 = k * k, k3 = k2 * k
+  const h00 = 2 * k3 - 3 * k2 + 1, h10 = k3 - 2 * k2 + k, h01 = -2 * k3 + 3 * k2, h11 = k3 - k2
+  const out: Vec3 = [0, 0, 0]
+  for (let i = 0; i < 3; i++) out[i] = h00 * pa[i] + h10 * T * va[i] + h01 * pb[i] + h11 * T * vb[i]
+  return out
+}
+
+/**
+ * Hides the hop when a guess past the newest state meets the next real state: the difference
+ * is kept as an offset that fades out over about `fadeS` seconds instead of snapping. A jump
+ * bigger than `snapM` metres (a teleport, getting in somewhere) snaps.
+ */
+export class Smoother {
+  private off: Vec3 = [0, 0, 0]
+  private lastRaw: Vec3 | null = null
+  private readonly fadeS: number
+  private readonly snapM: number
+
+  constructor(fadeS = 0.12, snapM = 4) {
+    this.fadeS = fadeS
+    this.snapM = snapM
+  }
+
+  reset() {
+    this.lastRaw = null
+    this.off = [0, 0, 0]
+  }
+
+  /** `raw` is this frame's sampled position, `v` the speed it's moving at (m/s). */
+  step(raw: Vec3, v: Vec3, dt: number): Vec3 {
+    if (this.lastRaw && dt > 0) {
+      // Where the drawn thing would be now if it kept going; the raw sample jumped by the rest.
+      const jump: Vec3 = [raw[0] - this.lastRaw[0] - v[0] * dt, raw[1] - this.lastRaw[1] - v[1] * dt, raw[2] - this.lastRaw[2] - v[2] * dt]
+      const big = Math.hypot(...jump) > this.snapM
+      const fade = Math.exp(-dt / this.fadeS)
+      for (let i = 0; i < 3; i++) this.off[i] = big ? 0 : (this.off[i] - jump[i]) * fade
+    }
+    this.lastRaw = raw
+    return [raw[0] + this.off[0], raw[1] + this.off[1], raw[2] + this.off[2]]
+  }
 }

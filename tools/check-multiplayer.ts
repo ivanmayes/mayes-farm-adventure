@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict'
 import { Room } from '../server/room.ts'
 import { DNF_AFTER_S, LOBBY_COUNTDOWN_S, LOBBY_JOIN_S, type ServerMsg } from '../src/net/protocol.ts'
-import { SnapshotBuffer, lerpAngle, nlerpQuat, samplePos, type Vec3 } from '../src/net/snapshots.ts'
+import { SnapshotBuffer, Smoother, delayFor, lerpAngle, nlerpQuat, samplePos, samplePosCurve, type Vec3 } from '../src/net/snapshots.ts'
 import { RoomClock } from '../src/net/clock.ts'
 
 let failures = 0
@@ -187,6 +187,50 @@ check('angles and rotations blend the short way round', () => {
   assert.ok(Math.abs(lerpAngle(3.0, -3.0, 0.5) - (3.0 + (2 * Math.PI - 6) / 2)) < 1e-9)
   const q = nlerpQuat([0, 0, 0, 1], [0, 0, 0, -1], 0.5)
   assert.ok(Math.abs(Math.hypot(...q) - 1) < 1e-9)
+})
+
+check('snapshots: the curve follows velocities and matches a straight line when they agree', () => {
+  const b = new SnapshotBuffer<{ t: number; p: Vec3 }>()
+  b.push({ t: 1000, p: [0, 0, 0] })
+  b.push({ t: 1100, p: [2, 0, 0] })
+  const br = b.bracket(1150, 100)! // halfway
+  const straight = samplePosCurve(br, [0, 0, 0], [2, 0, 0], [20, 0, 0], [20, 0, 0])
+  assert.ok(Math.abs(straight[0] - 1) < 1e-9)
+  // Turning: heading +x, then +z. The curve bulges out past the straight line's midpoint.
+  const bend = samplePosCurve(br, [0, 0, 0], [1, 0, 1], [15, 0, 0], [0, 0, 15])
+  assert.ok(bend[0] > 0.5 && bend[2] < 0.5, `bend ${bend}`)
+})
+
+check('smoother: a hop fades out instead of snapping; a teleport snaps', () => {
+  const sm = new Smoother(0.1, 4)
+  const v: Vec3 = [20, 0, 0]
+  let x = 0
+  sm.step([x, 0, 0], v, 1 / 60)
+  x += 20 / 60
+  sm.step([x, 0, 0], v, 1 / 60)
+  // The next state arrives and the guess was 0.5 m ahead: the raw sample hops back.
+  x += 20 / 60 - 0.5
+  const out = sm.step([x, 0, 0], v, 1 / 60)
+  assert.ok(out[0] - x > 0.4, `drawn ${out[0]} raw ${x}`)
+  for (let i = 0; i < 60; i++) { x += 20 / 60; sm.step([x, 0, 0], v, 1 / 60) }
+  x += 20 / 60
+  assert.ok(Math.abs(sm.step([x, 0, 0], v, 1 / 60)[0] - x) < 0.01)
+  const tp = sm.step([x + 50, 0, 0], v, 1 / 60)
+  assert.equal(tp[0], x + 50)
+})
+
+check('delay: closer to now for someone driving', () => {
+  assert.ok(delayFor({ m: 'drive' }) < delayFor({ m: 'foot' }))
+  assert.equal(delayFor(null), delayFor({ m: 'foot' }))
+})
+
+check('room clock: a better sample eases in instead of jumping', () => {
+  const c = new RoomClock()
+  c.add(0, 5050, 100) // rtt 100, offset 5000
+  assert.equal(c.toRoom(1000), 6000)
+  c.add(1000, 6015, 1020) // rtt 20, offset 5005
+  assert.ok(c.toRoom(1001) - 1001 < 5001, 'no jump') // at most 0.1 ms per ms
+  assert.ok(Math.abs(c.toRoom(1200) - 1200 - 5005) < 1e-9, 'there after 50 ms')
 })
 
 check('room clock: the shortest round trip wins', () => {

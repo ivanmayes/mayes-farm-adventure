@@ -10,16 +10,15 @@
 import { useEffect, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
-import { SEND_HZ, type PlayerId, type PlayerState, type VehicleState } from './protocol'
+import { FAST_SPEED, SEND_HZ, SEND_HZ_FAST, type PlayerState, type VehicleState } from './protocol'
 import { isConnected, myId, onNet, sendNet, nameOf, startNet } from './connection'
 import { serverNow } from './clock'
-import { remotes } from './remotes'
 import { useNet } from './roster'
-import { lerpAngle, nlerpQuat, samplePos, type Quat, type Vec3 } from './snapshots'
+import { syncRemoteVehicles } from './remoteVehicles'
 import { player } from '../player/motor'
 import { playerView } from '../player/Player'
-import { garage } from '../vehicles/garage'
-import type { VehicleSim } from '../vehicles/sim'
+import { garage, vehicleHooks } from '../vehicles/garage'
+import { tickVehicleClock, type VehicleSim } from '../vehicles/sim'
 import { pilot } from '../games/drone/pilot'
 import { playerRequests } from '../games/playerApi'
 import { useTime, type Season } from '../world/time'
@@ -35,7 +34,9 @@ const r4 = (n: number) => Math.round(n * 1e4) / 1e4
 const tmpV = new THREE.Vector3()
 
 export function vehicleState(v: VehicleSim, i: number): VehicleState {
-  const t = v.body.translation(), q = v.body.rotation(), lv = v.body.linvel()
+  // The drawn pose: it moves evenly with the clock the state is stamped with (the physics pose
+  // jumps in whole steps, which others would see as jitter at speed).
+  const t = v.drawPos, q = v.drawQuat, lv = v.body.linvel()
   return { i, p: [r2(t.x), r2(t.y), r2(t.z)], q: [r4(q.x), r4(q.y), r4(q.z), r4(q.w)], v: [r2(lv.x), r2(lv.y), r2(lv.z)], st: r2(v.steer), sp: r2(v.speed) }
 }
 
@@ -155,16 +156,14 @@ function useSeats() {
 }
 const lastPose = new Map<number, VehicleState>()
 
-/** Who drives each vehicle, from the newest states (a vehicle follows its driver's device). */
-function driverOf(i: number): PlayerId | null {
-  const who = useNet.getState().seats[i]
-  return who && who !== myId() ? who : null
-}
-
 export function NetSync() {
   useWorldSync()
   useSeats()
   useEffect(() => void startNet(), [])
+  useEffect(() => {
+    vehicleHooks.beforeDraw = syncRemoteVehicles
+    return () => { vehicleHooks.beforeDraw = null }
+  }, [])
   useEffect(() => installLobby(), [])
   // Tests: who's here, what this device sees of them, seats and lobbies.
   useEffect(() => registerGameState('mp', () => {
@@ -186,7 +185,7 @@ export function NetSync() {
   }, [])
   const st = useRef({ acc: 0, lastT: 0, driving: null as VehicleSim | null, worldAcc: 0 })
 
-  useFrame((_, rawDt) => {
+  useFrame((state, rawDt) => {
     if (!isConnected()) {
       st.current.driving = garage.driving
       return
@@ -210,9 +209,15 @@ export function NetSync() {
     }
 
     // ---- My state, 30 times a second (in game time, so tests that step time send too) ----
+    // Faster while driving or flying fast, so others see fast things move smoothly.
+    const fast = (!!garage.driving && Math.abs(garage.driving.speed) > FAST_SPEED) || pilot.active
+    const every = 1 / (fast ? SEND_HZ_FAST : SEND_HZ)
     s.acc += dt
-    if (s.acc >= 1 / SEND_HZ) {
-      s.acc = Math.min(s.acc - 1 / SEND_HZ, 1 / SEND_HZ)
+    if (s.acc >= every) {
+      s.acc = Math.min(s.acc - every, every)
+      // The vehicle's drawn pose for this frame (it is what the state reports).
+      tickVehicleClock(state.clock.elapsedTime)
+      garage.driving?.updateDraw()
       const t = Math.max(serverNow(), s.lastT + 1)
       s.lastT = t
       sendNet({ k: 'state', s: localState(t) })
@@ -225,20 +230,8 @@ export function NetSync() {
       if (isWorldKeeper()) sendWorld(true)
     }
 
-    // ---- Vehicles other people drive follow their states ----
-    const now = serverNow()
-    for (const [id, buf] of remotes) {
-      const br = buf.bracket(now)
-      if (!br?.b.veh) continue
-      const a = br.a.veh ?? br.b.veh, b = br.b.veh
-      if (a.i !== b.i) continue
-      const v = garage.sims[b.i]
-      if (!v || driverOf(b.i) !== id) continue
-      if (!v.remote) v.setRemote(true)
-      const p = samplePos(br, a.p as Vec3, b.p as Vec3, b.v as Vec3)
-      const q = nlerpQuat(a.q as Quat, b.q as Quat, br.k)
-      v.follow(p, q, a.sp + (b.sp - a.sp) * br.k, lerpAngle(a.st, b.st, br.k), dt)
-    }
+    // ---- Vehicles other people drive follow their states (once a frame, wherever it's asked first) ----
+    syncRemoteVehicles(state.clock.elapsedTime)
   })
   return null
 }

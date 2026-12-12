@@ -13,7 +13,9 @@ import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js
 import { useNet } from './roster'
 import { remotes } from './remotes'
 import { serverNow } from './clock'
-import { lerpAngle, samplePos, type Vec3 } from './snapshots'
+import { delayFor, lerpAngle, samplePos, type Vec3 } from './snapshots'
+import { syncRemoteVehicles } from './remoteVehicles'
+import { garage } from '../vehicles/garage'
 import type { PlayerId } from './protocol'
 import { MANNEQUIN_URL, characterById } from '../player/characters'
 import { stylize, toonify } from '../player/characters/stylize'
@@ -23,6 +25,9 @@ import { GROUP_WORLD, groups } from '../physics/colliders'
 import { DRONE_SCALE, DRONE_URL, buildDrone } from '../games/drone/DroneVisuals'
 
 /** A remote player's state, read by tests (window.__mp__.remotes). */
+const tmpQ = new THREE.Quaternion()
+const tmpV = new THREE.Vector3()
+
 export const remoteView = new Map<PlayerId, { x: number; y: number; z: number; clip: string; visible: boolean; mode: string }>()
 
 export function RemotePlayers() {
@@ -126,18 +131,29 @@ function RemoteAvatar({ id, character }: { id: PlayerId; character: string }) {
   const group = useRef<THREE.Group>(null)
   const st = useRef({ clip: '' })
 
-  useFrame((_, rawDt) => {
+  useFrame((frame, rawDt) => {
     const g = group.current
     if (!g) return
     const dt = Math.min(rawDt, 0.1)
-    const br = remotes.get(id)?.bracket(serverNow())
+    const buf = remotes.get(id)
+    const br = buf?.bracket(serverNow(), delayFor(buf.newest))
     if (!br) {
       g.visible = false
       body.col.setEnabled(false)
       return
     }
     const a = br.a, b = br.b
-    const p = samplePos(br, a.p as Vec3, b.p as Vec3, b.v as Vec3)
+    let p = samplePos(br, a.p as Vec3, b.p as Vec3, b.v as Vec3)
+    // Driving: sit in the car as it is drawn here (same pose, so the driver never slides out).
+    const car = b.veh ? garage.sims[b.veh.i] : undefined
+    if (b.m === 'drive' && b.veh && car?.remote) {
+      syncRemoteVehicles(frame.clock.elapsedTime)
+      car.updateDraw()
+      const vq = tmpQ.set(b.veh.q[0], b.veh.q[1], b.veh.q[2], b.veh.q[3]).invert()
+      const local = tmpV.set(b.p[0] - b.veh.p[0], b.p[1] - b.veh.p[1], b.p[2] - b.veh.p[2]).applyQuaternion(vq)
+      car.toDraw(local, tmpV)
+      p = [tmpV.x, tmpV.y, tmpV.z]
+    }
     g.visible = true
     g.position.set(p[0], p[1], p[2])
     g.rotation.y = lerpAngle(a.y, b.y, br.k)
@@ -175,7 +191,8 @@ function RemoteDrone({ id }: { id: PlayerId }) {
   const parts = useMemo(() => buildDrone(false, scene), [scene])
   useFrame((_, dt) => {
     const g = parts.group
-    const br = remotes.get(id)?.bracket(serverNow())
+    const dbuf = remotes.get(id)
+    const br = dbuf?.bracket(serverNow(), delayFor(dbuf.newest))
     const a = br?.a.dr, b = br?.b.dr
     g.visible = !!b
     if (!br || !b) return

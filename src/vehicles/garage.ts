@@ -13,6 +13,9 @@ export const garage: { sims: VehicleSim[]; driving: VehicleSim | null; drivetrai
  * view while it's set, and `jolt` (metres, decays by itself) a landing knock.
  */
 export const camFx = { fov: 0, jolt: 0 }
+
+/** Shared-farm hook: moves vehicles other people drive before they are drawn (src/net/remoteVehicles.ts). */
+export const vehicleHooks: { beforeDraw: ((elapsed: number) => void) | null } = { beforeDraw: null }
 export const driveHelp: { fn: ((v: VehicleSim, c: DriveControls) => DriveControls) | null } = { fn: null }
 
 /**
