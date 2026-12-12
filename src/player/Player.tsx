@@ -34,7 +34,8 @@ import { ASSIST, canStartFlip, gradeLanding, landTrick, landingBounce, newAir, s
 import { assistLevel } from '../games/trampoline/assist'
 import { skyStars } from '../games/trampoline/skyStars'
 import { ANIMALS, type AnimalId } from '../animals/animals'
-import { animalState, becomeAnimal, becomeHuman, closePicker, movePicker, openPicker, pickEntry, rideAnimalFor, rideKind, rideableNear } from '../animals/state'
+import { animalState, becomeAnimal, becomeHuman, closePicker, movePicker, openPicker, pickEntry, rideAnimalFor, rideKind, rideName, rideableNear } from '../animals/state'
+import { herdWait } from '../scene/Animals'
 import { AnimalAvatar, animalView } from '../animals/AnimalAvatar'
 import { animalMotion } from '../animals/juice'
 import { rearPitch, tickSenses } from '../animals/senses'
@@ -1263,6 +1264,10 @@ export function Player({ hm }: { hm: Heightmap }) {
     s.hudTimer += dt
     if (s.hudTimer > 0.15) {
       s.hudTimer = 0
+      // Herd animals near you on foot stop wandering off, so you can walk up and climb on.
+      herdWait.on = active && !garage.driving && !motor.flying && !animalState.id
+      herdWait.x = motor.pos.x
+      herdWait.z = motor.pos.z
       const w = world()
       if (w.status !== status || w.flying !== motor.flying || w.bouncing !== motor.bouncing) useWorld.setState({ status, flying: motor.flying, bouncing: motor.bouncing })
       const key = inp.gamepad ? 'Y' : 'E'
@@ -1282,7 +1287,7 @@ export function Player({ hm }: { hm: Heightmap }) {
             const it = active && !motor.flying ? nearestInteractable(motor.pos.x, motor.pos.z) : null
             if (it) return `${key} · ${it.label}`
             const ride = human ? rideableNear(motor.pos.x, motor.pos.z) : null
-            if (ride) return `${key} · ride the ${rideAnimalFor(ride.kind)}`
+            if (ride) return `${key} · ride the ${rideName(ride.kind)}`
             // In a game you stay on until it ends (R quits), so don't offer E.
             if (animalState.ride && !(activeRun() && activeRun()!.phase !== 'done')) return `${key} · get off`
             return trampolineDist < 5 && active && !motor.flying ? `${jumpKey} · jump on ${TRAMPOLINES[0].name}` : ''

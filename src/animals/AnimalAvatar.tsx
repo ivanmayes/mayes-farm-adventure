@@ -26,6 +26,9 @@ const SKINNED = {
   Horse: { length: 2.4, walk: 1.5, run: 9 },
   Horse_White: { length: 2.4, walk: 1.5, run: 9 },
   Bull: { length: 2.6, walk: 1.0, run: 7 },
+  // Free riding: any herd cow or the donkey (src/animals/state.ts FREE_RIDE).
+  Cow: { length: 2.3, walk: 1.1, run: 7 },
+  Donkey: { length: 1.9, walk: 1.2, run: 8 },
 } as const
 type SkinnedName = keyof typeof SKINNED
 const NAMES = Object.keys(SKINNED) as SkinnedName[]
@@ -35,7 +38,7 @@ useGLTF.preload(SNAKE_URL)
 
 export interface AvatarFrame {
   id: AnimalId
-  /** Which herd model the ride shows (Horse, Horse_White, Bull). */
+  /** Which herd model the ride shows (Horse, Horse_White, Bull, Cow, Donkey). */
   rideKind: string
   pos: THREE.Vector3
   facing: number
@@ -122,7 +125,7 @@ export function AnimalAvatar() {
         mat.vertexColors = true
         mat.roughness = 0.85
         // The farm's bulls are black Angus, like the herd copy you climbed off.
-        if (n === 'Bull') angus(m.geometry, mat)
+        if (n === 'Bull' || n === 'Cow') angus(m.geometry, mat)
         m.material = mat
       })
       model.updateMatrixWorld(true)
