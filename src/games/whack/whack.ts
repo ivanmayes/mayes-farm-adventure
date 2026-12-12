@@ -198,11 +198,16 @@ function progress(m: MissionRun, done: number) {
   }
 }
 
+/** Body clips for the swing and the slam, sped up and started late so the strike (lowest hand) lands at SWING.hitAt. */
+const SWING_CLIP = { name: 'OverhandThrow', rate: 2.3, from: 0.08 }
+const SLAM_CLIP = { name: 'Sword_Attack', rate: 2.3, from: 0.1 }
+
 function onTick(run: Run, dt: number) {
   const s = run.data.session as WhackSession | undefined
   const p = playerNow()
   if (!s || !p) return
-  if (swingPressed(frameInput.actions) && s.swing(p)) playClip(s.slamming ? 'Sword_Attack' : 'Melee_Hook')
+  // The body's overhead chop, sped up and started late so the hand comes down right at the hit (SWING.hitAt).
+  if (swingPressed(frameInput.actions) && s.swing(p)) { const c = s.slamming ? SLAM_CLIP : SWING_CLIP; playClip(c.name, c) }
   // Turn to the mole while the swing's out.
   if (s.swinging && !whack.testPlayer) playerRequests.face = s.swingHeading
   s.tick(dt, run.elapsed, p)
