@@ -72,6 +72,11 @@ export interface VehicleSpec {
    */
   eye?: number
   exit: [number, number, number]
+  /**
+   * Two-seaters (the UTV, the trucks): a second player climbs in the other side and rides along
+   * (src/net, docs/multiplayer.md). The passenger's hips and where they step out (right side).
+   */
+  passenger?: { seat: [number, number, number]; exit: [number, number, number] }
   /** Chase camera distance and height. */
   camera: { dist: number; height: number }
   /** How far from the vehicle's centre you can get in. */
@@ -143,6 +148,7 @@ const BASE_SPECS: Record<Exclude<VehicleKind, 'pickup' | 'flatbed'>, VehicleSpec
     seat: [-0.32, 1.04, -0.2],
     eye: 1.62,
     exit: [-1.4, 0, 0],
+    passenger: { seat: [0.32, 1.04, -0.2], exit: [1.4, 0, 0] },
     camera: { dist: 6.5, height: 2.4 },
     reach: 2.6,
   },
@@ -180,6 +186,7 @@ const BASE_SPECS: Record<Exclude<VehicleKind, 'pickup' | 'flatbed'>, VehicleSpec
     seat: [-0.42, 1.2, -0.08],
     eye: 1.86,
     exit: [-1.75, 0, 0.3],
+    passenger: { seat: [0.42, 1.2, -0.08], exit: [1.75, 0, 0.3] },
     camera: { dist: 9, height: 3.2 },
     reach: 3.2,
   },

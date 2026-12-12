@@ -27,12 +27,12 @@ export function InputPump() {
     // Start: in a vehicle, a mini game or on a start card it does what it always did
     // (recover, quit, close: the 'reset' action); anywhere else it opens the pause menu.
     if (a.has('start')) {
-      if (s.driving || activeRun() || useActivityHud.getState().briefing) a.add('reset')
+      if (s.driving || s.riding || activeRun() || useActivityHud.getState().briefing) a.add('reset')
       else openPause()
     }
     // While driving, R / Start recovers the vehicle instead (src/vehicles/Vehicles.tsx);
     // in a mini game or on its start card it only quits / closes (src/games/Games.tsx), it doesn't respawn you.
-    if (a.has('reset') && !s.driving && !activeRun() && !useActivityHud.getState().briefing) s.reset()
+    if (a.has('reset') && !s.driving && !s.riding && !activeRun() && !useActivityHud.getState().briefing) s.reset()
     if (a.has('tour')) s.setMode(s.mode === 'tour' ? 'walk' : 'tour')
     if (a.has('freeCam')) s.setMode(s.mode === 'free' ? 'walk' : 'free')
     if (a.has('debug')) s.toggleDebug()

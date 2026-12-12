@@ -18,7 +18,7 @@ import { createSwingPose } from './swingPose'
 import { createClimbPose } from './climbPose'
 import { safeSpot } from '../ui/hud/nav'
 import { registerGameState, TEST_MODE } from '../debug/testHooks'
-import { garage, isStranded, strandedNear, vehicleWithinReach } from '../vehicles/garage'
+import { garage, inVehicle, isStranded, seatWithinReach, strandedNear } from '../vehicles/garage'
 import type { VehicleSim } from '../vehicles/sim'
 import { TRAMPOLINES, matTop, trampolineFx } from '../world/trampolines'
 import { boing, sfx } from '../audio/sfx'
@@ -243,6 +243,7 @@ export function Player({ hm }: { hm: Heightmap }) {
       wearing: wornBy(world().character, useCosmetics.getState().worn)?.id ?? null,
       outfit: outfitOf(world().character, useCosmetics.getState().worn)?.id ?? null,
       driving: garage.driving?.spec.kind ?? null,
+      riding: garage.riding?.spec.kind ?? null,
       /** Driving: the top of the driver's head in the vehicle's chassis frame (x right, y up, z forward). */
       driverHead: garage.driving ? st.current.driverHead.map(r2) : null,
       animal: animalState.id ? {
@@ -449,9 +450,24 @@ export function Player({ hm }: { hm: Heightmap }) {
     useWorld.setState({ driving: v.spec.kind, prompt: '' })
   }
 
-  /** Climb out on the driver's side, or wherever there's room. */
-  const exit = (v: VehicleSim) => {
-    const [ex, , ez] = v.spec.exit
+  /** Climb in beside the driver (shared farm): you ride along, the driver's device drives. */
+  const enterRide = (v: VehicleSim) => {
+    garage.riding = v
+    motor.collider.setEnabled(false)
+    motor.crouching = false
+    st.current.emote = ''
+    useWorld.setState({ riding: v.spec.kind, prompt: '' })
+  }
+
+  /** Out of whichever seat you're in. */
+  const leaveVehicle = () => {
+    if (garage.driving) exit(garage.driving)
+    else if (garage.riding) exit(garage.riding, true)
+  }
+
+  /** Climb out on your own side (the driver's, or the passenger's), or wherever there's room. */
+  const exit = (v: VehicleSim, ride = false) => {
+    const [ex, , ez] = ride && v.spec.passenger ? v.spec.passenger.exit : v.spec.exit
     const tries: [number, number][] = [[ex, ez], [-ex, ez], [0, -3.2], [0, 3.4], [ex * 1.8, ez], [-ex * 1.8, ez]]
     const { halfHeight, radius } = motor.body
     const shape = new rapier.Capsule(halfHeight, radius)
@@ -465,15 +481,18 @@ export function Player({ hm }: { hm: Heightmap }) {
     }
     // Boxed in on every side: out through the roof.
     if (!spot) spot = v.toWorld([0, 3, 0])
-    garage.driving = null
-    v.occupied = false
+    if (ride) garage.riding = null
+    else {
+      garage.driving = null
+      v.occupied = false
+    }
     motor.collider.setEnabled(true)
     motor.teleport(spot)
     const s = st.current
     s.facing = Math.atan2(spot.x - v.pos.x, spot.z - v.pos.z)
     s.camYaw = v.heading
     s.snapCamera = true
-    useWorld.setState({ driving: null })
+    useWorld.setState(ride ? { riding: null } : { driving: null })
   }
 
   // Fast travel from the map: get out of any vehicle, then land on a dry, flat spot near the target.
@@ -481,7 +500,7 @@ export function Player({ hm }: { hm: Heightmap }) {
   useEffect(() => {
     if (!travel.token) return
     leaveMole()
-    if (garage.driving) exit(garage.driving)
+    leaveVehicle()
     dropRider()
     dropClimber()
     const [x, z] = safeSpot(hm, travel.x, travel.z)
@@ -669,7 +688,7 @@ export function Player({ hm }: { hm: Heightmap }) {
 
   useFrame((_, rawDt) => {
     // Trees and rocks only have colliders near the character and whatever it's driving.
-    const drivingAt = garage.driving?.pos
+    const drivingAt = inVehicle()?.pos
     staticWorld.streamAround(drivingAt ? [motor.pos, drivingAt] : [motor.pos])
     // A perfect let-go off the swing slows everything for a moment (src/games/swing/rider.ts).
     const dt = Math.min(rawDt, 1 / 20) * swingTimeScale(Math.min(rawDt, 1 / 20))
@@ -773,7 +792,7 @@ export function Player({ hm }: { hm: Heightmap }) {
     const inGame = !!game && game.phase !== 'done'
     // D-pad down still means "down" while flying on a controller.
     // D-pad down is also "harder level" on a start card, and you can't change on the swing.
-    if (a.has('animalPicker') && !inGame && !garage.driving && !(motor.flying && inp.gamepad) && !useActivityHud.getState().briefing && !swingRider.seated && !swingRider.inFlight) {
+    if (a.has('animalPicker') && !inGame && !inVehicle() && !(motor.flying && inp.gamepad) && !useActivityHud.getState().briefing && !swingRider.seated && !swingRider.inFlight) {
       if (picking) closePicker()
       else openPicker()
     } else if (picking) {
@@ -813,9 +832,9 @@ export function Player({ hm }: { hm: Heightmap }) {
       else if (animalState.ride && !inGame) becomeHuman()
       a.delete('interact')
     }
-    if (!animalState.id && a.has('interact') && !garage.driving && !motor.flying) {
+    if (!animalState.id && a.has('interact') && !inVehicle() && !motor.flying) {
       // Next to a horse or the bull: climb on (vehicles and start rings come first, below).
-      const v = vehicleWithinReach(motor.pos.x, motor.pos.z, motor.pos.y)
+      const v = seatWithinReach(motor.pos.x, motor.pos.z, motor.pos.y)
       const ride = v || nearestInteractable(motor.pos.x, motor.pos.z) ? null : rideableNear(motor.pos.x, motor.pos.z)
       if (ride) {
         becomeAnimal(rideAnimalFor(ride.kind), ride)
@@ -831,13 +850,13 @@ export function Player({ hm }: { hm: Heightmap }) {
     }
     if (playerRequests.exit) {
       playerRequests.exit = false
-      if (garage.driving) exit(garage.driving)
+      leaveVehicle()
     }
     if (playerRequests.enter) {
       const v = playerRequests.enter
       playerRequests.enter = null
       if (garage.driving !== v) {
-        if (garage.driving) exit(garage.driving)
+        leaveVehicle()
         enter(v)
       }
       a.delete('interact')
@@ -845,15 +864,18 @@ export function Player({ hm }: { hm: Heightmap }) {
 
     // ---- Vehicles: get in / out (E, gamepad Y) ----
     if (a.has('interact')) {
-      if (garage.driving) {
-        exit(garage.driving)
+      if (inVehicle()) {
+        leaveVehicle()
         a.delete('toggleFly')
       } else if (!motor.flying) {
         // Sunk or rolled over: have it towed out (from the bank, or swimming next to it).
         // Otherwise climb in, even swimming: you can swim out to one in the pond.
+        // In the shared farm a two-seater can take you in as its passenger (garage.seatWithinReach).
         const stuck = strandedNear(motor.pos.x, motor.pos.z)
-        const v = vehicleWithinReach(motor.pos.x, motor.pos.z, motor.pos.y)
+        const seat = seatWithinReach(motor.pos.x, motor.pos.z, motor.pos.y)
+        const v = seat?.v ?? null
         if (stuck && (!v || isStranded(v))) { stuck.recover(); a.delete('toggleFly') }
+        else if (seat?.ride) { enterRide(seat.v); a.delete('toggleFly') }
         else if (v) { enter(v); a.delete('toggleFly') }
         else {
           // Anything else you can use here: a mini game's start spot, the swing... (src/games/interact.ts)
@@ -862,14 +884,17 @@ export function Player({ hm }: { hm: Heightmap }) {
         }
       }
     }
-    const driving = garage.driving
+    const driving = inVehicle()
     if (driving) {
       // Sitting in the vehicle: the vehicle drives, the camera follows it (Vehicles.tsx).
+      // A passenger sits the same way on the other side, hands on the dash grab bar.
+      const riding = garage.riding === driving
+      const seatPos = riding && driving.spec.passenger ? driving.spec.passenger.seat : driving.spec.seat
       play(CLIP.drive, 0.3)
       mixer.update(dt)
       const g = group.current
       if (g) {
-        const seat = driving.toWorld(driving.spec.seat)
+        const seat = driving.toWorld(seatPos)
         g.quaternion.copy(driving.quat)
         g.position.copy(seat)
         model.quaternion.identity()
@@ -883,7 +908,7 @@ export function Player({ hm }: { hm: Heightmap }) {
           if (eye !== undefined && headBone) {
             const up = tmp.up.set(0, 1, 0).applyQuaternion(driving.quat)
             const headAbove = headBone.getWorldPosition(tmp.side).sub(hip).dot(up) + 0.06
-            const lift = eye - (driving.spec.seat[1] + headAbove)
+            const lift = eye - (seatPos[1] + headAbove)
             if (lift > 0) seat.addScaledVector(up, Math.min(lift, 0.3))
           }
           g.position.add(seat.sub(hip))
@@ -900,7 +925,8 @@ export function Player({ hm }: { hm: Heightmap }) {
       s.hudTimer += dt
       if (s.hudTimer > 0.15) {
         s.hudTimer = 0
-        if (world().status !== 'driving') useWorld.setState({ status: 'driving', flying: false })
+        const want = riding ? 'riding' : 'driving'
+        if (world().status !== want) useWorld.setState({ status: want, flying: false })
       }
       juiceOff()
       return
@@ -1276,11 +1302,12 @@ export function Player({ hm }: { hm: Heightmap }) {
       const key = inp.gamepad ? 'Y' : 'E'
       const jumpKey = inp.gamepad ? 'A' : 'Space'
       const human = active && !motor.flying && !animalState.id
-      const near = human && !onSwing ? vehicleWithinReach(motor.pos.x, motor.pos.z, motor.pos.y) : null
+      const seat = human && !onSwing ? seatWithinReach(motor.pos.x, motor.pos.z, motor.pos.y) : null
+      const near = seat?.v ?? null
       const stuck = human ? strandedNear(motor.pos.x, motor.pos.z) : null
       const prompt = swingRider.seated ? swingPrompt(swingRider.time)
         : stuck && (!near || isStranded(near)) ? `${key} · tow the ${stuck.spec.name.toLowerCase()} out`
-        : near ? `${key} · drive the ${near.spec.name.toLowerCase()}`
+        : near ? `${key} · ${seat!.ride ? 'ride in' : 'drive'} the ${near.spec.name.toLowerCase()}`
         : motor.bouncing
           // The last trick for a moment, then the numbers (the keys are in the strip bottom left, ActivityPanel.tsx).
           ? (motor.time - s.trickAt < 1.5

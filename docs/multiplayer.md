@@ -40,6 +40,10 @@ the address) plays exactly as before. `?test` pages stay alone unless the URL al
 - Vehicles: getting in asks the room for the seat. While someone else drives, your copy of that
   vehicle is kinematic and follows their states (`VehicleSim.remote`); you can't get in. When
   they get out, it stays where they left it.
+- Passenger seats (UTV, trucks): the room also keeps who rides beside the driver (`riders`). E next
+  to a two-seater someone else drives climbs in beside them; next to a free one, E takes the seat
+  on the side you walked up to. One seat per player. In a vehicle, a state carries `rp` (where you
+  sit in the vehicle's frame) so others draw you on the vehicle as they see it.
 
 ## Not shared (yet)
 

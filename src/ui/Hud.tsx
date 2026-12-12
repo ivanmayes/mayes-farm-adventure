@@ -94,6 +94,7 @@ const STATUS_LABEL: Record<PlayerStatus, string> = {
   flying: 'Flying',
   emote: 'Animation test',
   driving: 'Driving',
+  riding: 'Riding along',
   burrowing: 'Burrowing',
   scurrying: 'Scurrying',
   digging: 'Digging deep',

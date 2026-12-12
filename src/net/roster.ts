@@ -13,10 +13,12 @@ export interface NetState {
   players: Record<PlayerId, PlayerInfo>
   /** Vehicle index -> driver. */
   seats: Record<number, PlayerId>
+  /** Vehicle index -> passenger. */
+  riders: Record<number, PlayerId>
   lobbies: Record<string, Lobby>
 }
 
-export const useNet = create<NetState>(() => ({ connected: false, me: '', players: {}, seats: {}, lobbies: {} }))
+export const useNet = create<NetState>(() => ({ connected: false, me: '', players: {}, seats: {}, riders: {}, lobbies: {} }))
 
 /** Other people in the farm. */
 export const others = (s: NetState = useNet.getState()) => Object.values(s.players).filter((p) => p.id !== s.me)

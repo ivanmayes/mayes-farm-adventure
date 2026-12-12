@@ -494,6 +494,9 @@ export class VehicleSim {
    */
   remote = false
   remoteSpin = 0
+  /** Remote: velocity and yaw rate worked out from the poses it follows (a passenger's camera and engine note). */
+  readonly remoteVel = { x: 0, y: 0, z: 0 }
+  remoteYawRate = 0
 
   setRemote(on: boolean) {
     if (this.remote === on) return
@@ -515,6 +518,18 @@ export class VehicleSim {
     this.speed = speed
     this.steer = steer
     this.remoteSpin += (speed * dt) / (this.spec.wheels[0]?.radius || 0.4)
+    if (dt > 0) {
+      const k = 1 - Math.exp(-dt * 10)
+      this.remoteVel.x += ((p[0] - this.pos.x) / dt - this.remoteVel.x) * k
+      this.remoteVel.y += ((p[1] - this.pos.y) / dt - this.remoteVel.y) * k
+      this.remoteVel.z += ((p[2] - this.pos.z) / dt - this.remoteVel.z) * k
+      const before = this.heading
+      this.pos.set(p[0], p[1], p[2])
+      this.quat.set(q[0], q[1], q[2], q[3])
+      this.forward.set(0, 0, 1).applyQuaternion(this.quat)
+      const turn = Math.atan2(Math.sin(this.heading - before), Math.cos(this.heading - before))
+      this.remoteYawRate += (turn / dt - this.remoteYawRate) * k
+    }
     this.pos.set(p[0], p[1], p[2])
     this.quat.set(q[0], q[1], q[2], q[3])
     this.up.set(0, 1, 0).applyQuaternion(this.quat)

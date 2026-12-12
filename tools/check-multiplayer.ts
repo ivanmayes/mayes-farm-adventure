@@ -103,6 +103,40 @@ check('seats: one driver per vehicle; leaving frees the seat and keeps the pose'
   assert.equal(r.room.seats.has(2), false)
 })
 
+check('riders: one passenger beside the driver; one seat per player; leaving frees it', () => {
+  const r = makeRoom()
+  r.join('p1', 'cora')
+  r.join('p2', 'roland')
+  r.join('p3', 'amirah')
+  r.room.handle('p1', { k: 'seat', vehicle: 3, take: true })
+  r.room.handle('p2', { k: 'ride', vehicle: 3, take: true })
+  assert.equal(r.room.seats.get(3), 'p1')
+  assert.equal(r.room.riders.get(3), 'p2')
+  assert.equal(r.last('p1', 'seats')!.riders[3], 'p2')
+  // The passenger seat is taken: the third player is turned away.
+  r.room.handle('p3', { k: 'ride', vehicle: 3, take: true })
+  assert.equal(r.room.riders.get(3), 'p2')
+  const denied = r.last('p3', 'seat-denied')!
+  assert.equal(denied.by, 'p2')
+  assert.equal(denied.ride, true)
+  // The driver gets out: the passenger stays put; sliding over to drive frees the passenger seat.
+  r.room.handle('p1', { k: 'seat', vehicle: 3, take: false })
+  assert.equal(r.room.riders.get(3), 'p2')
+  r.room.handle('p2', { k: 'seat', vehicle: 3, take: true })
+  assert.equal(r.room.seats.get(3), 'p2')
+  assert.equal(r.room.riders.has(3), false)
+  // A driver who hops into another vehicle as a passenger gives up the wheel.
+  r.room.handle('p2', { k: 'ride', vehicle: 1, take: true })
+  assert.equal(r.room.seats.has(3), false)
+  assert.equal(r.room.riders.get(1), 'p2')
+  r.room.handle('p2', { k: 'ride', vehicle: 1, take: false })
+  assert.equal(r.room.riders.has(1), false)
+  // Dropping out frees the passenger seat too.
+  r.room.handle('p3', { k: 'ride', vehicle: 1, take: true })
+  r.leave('p3')
+  assert.equal(r.room.riders.has(1), false)
+})
+
 check('world: last change wins and goes to everyone', () => {
   const r = makeRoom()
   r.join('p1', 'cora')
