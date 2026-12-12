@@ -106,3 +106,10 @@
 @media (prefers-reduced-motion: reduce) {
   .hud .lobby-invite { animation: none; }
 }
+.hud .lobby-placings button kbd {
+  margin-right: 6px;
+  padding: 0 6px;
+  border-radius: 5px;
+  background: var(--umber);
+  color: var(--cream);
+}

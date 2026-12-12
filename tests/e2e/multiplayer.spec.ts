@@ -190,6 +190,11 @@ test('a head-to-head drone race: one lobby, one Go, placings for both', async ({
   expect(pb!.rows[1].me).toBe(true)
   await expect(a.locator('.lobby-placings')).toBeVisible()
   await a.screenshot({ path: 'test-results/mp-placings.png' })
+  // Q (pad B) closes it, and its button says so.
+  await expect(a.locator('.lobby-placings button kbd')).toHaveText('Esc')
+  await a.keyboard.press('KeyQ')
+  await advance(a, 100)
+  await expect(a.locator('.lobby-placings')).toBeHidden()
   await a.context().close()
   await b.context().close()
 })

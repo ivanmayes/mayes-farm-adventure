@@ -126,6 +126,8 @@ function tickInvite() {
 /** Called once a frame (NetSync): start runs when their window closes, keep the HUD line fresh. */
 export function tickLobby() {
   tickInvite()
+  // The placings card: B (pad) or Q closes it, like other cards (Esc too, in LobbyHud.tsx).
+  if (useLobbyHud.getState().placings && frameInput.actions.has('seatDrop')) dismissPlacings()
   const l = myLobby()
   if (!l) {
     if (useLobbyHud.getState().waiting) useLobbyHud.setState({ waiting: null })
