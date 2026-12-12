@@ -181,10 +181,20 @@ function Room() {
         )}
         <footer className="records-unlocks" aria-label={`${me}'s unlocks`}>
           <span className="records-unlocks-who">{me}</span>
-          {UNLOCKS.map((u) => {
-            const got = unlockedBy(me).includes(u.id)
-            return <span key={u.id} className={`records-unlock${got ? ' is-got' : ''}`} title={u.how}>{got ? u.name : `🔒 ${u.how}`}</span>
-          })}
+          {(() => {
+            // Too many prizes to list now: how many are won, what was won last, and the next few to go for.
+            const mine = unlockedBy(me)
+            const got = UNLOCKS.filter((u) => mine.includes(u.id))
+            const next = UNLOCKS.filter((u) => !mine.includes(u.id)).slice(0, 4)
+            return (
+              <>
+                <span className="records-unlock is-got">{got.length} of {UNLOCKS.length} prizes won</span>
+                {got.slice(-2).map((u) => <span key={u.id} className="records-unlock is-got">{u.name}</span>)}
+                {next.map((u) => <span key={u.id} className="records-unlock" title={u.name}>🔒 {u.name}: {u.how}</span>)}
+                <span className="records-unlock" title="Dressing room">All prizes: press O</span>
+              </>
+            )
+          })()}
         </footer>
       </section>
     </div>

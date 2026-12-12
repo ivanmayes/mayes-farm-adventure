@@ -1,24 +1,37 @@
 import { create } from 'zustand'
 import { isUnlocked } from '../../games/unlocks'
 import { characterById } from './index'
-import { HAS_OUTFITS, outfitById, type Outfit } from './outfit'
+import { HAS_OUTFITS, type Outfit } from './outfit'
+import { BOTTOMS, CAN_DRESS, TOPS, bottomById, topById, type Look } from './attire'
+import { HEADWEAR, headwearById, type Headwear } from './headwear'
+import { COSTUMES, costumeById, type Costume } from './costumes'
 
 /**
- * Things a kid can wear on top of their character: a scarf or a cape (one at a time), each with a ribbon
- * trail in its colour when they run fast. The score boards decide who has earned which
- * (src/games/unlocks.ts, by the character's name); this file is what they are and who wears what.
+ * Everything a kid can put on, and who has what on:
+ *   neck      a scarf or a cape, with a ribbon trail when they run fast (wearable.ts)
+ *   top       a shirt (attire.ts)
+ *   bottom    pants or shorts (attire.ts)
+ *   head      a bow, headband, hat or helmet (headwear.ts)
+ *   costume   a whole silly look that takes over top, bottom and head while it's on (costumes.ts)
+ * The score boards decide who has earned which (src/games/unlocks.ts, by the character's name).
  *
- *   farm.cosmetics.v1 = { "<character id>": "scarf-red" | "", "<character id>:outfit": "outfit-night" | "" }
+ *   farm.cosmetics.v1 = { "<character>": "scarf-red", "<character>:top": "top-newyork", "<character>:bottom": ...,
+ *                         "<character>:head": ..., "<character>:outfit": "suit-space" }   ("" = nothing)
  */
-export const COSMETIC_IDS = [
-  'scarf-red', 'scarf-blue', 'scarf-gold',
-  'cape-red', 'cape-blue', 'cape-green', 'cape-gold',
-  'outfit-sunset', 'outfit-forest', 'outfit-night', 'outfit-rainbow',
-] as const
-export type CosmeticId = (typeof COSMETIC_IDS)[number]
+const NECK_IDS = ['scarf-red', 'scarf-blue', 'scarf-gold', 'cape-red', 'cape-blue', 'cape-green', 'cape-gold'] as const
+export const COSMETIC_IDS: readonly string[] = [
+  ...NECK_IDS,
+  ...COSTUMES.map((c) => c.id),
+  ...TOPS.map((t) => t.id),
+  ...BOTTOMS.map((t) => t.id),
+  ...HEADWEAR.map((t) => t.id),
+]
+export type CosmeticId = string
+export type Slot = 'item' | 'outfit' | 'top' | 'bottom' | 'head'
+const slotKey = (character: string, slot: Slot) => (slot === 'item' ? character : `${character}:${slot}`)
 
 export interface Wearable {
-  id: CosmeticId
+  id: (typeof NECK_IDS)[number]
   name: string
   kind: 'scarf' | 'cape'
   color: string
@@ -40,7 +53,7 @@ export const WEARABLES: Wearable[] = [
 export const wearableById = (id: string | null | undefined) => WEARABLES.find((w) => w.id === id) ?? null
 
 /** What each kid starts out wearing (both are free for everyone). */
-const SIGNATURE: Record<string, CosmeticId> = { cora: 'scarf-red', roland: 'cape-blue', amirah: 'scarf-red' }
+const SIGNATURE: Record<string, string> = { cora: 'scarf-red', roland: 'cape-blue', amirah: 'scarf-red' }
 
 const KEY = 'farm.cosmetics.v1'
 function read(): Record<string, string> {
@@ -52,10 +65,10 @@ function read(): Record<string, string> {
   }
 }
 
-export const useCosmetics = create<{ worn: Record<string, string>; wear: (character: string, id: CosmeticId | '', slot?: 'item' | 'outfit') => void }>((set, get) => ({
+export const useCosmetics = create<{ worn: Record<string, string>; wear: (character: string, id: CosmeticId | '', slot?: Slot) => void }>((set, get) => ({
   worn: read(),
   wear(character, id, slot = 'item') {
-    const worn = { ...get().worn, [slot === 'outfit' ? `${character}:outfit` : character]: id }
+    const worn = { ...get().worn, [slotKey(character, slot)]: id }
     set({ worn })
     try {
       localStorage.setItem(KEY, JSON.stringify(worn))
@@ -76,8 +89,43 @@ export function wornBy(character: string, worn: Record<string, string>): Wearabl
   return w && canWear(character, w.id) ? w : null
 }
 
-/** The outfit colours this character has on, or null for their own clothes. */
-export function outfitOf(character: string, worn: Record<string, string>): Outfit | null {
-  const o = outfitById(worn[`${character}:outfit`])
-  return o && HAS_OUTFITS.has(character) && canWear(character, o.id) ? o : null
+/** The costume this character has on (a silly suit or a colour set), or null. */
+export function costumeOf(character: string, worn: Record<string, string>): Costume | null {
+  const c = costumeById(worn[`${character}:outfit`])
+  if (!c || !canWear(character, c.id)) return null
+  return (c.colours ? HAS_OUTFITS : CAN_DRESS).has(character) ? c : null
 }
+
+/** The colour set this character has on, or null (the older kind of outfit; costumeOf covers both). */
+export function outfitOf(character: string, worn: Record<string, string>): Outfit | null {
+  return costumeOf(character, worn)?.colours ?? null
+}
+
+/** Everything a character has on right now, costume applied. */
+export interface Wearing {
+  neck: Wearable | null
+  costume: Costume | null
+  colours: Outfit | null
+  look: Look
+  head: Headwear | null
+}
+export function wearingOf(character: string, worn: Record<string, string>): Wearing {
+  const costume = costumeOf(character, worn)
+  const pick = <T extends { id: string }>(slot: Slot, find: (id: string | undefined) => T | null) => {
+    const x = find(worn[slotKey(character, slot)])
+    return x && canWear(character, x.id) ? x : null
+  }
+  const dress = CAN_DRESS.has(character)
+  const top = dress ? pick('top', topById) : null
+  const bottom = dress ? pick('bottom', bottomById) : null
+  const head = pick('head', headwearById)
+  return {
+    neck: wornBy(character, worn),
+    costume,
+    colours: costume?.colours ?? null,
+    look: costume?.look ?? (costume?.colours ? { top: null, bottom: null } : { top, bottom }),
+    head: costume?.look ? headwearById(costume.head) : head,
+  }
+}
+/** A short text of what is on, so a component can tell when to redress. */
+export const wearingKey = (w: Wearing) => [w.neck?.id, w.costume?.id, w.look.top?.id, w.look.bottom?.id, w.head?.id].join('|')
