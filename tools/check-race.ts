@@ -27,7 +27,7 @@ const mem = new Map<string, string>()
 const { VehicleSim, NO_CONTROLS } = await import('../src/vehicles/sim.ts')
 const { SPECS } = await import('../src/vehicles/specs.ts')
 const { PlayerMotor } = await import('../src/player/motor.ts')
-const { COURSES, courseById, RIDES, raceCourse, drivenLine, lineLength, startPose, ringSpot, angleDiff } = await import('../src/games/race/courses.ts')
+const { BIG_AIR, BIG_AIR_LANE, COURSES, courseById, RIDES, raceCourse, drivenLine, lineLength, startPose, ringSpot, angleDiff } = await import('../src/games/race/courses.ts')
 const { buildRallyColliders, rallyPieces } = await import('../src/games/race/props.ts')
 const { MEDAL_BASE, medalTimes } = await import('../src/games/race/medals.ts')
 const { CourseRun } = await import('../src/games/course.ts')
@@ -99,6 +99,38 @@ if (!part || part === 'courses') {
 // The rally props go in after the line check: they're meant to be driven over.
 buildRallyColliders(R, world, hm)
 world.step()
+
+// ---- Big Air: every ride flat out down the lane, off the lip ----
+if (!part || part === 'bigair') {
+  console.log('\n== big air ==')
+  const [[sx, sz], [, ez]] = BIG_AIR_LANE.points
+  for (const kind of ['atv', 'utv', 'pickup', 'truck', 'tractor'] as const) {
+    const v = new VehicleSim(R, world, hm, SPECS[kind], sx, sz, BIG_AIR.heading)
+    if (v.spec.switchable4wd) v.fourWD = true
+    for (let i = 0; i < 60; i++) { v.step(1 / 60, NO_CONTROLS); world.step() }
+    let t = 0, air = 0, maxAir = 0, top = 0, peak = -Infinity, minUp = 1, landedUp = 1
+    let launched = false
+    while (t < 40 && v.pos.z > ez + 20) {
+      // Hold x on the lane centre, nose north.
+      const err = angleDiff(Math.atan2(-(sx - v.pos.x) * 0.15, 1), v.heading)
+      statics.streamAround([v.pos])
+      v.step(1 / 60, { ...NO_CONTROLS, throttle: 1, steer: THREE.MathUtils.clamp(-err * 2, -1, 1) })
+      world.step()
+      t += 1 / 60
+      top = Math.max(top, v.speed)
+      peak = Math.max(peak, v.pos.y - sampleHeight(hm, v.pos.x, v.pos.z))
+      if (v.wheelsInContact === 0) { air += 1 / 60; if (air > maxAir) maxAir = air; if (air > 0.3) launched = true }
+      else { if (air > 0.3) landedUp = v.up.y; air = 0 }
+      if (launched) minUp = Math.min(minUp, v.up.y)
+      if (launched && v.pos.z < BIG_AIR.z - BIG_AIR.len - 1.5 - BIG_AIR.down - 15 && v.wheelsInContact > 0) break
+    }
+    const upright = v.up.y > 0.6
+    console.log(`  ${kind}: top ${r1(top)} m/s, air ${r1(maxAir)} s, peak ${r1(peak)} m over ground, landed up ${r1(landedUp)}, now up ${r1(v.up.y)} at ${Math.round(v.pos.x)},${Math.round(v.pos.z)}`)
+    if (kind === 'tractor') check(upright, `Big Air / tractor: still upright after the ramp (up ${r1(v.up.y)})`)
+    else check(maxAir > (kind === 'utv' ? 1.2 : 2.5), `Big Air / ${kind}: ${r1(maxAir)} s of air (want > ${kind === 'utv' ? 1.2 : 2.5})`)
+    v.dispose()
+  }
+}
 
 // ---- The bot: pure pursuit along the line, slowing for bends ahead ----
 interface BotRun { time: number; finished: boolean; resets: number; maxAir: number; note: string }

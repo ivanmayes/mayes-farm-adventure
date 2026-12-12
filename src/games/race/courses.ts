@@ -38,7 +38,7 @@ export const rideById = (id: RideId) => RIDES.find((r) => r.id === id)!
 export const GATE_SCALE: Record<RaceLevel, number> = { easy: 2.6, normal: 2, hard: 1.4 }
 
 export interface Feature {
-  kind: 'kicker' | 'bales' | 'bumps' | 'cattle-gate'
+  kind: 'kicker' | 'bales' | 'bumps' | 'cattle-gate' | 'launch'
   name: string
   x: number
   z: number
@@ -53,7 +53,19 @@ export interface Feature {
   n?: number
   /** Bales: where each one sits. */
   pts?: P[]
+  /** Launch: the way it faces (0 = north) and how wide it is, metres. It is placed as given, not snapped to the line. */
+  heading?: number
+  width?: number
 }
+
+/**
+ * Big Air: a 12 m launch ramp off its own straight run-in, south to north through the middle of the
+ * rally loop. (x, z) is the foot of the face; the face curves up over `len` to the lip, then a short
+ * deck and a long landing slope. A free-ride toy: it is not on any race line.
+ */
+export const BIG_AIR = { x: 250, z: 545, heading: 0, len: 32, h: 12, down: 24, width: 16 }
+/** The straight dirt run-in to Big Air and the run-out past it (kept clear of trees). */
+export const BIG_AIR_LANE: { points: P[]; half: number } = { points: [[250, 628], [250, 395]], half: 10 }
 
 export interface CourseSpec {
   id: CourseId
@@ -121,6 +133,7 @@ export const COURSES: CourseSpec[] = [
       { kind: 'kicker', name: 'Pasture jump', ...xz(along(R[8], R[9], 0.5)), len: 8, h: 1.8, table: 4, down: 10 },
       { kind: 'kicker', name: 'Little kicker', ...xz(along(R[15], R[16], 0.5)), len: 5, h: 1, table: 2, down: 6 },
       { kind: 'kicker', name: 'Home straight jump', ...xz(along(R[19], R[20], 0.45)), len: 7, h: 1.6, table: 3, down: 9 },
+      { kind: 'launch', name: 'Big Air', ...BIG_AIR },
     ],
   },
   {
@@ -182,5 +195,5 @@ export function ringSpot(spec: CourseSpec): P {
 
 /** Ground the grass leaves bare (Grass.tsx): the Dirt Rally loop, a little wider than its ramps. */
 export function bareTracks(): { points: P[]; half: number }[] {
-  return [{ points: drivenLine(courseById('rally')), half: 4 }]
+  return [{ points: drivenLine(courseById('rally')), half: 4 }, { points: BIG_AIR_LANE.points, half: 5 }]
 }

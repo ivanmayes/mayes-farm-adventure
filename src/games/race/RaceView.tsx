@@ -14,7 +14,7 @@ import { ConvexGeometry } from 'three/examples/jsm/geometries/ConvexGeometry.js'
 import type { Heightmap } from '../../terrain/heightmap'
 import { sampleHeight } from '../../terrain/heightmap'
 import { activeRun } from '../activities'
-import { COURSES, drivenLine } from './courses'
+import { BIG_AIR, BIG_AIR_LANE, COURSES, drivenLine } from './courses'
 import { buildRallyColliders, rallyPieces, TRACK_WIDTH } from './props'
 import { raceState, tickRaceReturn } from './race'
 import { ghostAt } from './ghost'
@@ -40,11 +40,10 @@ const wrapMat = new THREE.MeshStandardMaterial({ color: '#f4f1ea', roughness: 0.
 const woodMat = new THREE.MeshStandardMaterial({ color: '#6b5440', roughness: 0.9 })
 const ghostMat = new THREE.MeshStandardMaterial({ color: '#bfe3ff', emissive: '#4a7aa0', transparent: true, opacity: 0.45, depthWrite: false })
 
-/** A strip of dirt along the rally line, laid on the ground. */
-function ribbon(hm: Heightmap): THREE.BufferGeometry {
-  const line = drivenLine(COURSES.find((c) => c.id === 'rally')!)
+/** A strip of dirt along a line (the rally line by default), laid on the ground. */
+function ribbon(hm: Heightmap, line: [number, number][] = drivenLine(COURSES.find((c) => c.id === 'rally')!), half = TRACK_WIDTH / 2 + 2): THREE.BufferGeometry {
   // Across: 9 vertices over the track plus a soft edge each side (the texture fades out there).
-  const half = TRACK_WIDTH / 2 + 2, cols = 9
+  const cols = 9
   const pos: number[] = [], uv: number[] = [], idx: number[] = []
   let along = 0
   for (let i = 0; i < line.length; i++) {
@@ -120,6 +119,14 @@ export function RaceView({ hm }: { hm: Heightmap }) {
     strip.renderOrder = 1
     strip.receiveShadow = true
     g.add(strip)
+    // Big Air's run-in: a straight dirt strip up to the foot of the ramp, split every 4 m so it lies on the ground.
+    const [s0] = BIG_AIR_LANE.points, runIn: [number, number][] = []
+    for (let z = s0[1]; z > BIG_AIR.z; z -= 4) runIn.push([s0[0], z])
+    runIn.push([BIG_AIR.x, BIG_AIR.z])
+    const lane = new THREE.Mesh(ribbon(hm, runIn, BIG_AIR.width / 2 + 1), dirtMats().dirt)
+    lane.renderOrder = 1
+    lane.receiveShadow = true
+    g.add(lane)
     const pieces = rallyPieces(hm)
     const posts = pieces.flatMap((p) => (p.kind === 'box' && p.what === 'post' ? [p] : []))
     let gateHung = false

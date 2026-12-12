@@ -6,6 +6,7 @@ import { distToPolyline, distToSegment, mulberry32, pointInPolygon, smoothstep }
 import { BLUFF_START } from './Terrain'
 import { PARKED } from '../vehicles/specs'
 import { inFlightCorridor } from '../games/drone/courses'
+import { BIG_AIR_LANE } from '../games/race/courses'
 import { LONE_TREES } from '../world/loneTrees'
 
 export interface TreeSpot {
@@ -113,6 +114,8 @@ function scatterTrees(hm: Heightmap): TreeSpot[] {
     }
     // A trunk-free lane along the low legs of the drone courses (the crowns still close over it).
     if (inFlightCorridor(hm, p[0], p[1])) return true
+    // Big Air's run-in and landing.
+    if (distToPolyline(p, BIG_AIR_LANE.points) < BIG_AIR_LANE.half) return true
     return false
   }
   // Keep trunks at least MIN_GAP apart (centre to centre), so there is always room to walk between them.
