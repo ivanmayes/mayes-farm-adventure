@@ -15,14 +15,21 @@ import { nearestRideable, type Rideable } from '../scene/Animals'
 import { ANIMALS, ANIMAL_ORDER, type AnimalId } from './animals'
 import { eagleFlight } from './eagle'
 
-/** Herd kinds each ridden animal can be. */
+/** Herd kinds the picker and the den games claim for each ridden animal (the nearest one, from anywhere). */
 export const RIDE_KINDS = { horse: ['Horse', 'Horse_White'], bull: ['Bull'] } as const
-export const ALL_RIDE_KINDS: readonly string[] = [...RIDE_KINDS.horse, ...RIDE_KINDS.bull]
-/** How close you must stand to a horse or the bull to climb on, metres. */
+/**
+ * Free riding (the kids, 2026-12-12: "just hop on a horse or a cow, any of the ones in the game"):
+ * walk up to ANY herd animal and press E. Cows ride like the bull, the donkey like a horse.
+ */
+export const FREE_RIDE = { horse: ['Horse', 'Horse_White', 'Donkey'], bull: ['Bull', 'Cow'] } as const
+export const ALL_RIDE_KINDS: readonly string[] = [...FREE_RIDE.horse, ...FREE_RIDE.bull]
+/** How close you must stand to a herd animal to climb on, metres (from its middle: a cow is 2.3 m long). */
 export const RIDE_REACH = 3.2
 /** Which animal you become riding a herd animal of this kind. */
-export const rideAnimalFor = (kind: string): 'horse' | 'bull' => ((RIDE_KINDS.bull as readonly string[]).includes(kind) ? 'bull' : 'horse')
-/** The horse or bull you could climb on from here, if any. */
+export const rideAnimalFor = (kind: string): 'horse' | 'bull' => ((FREE_RIDE.bull as readonly string[]).includes(kind) ? 'bull' : 'horse')
+/** What the prompt calls it: "ride the cow", "ride the white horse". */
+export const rideName = (kind: string) => (kind === 'Horse_White' ? 'white horse' : kind.toLowerCase())
+/** The herd animal you could climb on from here, if any. */
 export const rideableNear = (x: number, z: number) => nearestRideable(ALL_RIDE_KINDS, x, z, RIDE_REACH)
 
 export const animalState = {
@@ -74,8 +81,18 @@ export function becomeAnimal(id: AnimalId, ride?: Rideable | null) {
 export function becomeHuman() {
   const m = player.motor
   if (!m || !animalState.id) return
+  // Climbing down beside it only on dry ground (swimming you just slide off where you are).
+  const rode = !!animalState.ride && m.grounded && !m.swimming
   releaseRide()
   m.setBody(HUMAN_BODY)
+  if (rode) {
+    // Climb down beside it, not inside it.
+    const f = animalState.facing
+    m.pos.x += Math.cos(f) * 1.1
+    m.pos.z -= Math.sin(f) * 1.1
+    m.vel.set(0, 0, 0)
+    m.teleport(m.pos)
+  }
   animalState.id = null
   animalState.senseT = 0
   useWorld.setState({ animal: null, animalPicker: null })
