@@ -71,15 +71,21 @@ interface Skinned {
 }
 
 /**
- * Where a rider sits on a horse or bull: the top of the back above the Torso bone,
- * found once from the mesh at rest (the highest vertex in a small patch around the
- * bone). Model space, before the model is scaled.
+ * Where a rider sits: on top of the back just behind the shoulders (a horse's saddle, a bull
+ * rider's spot behind the hump), not over the hips. In the Quaternius rig "Torso" is the rearmost
+ * spine bone (over the hips), Torso2 mid-back and Torso3 behind the shoulders, so the seat is
+ * SEAT_FORWARD of the way from Torso2 to Torso3 (past 1 = ahead of Torso3: cattle have a long
+ * back, so their seat is up behind the shoulder blades), following Torso2. Found once from the mesh at
+ * rest (the highest vertex in a small patch there). Model space, before the model is scaled.
  */
-function findSaddle(model: THREE.Object3D, length: number): Skinned['saddle'] {
-  const bone = model.getObjectByName('Torso')
+const SEAT_FORWARD: Partial<Record<SkinnedName, number>> = { Horse: 0.35, Horse_White: 0.35, Donkey: 0.35, Bull: 1.5, Cow: 1.45 }
+function findSaddle(model: THREE.Object3D, length: number, forward: number): Skinned['saddle'] {
+  const bone = model.getObjectByName('Torso2') ?? model.getObjectByName('Torso')
   if (!bone) return null
   model.updateMatrixWorld(true)
   const boneRest = bone.getWorldPosition(new THREE.Vector3())
+  const front = model.getObjectByName('Torso3')
+  const at = front ? boneRest.clone().lerp(front.getWorldPosition(new THREE.Vector3()), forward) : boneRest.clone()
   const w = length * 0.06
   const v = new THREE.Vector3()
   let top = -Infinity
@@ -90,11 +96,11 @@ function findSaddle(model: THREE.Object3D, length: number): Skinned['saddle'] {
     for (let i = 0; i < pos.count; i++) {
       // Skinned: the node's own transform isn't what's drawn; pose the vertex through its bones.
       m.getVertexPosition(i, v).applyMatrix4(m.matrixWorld)
-      if (Math.abs(v.x - boneRest.x) < w && Math.abs(v.z - boneRest.z) < w) top = Math.max(top, v.y)
+      if (Math.abs(v.x - at.x) < w && Math.abs(v.z - at.z) < w) top = Math.max(top, v.y)
     }
   })
   if (!isFinite(top)) return null
-  return { bone, boneRest, top: new THREE.Vector3(boneRest.x, top, boneRest.z) }
+  return { bone, boneRest, top: new THREE.Vector3(at.x, top, at.z) }
 }
 
 /** Set while <AnimalAvatar/> is mounted. saddle: world point where a rider's hips go (horse, bull), else null. */
@@ -131,7 +137,7 @@ export function AnimalAvatar() {
       model.updateMatrixWorld(true)
       const box = new THREE.Box3().setFromObject(model, true)
       const size = box.getSize(new THREE.Vector3())
-      const saddle = n === 'Fox' || n === 'Bear' ? null : findSaddle(model, Math.max(size.x, size.z))
+      const saddle = n === 'Fox' || n === 'Bear' ? null : findSaddle(model, Math.max(size.x, size.z), SEAT_FORWARD[n] ?? 0.4)
       const scale = SKINNED[n].length / Math.max(size.x, size.z)
       model.scale.setScalar(scale)
       model.position.y = -box.min.y * scale
