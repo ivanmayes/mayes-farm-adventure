@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { loadModel } from '../../scene/useModel'
 import { bodyOf, type Body } from './body'
 
 /**
@@ -329,6 +330,9 @@ const BUILDERS = {
   },
 }
 
+/** Blender-made hats and helmets: one root per headwear id, origin at the head centre, +z forward, for a 0.16 x 0.19 x 0.17 head. */
+const MODELS_URL = '/models/props/headwear.glb'
+
 export interface HeadwearFx { update: (dt: number) => void; dispose: () => void }
 const NOOP: HeadwearFx = { update: () => {}, dispose: () => {} }
 
@@ -350,35 +354,60 @@ export function createHeadwear(model: THREE.Object3D, character: string, item: H
   const { rx, ry, rz } = body.head
   const face = FACE[character] ?? DEFAULT_FACE
   const D: Dim = { w: rx, h: ry, d: rz, s: rx / 0.16, eyeY: ry * face.eyeY, faceZ: rz * face.faceZ, t: body.torso }
-  const { group, spin, chest } = BUILDERS[item.kind](D, mat(item.color), mat(item.accent)) as Parts
+  const built = BUILDERS[item.kind](D, mat(item.color), mat(item.accent)) as Parts
+  const { spin } = built
+  let { group, chest } = built
   const spine = model.getObjectByName('spine_03')
-  if (chest && spine) {
-    chest.name = 'Backpack'
-    chest.matrix.copy(body.chestFrame)
-    chest.matrixAutoUpdate = false
-    chest.traverse((o) => { o.frustumCulled = false })
-    spine.add(chest)
+  const hang = () => {
+    if (chest && spine) {
+      chest.name = 'Backpack'
+      chest.matrix.copy(body.chestFrame)
+      chest.matrixAutoUpdate = false
+      chest.traverse((o) => { o.frustumCulled = false })
+      spine.add(chest)
+    }
+    group.name = 'Headwear'
+    group.matrix.copy(body.headFrame)
+    group.matrixAutoUpdate = false
+    group.traverse((o) => { o.frustumCulled = false })
+    head.add(group)
   }
-  group.name = 'Headwear'
-  group.matrix.copy(body.headFrame)
-  group.matrixAutoUpdate = false
-  group.traverse((o) => { o.frustumCulled = false })
-  head.add(group)
+  const drop = () => {
+    group.removeFromParent()
+    chest?.removeFromParent()
+    if (group.userData.shared) return
+    for (const root of chest ? [group, chest] : [group]) root.traverse((o) => {
+      const m = o as THREE.Mesh
+      if (!m.isMesh) return
+      m.geometry.dispose()
+      ;(m.material as THREE.Material).dispose()
+    })
+  }
+  hang()
+  // The Blender thread's models (scripts/blender/props/headwear.py) take over from the code shapes once loaded.
+  let gone = false
+  if (typeof window !== 'undefined') loadModel(MODELS_URL).then((scene) => {
+    const node = scene?.getObjectByName(item.id)
+    if (gone || !node) return
+    drop()
+    const fitted = node.clone()
+    fitted.position.set(0, 0, 0)
+    fitted.scale.set(rx / 0.16, ry / 0.19, rz / 0.17)
+    group = new THREE.Group().add(fitted)
+    group.userData.shared = true
+    chest = undefined
+    hang()
+  })
   live++
   return {
     update(dt) {
       if (spin) spin.rotation.y += dt * 9
     },
     dispose() {
+      if (gone) return
+      gone = true
       live--
-      group.removeFromParent()
-      chest?.removeFromParent()
-      for (const root of chest ? [group, chest] : [group]) root.traverse((o) => {
-        const m = o as THREE.Mesh
-        if (!m.isMesh) return
-        m.geometry.dispose()
-        ;(m.material as THREE.Material).dispose()
-      })
+      drop()
     },
   }
 }
