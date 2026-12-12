@@ -189,6 +189,41 @@ test('E next to a horse rides it; E again gets off and the horse stays there', a
   expect(after.some((a) => a.kind === 'Horse' && Math.hypot(a.x - at[0], a.z - at[2]) < 3)).toBe(true)
 })
 
+test('Free riding: walk up to any cow, E climbs on, it moves, E climbs down beside it', async ({ page }) => {
+  test.setTimeout(180_000)
+  // The pen cows by the big barn, near the house.
+  await openAt(page, -137, -534, 120)
+  await advance(page, 600)
+  const herd = (await state(page)).animals as { kind: string; x: number; z: number }[]
+  const cow = herd.filter((a) => a.kind === 'Cow').sort((a, b) => Math.hypot(a.x + 137, a.z + 534) - Math.hypot(b.x + 137, b.z + 534))[0]
+  await page.goto('about:blank')
+  await openAt(page, cow.x + 1.5, cow.z, 270)
+  await advance(page, 400)
+  await expect(page.locator('.prompt')).toContainText(/ride the cow/i)
+  await page.keyboard.press('KeyE')
+  await advance(page, 300)
+  let p = await player(page)
+  expect(p.animal?.id).toBe('bull')
+  expect(p.animal?.ride).toBe('Cow')
+  await advance(page, 500)
+  await page.screenshot({ path: 'test-results/animals-cow-rider.png' })
+  const from = p.position
+  await run(page, 'KeyW', 1500)
+  p = await player(page)
+  expect(Math.hypot(p.position[0] - from[0], p.position[2] - from[2])).toBeGreaterThan(1)
+  await advance(page, 800)
+  const at = (await player(page)).position
+  await page.keyboard.press('KeyE')
+  await advance(page, 300)
+  p = await player(page)
+  expect(p.animal).toBeNull()
+  // Off beside the cow, not inside it, and the cow is back in the herd where you got off.
+  const after = (await state(page)).animals as { kind: string; x: number; z: number }[]
+  const left = after.filter((a) => a.kind === 'Cow').sort((a, b) => Math.hypot(a.x - at[0], a.z - at[2]) - Math.hypot(b.x - at[0], b.z - at[2]))[0]
+  expect(Math.hypot(left.x - at[0], left.z - at[2])).toBeLessThan(2)
+  expect(Math.hypot(p.position[0] - at[0], p.position[2] - at[2])).toBeGreaterThan(0.6)
+})
+
 /** Each den's game: E opens the card, E starts it and turns you into the animal, R quits. */
 const GAMES: [id: string, x: number, z: number, animal: string][] = [
   ['mouse-hunt', -231, -631, 'fox'],
