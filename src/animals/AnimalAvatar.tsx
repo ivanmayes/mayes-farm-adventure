@@ -55,6 +55,8 @@ export interface AvatarFrame {
   bank: number
   /** Extra body pitch (bull buck, horse jump), radians, nose up positive. */
   pitch: number
+  /** The bear up a tree (treeClimb.ts): speed along the bark, m/s. Absent or null on the ground. */
+  tree?: { speed: number } | null
 }
 
 interface Skinned {
@@ -206,14 +208,17 @@ export function AnimalAvatar() {
       s.root.position.copy(f.pos)
       s.root.rotation.y = f.facing
       // Body pitch about the back hips: rear up (bear standing), buck, leap.
-      const rear = f.id === 'bear' && f.low ? -1.15 : 0
+      // Up a tree: tipped all the way up about the hips, paws on the bark (treeClimb.ts).
+      const rear = f.tree ? -Math.PI / 2 + 0.06 : f.id === 'bear' && f.low ? -1.15 : 0
       const want = rear - f.pitch
       s.pivot.position.z = -spec.length * 0.32
       s.pivot.children[0].position.z = spec.length * 0.32
       s.pivot.rotation.x = THREE.MathUtils.lerp(s.pivot.rotation.x, want, 1 - Math.exp(-10 * dt))
       // Lean into turns (juice.ts works it out from the turn rate and speed).
-      s.pivot.rotation.z = animalMotion.lean
-      if (!f.grounded && !f.swimming && f.sinceJump < 1.2 && s.actions.has('Gallop_Jump')) play(s, 'Gallop_Jump', 1.2, 0.08)
+      s.pivot.rotation.z = f.tree ? 0 : animalMotion.lean
+      // Climbing: the walk cycle paws up the bark, held still where it stops.
+      if (f.tree) play(s, 'Walk', f.tree.speed > 0.05 ? THREE.MathUtils.clamp(f.tree.speed / 0.9, 0.6, 2.2) : 0, 0.15)
+      else if (!f.grounded && !f.swimming && f.sinceJump < 1.2 && s.actions.has('Gallop_Jump')) play(s, 'Gallop_Jump', 1.2, 0.08)
       else if (!f.grounded && !f.swimming) play(s, 'Gallop', 0.6)
       else if (f.speed < 0.25) {
         const headDown = s.actions.has('Idle_2_HeadLow') ? 'Idle_2_HeadLow' : 'Idle_Headlow'

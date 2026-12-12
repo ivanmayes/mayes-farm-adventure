@@ -224,3 +224,45 @@ for (const [id, x, z, animal] of GAMES) {
     expect(((await state(page)).player as P).animal).toBeNull()
   })
 }
+
+test('The bear climbs a tree: E grabs the trunk, W climbs to the top, Space jumps off', async ({ page }) => {
+  test.setTimeout(180_000)
+  // An oak by the bear den (tools/check-treeclimb.ts finds it): trunk at (-137.9, 433.4), r 0.85.
+  await openAt(page, -135.9, 433.4, 90)
+  await advance(page, 400)
+  await pick(page, 5)
+  await advance(page, 300)
+  await expect(page.locator('body')).toContainText(/climb the tree/i)
+  await page.keyboard.press('KeyE')
+  await advance(page, 200)
+  type Tree = { h: number; top: number; atTop: boolean; tops: number } | null
+  let p = await player(page)
+  let tree = (p.animal as unknown as { tree: Tree }).tree
+  expect(tree).not.toBeNull()
+  expect(p.status).toBe('climbing')
+  const groundY = p.position[1] - tree!.h
+  await run(page, 'KeyW', 6000)
+  p = await player(page)
+  tree = (p.animal as unknown as { tree: Tree }).tree
+  expect(tree!.atTop).toBe(true)
+  expect(p.position[1] - groundY).toBeGreaterThan(3)
+  expect(p.animal?.clip).toBe('Walk')
+  await advance(page, 600)
+  await page.screenshot({ path: 'test-results/bear-tree-top.png' })
+  await page.keyboard.press('Space')
+  await advance(page, 2500)
+  p = await player(page)
+  expect((p.animal as unknown as { tree: Tree }).tree).toBeNull()
+  expect(p.grounded).toBe(true)
+  expect(p.animal?.id).toBe('bear')
+  await page.screenshot({ path: 'test-results/bear-tree-down.png' })
+
+  // Pushing into the trunk grabs it too.
+  await page.goto('about:blank')
+  await openAt(page, -135.9, 433.4, 90)
+  await advance(page, 300)
+  await pick(page, 5)
+  await run(page, 'KeyW', 1500)
+  p = await player(page)
+  expect((p.animal as unknown as { tree: Tree }).tree).not.toBeNull()
+})

@@ -38,8 +38,9 @@ import { animalState, becomeAnimal, becomeHuman, closePicker, movePicker, openPi
 import { AnimalAvatar, animalView } from '../animals/AnimalAvatar'
 import { animalMotion } from '../animals/juice'
 import { rearPitch, tickSenses } from '../animals/senses'
-import { juiceSettings } from '../games/fx'
+import { juice, juiceSettings } from '../games/fx'
 import { eagleFlight } from '../animals/eagle'
+import { TREE_CLIMB, climbPose as treePose, grabTrunk, letGo as letGoTrunk, resetTreeClimb, tickTreeClimb, treeClimb, trunkNear } from '../animals/treeClimb'
 import { pilot } from '../games/drone/pilot'
 import { NO_CLIMB_INPUT, climber, climberSnapshot, dropClimber, tickClimber } from '../games/climbing/climber'
 import { NO_SWING_INPUT, dropRider, releaseGlow, riderSnapshot, swingRider, swingTimeScale, tickSwing } from '../games/swing/rider'
@@ -242,6 +243,7 @@ export function Player({ hm }: { hm: Heightmap }) {
       animal: animalState.id ? {
         id: animalState.id, ride: animalState.ride?.kind ?? null, sensing: animalState.senseT > 0, clip: animalView.clip,
         body: motor.body.id, buck: r2(animalState.buck), facing: r2(animalState.facing),
+        tree: treeClimb.on ? { h: r2(treeClimb.h), top: r2(treeClimb.trunk!.top), atTop: treeClimb.atTop, tops: treeClimb.tops } : null,
         wings: animalState.id === 'eagle' ? { flaps: eagleFlight.flaps, diving: eagleFlight.diving } : undefined,
       } : null,
       picker: world().animalPicker,
@@ -341,6 +343,8 @@ export function Player({ hm }: { hm: Heightmap }) {
     camDistBeforeSwing: 4.5,
     /** On the rock last frame, and the zoom to go back to after. */
     wasClimbing: false,
+    /** The bear just grabbed a trunk: swing the camera round behind it. */
+    treeCam: false,
     camDistBeforeClimb: 4.5,
   })
   const pivot = useRef<THREE.Group>(null)
@@ -423,7 +427,7 @@ export function Player({ hm }: { hm: Heightmap }) {
     s.current = name
   }
 
-  const tmp = useMemo(() => ({ fwd: new THREE.Vector3(), right: new THREE.Vector3(), dir: new THREE.Vector3(), q: new THREE.Quaternion(), e: new THREE.Euler(), up: new THREE.Vector3(), side: new THREE.Vector3() }), [])
+  const tmp = useMemo(() => ({ fwd: new THREE.Vector3(), right: new THREE.Vector3(), dir: new THREE.Vector3(), q: new THREE.Quaternion(), e: new THREE.Euler(), up: new THREE.Vector3(), side: new THREE.Vector3(), pose: { x: 0, y: 0, z: 0, rootX: 0, rootZ: 0, facing: 0 } }), [])
   const pelvis = useMemo(() => model.getObjectByName('pelvis') ?? model.getObjectByName('Hips') ?? null, [model])
   const headBone = useMemo(() => model.getObjectByName('head') ?? model.getObjectByName('Head') ?? null, [model])
   const thighs = useMemo(() => [model.getObjectByName('thigh_l') ?? null, model.getObjectByName('thigh_r') ?? null] as const, [model])
@@ -498,12 +502,14 @@ export function Player({ hm }: { hm: Heightmap }) {
       // Changing on the spot: the animal faces the way you did (a mounted horse keeps its own way).
       if (!animalState.ride) animalState.facing = eagleFlight.heading = s.facing
     }
-    const hv = Math.hypot(motor.actualVel.x, motor.actualVel.z)
-    if (id === 'eagle' && motor.flying) s.facing = eagleFlight.heading
+    const onTree = id === 'bear' && treeClimb.on
+    const hv = onTree ? treeClimb.speed : Math.hypot(motor.actualVel.x, motor.actualVel.z)
+    if (onTree) s.facing = treePose(tmp.pose).facing
+    else if (id === 'eagle' && motor.flying) s.facing = eagleFlight.heading
     else if (hv > 0.3) s.facing = Math.atan2(motor.actualVel.x, motor.actualVel.z)
     // Standing still keeps whatever way the animal faces (a mounted horse, a twisting bull).
     else s.facing = animalState.facing
-    if (s.snapCamera) animalState.facing = s.facing
+    if (s.snapCamera || onTree) animalState.facing = s.facing
     else {
       let d = s.facing - animalState.facing
       d = Math.atan2(Math.sin(d), Math.cos(d))
@@ -537,11 +543,12 @@ export function Player({ hm }: { hm: Heightmap }) {
     const flying = id === 'eagle' && motor.flying
     const turn = flying ? THREE.MathUtils.clamp(-(hv > 1 ? 1 : 0) * Math.atan2(Math.sin(s.facing - animalState.facing), Math.cos(s.facing - animalState.facing)) * 2, -0.7, 0.7) : 0
     const pos = tmp.dir.copy(motor.pos)
+    if (onTree) { pos.x = tmp.pose.rootX; pos.z = tmp.pose.rootZ }
     if (motor.swimming && id === 'snake') pos.y = motor.waterLevel - 0.04
     animalView.update?.(dt, {
       id, rideKind: rideKind(), pos, facing: animalState.facing, speed: hv, vy: motor.vel.y,
-      grounded: motor.grounded, swimming: motor.swimming, low: motor.crouching, sensing: animalState.senseT > 0,
-      sinceJump: motor.time - motor.jumpedAt,
+      grounded: motor.grounded && !onTree, swimming: motor.swimming, low: motor.crouching, sensing: animalState.senseT > 0,
+      sinceJump: motor.time - motor.jumpedAt, tree: onTree ? { speed: treeClimb.speed } : null,
       wings: !flying ? 'ground' : eagleFlight.diving ? 'dive' : eagleFlight.flapT > 0 ? 'flap' : 'glide',
       bank: turn, pitch: flying ? THREE.MathUtils.clamp(motor.vel.y * 0.04, -0.6, 0.4) : pitch,
     })
@@ -574,6 +581,7 @@ export function Player({ hm }: { hm: Heightmap }) {
       }
     }
     if (flying) return 'flying'
+    if (onTree) return 'climbing'
     if (motor.swimming) return 'swimming'
     if (!motor.grounded && motor.airTime > 0.12) return motor.vel.y > 0 ? 'jumping' : 'falling'
     if (motor.crouching) return 'crouching'
@@ -801,7 +809,11 @@ export function Player({ hm }: { hm: Heightmap }) {
     if (animalState.id && a.has('interact')) {
       // As an animal: a game's start ring first, otherwise E gets off a ridden animal.
       const it = nearestInteractable(motor.pos.x, motor.pos.z)
-      if (it) it.item.use()
+      // The bear: E grabs the nearest trunk, and E again lets go (src/animals/treeClimb.ts).
+      const trunk = animalState.id === 'bear' && !treeClimb.on && !motor.swimming ? trunkNear(hm, motor.pos.x, motor.pos.z) : null
+      if (treeClimb.on) letGoTrunk(false)
+      else if (it) it.item.use()
+      else if (trunk) { grabTrunk(trunk, motor.pos.x, motor.pos.y, motor.pos.z); s.treeCam = true }
       else if (animalState.ride && !inGame) becomeHuman()
       a.delete('interact')
     }
@@ -936,7 +948,45 @@ export function Player({ hm }: { hm: Heightmap }) {
     }
     // In the air on the mat, sideways on the stick twists instead of drifting.
     const sideways = inAir && !steerInAir ? 0 : mx
-    if (!swingRider.seated) motor.step(dt, {
+    // ---- The bear up a tree (src/animals/treeClimb.ts): it has the body instead of the motor ----
+    if (treeClimb.on && animalState.id !== 'bear') letGoTrunk(false)
+    if (treeClimb.on) {
+      const reached = tickTreeClimb(dt, frozen ? { x: 0, y: 0, fast: false, jump: false, letGo: false } : {
+        x: mx, y: my, fast: active && inp.sprint, jump: a.has('jump'), letGo: false,
+      })
+      a.delete('jump')
+      if (treeClimb.on) {
+        const p = treePose(tmp.pose)
+        motor.teleport(tmp.dir.set(p.x, p.y, p.z))
+        motor.grounded = false
+        // Keep the camera out behind the bear while it goes round the trunk.
+        const out = p.facing + Math.PI
+        if (s.treeCam || Math.abs(mx) > 0.15) {
+          const d = Math.atan2(Math.sin(out - s.camYaw), Math.cos(out - s.camYaw))
+          s.camYaw += d * (1 - Math.exp(-dt * (s.treeCam ? 4 : 2.5)))
+          if (Math.abs(d) < 0.05) s.treeCam = false
+        }
+        // Climbing: drop the camera to look up at the bear from under the leaves, like you'd see one in the woods.
+        if (Math.abs(my) > 0.15 || s.treeCam) s.camPitch += (Math.min(0.25, treeClimb.h * 0.08) - s.camPitch) * (1 - Math.exp(-dt * 2))
+        if (reached) {
+          juice.popup(p.x, p.y + 1.8, p.z, 'Top of the tree!', `${treeClimb.h.toFixed(1)} m up`, '#ffd34d')
+          juice.punchFov(3)
+          sfx.ding()
+        }
+      }
+    }
+    if (treeClimb.release) {
+      // Let go: from the trunk's side, falling or jumping out backwards.
+      const r = treeClimb.release
+      treeClimb.release = null
+      motor.teleport(tmp.dir.set(r.x, r.y, r.z))
+      motor.vel.set(r.vx, r.vy, r.vz)
+      motor.grounded = false
+      motor.ballistic = r.vy > 0
+      s.treeCam = false
+    }
+    if (!animalState.id && treeClimb.trunk) resetTreeClimb()
+    if (!swingRider.seated && !treeClimb.on) motor.step(dt, {
       wishX: frozen || playerRequests.planted ? 0 : tmp.fwd.x * my + tmp.right.x * sideways,
       wishZ: frozen || playerRequests.planted ? 0 : tmp.fwd.z * my + tmp.right.z * sideways,
       up: active && inp.up,
@@ -948,6 +998,14 @@ export function Player({ hm }: { hm: Heightmap }) {
       analog: inp.gamepad,
     })
     if (motor.flying || (motor.grounded === false && motor.airTime > 0.2)) motor.crouching = false
+    // The bear pushing into a trunk (stopped against it) grabs on after a moment.
+    if (animalState.id === 'bear' && !treeClimb.on && motor.grounded && !motor.swimming && !frozen && Math.hypot(mx, my) > 0.5) {
+      const t = trunkNear(hm, motor.pos.x, motor.pos.z, 0.25)
+      const wx = tmp.fwd.x * my + tmp.right.x * mx, wz = tmp.fwd.z * my + tmp.right.z * mx
+      const into = t ? ((t.x - motor.pos.x) * wx + (t.z - motor.pos.z) * wz) / (Math.hypot(t.x - motor.pos.x, t.z - motor.pos.z) * Math.hypot(wx, wz) || 1) : 0
+      treeClimb.push = t && into > 0.75 ? treeClimb.push + dt : 0
+      if (t && treeClimb.push > TREE_CLIMB.pushTime) { grabTrunk(t, motor.pos.x, motor.pos.y, motor.pos.z); s.treeCam = true }
+    } else if (!treeClimb.on) treeClimb.push = 0
     tickSwing(dt, active ? {
       pump: a.has('swingPump'), release: a.has('swingRelease'), drag: inp.down, jump: a.has('jump'), tuck: inp.up,
       // A stick flick pumps on a controller (WASD would pump by accident).
@@ -1216,7 +1274,7 @@ export function Player({ hm }: { hm: Heightmap }) {
       const cp = Math.cos(pitch)
       const oy = s.camYaw + playerCamera.orbit + dy * sb + scopeState.swayYaw
       const off = new THREE.Vector3(Math.sin(oy) * cp, -Math.sin(pitch), Math.cos(oy) * cp)
-      let dist = bouncingOn ? Math.max(s.camDist, 7) : swingRider.inFlight ? Math.max(s.camDist, 6) : aimingNow ? Math.min(s.camDist, 2.8) : s.camDist
+      let dist = bouncingOn ? Math.max(s.camDist, 7) : swingRider.inFlight ? Math.max(s.camDist, 6) : treeClimb.on ? Math.max(s.camDist, 6.5) : aimingNow ? Math.min(s.camDist, 2.8) : s.camDist
       if (fb > 0) dist = THREE.MathUtils.lerp(dist, Math.max(dist, s.focusDist), fb)
       if (sb > 0) dist = THREE.MathUtils.lerp(dist, 2.1, sb)
       // Pull the camera in front of objects (walls, trunks, rocks) between it and the character.
@@ -1281,6 +1339,10 @@ export function Player({ hm }: { hm: Heightmap }) {
           : (() => {
             const it = active && !motor.flying ? nearestInteractable(motor.pos.x, motor.pos.z) : null
             if (it) return `${key} · ${it.label}`
+            if (animalState.id === 'bear' && treeClimb.on) return treeClimb.atTop
+              ? `Top of the tree! · ${jumpKey} jump off · ${inp.gamepad ? 'stick' : 'S'} climb down`
+              : `${inp.gamepad ? 'Stick' : 'W / S'} climb · ${inp.gamepad ? '' : 'A / D round · '}${jumpKey} jump off · ${key} let go`
+            if (animalState.id === 'bear' && active && !motor.swimming && trunkNear(hm, motor.pos.x, motor.pos.z)) return `${key} · climb the tree`
             const ride = human ? rideableNear(motor.pos.x, motor.pos.z) : null
             if (ride) return `${key} · ride the ${rideAnimalFor(ride.kind)}`
             // In a game you stay on until it ends (R quits), so don't offer E.

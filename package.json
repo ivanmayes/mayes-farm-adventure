@@ -29,6 +29,7 @@
     "models:buildings": "bash scripts/blender/buildings/build.sh",
     "check:games": "node tools/run-in-vite.mjs tools/check-games.ts",
     "check:animals": "node tools/run-in-vite.mjs tools/check-animals.ts",
+    "check:treeclimb": "node tools/run-in-vite.mjs tools/check-treeclimb.ts",
     "check:fishing": "node tools/run-in-vite.mjs tools/check-fishing.ts",
     "check:range": "node tools/run-in-vite.mjs tools/check-range.ts",
     "check:rocks": "node tools/run-in-vite.mjs tools/check-rocks.ts",
