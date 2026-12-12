@@ -46,6 +46,30 @@ export interface PlayerState {
   veh?: VehicleState
   /** The drone being flown. */
   dr?: { p: [number, number, number]; /** yaw, pitch, roll */ r: [number, number, number] }
+  /** Turned into an animal (the picker, a den game, riding a herd animal): what others draw instead
+   *  of the character. `p` and `y` are then the animal's feet and facing. */
+  an?: AnimalNet
+}
+
+/** Flags in AnimalNet.f. */
+export const AN_GROUNDED = 1, AN_SWIMMING = 2, AN_LOW = 4, AN_SENSING = 8
+
+/** An animal body, enough to draw it the way its owner sees it (src/animals/AnimalAvatar.tsx AvatarFrame). */
+export interface AnimalNet {
+  /** Animal id (fox, eagle, horse, bull, bear, snake, ...). */
+  id: string
+  /** Herd model a ride shows (Horse, Horse_White, Bull, Cow, Donkey); '' for the rest. */
+  rk: string
+  /** AN_* flags. */
+  f: number
+  /** Seconds since the jump verb (capped). */
+  sj: number
+  /** Eagle wings. */
+  w: 'ground' | 'glide' | 'flap' | 'dive'
+  /** Bank, extra body pitch and lean into turns, radians. */
+  b: number
+  pt: number
+  ln: number
 }
 
 export interface VehicleState {
