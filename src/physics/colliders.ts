@@ -146,10 +146,12 @@ export function buildStaticColliders(R: Rapier, world: RAPIER.World, hm: Heightm
       continue
     }
     const boxes = b.kind === 'hayBarn' ? hayBarnBoxes() : b.kind === 'workshop' ? workshopBoxes() : BUILDING_BOXES[b.kind]
-    for (const [cx, cy, cz, hx, hy, hz] of boxes) {
+    const e = new THREE.Euler(), bq = new THREE.Quaternion()
+    for (const [cx, cy, cz, hx, hy, hz, rx = 0, ry = 0, rz = 0] of boxes as number[][]) {
       v.set(cx * sx, cy * s, cz * sz).applyQuaternion(q)
+      bq.setFromEuler(e.set(rx, ry, rz)).premultiply(q) // roof slopes come tilted
       add('building', R.ColliderDesc.cuboid(hx * sx, hy * s, hz * sz)
-        .setTranslation(b.position[0] + v.x, y + v.y, b.position[1] + v.z).setRotation(q))
+        .setTranslation(b.position[0] + v.x, y + v.y, b.position[1] + v.z).setRotation(bq))
     }
   }
 
@@ -212,7 +214,7 @@ export function buildStaticColliders(R: Rapier, world: RAPIER.World, hm: Heightm
   add('range', R.ColliderDesc.cuboid(LAYOUT.plank.halfWidth, 0.025, 0.13).setTranslation(rs.plank.x, rs.plankTop - 0.025, rs.plank.z))
   // The critters' stumps.
   for (const c of rs.critters) add('range', R.ColliderDesc.cylinder(CRITTER.stump / 2, 0.22).setTranslation(c.x, c.ground + CRITTER.stump / 2, c.z))
-  // Egg Raid: the board leaning on the coop's nest boxes, so the snake can climb up to the eggs.
+  // Egg Raid: the hay bale steps against the coop's nest boxes, so the snake can climb up to the eggs.
   for (const b of eggColliderBoxes(hm)) add('eggs', R.ColliderDesc.cuboid(b.hx, b.hy, b.hz).setTranslation(b.x, b.y, b.z).setRotation(b.q))
   // Stepping stones across the creek: flat-topped discs you can hop along without a swim.
   for (const st of creekFeatures(hm).stones) {

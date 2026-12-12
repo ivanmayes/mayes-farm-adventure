@@ -13,6 +13,9 @@ import type { VehicleSim } from '../vehicles/sim'
 
 export const playerRequests = {
   clip: '' as string,
+  /** How the next `clip` plays: speed (1 = as made) and the clip time, seconds, to start from. */
+  clipRate: 1,
+  clipFrom: 0,
   /** Seconds the player can't move (sitting on the swing, a cutscene beat). */
   freeze: 0,
   /** Right hand, world space (written by Player.tsx). */
@@ -41,8 +44,11 @@ export const playerRequests = {
   shake: 0,
 }
 
-export function playClip(name: string) {
+/** `rate` speeds the clip up; `from` skips its first seconds (to line its strike up with a game's hit). */
+export function playClip(name: string, opts: { rate?: number; from?: number } = {}) {
   playerRequests.clip = name
+  playerRequests.clipRate = opts.rate ?? 1
+  playerRequests.clipFrom = opts.from ?? 0
 }
 
 export function freezePlayer(seconds: number) {

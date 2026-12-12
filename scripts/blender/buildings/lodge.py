@@ -53,9 +53,11 @@ T = 0.125                    # half thickness of the log walls
 PT = 0.06                    # half thickness of partitions
 O = 0.6                      # roof overhang
 TD, TS = 0.16, 0.05          # roof deck and metal skin thickness
-PORCH = 11.7
+PORCH = 13.2                 # front of the great room's open gable porch (Ivan's photos 2026-12-07)
+PD = 2.5                     # depth of the wraparound porch
 WING = dict(x0=-7.8, x1=-0.8, z0=-11.4)
-ROOF_COLOUR = '#80625c'      # layout.ts roof colour, from the aerial
+ROOF_COLOUR = '#4a423c'      # dark bronze standing seam (photos 2026-12-07)
+TIMBER = '#3b2a1f'           # dark-stained porch posts, braces and trusses
 
 M1 = (RIDGE - EAVE) / (ZR - Z0)      # main roof slope (rise per metre)
 M2 = (RIDGE - EAVE) / (GX - XW)      # great room roof slope
@@ -66,7 +68,8 @@ WRIDGE = EAVE + (WGX - WING['x0']) * M3
 DOOR = 2.4                   # door head (y)
 
 # finishes
-LOGS = dict(m='ext_logs', c='#8d5c34', surf='logs')
+LOGS = dict(m='ext_logs', c='#a95f2d', surf='logs')
+BB = dict(m='ext_bb', c='#6b4d34', surf='batten')   # board-and-batten gables and dormers
 PLANK = dict(m='in_planks', c='#6e462b', surf='planks', group='interior')
 CREAM = dict(m='in_plaster', c='#e2d19c', surf='plaster', group='interior')
 TERRA = dict(m='in_plaster', c='#a44c30', surf='plaster', group='interior')
@@ -247,7 +250,7 @@ def gables():
     # Main roof gable ends, east and west, each with an attic window
     for x, out in ((X0, -1), (X1, +1)):
         hole = [(ZR - 0.45, 4.3), (ZR + 0.45, 4.3), (ZR + 0.45, 5.4), (ZR - 0.45, 5.4)]
-        gable('z', x, Z0 - T, Z1 + T, EAVE, ZR, RIDGE, [(-T, T, LOGS)], [hole])
+        gable('z', x, Z0 - T, Z1 + T, EAVE, ZR, RIDGE, [(-T, T, BB)], [hole])
         WINDOWS.append(('z', x, ZR, 0.9, 4.3, 5.4, out, T, 'glass'))
     # Great room south gable: two tall triangle windows under the roof line, either side of the chimney
     tris = []
@@ -263,11 +266,11 @@ def gables():
         glass_poly(poly)
     # Its inner gable over the kitchen opening, and the north gable end over the kitchen
     gable('x', 0, XW + PT, XE - PT, EAVE, GX, RIDGE, part(PLANK, CREAM), group='interior')
-    gable('x', Z0, XW - T, XE + T, EAVE, GX, RIDGE, [(-T, T, LOGS)],
+    gable('x', Z0, XW - T, XE + T, EAVE, GX, RIDGE, [(-T, T, BB)],
           [[(GX - 0.5, 4.6), (GX + 0.5, 4.6), (GX, 5.5)]])
     glass_poly([(GX - 0.5, 4.6), (GX + 0.5, 4.6), (GX, 5.5)], z=Z0)
     # Workshop's north gable over the open bay
-    gable('x', WING['z0'], WING['x0'] - 0.1, WING['x1'] + 0.1, EAVE, WGX, WRIDGE, [(-0.08, 0.08, LOGS)])
+    gable('x', WING['z0'], WING['x0'] - 0.1, WING['x1'] + 0.1, EAVE, WGX, WRIDGE, [(-0.08, 0.08, BB)])
 
 
 def glass_poly(poly, z=Z1):
@@ -354,11 +357,11 @@ def roofs():
         ye_d, hw = 5.45, 0.85
         yr = ye_d + hw * 1.0
         z_back = Z1 - (yr + 0.3 - EAVE) / M1
-        wall('x', zf, dx - hw, dx + hw, yb, ye_d, [(-0.07, 0.07, LOGS)], [win('x', zf, dx, 0.8, 4.6, 5.25, +1)], solid=False)
+        wall('x', zf, dx - hw, dx + hw, yb, ye_d, [(-0.07, 0.07, BB)], [win('x', zf, dx, 0.8, 4.6, 5.25, +1)], solid=False)
         WINDOWS[-1] = ('x', zf, dx, 0.8, 4.6, 5.25, +1, 0.07, 'glass')
-        gable('x', zf, dx - hw, dx + hw, ye_d, dx, yr, [(-0.07, 0.07, LOGS)], solid=False)
+        gable('x', zf, dx - hw, dx + hw, ye_d, dx, yr, [(-0.07, 0.07, BB)], solid=False)
         for sx in (dx - hw - 0.06, dx + hw + 0.06):
-            finish(box((sx - 0.06, yb - 0.4, z_back), (sx + 0.06, ye_d, zf + 0.07)), 'ext_logs', '#8d5c34', 'logs')
+            finish(box((sx - 0.06, yb - 0.4, z_back), (sx + 0.06, ye_d, zf + 0.07)), 'ext_bb', '#6b4d34', 'batten')
 
         def dprof(off, th, dx=dx, hw=hw):
             return roof_profile(dx - hw - 0.25, dx, dx + hw + 0.25, hw, 1.0, ye_d + off, th)
@@ -381,7 +384,7 @@ def log_corners():
                 o = cyl((cx - sx * T, y, cz), (cx + sx * (T + 0.32), y, cz), 0.1, 8)
             else:
                 o = cyl((cx, y, cz - sz * T), (cx, y, cz + sz * (T + 0.32)), 0.1, 8)
-            finish(o, 'ext_logs', '#7d5130', 'logs')
+            finish(o, 'ext_logs', '#9a5527', 'logs')
             y += 0.2
             k += 1
 
@@ -393,8 +396,6 @@ def floors():
     w = WING
     finish(box((w['x0'] - 0.25, -0.8, w['z0'] - 0.25), (w['x1'] + 0.25, F - 0.06, Z0 - T - 0.08)), 'ext_concrete', '#a8a49b', 'concrete')
     collide((w['x0'] - 0.25, -0.8, w['z0'] - 0.25), (w['x1'] + 0.25, F - 0.06, Z0 - T))
-    # Porch deck
-    wood((XW - 0.35, -0.3, Z1 + T), (XE + 0.35, 0.25, PORCH), '#8a6545', 'ext_deck', group='shell', solid=True)
     # Ceilings (dark planks) over the wings, the kitchen and the hall
     for lo, hi in (((X0 + T, CEIL, Z0 + T), (XW - PT, CEIL + 0.08, Z1 - T)),
                    ((XW + PT, CEIL, Z0 + T), (XE - PT, CEIL + 0.08, -PT)),
@@ -405,20 +406,28 @@ def floors():
 
 
 def porch_and_wing():
-    # Porch posts and beam under the great room gable
-    for x in (XW - 0.15, -2.9, 2.1, XE + 0.15):
-        finish(cyl((x, 0.25, PORCH - 0.25), (x, EAVE - 0.25, PORCH - 0.25), 0.13, 10), 'ext_logs', '#8d5c34', 'logs')
-        collide((x - 0.13, 0.25, PORCH - 0.38), (x + 0.13, EAVE - 0.25, PORCH - 0.12))
-    finish(box((XW - 0.45, EAVE - 0.45, PORCH - 0.4), (XE + 0.45, EAVE - 0.15, PORCH - 0.1)), 'ext_logs', '#8d5c34', 'logs')
+    # The great room's open gable porch: square dark posts with knee braces, a tie beam and two collar
+    # ties in an open truss at the front and halfway back, rafters under the roof (photo 00).
+    zf = PORCH - 0.25
+    for x in (XW - 0.1, XE + 0.1):
+        post(x, zf, EAVE - 0.3)
+        brace_pair('x', x, zf, EAVE - 0.3, -1 if x > GX else 1)
+    for z in (zf, (Z1 + T + zf) / 2):
+        truss(z)
+    for x in (XW - 0.1, XE + 0.1):
+        timber((x - 0.12, EAVE - 0.3, Z1 + T), (x + 0.12, EAVE - 0.05, PORCH), 'z')
+        brace_pair('z', x, zf, EAVE - 0.3, -1)
+    finish(box((XW - 0.6, -0.35, Z1 + T), (XE + 0.6, 0.15, PORCH + 0.1)), 'ext_concrete', '#a8a49b', 'concrete')
+    collide((XW - 0.6, -0.35, Z1 + T), (XE + 0.6, 0.15, PORCH + 0.1))
     # A bench by the front door
     wood((-3.4, 0.25, Z1 + T + 0.1), (-2.0, 0.7, Z1 + T + 0.5), '#5d4030', 'ext_deck', group='shell')
     # Workshop: posts, beams, bench and shelves
     w = WING
     for x in (w['x0'], w['x1']):
         for z in (w['z0'] + 0.15, (w['z0'] + Z0) / 2, Z0 - T - 0.15):
-            finish(cyl((x, F - 0.06, z), (x, EAVE - 0.05, z), 0.12, 10), 'ext_logs', '#8d5c34', 'logs')
+            finish(box((x - 0.1, F - 0.06, z - 0.1), (x + 0.1, EAVE - 0.05, z + 0.1)), 'ext_timber', TIMBER, 'wood')
             collide((x - 0.12, F, z - 0.12), (x + 0.12, EAVE, z + 0.12))
-        finish(box((x - 0.12, EAVE - 0.3, w['z0'] - 0.1), (x + 0.12, EAVE, Z0 - T)), 'ext_logs', '#8d5c34', 'logs')
+        finish(box((x - 0.12, EAVE - 0.3, w['z0'] - 0.1), (x + 0.12, EAVE, Z0 - T)), 'ext_timber', TIMBER, 'wood')
     wood((w['x0'] + 0.15, F - 0.06, -10.7), (w['x0'] + 0.85, F + 0.85, -8.2), '#7d6142', 'in_wood', group='shell', solid=True)
     wood((w['x0'] + 0.1, F + 0.85, -10.75), (w['x0'] + 0.9, F + 0.9, -8.15), '#9a7a52', 'in_wood', group='shell')
     for y in (F + 0.1, F + 0.8, F + 1.5, F + 2.1):
@@ -435,6 +444,134 @@ def porch_and_wing():
             wood((x0, F + 0.7, z), (x0 + 1.0, F + 0.8, z + 0.09), '#b08a5a', 'in_wood', group='shell')
             for dx in (0.05, 0.85):
                 wood((x0 + dx, F - 0.06, z - 0.1), (x0 + dx + 0.06, F + 0.7, z + 0.19), '#b08a5a', 'in_wood', group='shell')
+
+
+def timber(lo, hi, along):
+    o = box(lo, hi)
+    B.bevel(o, 0.012)
+    finish(o, 'ext_timber', TIMBER, 'wood')
+    return o
+
+
+def post(x, z, top, w=0.2):
+    timber((x - w / 2, 0.1, z - w / 2), (x + w / 2, top, z + w / 2), 'y')
+    collide((x - w / 2, 0.1, z - w / 2), (x + w / 2, top, z + w / 2))
+
+
+def brace_pair(axis, x, z, top, side=0):
+    """Knee braces from a post up to the beam: along `axis`, both ways (side 0) or one way (+1/-1)."""
+    for s in ((-1, 1) if side == 0 else (side,)):
+        a = (0.0, top - 0.65)
+        b = (s * 0.65, top - 0.02)
+        if axis == 'x':
+            o = B.strut((x + a[0], a[1]), (x + b[0], b[1]), 0.12, z - 0.06, z + 0.06, plane='xy')
+        else:
+            o = B.strut((z + a[0], a[1]), (z + b[0], b[1]), 0.12, x - 0.06, x + 0.06, plane='zy')
+        finish(o, 'ext_timber', TIMBER, 'wood')
+
+
+def truss(z):
+    """An open timber truss under the great room roof at z: rafters, a tie beam and two collar ties."""
+    def yu(x):
+        return EAVE + (5.1 + 0.5 - abs(x - GX)) * M2 - 0.5 * M2
+    for s in (-1, 1):
+        xo = GX + s * 5.25
+        o = B.strut((xo, EAVE - 0.1 - 0.15 * M2 - 0.12), (GX, RIDGE - 0.14), 0.24, z - 0.1, z + 0.1)
+        finish(o, 'ext_timber', TIMBER, 'wood')
+    timber((XW - 0.2, EAVE - 0.3, z - 0.11), (XE + 0.2, EAVE - 0.02, z + 0.11), 'x')
+    for y in (4.75, 6.25):
+        half = (RIDGE - 0.3 - y) / M2 + 0.05
+        timber((GX - half, y - 0.12, z - 0.09), (GX + half, y + 0.12, z + 0.09), 'x')
+
+
+def shed_roof(axis, wall_at, out, a0, a1, top, depth, slope):
+    """A porch roof against a wall: axis 'z' = roof runs along z on the wall x = wall_at (falls toward
+    +x * out); 'x' = runs along x on the wall z = wall_at. Deck (soffit) and metal skin."""
+    run = depth + 0.3
+    for name, off, th, m, c, surf in (('deck', 0.0, 0.09, 'ext_soffit', '#5a3e28', 'wood'), ('skin', 0.09, 0.03, 'roof_metal', ROOF_COLOUR, 'seam')):
+        prof = [(0.0, top + off), (run, top + off - run * slope), (run, top + off + th - run * slope), (0.0, top + off + th)]
+        prof = [(wall_at + out * u, y) for u, y in prof]
+        if axis == 'z':
+            o = prism(prof, 'xy', a0, a1)
+            finish(o, m, c, surf, roof='z')
+        else:
+            o = prism(prof, 'zy', a0, a1)
+            finish(o, m, c, surf, roof='x')
+    L = math.hypot(run, run * slope)
+    ang = math.atan(slope)
+    cu, cy = wall_at + out * run / 2, top - run * slope / 2 + 0.06
+    if axis == 'z':
+        B.COLLIDERS.append([round(v, 3) for v in (cu, cy, (a0 + a1) / 2, L / 2, 0.08, (a1 - a0) / 2, 0, 0, -ang * out)])
+    else:
+        B.COLLIDERS.append([round(v, 3) for v in ((a0 + a1) / 2, cy, cu, (a1 - a0) / 2, 0.08, L / 2, ang * out, 0, 0)])
+
+
+def wraparound():
+    """The covered porch round the east end and along the south of both wings (photos 01, 02, 06-09):
+    concrete slab, square dark posts with knee braces, a low metal shed roof tucked under the main eave."""
+    top, slope = 2.56, 0.13
+    xo = X1 + T + PD          # east porch outer edge
+    zo = Z1 + T + PD          # south porch outer edge
+    # slabs
+    for lo, hi in (((X1 + T, -0.35, Z0 - T - 0.3), (xo, 0.15, zo)),
+                   ((XE, -0.35, Z1 + T), (X1 + T, 0.15, zo)),
+                   ((X0 - T - 0.3, -0.35, Z1 + T), (XW, 0.15, zo))):
+        finish(box(lo, hi), 'ext_concrete', '#a8a49b', 'concrete')
+        collide(lo, hi)
+    # roofs: east along z (falls +x), south runs along x (fall +z); they meet in a hip at the corner
+    shed_roof('z', X1 + T, +1, Z0 - T - 0.6, zo + 0.3, top, PD, slope)
+    shed_roof('x', Z1 + T, +1, XE + 0.3, xo + 0.3, top, PD, slope)
+    shed_roof('x', Z1 + T, +1, X0 - T - 0.6, XW - 0.3, top, PD, slope)
+    beam_y = top - PD * slope - 0.05
+    # east posts and beam
+    zs = [Z0 - T + 0.1 + i * ((zo - 0.15) - (Z0 - T + 0.1)) / 5 for i in range(6)]
+    for z in zs:
+        post(xo - 0.15, z, beam_y)
+        brace_pair('z', xo - 0.15, z, beam_y, 0 if 0 < zs.index(z) < 5 else (1 if z == zs[0] else -1))
+    timber((xo - 0.27, beam_y, Z0 - T), (xo - 0.03, beam_y + 0.22, zo), 'z')
+    # south posts and beams, east wing and west wing
+    xw = X0 - T - PD          # west porch outer edge
+    zn = Z0 - T - PD          # north porch outer edge
+    for xa, xb in ((XE + 0.4, xo - 0.15), (xw + 0.15, XW - 0.45)):
+        n = max(2, round((xb - xa) / 2.8))
+        xs = [xa + i * (xb - xa) / n for i in range(n + 1)]
+        for i, x in enumerate(xs):
+            if abs(x - (xo - 0.15)) > 0.01 and abs(x - (xw + 0.15)) > 0.01:
+                post(x, zo - 0.15, beam_y)
+            brace_pair('x', x, zo - 0.15, beam_y, 0 if 0 < i < n else (1 if i == 0 else -1))
+        timber((xa - 0.12, beam_y, zo - 0.27), (xb + 0.12, beam_y + 0.22, zo - 0.03), 'x')
+    # west end (photo 09, the board-and-batten gable over the long porch): full length
+    finish(box((xw, -0.35, zn), (X0 - T, 0.15, zo)), 'ext_concrete', '#a8a49b', 'concrete')
+    collide((xw, -0.35, zn), (X0 - T, 0.15, zo))
+    shed_roof('z', X0 - T, -1, Z0 - T - 0.6, zo + 0.3, top, PD, slope)
+    zs = [Z0 - T + 0.1 + i * ((zo - 0.15) - (Z0 - T + 0.1)) / 5 for i in range(6)]
+    for i, z in enumerate(zs):
+        post(xw + 0.15, z, beam_y)
+        brace_pair('z', xw + 0.15, z, beam_y, 0 if 0 < i < 5 else (1 if i == 0 else -1))
+    timber((xw + 0.03, beam_y, Z0 - T), (xw + 0.27, beam_y + 0.22, zo), 'z')
+    # north side east of the covered garage, with the double glass front door (photo 10)
+    xa = WING['x1'] + 0.35
+    finish(box((xa - 0.2, -0.35, zn), (xo, 0.15, Z0 - T)), 'ext_concrete', '#a8a49b', 'concrete')
+    collide((xa - 0.2, -0.35, zn), (xo, 0.15, Z0 - T))
+    shed_roof('x', Z0 - T, -1, xa - 0.3, xo + 0.3, top, PD, slope)
+    xb = xo - 0.15
+    n = max(2, round((xb - xa) / 2.8))
+    for i in range(n + 1):
+        x = xa + i * (xb - xa) / n
+        if i < n:
+            post(x, zn + 0.15, beam_y)
+        brace_pair('x', x, zn + 0.15, beam_y, 0 if 0 < i < n else (1 if i == 0 else -1))
+    timber((xa - 0.12, beam_y, zn + 0.03), (xb + 0.12, beam_y + 0.22, zn + 0.27), 'x')
+
+
+def garage_walls():
+    """The covered garage on the north (photos 09, 10): weathered grey boards on its east side, silver
+    ribbed steel on the west, open to the north for the vehicles."""
+    w = WING
+    for x, m, c, surf in ((w['x1'], 'ext_greyboard', '#a39d92', 'batten'), (w['x0'], 'ext_steel', '#c9cbcb', 'rib')):
+        lo, hi = (x - 0.06, F - 0.06, w['z0'] + 0.3), (x + 0.06, EAVE - 0.02, Z0 - T)
+        finish(box(lo, hi), m, c, surf)
+        collide(lo, hi)
 
 
 def great_room_vault():
@@ -720,6 +857,8 @@ def build():
     log_corners()
     floors()
     porch_and_wing()
+    wraparound()
+    garage_walls()
     great_room_vault()
     furniture()
     build_windows()
@@ -825,9 +964,11 @@ if __name__ == '__main__':
         sys.exit()
     if COLLIDERS_OUT:
         B.write_colliders(COLLIDERS_OUT, {'floor': F, 'ceiling': CEIL, 'eave': EAVE, 'ridge': RIDGE,
-                                          'extent': [X0 - O, WING['z0'] - O, X1 + O, PORCH + 0.1],
+                                          'extent': [X0 - T - PD - 0.3, WING['z0'] - O, X1 + T + PD + 0.3, PORCH + 0.1],
                                           'footprint': [[X0 - T, Z0 - T, X1 + T, Z1 + T], [WING['x0'], WING['z0'], WING['x1'], Z0 - T],
-                                                        [XW, Z1 + T, XE, PORCH]]})
+                                                        [XW, Z1 + T, XE, PORCH], [X1 + T, Z0 - T, X1 + T + PD, Z1 + T + PD],
+                                                        [XE, Z1 + T, X1 + T, Z1 + T + PD], [X0 - T - PD, Z0 - T - PD, X0 - T, Z1 + T + PD],
+                                                        [X0 - T, Z1 + T, XW, Z1 + T + PD], [WING['x1'], Z0 - T - PD, X1 + T, Z0 - T]]})
     export(OUT)
     if PREVIEW:
         previews(PREVIEW)

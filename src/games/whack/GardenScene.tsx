@@ -10,7 +10,7 @@ import { playerRequests } from '../playerApi'
 import { buildMole, animateMole, isMoleFur, useMoleModel } from '../mole/moleModel'
 import { whack, whackState } from './whack'
 import { BED, CARROTS, HOLES, LATE, SLAM, START, SWING, holeAt, type HoleState, type WhackSession } from './rules'
-import { feel, type FeelEvent } from './feel'
+import { feel, malletAngle, malletImpact, MALLET, type FeelEvent } from './feel'
 import { useModel } from '../../scene/useModel'
 
 /** Blender props (scripts/blender/props/garden.py); the code shapes below stand in until it loads. */
@@ -263,16 +263,19 @@ function mallet(kit: Model) {
   arm.add(handle ?? mesh(new THREE.CylinderGeometry(0.022, 0.026, 0.7, 8), mat.handle, 0, 0.3, 0))
   const head = new THREE.Group()
   head.position.y = 0.66
-  const headModel = part(kit, 'mallet_head') // already lies along x
+  // The barrel lies along the swing (local z), so the flat end leads and hits
+  // the mole, not the round side.
+  const headModel = part(kit, 'mallet_head') // its barrel lies along x: turn it to z
   let headMesh: THREE.Mesh
   if (headModel) {
+    headModel.rotation.y = Math.PI / 2
     head.add(headModel)
     headMesh = (headModel.getObjectByName('head_wood') as THREE.Mesh | undefined) ?? (headModel.children[0] as THREE.Mesh)
   } else {
     headMesh = mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.3, 14), mat.head)
     head.add(headMesh)
     for (const s of [-1, 1]) head.add(mesh(new THREE.CylinderGeometry(0.115, 0.115, 0.03, 14), mat.band, 0, s * 0.12, 0))
-    head.rotation.z = Math.PI / 2
+    head.rotation.x = Math.PI / 2
   }
   const headMat = headMesh.material as THREE.Material
   arm.add(head)
@@ -282,7 +285,7 @@ function mallet(kit: Model) {
     const gh = new THREE.Group()
     const m = new THREE.Mesh(ghostGeo, mat.ghost)
     m.position.y = 0.66
-    m.rotation.z = Math.PI / 2
+    m.rotation.x = Math.PI / 2
     gh.add(m)
     gh.visible = false
     g.add(gh)
@@ -344,7 +347,7 @@ export function GardenScene({ hm }: { hm: Heightmap }) {
   const rigs = useMemo(() => HOLES.map((_, i) => moleRig(hm, i, model, kit)), [hm, model, kit])
   const hammer = useMemo(() => mallet(kit), [kit])
   // Per-carrot tug (seconds since a mole grabbed it), per-hole cat puff, the round they belong to.
-  const anim = useMemo(() => ({ session: null as WhackSession | null, tug: CARROTS.map(() => -1), puff: HOLES.map(() => 0), dust: HOLES.map(() => 0), arm: 0.35 }), [])
+  const anim = useMemo(() => ({ session: null as WhackSession | null, tug: CARROTS.map(() => -1), puff: HOLES.map(() => 0), dust: HOLES.map(() => 0), arm: MALLET.rest }), [])
 
   useEffect(() => registerGameState('whack', whackState), [])
   useEffect(() => () => {
@@ -482,18 +485,24 @@ export function GardenScene({ hm }: { hm: Heightmap }) {
     hammer.g.visible = !!s && !!p
     if (s && p) {
       hammer.g.position.copy(playerRequests.hand)
-      hammer.g.rotation.y = s.swinging ? s.swingHeading : whack.facing
-      // Raised behind the shoulder, then down in front at the hit; held still in a hit-stop.
-      const k = s.swinging ? 1 - s.swingLeft / SWING.time : 0
-      const hit = SWING.hitAt / SWING.time
-      const a = !s.swinging ? 0.35 : k < hit ? -1.6 + (k / hit) * 0.4 : -1.2 + Math.min(1, (k - hit) / 0.25) * 3
-      if (!frozen) anim.arm = a
+      // Turn to the swing quickly but not in one frame (the shortest way round).
+      const yaw = s.swinging ? s.swingHeading : whack.facing
+      const dy = Math.atan2(Math.sin(yaw - hammer.g.rotation.y), Math.cos(yaw - hammer.g.rotation.y))
+      if (!frozen) hammer.g.rotation.y += dy * (1 - Math.exp(-dt * (s.swinging ? 40 : 12)))
+      // Lift behind the shoulder, whip down onto the mole at the hit, bounce, carry; held still in a hit-stop.
+      const st = s.swinging ? SWING.time - s.swingLeft : 0
+      // Aim the face at the top of a mole 0.9 m ahead of the player, from wherever the hand is.
+      const hand = playerRequests.hand
+      const ax = p.x + Math.sin(yaw) * 0.9 - hand.x, az = p.z + Math.cos(yaw) * 0.9 - hand.z
+      const ahead = ax * Math.sin(yaw) + az * Math.cos(yaw)
+      const impact = malletImpact(ahead, gy(p.x + Math.sin(yaw) * 0.9, p.z + Math.cos(yaw) * 0.9) + 0.3 - hand.y)
+      if (!frozen) anim.arm = s.swinging ? malletAngle(st, SWING.time, SWING.hitAt, impact) : anim.arm + (MALLET.rest - anim.arm) * (1 - Math.exp(-dt * 14))
       hammer.arm.rotation.x = anim.arm
-      // Smear: ghost heads trail the head on the way down.
-      const down = s.swinging && k >= hit && k < hit + 0.45
+      // Smear: ghost heads trail the head on the whip down and just after.
+      const down = s.swinging && st > SWING.hitAt * 0.6 && st < SWING.hitAt + 0.06
       hammer.ghosts.forEach((gh, n) => {
         gh.visible = down
-        gh.rotation.x = anim.arm - (n + 1) * 0.28
+        gh.rotation.x = anim.arm - (n + 1) * 0.3
       })
       const big = s.big > 0
       hammer.g.scale.setScalar(big ? 1.5 + Math.sin(t * 12) * 0.05 : 1)

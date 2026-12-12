@@ -1,7 +1,7 @@
 /**
  * Headless check of Egg Raid (src/games/eggs/) on the real farm data: the spots
- * (ring, rocks, nests clear of everything), the snake climbing the ramp onto the
- * nest-box shelf and hiding under it on the real physics, the rules one at a
+ * (ring, rocks, nests clear of everything), the snake climbing the hay bale steps up
+ * to the nest boxes and hiding under it on the real physics, the rules one at a
  * time, the three levels with their own bests, and whole rounds played by a
  * sharp bot and a kid-speed bot on every level.
  *   npm run check:eggs
@@ -30,9 +30,10 @@ const A = await import('../src/games/activities.ts')
 const { placeById } = await import('../src/world/places.ts')
 const E = await import('../src/games/eggs/rules.ts')
 const { eggSpots } = await import('../src/games/eggs/spots.ts')
+const { eggBales } = await import('../src/games/eggs/shelf.ts')
 const { eggRaid, EGG_DIFFICULTY } = await import('../src/games/eggs/eggs.ts')
 const { snakeLook, SNAKE_LENGTH } = await import('../src/animals/snakeModel.ts')
-const { BELLY_MAX, COOP, DEN, EGG_ID, LEVELS, LEVEL_ORDER, ROUND, PLANK, REACH, START, GRASS, EggSession, coopToWorld, worldToCoop, starsFor } = E
+const { BELLY_MAX, BALES, BALE_OUT_X, BALE_TOP_X, NEST_TOP_GAP, COOP, DEN, EGG_ID, LEVELS, LEVEL_ORDER, ROUND, REACH, START, GRASS, EggSession, coopToWorld, worldToCoop, starsFor } = E
 type LevelId = import('../src/games/eggs/rules.ts').LevelId
 type SnakeIn = import('../src/games/eggs/rules.ts').SnakeIn
 type MotorInput = import('../src/player/motor.ts').MotorInput
@@ -67,7 +68,7 @@ function blocked(x: number, y: number, z: number, r = 0.1) {
   return hit
 }
 const allTrees = trees
-spots.ground.forEach((p, i) => {
+spots.nests.forEach((p, i) => {
   const n = E.GROUND_NESTS[i]
   const t = Math.min(...allTrees.map((tr) => Math.hypot(tr.x - p.x, tr.z - p.z)))
   check(!blocked(p.x, p.y + 0.15, p.z, 0.18) && slopeDegrees(hm, p.x, p.z) < 18 && waterLevelAt(p.x, p.z) < p.y - 0.1 && t > 0.9,
@@ -75,10 +76,25 @@ spots.ground.forEach((p, i) => {
   check(Math.hypot(p.x - START.x, p.z - START.z) < E.LEAVE_RADIUS - 5, `  ...and inside the game area (${Math.hypot(p.x - START.x, p.z - START.z).toFixed(0)} m from the ring)`)
 })
 check(spots.boxes.length === 3 && spots.boxes.every((p) => p.y - spots.floorY > 0.7 && p.y - spots.floorY < 1.1), `the coop's three nest boxes are ${(spots.boxes[0].y - spots.floorY).toFixed(2)} m up`)
-const [plankFootX, plankFootZ] = coopToWorld(PLANK.topX + PLANK.run + 0.4, PLANK.z)
-check(!blocked(plankFootX, sampleHeight(hm, plankFootX, plankFootZ) + 0.2, plankFootZ, 0.15) && slopeDegrees(hm, plankFootX, plankFootZ) < 12, 'the ground at the foot of the board is clear')
+const clutchEggs = E.GROUND_NESTS.reduce((n, g) => n + (g.clutch ?? 1), 0)
+check(spots.ground.length === clutchEggs && E.GROUND_NESTS.some((g) => (g.clutch ?? 1) >= 3), `${E.GROUND_NESTS.length} nests out in the yard hold ${clutchEggs} eggs (clutches included)`)
+{
+  const near = E.GROUND_NESTS.filter((g, i) => Math.hypot(spots.nests[i].x - DEN.x, spots.nests[i].z - DEN.z) < 20).length
+  check(near >= 2, `${near} yard nests within 20 m of the rocks (quick trips away from the hens)`)
+}
+const [plankFootX, plankFootZ] = coopToWorld(BALE_OUT_X + 0.45, BALES.z)
+check(!blocked(plankFootX, sampleHeight(hm, plankFootX, plankFootZ) + 0.2, plankFootZ, 0.15) && slopeDegrees(hm, plankFootX, plankFootZ) < 12, 'the ground in front of the hay bales is clear')
+{
+  const [bale] = eggBales(hm)
+  const rise = bale.top - sampleHeight(hm, plankFootX, plankFootZ)
+  check(rise > 0.15 && rise < 0.42, `one easy hop up onto the bales (${rise.toFixed(2)} m)`)
+  const egg = Math.min(...spots.boxes.map((b) => b.y))
+  check(egg - bale.top >= NEST_TOP_GAP - 1e-6 && egg - bale.top < REACH.dy - 0.1, `...whose top is just under the nest eggs (${(egg - bale.top).toFixed(2)} m below)`)
+  const [sx, sz] = coopToWorld(BALE_TOP_X, BALES.z)
+  check(!blocked(sx, bale.top + 0.2, sz, 0.12), '...with room on top for a snake under the nest-box lid')
+}
 
-// ---- The snake on the real physics: up the board to the nest boxes, and under the coop ----
+// ---- The snake on the real physics: up the hay bales to the nest boxes, and under the coop ----
 const none: MotorInput = { wishX: 0, wishZ: 0, up: false, down: false, sprint: false, jump: false, toggleFly: false, analog: false }
 const at = (x: number, z: number) => new THREE.Vector3(x, sampleHeight(hm, x, z) + 0.05, z)
 const m = new PlayerMotor(R, world, hm, at(START.x, START.z))
@@ -88,17 +104,28 @@ const along = (lx: number, lz: number) => { const [x0, z0] = coopToWorld(0, 0), 
 const reachTop = { x: 0, y: 0, z: 0 }
 {
   m.teleport(at(plankFootX, plankFootZ)); run(0.4)
-  // Up the board, towards the coop (-x).
-  for (let i = 0; i < 300; i++) { run(1 / 60, along(-1, 0)) }
+  // Onto the bales, towards the coop (-x).
+  for (let i = 0; i < 240; i++) { run(1 / 60, along(-1, 0)) }
   const [lx, lz] = worldToCoop(m.pos.x, m.pos.z)
   Object.assign(reachTop, { x: m.pos.x, y: m.pos.y, z: m.pos.z })
-  check(m.pos.y > spots.floorY + PLANK.topY - 0.15 && lx < PLANK.topX + 0.3, `the snake climbs the board to the nest boxes (feet ${(m.pos.y - spots.floorY).toFixed(2)} m up, lx ${lx.toFixed(2)}, lz ${lz.toFixed(2)})`)
+  check(m.pos.y > eggBales(hm)[0].top - 0.1 && lx < BALE_TOP_X + 0.2, `the snake climbs the hay bales to the nest boxes (feet ${(m.pos.y - spots.floorY).toFixed(2)} m up, lx ${lx.toFixed(2)}, lz ${lz.toFixed(2)})`)
   const d = spots.boxes.map((b) => Math.hypot(b.x - m.pos.x, b.z - m.pos.z))
   const dy = spots.boxes.map((b) => Math.abs(b.y - m.pos.y))
-  check(Math.min(...d) < REACH.r && Math.max(...d) < REACH.strike && Math.max(...dy) < REACH.dy, `...where the middle egg is in reach and the others a strike away (${d.map((x) => x.toFixed(2)).join(', ')} m; up/down ${Math.max(...dy).toFixed(2)})`)
+  check(d[1] < REACH.r && Math.max(...d) < REACH.strike && Math.max(...dy) < REACH.dy, `...where the middle egg is in reach and the others a strike away (${d.map((x) => x.toFixed(2)).join(', ')} m; up/down ${Math.max(...dy).toFixed(2)})`)
+  // Along the top of the bales: right up to each end box.
+  for (const [dir, box] of [[-1, 0], [1, 2]] as const) {
+    m.teleport(new THREE.Vector3(reachTop.x, reachTop.y + 0.02, reachTop.z)); run(0.2)
+    let best = 9
+    for (let i = 0; i < 40; i++) {
+      run(1 / 60, along(-0.4, dir))
+      if (m.pos.y > reachTop.y - 0.1) best = Math.min(best, Math.hypot(spots.boxes[box].x - m.pos.x, spots.boxes[box].z - m.pos.z))
+    }
+    check(best < REACH.r, `...slither along the bales and box ${box + 1}'s egg is in reach (${best.toFixed(2)} m)`)
+  }
+  m.teleport(new THREE.Vector3(reachTop.x, reachTop.y + 0.02, reachTop.z))
   run(1.5)
   const [lx2] = worldToCoop(m.pos.x, m.pos.z)
-  check(m.pos.y > spots.floorY + PLANK.topY - 0.2 && lx2 < PLANK.topX + 0.4, '...and can stay there (no sliding off)')
+  check(m.pos.y > reachTop.y - 0.1 && lx2 < BALE_TOP_X + 0.3, '...and can stay there (no sliding off)')
   // Off the side, down to the ground.
   run(1, along(0, 1))
   check(m.pos.y < spots.floorY + 0.3, '...and drops off the side to the ground')
@@ -245,18 +272,20 @@ for (const lv of LEVEL_ORDER) {
 }
 
 // ---- Bots play whole rounds ----
-interface Bot { name: string; speed: number; sprint: number; react: number; bankAt: number; hide: boolean }
+interface Bot { name: string; speed: number; sprint: number; react: number; bankAt: number | Record<LevelId, number>; hide: boolean; only?: 'boxes' | 'yard' }
 const BOTS: Bot[] = [
-  { name: 'bot', speed: 2.8, sprint: 5.5, react: 0.2, bankAt: 4, hide: true },
+  { name: 'bot', speed: 2.8, sprint: 5.5, react: 0.2, bankAt: { hatchling: 4, rat: 2, king: 3 }, hide: true },
   { name: 'kid', speed: 2.2, sprint: 3.6, react: 1.0, bankAt: 2, hide: false },
 ]
-// The board: its foot, and where a snake ends up at its top (from the physics run above).
-const [rampFootX, rampFootZ] = coopToWorld(PLANK.topX + PLANK.run + 0.3, PLANK.z)
+// The bale steps: in front of them, and where a snake ends up on top (from the physics run above).
+const [rampFootX, rampFootZ] = coopToWorld(BALE_OUT_X + 0.3, BALES.z)
 const [rampTopX, rampTopZ] = [reachTop.x, reachTop.z]
-const PLANK_LEN = Math.hypot(PLANK.run, PLANK.topY)
+const PLANK_LEN = Math.hypot(rampFootX - rampTopX, rampFootZ - rampTopZ) + BALES.h
 function playRound(lv: LevelId, bot: Bot, seed: number) {
   const s = new EggSession(lv, seed, spots)
   const p = snake(START.x, START.z)
+  // The sharp bot knows when to cash in: often when hens chase, a big belly when they don't.
+  const bankAt = typeof bot.bankAt === 'number' ? bot.bankAt : bot.bankAt[lv]
   let onShelf = false, chasedFor = 0, route: { x: number; z: number; shelf?: boolean }[] = []
   let target: typeof s.eggs[0] | null = null, plan: unknown = null
   for (let t = 0; t < ROUND; t += dt) {
@@ -267,7 +296,7 @@ function playRound(lv: LevelId, bot: Bot, seed: number) {
     let speed = (scared ? bot.sprint : bot.speed) * k
     // Where to: home when the belly says so (or a hen's after you), else the nearest egg.
     // Once it has turned for home with eggs it keeps going (no dithering when a hen looks up).
-    const goHome = (plan === 'home' && s.belly.length > 0) || s.belly.length >= bot.bankAt || (scared && s.belly.length > 0) || (ROUND - t < 20 && s.belly.length > 0)
+    const goHome = (plan === 'home' && s.belly.length > 0) || s.belly.length >= bankAt || (scared && s.belly.length > 0) || (ROUND - t < 20 && s.belly.length > 0)
     // Plan only when the goal changes, so the route doesn't flip-flop at the ramp foot.
     const goal = goHome ? 'home' : target && target.alive ? target : null
     if (goal !== plan || route.length === 0) {
@@ -278,13 +307,15 @@ function playRound(lv: LevelId, bot: Bot, seed: number) {
         for (const e of s.eggs) {
           if (!e.alive || e.kind === 'rotten') continue
           const box = e.nest < spots.boxes.length
+          if ((bot.only === 'boxes' && !box) || (bot.only === 'yard' && box)) continue
           const d = box && !onShelf ? Math.hypot(rampFootX - p.x, rampFootZ - p.z) + PLANK_LEN
             : !box && onShelf ? 1 + Math.hypot(e.x - p.x, e.z - p.z) : Math.hypot(e.x - p.x, e.z - p.z)
           if (!best || d < best.d) best = { e, d }
         }
         target = best?.e ?? null
         plan = target
-        if (!target) route = [{ x: DEN.x, z: DEN.z }]
+        // Nothing to eat right now: take home what you have, or wait where you are for the hens to lay.
+        if (!target) { if (s.belly.length) { onShelf = false; route = [{ x: DEN.x, z: DEN.z }] } else route = [] }
         else if (target.nest < spots.boxes.length) route = onShelf ? [] : [{ x: rampFootX, z: rampFootZ }, { x: rampTopX, z: rampTopZ, shelf: true }]
         else { onShelf = false; route = [{ x: target.x, z: target.z }] }
       }
@@ -299,7 +330,7 @@ function playRound(lv: LevelId, bot: Bot, seed: number) {
       if (d > 1e-6) { p.x += (dx / d) * step; p.z += (dz / d) * step }
       if (d < 0.05) { if (w.shelf) onShelf = true; route.shift(); if (route.length === 0 && plan === 'home') route = [{ x: DEN.x, z: DEN.z }] }
     }
-    // At the top of the board: strike at a box egg (they're behind the nest boxes' front lip).
+    // On top of the bales: strike at a box egg (they're behind the nest boxes' front lip).
     p.striking = onShelf && !!target && target.alive && target.nest < spots.boxes.length
     if (onShelf && (!target || !target.alive || target.nest >= spots.boxes.length) && !goHome) route = []
     p.y = onShelf ? reachTop.y : sampleHeight(hm, p.x, p.z)
@@ -326,6 +357,16 @@ for (const lv of LEVEL_ORDER) {
   }
 }
 console.log('\n' + table.join('\n') + '\n')
+// Two ways to win: raiding only the nest boxes, or only the nests out in the yard, both earn stars.
+for (const only of ['boxes', 'yard'] as const) {
+  for (const lv of ['hatchling', 'rat'] as const) {
+    const bot = { ...BOTS[0], only }
+    let sum = 0
+    for (let seed = 1; seed <= 5; seed++) sum += playRound(lv, bot, seed).score
+    const mean = sum / 5
+    check(starsFor(lv, Math.round(mean)) >= 2, `${LEVELS[lv].name}: only the ${only === 'boxes' ? 'nest boxes' : 'yard nests'} still gets two stars (mean ${mean.toFixed(1)})`)
+  }
+}
 {
   let sharp = 0, kid = 0
   for (let seed = 1; seed <= 5; seed++) { sharp += playRound('rat', BOTS[0], seed).score; kid += playRound('rat', BOTS[1], seed).score }

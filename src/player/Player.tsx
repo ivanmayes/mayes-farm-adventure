@@ -34,8 +34,10 @@ import { ASSIST, canStartFlip, gradeLanding, landTrick, landingBounce, newAir, s
 import { assistLevel } from '../games/trampoline/assist'
 import { skyStars } from '../games/trampoline/skyStars'
 import { ANIMALS, type AnimalId } from '../animals/animals'
-import { animalState, becomeAnimal, becomeHuman, closePicker, movePicker, openPicker, pickEntry, rideAnimalFor, rideKind, rideableNear } from '../animals/state'
+import { animalState, becomeAnimal, becomeHuman, closePicker, movePicker, openPicker, pickEntry, rideAnimalFor, rideKind, rideName, rideableNear } from '../animals/state'
+import { herdWait } from '../scene/Animals'
 import { AnimalAvatar, animalView } from '../animals/AnimalAvatar'
+import { aimBones, STRADDLE_CALVES, STRADDLE_THIGHS } from './straddle'
 import { animalMotion } from '../animals/juice'
 import { rearPitch, tickSenses } from '../animals/senses'
 import { juiceSettings } from '../games/fx'
@@ -53,8 +55,8 @@ import { CHARACTERS, MANNEQUIN_URL, characterById } from './characters'
 import { stylize, toonify } from './characters/stylize'
 import { clipsFor } from './characters/retarget'
 import { createCharacterFx } from './characters/fx'
-import { outfitOf, useCosmetics, wornBy } from './characters/cosmetics'
-import { setOutfit } from './characters/outfit'
+import { useCosmetics, wearingKey, wearingOf } from './characters/cosmetics'
+import { dress } from './characters/dress'
 import { useStretch } from '../world/bluffStretch'
 
 // Every character is small, so load them all up front: switching is then instant.
@@ -92,29 +94,6 @@ const NOMINAL: Partial<Record<string, number>> = {
 // x, z, camera yaw: on the grass ~7 m off the farmhouse's north-west corner, looking
 // west-southwest along the parked vehicles with the house wall at the left. Yaw 0 looks north (-z).
 const SPAWN: [number, number, number] = [-137, -534, (2 * Math.PI) / 3]
-const STRADDLE = { q: new THREE.Quaternion(), p: new THREE.Quaternion(), r: new THREE.Quaternion(), a: new THREE.Vector3(), b: new THREE.Vector3(), want: new THREE.Vector3() }
-/**
- * Point each bone of a pair (left, right) along a direction given in the rider's own
- * frame (x left, y up, z forward; x is mirrored for the right side), by turning it so
- * its first child lands on that line. Works whatever way the bones' own axes point.
- */
-function aimBones(g: THREE.Object3D, bones: readonly [THREE.Object3D | null, THREE.Object3D | null], dir: readonly [number, number, number]) {
-  const S = STRADDLE
-  g.getWorldQuaternion(S.q)
-  bones.forEach((bone, i) => {
-    const child = bone?.children[0]
-    if (!bone?.parent || !child) return
-    bone.updateWorldMatrix(true, true)
-    const from = child.getWorldPosition(S.b).sub(bone.getWorldPosition(S.a)).normalize()
-    const want = S.want.set(i === 0 ? dir[0] : -dir[0], dir[1], dir[2]).normalize().applyQuaternion(S.q)
-    S.r.setFromUnitVectors(from, want)
-    bone.parent.getWorldQuaternion(S.p)
-    // local = parent^-1 * world rotation * parent
-    const local = S.p.clone().invert().multiply(S.r).multiply(S.p)
-    bone.quaternion.premultiply(local)
-  })
-}
-
 /** Height of the hips: flips turn the body about this point. */
 const FLIP_PIVOT = 0.95
 
@@ -189,14 +168,13 @@ export function Player({ hm }: { hm: Heightmap }) {
   const charJuice = useMemo(() => createCharacterJuice(model), [model])
   const bouncePose = useMemo(() => createBouncePose(model), [model])
   const swingPose = useMemo(() => createSwingPose(model), [model])
-  const fx = useMemo(() => createCharacterFx(model), [model])
-  const worn = useCosmetics((s) => wornBy(character.id, s.worn))
+  const fx = useMemo(() => createCharacterFx(model, character.id), [model, character.id])
+  // Scarf or cape, hat, clothes, costume: whatever this kid has picked in the dressing room.
+  const wornKey = useCosmetics((s) => wearingKey(wearingOf(character.id, s.worn)))
   useEffect(() => {
-    fx.wear(worn)
+    dress(model, character.id, fx, wearingOf(character.id, useCosmetics.getState().worn))
     return () => fx.dispose()
-  }, [fx, worn])
-  const outfit = useCosmetics((s) => outfitOf(character.id, s.worn))
-  useEffect(() => setOutfit(model, character.id, outfit), [model, character.id, outfit])
+  }, [fx, model, character.id, wornKey])
   const climbPose = useMemo(() => createClimbPose(model), [model])
   const actions = useMemo(() => {
     const map = new Map<string, THREE.AnimationAction>()
@@ -240,8 +218,10 @@ export function Player({ hm }: { hm: Heightmap }) {
       status: world().status,
       animation: st.current.current,
       character: world().character,
-      wearing: wornBy(world().character, useCosmetics.getState().worn)?.id ?? null,
-      outfit: outfitOf(world().character, useCosmetics.getState().worn)?.id ?? null,
+      ...(() => {
+        const w = wearingOf(world().character, useCosmetics.getState().worn)
+        return { wearing: w.neck?.id ?? null, outfit: w.costume?.id ?? null, top: w.look.top?.id || null, bottom: w.look.bottom?.id || null, head: w.head?.id ?? null }
+      })(),
       driving: garage.driving?.spec.kind ?? null,
       /** Driving: the top of the driver's head in the vehicle's chassis frame (x right, y up, z forward). */
       driverHead: garage.driving ? st.current.driverHead.map(r2) : null,
@@ -317,6 +297,8 @@ export function Player({ hm }: { hm: Heightmap }) {
     /** A one-shot clip a tool or a game asked for (throw, swing, cheer), and how long it's played. */
     action: '',
     actionT: 0,
+    actionRate: 1,
+    actionFrom: 0,
     // Trampoline
     /** What the body is doing in the air this bounce (src/games/trampoline/tricks.ts). */
     air: newAir(),
@@ -417,7 +399,7 @@ export function Player({ hm }: { hm: Heightmap }) {
     if (mode === 'walk') st.current.snapCamera = true
   }, [mode])
 
-  const play = (name: string, fade = 0.2, rate = 1) => {
+  const play = (name: string, fade = 0.2, rate = 1, from = 0) => {
     const s = st.current
     const next = actions.get(name)
     if (!next) return
@@ -427,6 +409,7 @@ export function Player({ hm }: { hm: Heightmap }) {
     if (s.current === name) return
     const prev = actions.get(s.current)
     next.reset().setEffectiveWeight(1).fadeIn(fade).play()
+    if (from) next.time = from
     prev?.fadeOut(fade)
     s.current = name
   }
@@ -576,8 +559,8 @@ export function Player({ hm }: { hm: Heightmap }) {
         g.rotation.x = 0
         // Astride, not in a car seat: thighs down the animal's sides instead of out in front.
         g.updateMatrixWorld(true)
-        aimBones(g, thighs, [0.35, -0.75, 0.55])
-        aimBones(g, calves, [0.12, -1, -0.2])
+        aimBones(g, thighs, STRADDLE_THIGHS)
+        aimBones(g, calves, STRADDLE_CALVES)
         fx.update(dt)
       }
     }
@@ -682,6 +665,14 @@ export function Player({ hm }: { hm: Heightmap }) {
     // Being the mole: MoleView has the controls and the camera; the character waits, hidden, over the mole.
     if (group.current) group.current.visible = !mole.active
     if (mole.active && mole.sim) {
+      // B / d-pad down as the mole: climb out and open the picker (not during the Worm Hunt).
+      const run = activeRun()
+      if (active && inp.actions.has('animalPicker') && !(run && run.phase !== 'done')) {
+        openPicker() // lit on the mole entry: picking it again digs straight back in
+        leaveMole()
+        juiceOff()
+        return
+      }
       motor.pos.set(mole.sim.x, mole.sim.ground(), mole.sim.z)
       s.camYaw = mole.camYaw
       s.snapCamera = true
@@ -784,7 +775,7 @@ export function Player({ hm }: { hm: Heightmap }) {
         // The d-pad's left / right (its emote buttons) step through the list.
         if (a.has('emote2')) movePicker(-1)
         if (a.has('emote3')) movePicker(1)
-      } else for (let i = 1; i <= 7; i++) if (a.has(`emote${i}`)) pickEntry(i - 1)
+      } else for (let i = 1; i <= 8; i++) if (a.has(`emote${i}`)) pickEntry(i - 1)
       if (a.has('jump') || a.has('interact')) pickEntry(world().animalPicker ?? 0)
       else if (a.has('seatDrop') || a.has('reset')) closePicker()
     }
@@ -972,7 +963,7 @@ export function Player({ hm }: { hm: Heightmap }) {
       const look = camera.getWorldDirection(new THREE.Vector3())
       const hand = new THREE.Vector3(motor.pos.x, motor.pos.y + 1.55, motor.pos.z).addScaledVector(tmp.right, 0.25)
       const fired = updateAim(dt, { aim: inp.aim, fireHeld: inp.fireHeld, firePressed: a.has('fire') }, hand, look, camera.position)
-      if (fired) { s.action = fired; s.actionT = 0; s.current = '' }
+      if (fired) { s.action = fired; s.actionT = 0; s.actionRate = 1; s.actionFrom = 0; s.current = '' }
     } else if (aimState.aiming || aimState.path.length) {
       aimState.aiming = aimState.charging = false
       aimState.path.length = 0
@@ -982,8 +973,12 @@ export function Player({ hm }: { hm: Heightmap }) {
     if (playerRequests.clip) {
       s.action = playerRequests.clip
       s.actionT = 0
+      s.actionRate = playerRequests.clipRate
+      s.actionFrom = playerRequests.clipFrom
       s.current = ''
       playerRequests.clip = ''
+      playerRequests.clipRate = 1
+      playerRequests.clipFrom = 0
     }
     const aimingNow = !!tool && (aimState.aiming || aimState.charging)
 
@@ -1048,7 +1043,7 @@ export function Player({ hm }: { hm: Heightmap }) {
       // One-shot action clips (a throw, a swing) play over everything on the ground.
       if (s.action) {
         s.actionT += dt
-        const len = actions.get(s.action)?.getClip().duration ?? 0.8
+        const len = ((actions.get(s.action)?.getClip().duration ?? 0.8) - s.actionFrom) / s.actionRate
         if (s.actionT > len || motor.swimming || motor.flying) s.action = ''
       }
       if (swingRider.seated) {
@@ -1058,7 +1053,7 @@ export function Player({ hm }: { hm: Heightmap }) {
         play(pose, 0.2)
         status = 'idle'
       } else if (s.action && !motor.swimming && !motor.flying) {
-        play(s.action, 0.08)
+        play(s.action, 0.08, s.actionRate, s.actionFrom)
         status = 'emote'
       } else if (aimingNow && motor.grounded && tool?.clip?.aim && hv < 2.6) {
         play(tool.clip.aim, 0.15)
@@ -1274,6 +1269,10 @@ export function Player({ hm }: { hm: Heightmap }) {
     s.hudTimer += dt
     if (s.hudTimer > 0.15) {
       s.hudTimer = 0
+      // Herd animals near you on foot stop wandering off, so you can walk up and climb on.
+      herdWait.on = active && !garage.driving && !motor.flying && !animalState.id
+      herdWait.x = motor.pos.x
+      herdWait.z = motor.pos.z
       const w = world()
       if (w.status !== status || w.flying !== motor.flying || w.bouncing !== motor.bouncing) useWorld.setState({ status, flying: motor.flying, bouncing: motor.bouncing })
       const key = inp.gamepad ? 'Y' : 'E'
@@ -1293,7 +1292,7 @@ export function Player({ hm }: { hm: Heightmap }) {
             const it = active && !motor.flying ? nearestInteractable(motor.pos.x, motor.pos.z) : null
             if (it) return `${key} · ${it.label}`
             const ride = human ? rideableNear(motor.pos.x, motor.pos.z) : null
-            if (ride) return `${key} · ride the ${rideAnimalFor(ride.kind)}`
+            if (ride) return `${key} · ride the ${rideName(ride.kind)}`
             // In a game you stay on until it ends (R quits), so don't offer E.
             if (animalState.ride && !(activeRun() && activeRun()!.phase !== 'done')) return `${key} · get off`
             return trampolineDist < 5 && active && !motor.flying ? `${jumpKey} · jump on ${TRAMPOLINES[0].name}` : ''

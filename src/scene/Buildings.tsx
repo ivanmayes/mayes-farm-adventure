@@ -265,7 +265,7 @@ export const footprint: Record<Building['kind'], number> = { barn: 12, farmhouse
 const MODEL_SIZE: Partial<Record<Building['kind'], [number, number]>> = { barn: [14, 26], shed: [16, 30], coop: [3, 4] }
 
 /** Real size [width, length] of the kinds modelled in Blender at their real size, where the pad differs from footprint. */
-const REAL_SIZE: Partial<Record<Building['kind'], [number, number]>> = { shed: [10.5, 29.9], poleShed: [10, 6] }
+const REAL_SIZE: Partial<Record<Building['kind'], [number, number]>> = { shed: [10.5, 29.9], poleShed: [10.5, 8] }
 
 /** Full size of a building's level pad and foundation skirt, [local x, local z]. */
 export function padSize(b: Building): [number, number] {

@@ -83,3 +83,15 @@ Viewer: `?characters&only=roland&wear=cape-blue&run=7&clip=Sprint_Loop` (`run` =
 ### Outfit colour sets
 
 `KID_MASK=<png>` on `kid.py` also writes which texels are shirt (R), pants (G) and shoes (B), holding the cloth's shading (0.75 = plain colour). Saved as `public/models/characters/<id>-outfit.png` (cora, roland, amirah; rebuild it whenever that kid's `KID_CFG` changes which regions are clothes). `src/player/characters/outfit.ts` has the colour sets and `setOutfit(model, id, outfit)`; the recolouring itself is in `toonify()` (stylize.ts). Viewer: `&outfit=outfit-night`.
+
+## Clothes, hats and costumes (attire)
+
+No new models: `src/player/characters/attire.ts` paints tops and bottoms on the kid's body in the toon shader
+(`stylize.ts`, `#ifdef ATTIRE`) from each vertex's rest position (`body.ts` measures the body and writes `aBody`).
+A top or bottom is a cut (sleeve / leg length), a pattern, two colours and an optional chest decal. Head things
+(`headwear.ts`) are small three.js shapes on the Head bone, sized by the measured head. Costumes (`costumes.ts`)
+are a whole look plus a head piece and cover the other slots while worn. `cosmetics.ts` keeps what is on per slot,
+`dress.ts` puts it on, `src/ui/Wardrobe.tsx` is the dressing room (O; Q / E change shelf), and
+`src/games/unlocks.ts` says how each id is won (`npm run check:games` fails if an id has no rule).
+Viewer: `?characters&only=cora&top=top-newyork&pants=pants-ripped&head=head-cap` or `&outfit=suit-space`.
+Only cora, roland and amirah can wear clothes (they have clothes masks); everyone can wear head things.

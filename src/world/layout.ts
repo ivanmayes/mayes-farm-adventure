@@ -128,14 +128,14 @@ export const layout: FarmLayout = {
   buildings: [
     // Big barn: a tall open pole barn with a mauve metal roof on a gravel pad, set diagonally, its
     // southeast gable end open toward the workshop (Ivan, 2026-12-07). Real size: world/bigBuildings.ts.
-    { id: 'barn', kind: 'hayBarn', position: [-165.9, -600.4], rotation: 0.798, roof: '#7a6260' },
+    { id: 'barn', kind: 'hayBarn', position: [-165.9, -600.4], rotation: 0.798, roof: '#4a4440' },
     // Lodge house: modelled at real size in Blender (scripts/blender/buildings/lodge.py) from Ivan's room
     // layout and photos: log walls, east-west main gable crossed by the great room gable, porch south,
     // covered workshop north. The model's own frame: x east, z south, origin here.
     { id: 'house', kind: 'farmhouse', position: [-126.4, -519], rotation: 0, roof: '#80625c' },
     // Workshop: an open, empty metal warehouse, about 16 x 17 m to the roof edges in the sharp aerial,
     // ridge east-west, big door in the west end (Ivan, 2026-12-07). Real size: world/bigBuildings.ts.
-    { id: 'shop', kind: 'workshop', position: [-73, -537.9], rotation: -1.4, roof: '#76655f' },
+    { id: 'shop', kind: 'workshop', position: [-73, -537.9], rotation: -1.4, roof: '#433a34' },
     // West of the coop, where the little red shed stood: a copy of the open pole shed, open to the west
     // (Ivan, 2026-12-07: "take this shed's model and place it in place of this red barn ... face it west").
     { id: 'pole-shed-west', kind: 'poleShed', position: [-191.7, -548.7], rotation: -Math.PI / 2 },

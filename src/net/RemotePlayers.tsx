@@ -3,6 +3,10 @@
  * facing and a name tag, drawn ~100 ms behind from their recent states (snapshots.ts), and
  * their drone while they fly one. Each character has a kinematic capsule so you bump into
  * them. No brains and no physics of their own: their device moves them.
+ *
+ * Turned into an animal, they're drawn as that animal (the same rig as your own animal,
+ * src/animals/AnimalAvatar.tsx), with their character astride when it's a ride (horse, bull,
+ * cow, donkey). Their capsule takes the animal's size.
  */
 import { Suspense, useEffect, useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
@@ -23,12 +27,19 @@ import { clipsFor } from '../player/characters/retarget'
 import { CAPSULE } from '../player/motor'
 import { GROUP_WORLD, groups } from '../physics/colliders'
 import { DRONE_SCALE, DRONE_URL, buildDrone } from '../games/drone/DroneVisuals'
+import { frameFromNet, useAnimalRig } from '../animals/AnimalAvatar'
+import { ANIMALS, isAnimalId } from '../animals/animals'
+import { aimBones, STRADDLE_CALVES, STRADDLE_THIGHS } from '../player/straddle'
 
 /** A remote player's state, read by tests (window.__mp__.remotes). */
+export const remoteView = new Map<PlayerId, {
+  x: number; y: number; z: number; clip: string; visible: boolean; mode: string
+  /** The animal they are (null as themselves), the clip it plays, and whether their character rides it. */
+  animal: string | null; animalClip: string; rider: boolean
+}>()
+const tmpPos = new THREE.Vector3(), tmpPelvis = new THREE.Vector3()
 const tmpQ = new THREE.Quaternion()
 const tmpV = new THREE.Vector3()
-
-export const remoteView = new Map<PlayerId, { x: number; y: number; z: number; clip: string; visible: boolean; mode: string }>()
 
 export function RemotePlayers() {
   const list = useNet((s) => Object.values(s.players).filter((p) => p.id !== s.me && p.character).map((p) => `${p.id}:${p.character}`).join(','))
@@ -114,15 +125,31 @@ function RemoteAvatar({ id, character }: { id: PlayerId; character: string }) {
     tag.material.dispose()
   }, [tag])
 
-  // You bump into them: a kinematic capsule the size of yours, in the world group.
+  // You bump into them: a kinematic capsule the size of their body (yours, or the animal's), in the world group.
   const body = useMemo(() => {
     const b = physics.createRigidBody(rapier.RigidBodyDesc.kinematicPositionBased().setTranslation(0, -1000, 0))
-    const col = physics.createCollider(
-      rapier.ColliderDesc.capsule(CAPSULE.halfHeight, CAPSULE.radius).setCollisionGroups(groups(GROUP_WORLD, 0xffff & ~GROUP_WORLD)),
+    const make = (halfHeight: number, radius: number) => physics.createCollider(
+      rapier.ColliderDesc.capsule(halfHeight, radius).setCollisionGroups(groups(GROUP_WORLD, 0xffff & ~GROUP_WORLD)),
       b,
     )
-    return { b, col }
+    const out = {
+      b, col: make(CAPSULE.halfHeight, CAPSULE.radius), halfHeight: CAPSULE.halfHeight, radius: CAPSULE.radius, shape: 'human',
+      /** Swap the capsule when they change body. */
+      setShape(shape: string, halfHeight: number, radius: number) {
+        if (out.shape === shape) return
+        physics.removeCollider(out.col, false)
+        out.col = make(halfHeight, radius)
+        Object.assign(out, { shape, halfHeight, radius })
+      },
+    }
+    return out
   }, [physics, rapier])
+  const rig = useAnimalRig()
+  const bones = useMemo(() => ({
+    pelvis: model.getObjectByName('pelvis') ?? model.getObjectByName('Hips') ?? null,
+    thighs: [model.getObjectByName('thigh_l') ?? null, model.getObjectByName('thigh_r') ?? null] as const,
+    calves: [model.getObjectByName('calf_l') ?? null, model.getObjectByName('calf_r') ?? null] as const,
+  }), [model])
   useEffect(() => () => {
     physics.removeRigidBody(body.b)
     remoteView.delete(id)
@@ -139,6 +166,8 @@ function RemoteAvatar({ id, character }: { id: PlayerId; character: string }) {
     const br = buf?.bracket(serverNow(), delayFor(buf.newest))
     if (!br) {
       g.visible = false
+      tag.visible = false
+      rig.update(dt, null, 0)
       body.col.setEnabled(false)
       return
     }
@@ -154,13 +183,35 @@ function RemoteAvatar({ id, character }: { id: PlayerId; character: string }) {
       car.toDraw(local, tmpV)
       p = [tmpV.x, tmpV.y, tmpV.z]
     }
-    g.visible = true
+    const facing = lerpAngle(a.y, b.y, br.k)
+    const an = b.an && isAnimalId(b.an.id) ? b.an : null
+    const beast = an ? ANIMALS[an.id as keyof typeof ANIMALS] : null
+
+    // ---- The animal they are (drawn where its feet are), or nothing ----
+    if (an && beast) {
+      const ln = a.an ? a.an.ln + (an.ln - a.an.ln) * br.k : an.ln
+      const speed = Math.hypot(a.v[0] + (b.v[0] - a.v[0]) * br.k, a.v[2] + (b.v[2] - a.v[2]) * br.k)
+      const f = frameFromNet(an, tmpPos.set(p[0], p[1], p[2]), facing, speed, b.v[1])
+      if (a.an && a.an.id === an.id) {
+        f.pitch = a.an.pt + (an.pt - a.an.pt) * br.k
+        f.bank = a.an.b + (an.b - a.an.b) * br.k
+      }
+      rig.update(dt, f, ln)
+      body.setShape(an.id, beast.body.halfHeight, beast.body.radius)
+    } else {
+      rig.update(dt, null, 0)
+      body.setShape('human', CAPSULE.halfHeight, CAPSULE.radius)
+    }
+    const riding = !!beast?.ride
+
+    // ---- Their character: on foot, in a vehicle, or astride the ride; hidden inside any other animal ----
+    g.visible = !an || riding
+    g.rotation.set(0, facing, 0)
     g.position.set(p[0], p[1], p[2])
-    g.rotation.y = lerpAngle(a.y, b.y, br.k)
     // In a vehicle the vehicle is the thing to bump into.
-    const onFoot = b.m !== 'drive'
-    body.col.setEnabled(onFoot)
-    if (onFoot) body.b.setNextKinematicTranslation({ x: p[0], y: p[1] + CAPSULE.halfHeight + CAPSULE.radius, z: p[2] })
+    const solid = b.m !== 'drive'
+    body.col.setEnabled(solid)
+    if (solid) body.b.setNextKinematicTranslation({ x: p[0], y: p[1] + body.halfHeight + body.radius, z: p[2] })
 
     const s = st.current
     const want = b.c && actions.has(b.c) ? b.c : 'Idle_Loop'
@@ -175,14 +226,36 @@ function RemoteAvatar({ id, character }: { id: PlayerId; character: string }) {
       }
     }
     mixer.update(dt)
-    remoteView.set(id, { x: p[0], y: p[1], z: p[2], clip: s.clip, visible: true, mode: b.m })
+    if (riding) {
+      // Hips on the animal's back, as the owner sees it (src/player/Player.tsx animalFrame).
+      const seat = rig.saddle ? tmpPos.copy(rig.saddle) : tmpPos.set(p[0], p[1] + (beast?.ride === 'bull' ? 1.32 : 1.25), p[2])
+      if (rig.saddle) seat.y += 0.04
+      g.position.copy(seat)
+      if (bones.pelvis) {
+        g.updateMatrixWorld(true)
+        g.position.add(seat.sub(bones.pelvis.getWorldPosition(tmpPelvis)))
+      }
+      g.updateMatrixWorld(true)
+      aimBones(g, bones.thighs, STRADDLE_THIGHS)
+      aimBones(g, bones.calves, STRADDLE_CALVES)
+    }
+
+    // Name tag over the head: the rider's, or the animal's.
+    tag.visible = true
+    if (an && !riding && beast) tag.position.set(p[0], p[1] + beast.eye + 0.55, p[2])
+    else tag.position.set(g.position.x, g.position.y + 2.15, g.position.z)
+
+    remoteView.set(id, { x: p[0], y: p[1], z: p[2], clip: s.clip, visible: true, mode: b.m, animal: an?.id ?? null, animalClip: an ? rig.clip : '', rider: riding })
   })
 
   return (
-    <group ref={group} visible={false}>
-      <primitive object={model} scale={def.scale} />
-      <primitive object={tag} position={[0, 2.15, 0]} />
-    </group>
+    <>
+      <group ref={group} visible={false}>
+        <primitive object={model} scale={def.scale} />
+      </group>
+      <primitive object={tag} visible={false} />
+      <primitive object={rig.group} />
+    </>
   )
 }
 

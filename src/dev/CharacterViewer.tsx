@@ -8,7 +8,10 @@ import { stylize, toonify } from '../player/characters/stylize'
 import { clipsFor } from '../player/characters/retarget'
 import { createCharacterFx } from '../player/characters/fx'
 import { wearableById } from '../player/characters/cosmetics'
-import { outfitById, setOutfit } from '../player/characters/outfit'
+import { bottomById, topById } from '../player/characters/attire'
+import { costumeById } from '../player/characters/costumes'
+import { dress } from '../player/characters/dress'
+import { headwearById } from '../player/characters/headwear'
 import { windClock } from '../player/characters/wind'
 
 /**
@@ -28,19 +31,25 @@ function Character({ def, x, clip, t }: { def: CharacterDef; x: number; clip: st
   }, [scene, def.painted, def.toon])
   const animations = useMemo(() => clipsFor(def.ownSkeleton, mannequin, model), [def.ownSkeleton, mannequin, model])
   const mixer = useMemo(() => new THREE.AnimationMixer(model), [model])
-  const fx = useMemo(() => createCharacterFx(model), [model])
+  const fx = useMemo(() => createCharacterFx(model, def.id), [model, def.id])
   const q = new URLSearchParams(location.search)
   const shake = Number(q.get('shake') ?? 0)
   // &wear=cape-blue puts a scarf or cape on everyone; &run=6 slides them forward at that speed (m/s), looping
   const wear = q.get('wear')
   const run = Number(q.get('run') ?? 0)
-  useEffect(() => {
-    fx.wear(wearableById(wear))
-    return () => fx.dispose()
-  }, [fx, wear])
-  // &outfit=outfit-night recolours the clothes
+  const hat = q.get('head')
+  // &outfit=suit-space (a costume) or outfit-night (a colour set); &top=top-newyork&pants=pants-ripped dresses them
   const outfit = q.get('outfit')
-  useEffect(() => setOutfit(model, def.id, outfitById(outfit)), [model, def.id, outfit])
+  const top = q.get('top'), pants = q.get('pants')
+  useEffect(() => {
+    const costume = costumeById(outfit)
+    dress(model, def.id, fx, {
+      neck: wearableById(wear), costume, colours: costume?.colours ?? null,
+      look: costume?.look ?? { top: topById(top) ?? null, bottom: bottomById(pants) ?? null },
+      head: headwearById(costume?.look ? costume.head : hat),
+    })
+    return () => fx.dispose()
+  }, [fx, model, def.id, wear, hat, outfit, top, pants])
   useEffect(() => {
     model.traverse((o) => {
       if ((o as THREE.Mesh).isMesh) {

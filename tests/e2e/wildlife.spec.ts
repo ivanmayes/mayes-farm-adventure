@@ -33,6 +33,9 @@ async function open(page: Page, hash: string) {
 }
 const wild = async (page: Page) => (await state(page)).wildlife as Wildlife
 
+// Some tests load the game twice (find a deer, then stand by it); each load is ~50 s in software WebGL.
+test.describe.configure({ timeout: 240_000 })
+
 /** A deer at dawn on open-ish ground, and a spot `d` metres east of it. */
 async function findDeer(page: Page) {
   await open(page, 'time=7.5')

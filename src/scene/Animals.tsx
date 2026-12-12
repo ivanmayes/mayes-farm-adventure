@@ -69,6 +69,12 @@ export interface Rideable {
   heading: number
   claimed: boolean
 }
+/**
+ * Where you stand on foot (the player writes it): herd animals within HERD_WAIT m stop walking
+ * off and stand for you, so you can climb on (src/animals/state.ts FREE_RIDE).
+ */
+export const herdWait = { on: false, x: 0, z: 0 }
+const HERD_WAIT = 7
 /** The live herd animals, for riding. Filled when <Animals/> mounts. */
 export const herdAnimals: Rideable[] = []
 
@@ -268,6 +274,12 @@ export function Animals({ hm }: { hm: Heightmap }) {
 
       a.timer -= dt
       if (a.callT) { a.callT = 0; play(a, 'Walk', 0.3) }
+      if (herdWait.on && a.state === 'walk' && Math.hypot(herdWait.x - pos.x, herdWait.z - pos.z) < HERD_WAIT) {
+        // Someone's walking up to it: stand still and look at them.
+        a.state = 'idle'
+        a.timer = 4 + rand() * 4
+        play(a, 'Idle', 0.4)
+      }
       if (a.state === 'walk') {
         const dx = a.target[0] - pos.x, dz = a.target[1] - pos.z
         const dist = Math.hypot(dx, dz)

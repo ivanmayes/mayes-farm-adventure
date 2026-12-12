@@ -12,7 +12,7 @@ interface MpState {
   me: string
   character: string
   players: { id: string; character: string }[]
-  remotes: Record<string, { position: [number, number, number]; clip: string; mode: string }>
+  remotes: Record<string, { position: [number, number, number]; clip: string; mode: string; animal: string | null; animalClip: string; rider: boolean }>
   seats: Record<string, string>
   remoteVehicles: { i: number; kind: string; position: [number, number, number] }[]
   hour: number
@@ -87,6 +87,63 @@ test('two players share the farm: different characters, each sees the other walk
   await settle([b], 800)
   expect((await mp(b)).players).toHaveLength(1)
   expect((await mp(b)).remotes[sa.me]).toBeUndefined()
+})
+
+test('an animal player: the other page sees the fox, then the horse with its rider, then the person again', async ({ browser }) => {
+  test.setTimeout(480_000)
+  const a = await openTogether(browser, '-137,-534,0', 'cora')
+  // B stands a few metres east, looking west at A.
+  const b = await openTogether(browser, '-130,-534,90', 'cora')
+  await settle([a, b])
+  const idA = (await mp(a)).me
+  expect((await mp(b)).remotes[idA].animal).toBeNull()
+
+  const pick = async (n: number) => {
+    await a.keyboard.press('KeyB')
+    await advance(a, 100)
+    await a.keyboard.press(`Digit${n}`)
+    await advance(a, 300)
+  }
+
+  // A becomes the fox: B draws a fox where A is, not A's character.
+  await pick(1)
+  await settle([a, b], 500)
+  let seen = (await mp(b)).remotes[idA]
+  expect(seen.animal).toBe('fox')
+  expect(seen.rider).toBe(false)
+  expect(seen.animalClip).toMatch(/Idle/)
+  const aFox = ((await state(a)).player as { position: [number, number, number] }).position
+  expect(Math.hypot(seen.position[0] - aFox[0], seen.position[2] - aFox[2])).toBeLessThan(0.6)
+  await b.screenshot({ path: 'test-results/mp-remote-fox.png' })
+
+  // The fox runs north: B sees it go, running.
+  await a.keyboard.down('KeyW')
+  await advance(a, 600)
+  await settle([a, b], 150)
+  const midClip = (await mp(b)).remotes[idA].animalClip
+  await advance(a, 600)
+  await a.keyboard.up('KeyW')
+  expect(midClip).toMatch(/Walk|Gallop/)
+
+  // Back to herself (F): B sees Cora again.
+  await a.keyboard.press('KeyF')
+  await advance(a, 300)
+  await settle([a, b], 500)
+  seen = (await mp(b)).remotes[idA]
+  expect(seen.animal).toBeNull()
+
+  // A on a horse: B sees the horse and Cora astride it.
+  await pick(3)
+  await advance(a, 400)
+  await settle([a, b], 500)
+  seen = (await mp(b)).remotes[idA]
+  expect(seen.animal).toBe('horse')
+  expect(seen.rider).toBe(true)
+  expect(seen.clip).toMatch(/Driv|Sit/i)
+  await b.screenshot({ path: 'test-results/mp-remote-horse.png' })
+
+  await a.context().close()
+  await b.context().close()
 })
 
 test('a vehicle has one driver: the other page sees it driven and cannot get in', async ({ browser }) => {
