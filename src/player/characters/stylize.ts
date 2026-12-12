@@ -1,4 +1,6 @@
 import * as THREE from 'three'
+import { ATTIRE_GLSL_BODY, ATTIRE_GLSL_HEAD, attireUniforms } from './attire'
+import { bodyOf } from './body'
 
 /**
  * Painted-cartoon look for family characters: fully matte, and the texture also glows a little so the
@@ -36,6 +38,8 @@ BLACK.needsUpdate = true
 export const OUTFIT_TIME = { value: 0 }
 
 export function toonify(model: THREE.Object3D, { lift = 0.14, rim = 0.55 } = {}) {
+  // Measure the body now, in its rest pose: the clothes shader needs each vertex's place on the body.
+  const body = bodyOf(model)
   model.traverse((o) => {
     const mesh = o as THREE.Mesh
     if (!mesh.isMesh) return
@@ -51,14 +55,24 @@ export function toonify(model: THREE.Object3D, { lift = 0.14, rim = 0.55 } = {})
       // Outfit recolouring (see outfit.ts): off until setOutfit() gives the material a mask and colours.
       const outfit = { uOutfitMask: { value: BLACK }, uOutfitOn: { value: 0 }, uShirt: { value: new THREE.Color() }, uPants: { value: new THREE.Color() }, uShoes: { value: new THREE.Color() }, uRainbow: { value: 0 }, uOutfitTime: OUTFIT_TIME }
       c.userData.outfit = outfit
+      // Mix-and-match clothes (attire.ts): only the body mesh, and only if it could be measured.
+      const dress = mesh.name === 'Kid' && !!body && !!mesh.geometry.getAttribute('aBody') && !!c.map
+      const attire = dress ? attireUniforms() : null
+      if (attire) { c.userData.attire = attire; c.defines = { ...(c.defines ?? {}), ATTIRE: '' } }
       c.onBeforeCompile = (shader) => {
         shader.uniforms.uRim = { value: rim }
-        Object.assign(shader.uniforms, outfit)
+        Object.assign(shader.uniforms, outfit, attire ?? {})
+        if (attire) shader.vertexShader = shader.vertexShader
+          .replace('#include <common>', '#include <common>\nattribute vec3 aBody; varying vec3 vBody;')
+          .replace('#include <begin_vertex>', '#include <begin_vertex>\nvBody = aBody;')
         shader.fragmentShader = shader.fragmentShader
           .replace('#include <common>', `#include <common>
             uniform float uRim;
             uniform sampler2D uOutfitMask; uniform float uOutfitOn; uniform vec3 uShirt; uniform vec3 uPants; uniform vec3 uShoes; uniform float uRainbow; uniform float uOutfitTime;
-            vec3 outfitCol = vec3(0.0); float outfitMix = 0.0;`)
+            vec3 outfitCol = vec3(0.0); float outfitMix = 0.0;
+            #ifdef ATTIRE
+            ${ATTIRE_GLSL_HEAD}
+            #endif`)
           .replace('#include <map_fragment>', `#include <map_fragment>
             #ifdef USE_MAP
             if (uOutfitOn > 0.5) {
@@ -77,6 +91,9 @@ export function toonify(model: THREE.Object3D, { lift = 0.14, rim = 0.55 } = {})
                 diffuseColor.rgb = outfitCol;
               }
             }
+            #ifdef ATTIRE
+            ${ATTIRE_GLSL_BODY}
+            #endif
             #endif`)
           .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
             if (outfitMix > 0.5) totalEmissiveRadiance = outfitCol * emissive;`)
@@ -91,7 +108,7 @@ export function toonify(model: THREE.Object3D, { lift = 0.14, rim = 0.55 } = {})
             #include <opaque_fragment>`,
           )
       }
-      c.customProgramCacheKey = () => 'toon-rim'
+      c.customProgramCacheKey = () => (attire ? 'toon-rim-attire' : 'toon-rim')
       return c
     })
     mesh.material = mats.length === 1 ? mats[0] : mats

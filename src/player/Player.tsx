@@ -54,8 +54,8 @@ import { CHARACTERS, MANNEQUIN_URL, characterById } from './characters'
 import { stylize, toonify } from './characters/stylize'
 import { clipsFor } from './characters/retarget'
 import { createCharacterFx } from './characters/fx'
-import { outfitOf, useCosmetics, wornBy } from './characters/cosmetics'
-import { setOutfit } from './characters/outfit'
+import { useCosmetics, wearingKey, wearingOf } from './characters/cosmetics'
+import { dress } from './characters/dress'
 import { useStretch } from '../world/bluffStretch'
 
 // Every character is small, so load them all up front: switching is then instant.
@@ -184,14 +184,13 @@ export function Player({ hm }: { hm: Heightmap }) {
   const charJuice = useMemo(() => createCharacterJuice(model), [model])
   const bouncePose = useMemo(() => createBouncePose(model), [model])
   const swingPose = useMemo(() => createSwingPose(model), [model])
-  const fx = useMemo(() => createCharacterFx(model), [model])
-  const worn = useCosmetics((s) => wornBy(character.id, s.worn))
+  const fx = useMemo(() => createCharacterFx(model, character.id), [model, character.id])
+  // Scarf or cape, hat, clothes, costume: whatever this kid has picked in the dressing room.
+  const wornKey = useCosmetics((s) => wearingKey(wearingOf(character.id, s.worn)))
   useEffect(() => {
-    fx.wear(worn)
+    dress(model, character.id, fx, wearingOf(character.id, useCosmetics.getState().worn))
     return () => fx.dispose()
-  }, [fx, worn])
-  const outfit = useCosmetics((s) => outfitOf(character.id, s.worn))
-  useEffect(() => setOutfit(model, character.id, outfit), [model, character.id, outfit])
+  }, [fx, model, character.id, wornKey])
   const climbPose = useMemo(() => createClimbPose(model), [model])
   const actions = useMemo(() => {
     const map = new Map<string, THREE.AnimationAction>()
@@ -235,8 +234,10 @@ export function Player({ hm }: { hm: Heightmap }) {
       status: world().status,
       animation: st.current.current,
       character: world().character,
-      wearing: wornBy(world().character, useCosmetics.getState().worn)?.id ?? null,
-      outfit: outfitOf(world().character, useCosmetics.getState().worn)?.id ?? null,
+      ...(() => {
+        const w = wearingOf(world().character, useCosmetics.getState().worn)
+        return { wearing: w.neck?.id ?? null, outfit: w.costume?.id ?? null, top: w.look.top?.id || null, bottom: w.look.bottom?.id || null, head: w.head?.id ?? null }
+      })(),
       driving: garage.driving?.spec.kind ?? null,
       /** Driving: the top of the driver's head in the vehicle's chassis frame (x right, y up, z forward). */
       driverHead: garage.driving ? st.current.driverHead.map(r2) : null,
