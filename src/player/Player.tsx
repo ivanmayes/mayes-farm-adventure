@@ -37,6 +37,7 @@ import { ANIMALS, type AnimalId } from '../animals/animals'
 import { animalState, becomeAnimal, becomeHuman, closePicker, movePicker, openPicker, pickEntry, rideAnimalFor, rideKind, rideName, rideableNear } from '../animals/state'
 import { herdWait } from '../scene/Animals'
 import { AnimalAvatar, animalView } from '../animals/AnimalAvatar'
+import { aimBones, STRADDLE_CALVES, STRADDLE_THIGHS } from './straddle'
 import { animalMotion } from '../animals/juice'
 import { rearPitch, tickSenses } from '../animals/senses'
 import { juiceSettings } from '../games/fx'
@@ -93,29 +94,6 @@ const NOMINAL: Partial<Record<string, number>> = {
 // x, z, camera yaw: on the grass ~7 m off the farmhouse's north-west corner, looking
 // west-southwest along the parked vehicles with the house wall at the left. Yaw 0 looks north (-z).
 const SPAWN: [number, number, number] = [-137, -534, (2 * Math.PI) / 3]
-const STRADDLE = { q: new THREE.Quaternion(), p: new THREE.Quaternion(), r: new THREE.Quaternion(), a: new THREE.Vector3(), b: new THREE.Vector3(), want: new THREE.Vector3() }
-/**
- * Point each bone of a pair (left, right) along a direction given in the rider's own
- * frame (x left, y up, z forward; x is mirrored for the right side), by turning it so
- * its first child lands on that line. Works whatever way the bones' own axes point.
- */
-function aimBones(g: THREE.Object3D, bones: readonly [THREE.Object3D | null, THREE.Object3D | null], dir: readonly [number, number, number]) {
-  const S = STRADDLE
-  g.getWorldQuaternion(S.q)
-  bones.forEach((bone, i) => {
-    const child = bone?.children[0]
-    if (!bone?.parent || !child) return
-    bone.updateWorldMatrix(true, true)
-    const from = child.getWorldPosition(S.b).sub(bone.getWorldPosition(S.a)).normalize()
-    const want = S.want.set(i === 0 ? dir[0] : -dir[0], dir[1], dir[2]).normalize().applyQuaternion(S.q)
-    S.r.setFromUnitVectors(from, want)
-    bone.parent.getWorldQuaternion(S.p)
-    // local = parent^-1 * world rotation * parent
-    const local = S.p.clone().invert().multiply(S.r).multiply(S.p)
-    bone.quaternion.premultiply(local)
-  })
-}
-
 /** Height of the hips: flips turn the body about this point. */
 const FLIP_PIVOT = 0.95
 
@@ -581,8 +559,8 @@ export function Player({ hm }: { hm: Heightmap }) {
         g.rotation.x = 0
         // Astride, not in a car seat: thighs down the animal's sides instead of out in front.
         g.updateMatrixWorld(true)
-        aimBones(g, thighs, [0.35, -0.75, 0.55])
-        aimBones(g, calves, [0.12, -1, -0.2])
+        aimBones(g, thighs, STRADDLE_THIGHS)
+        aimBones(g, calves, STRADDLE_CALVES)
         fx.update(dt)
       }
     }

@@ -28,6 +28,8 @@ import { hud } from '../ui/hud/hudStore'
 import { registerGameState, TEST_MODE } from '../debug/testHooks'
 import { useWorld } from '../world/store'
 import { remoteView } from './RemotePlayers'
+import { animalState } from '../animals/state'
+import { animalView } from '../animals/AnimalAvatar'
 import { installLobby, tickLobby, useLobbyHud } from './lobby'
 
 const r2 = (n: number) => Math.round(n * 100) / 100
@@ -56,6 +58,13 @@ function localState(t: number): PlayerState {
     m: v ? 'drive' : pilot.active ? 'drone' : 'foot',
   }
   if (v) s.veh = vehicleState(v, garage.sims.indexOf(v))
+  // An animal: others draw it (and you in its saddle) from the animal's feet and facing.
+  if (animalState.id && animalView.net && !v) {
+    const ap = animalView.pos
+    s.an = animalView.net
+    s.p = [r2(ap.x), r2(ap.y), r2(ap.z)]
+    s.y = r4(animalState.facing)
+  }
   const d = pilot.active ? pilot.sim : null
   if (d) s.dr = { p: [r2(d.pos.x), r2(d.pos.y), r2(d.pos.z)], r: [r4(d.yaw), r4(d.pitch), r4(d.roll)] }
   return s
@@ -172,7 +181,7 @@ export function NetSync() {
     return {
       connected: n.connected, me: n.me, character: useWorld.getState().character,
       players: Object.values(n.players).map((p) => ({ id: p.id, character: p.character })),
-      remotes: Object.fromEntries([...remoteView].map(([id, r]) => [id, { position: [r2(r.x), r2(r.y), r2(r.z)], clip: r.clip, mode: r.mode }])),
+      remotes: Object.fromEntries([...remoteView].map(([id, r]) => [id, { position: [r2(r.x), r2(r.y), r2(r.z)], clip: r.clip, mode: r.mode, animal: r.animal, animalClip: r.animalClip, rider: r.rider }])),
       seats: n.seats,
       remoteVehicles: garage.sims.flatMap((v, i) => (v.remote ? [{ i, kind: v.spec.kind, position: [r2(v.pos.x), r2(v.pos.y), r2(v.pos.z)] }] : [])),
       hour: r2(useTime.getState().hour),
