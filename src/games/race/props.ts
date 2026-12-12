@@ -48,7 +48,10 @@ export function rallyPieces(hm: Heightmap): Piece[] {
   const g = (x: number, z: number) => sampleHeight(hm, x, z)
   for (const feature of spec.features ?? []) {
     // Ramps and bumps sit square across the track where it really runs (the smoothed line).
-    const on = nearestOnLine(line, feature.x, feature.z)
+    // A launch is placed as given and faces its own heading (0 = north, -z).
+    const on = feature.kind === 'launch'
+      ? { x: feature.x, z: feature.z, dx: -Math.sin(feature.heading ?? 0), dz: -Math.cos(feature.heading ?? 0) }
+      : nearestOnLine(line, feature.x, feature.z)
     const f = feature.kind === 'bales' ? feature : { ...feature, x: on.x, z: on.z }
     const { dx, dz } = on
     const sx = -dz, sz = dx // across the track
@@ -63,6 +66,7 @@ export function rallyPieces(hm: Heightmap): Piece[] {
       out.push({ kind: 'hull', what, points: pts })
     }
     if (f.kind === 'kicker') kicker(f, hull)
+    else if (f.kind === 'launch') launch(f, hull)
     else if (f.kind === 'bumps') {
       const n = f.n ?? 4, len = f.len ?? 20, step = len / n, base = step * 0.9, h = f.h ?? 0.3
       for (let i = 0; i < n; i++) {
@@ -95,6 +99,18 @@ function kicker(f: Feature, hull: (what: 'ramp', s0: number, prof: [number, numb
   // Fast, you fly the top and land on the down slope; slow, you roll over it. One convex hull.
   const total = up + top + down
   hull('ramp', -total / 2, [[0, 0], [up * 0.5, h * 0.4], [up, h], [up + top, h], [up + top + down, 0]], RAMP_WIDTH)
+}
+
+function launch(f: Feature, hull: (what: 'ramp', s0: number, prof: [number, number][], width?: number) => void) {
+  const len = f.len ?? 30, h = f.h ?? 10, down = f.down ?? h * 2, width = f.width ?? RAMP_WIDTH
+  // The face curves up, h * (s / len)^2, steepest at the lip: a hollow curve isn't convex, so it is 10 slabs.
+  const n = 10, y = (s: number) => h * (s / len) ** 2
+  for (let i = 0; i < n; i++) {
+    const a = (len * i) / n, b = (len * (i + 1)) / n
+    hull('ramp', 0, [[a, y(a)], [b, y(b)]], width)
+  }
+  // A short deck at the lip, then the long landing slope back to the ground.
+  hull('ramp', len, [[0, h], [1.5, h], [1.5 + down, 0]], width)
 }
 
 /** Adds the rally pieces to a physics world as static colliders; returns a function that takes them out. */
