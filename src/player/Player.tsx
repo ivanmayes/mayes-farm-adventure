@@ -674,6 +674,14 @@ export function Player({ hm }: { hm: Heightmap }) {
     // Being the mole: MoleView has the controls and the camera; the character waits, hidden, over the mole.
     if (group.current) group.current.visible = !mole.active
     if (mole.active && mole.sim) {
+      // B / d-pad down as the mole: climb out and open the picker (not during the Worm Hunt).
+      const run = activeRun()
+      if (active && inp.actions.has('animalPicker') && !(run && run.phase !== 'done')) {
+        openPicker() // lit on the mole entry: picking it again digs straight back in
+        leaveMole()
+        juiceOff()
+        return
+      }
       motor.pos.set(mole.sim.x, mole.sim.ground(), mole.sim.z)
       s.camYaw = mole.camYaw
       s.snapCamera = true
@@ -776,7 +784,7 @@ export function Player({ hm }: { hm: Heightmap }) {
         // The d-pad's left / right (its emote buttons) step through the list.
         if (a.has('emote2')) movePicker(-1)
         if (a.has('emote3')) movePicker(1)
-      } else for (let i = 1; i <= 7; i++) if (a.has(`emote${i}`)) pickEntry(i - 1)
+      } else for (let i = 1; i <= 8; i++) if (a.has(`emote${i}`)) pickEntry(i - 1)
       if (a.has('jump') || a.has('interact')) pickEntry(world().animalPicker ?? 0)
       else if (a.has('seatDrop') || a.has('reset')) closePicker()
     }

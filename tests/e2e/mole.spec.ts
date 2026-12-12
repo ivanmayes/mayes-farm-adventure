@@ -109,3 +109,50 @@ test('the treasure shelf by the den shows what the deep dig turned up', async ({
   await advance(page, 600)
   await shot(page, 'shelf')
 })
+
+test('The animal picker makes you the mole where you stand, and B takes you back to the picker', async ({ page }) => {
+  test.setTimeout(240_000)
+  // The middle pasture, a little way from the den: grass, so the mole digs in right here.
+  await openAt(page, 60, -200, 90)
+  await advance(page, 400)
+  const start = (await playerState(page)).position as [number, number, number]
+  await page.keyboard.press('KeyB')
+  await advance(page, 100)
+  await expect(page.locator('.animal-picker')).toContainText(/mole/i)
+  await page.keyboard.press('Digit7')
+  await advance(page, 300)
+  await expect(page.locator('.animal-picker')).toHaveCount(0)
+  let m = await moleOf(page)
+  expect(m.mode).toBe('under')
+  expect(Math.hypot(m.x - start[0], m.z - start[2])).toBeLessThan(1)
+
+  // It burrows like the den mole.
+  await hold(page, 'KeyW', 1500)
+  m = await moleOf(page)
+  expect(m.ridge).toBeGreaterThan(5)
+  await shot(page, 'picker-burrow')
+
+  // B as the mole: climb out and open the picker on the mole entry; 8 is "Me".
+  await page.keyboard.press('KeyB')
+  await advance(page, 200)
+  expect((await moleOf(page)).mode).toBe('')
+  await expect(page.locator('.animal-picker-item').nth(6)).toHaveClass(/is-on/)
+  await page.keyboard.press('Digit1')
+  await advance(page, 300)
+  expect(((await playerState(page)).animal as { id: string } | null)?.id).toBe('fox')
+
+  // Fox -> mole -> back to me straight from the picker.
+  await page.keyboard.press('KeyB')
+  await advance(page, 100)
+  await page.keyboard.press('Digit7')
+  await advance(page, 300)
+  expect((await moleOf(page)).mode).toBe('under')
+  expect((await playerState(page)).animal).toBeNull()
+  await page.keyboard.press('KeyB')
+  await advance(page, 200)
+  await page.keyboard.press('Digit8')
+  await advance(page, 300)
+  expect((await moleOf(page)).mode).toBe('')
+  expect((await playerState(page)).animal).toBeNull()
+
+})
