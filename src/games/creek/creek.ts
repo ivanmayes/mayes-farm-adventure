@@ -11,7 +11,7 @@ import type { Heightmap } from '../../terrain/heightmap'
 import { sampleHeight } from '../../terrain/heightmap'
 import { waterLevelAt } from '../../world/water'
 import { finishActivity, registerActivity, setMission, setStatus, shout, type Difficulty, type GameControl, type Run } from '../activities'
-import { registerGameState } from '../../debug/testHooks'
+import { TEST_MODE, registerGameState } from '../../debug/testHooks'
 import { sfx } from '../../audio/sfx'
 import { juice, pitchLadder } from '../fx'
 import { playClip } from '../playerApi'
@@ -195,7 +195,8 @@ export function registerCreek(hm: Heightmap): () => void {
     onStart: (run) => {
       const level = creekLevel()
       run.data.creek = { level, statusT: 0, ladder: pitchLadder(10) } satisfies CreekRunData
-      startCrossing(courseFor(level), 1 + Math.floor(Math.random() * 1000))
+      // ?test plays the same crossing every run, so the browser tests repeat exactly.
+      startCrossing(courseFor(level), TEST_MODE ? 7 : 1 + Math.floor(Math.random() * 1000))
       crosser.onEvent = (e) => onCreekEvent(run, e)
       setStatus('On Launch Rock. Get ready!')
       setMission(level === 'little' ? { text: 'Catch a crawdad', done: 0, total: 1 } : { text: 'Cross with dry feet', done: 0, total: 1 })
