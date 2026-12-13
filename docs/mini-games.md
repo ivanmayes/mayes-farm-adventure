@@ -27,6 +27,11 @@ The races (`src/games/race/`) use a group per course with a tab per *ride* (not 
 vehicle to the line with `playerRequests.enter`, switch off flying and sprint for you with
 `playerRequests.noFly` / `autoSprint`, and set medal times from a headless bot on the real physics
 (`tools/check-race.ts`).
+Cross the Creek (`src/games/creek/`) is the pattern for a game that takes over the body and the camera on foot
+without physics: a pure session (`cross.ts`, balance in `balance.ts`) moves the body along scripted hops, the
+character's collider is off and the motor follows it (`crosser.ts`, like the climber), Player.tsx poses it
+(`balancePose.ts`) and puts the camera over the shoulder, and a DOM meter reads the session in its own loop
+(`src/ui/CreekHud.tsx`). Held LB / RB (Q / E) come in as `leanL` / `leanR` on the input frame.
 
 ## Playing together
 
