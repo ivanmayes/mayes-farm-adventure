@@ -241,11 +241,12 @@ export function useChalk(s: ClimbState) {
 /** Both hands on ledges: grip comes back. */
 export const resting = (s: ClimbState) => holdOf(s, 'l').type === 'ledge' && holdOf(s, 'r').type === 'ledge'
 
-/** Once a frame. */
-export function stepClimb(s: ClimbState, dt: number) {
+/** Once a frame. `frozen`: the coach has the game stopped (coach.ts): hands finish moving, nothing else. */
+export function stepClimb(s: ClimbState, dt: number, frozen = false) {
   if (s.done) return
-  s.time += dt
   if (s.busy > 0) s.busy = Math.max(0, s.busy - dt)
+  if (frozen && !s.dyno && s.falling === 0) return
+  s.time += dt
   if (s.falling > 0) { s.falling = Math.max(0, s.falling - dt); return }
   if (s.dyno) {
     s.dyno.p += dt / DYNO_PERIOD

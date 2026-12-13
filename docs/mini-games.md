@@ -105,6 +105,8 @@ on the last tab used, and LB / RB (← / → on a keyboard, or a click) switch t
 - `cardOption: { label, value, cycle }`: a non-difficulty setting row on the card that X changes.
 - `scoreless: true`: no clock, score or best (Free swing). End it with `cancelActivity()`.
 - `decimals: 1`: a points score with a decimal (Swing Jump's metres).
+- `run.hold = true` (set from `onStart` / `onTick`): the clock stands still while the game teaches a
+  step (the climbing lesson, `src/games/climbing/coach.ts`). Stop the game's own timers too.
 
 `src/games/swing/` is the worked example.
 

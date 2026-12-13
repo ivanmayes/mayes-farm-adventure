@@ -9,8 +9,9 @@ import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { routePoint, routeNormal, solvePath, type Route } from './routes'
 import { climber } from './climber'
-import { reachable, resting } from './climb'
+import { parTime, reachable, resting } from './climb'
 import { climbLive, useClimbHud } from './climbHud'
+import { useClimbCoach } from './coach'
 
 const MAX = 160
 const Z = new THREE.Vector3(0, 0, 1)
@@ -73,6 +74,14 @@ export function ClimbHelp() {
   const reach = useMemo(() => new Uint8Array(512), [])
   const cache = useRef<{ route: Route | null; path: number[]; level: string | null }>({ route: null, path: [], level: null })
 
+  /** A spot on the route to CSS px, in tmp.p; false when it's behind the camera. */
+  const toScreen = (r: Route, u: number, y: number) => {
+    routePoint(r, u, y, 0.1, tmp.p).project(camera)
+    if (tmp.p.z >= 1) return false
+    tmp.p.set((tmp.p.x * 0.5 + 0.5) * size.width, (-tmp.p.y * 0.5 + 0.5) * size.height, 0)
+    return true
+  }
+
   useFrame(({ clock }) => {
     const s = climber.state
     const r = climber.route
@@ -96,7 +105,26 @@ export function ClimbHelp() {
       climbLive.visible = tmp.p.z < 1
       climbLive.x = (tmp.p.x * 0.5 + 0.5) * size.width
       climbLive.y = (-tmp.p.y * 0.5 + 0.5) * size.height
-    } else climbLive.visible = false
+      climbLive.falls = s!.falls
+      climbLive.time = s!.time
+      climbLive.par = parTime(r!, s!.level)
+      climbLive.done = s!.done
+      // The hold tag: on the hold the green ring is on (Kid), or the either-hand pick (Climber).
+      const ai = show ? climber.aim.any : -1
+      climbLive.tagHold = -1
+      if (ai >= 0 && toScreen(r!, r!.holds[ai].u, r!.holds[ai].y)) {
+        climbLive.tagHold = ai
+        climbLive.tagX = tmp.p.x
+        climbLive.tagY = tmp.p.y
+        reachable(s!, reach)
+        climbLive.tagJump = reach[ai] === 2
+      }
+      // The coach card's pointer: a hold, or the aim ring.
+      const t = useClimbCoach.getState().step?.target
+      const ti = t?.kind === 'hold' ? t.hold : t?.kind === 'aim' ? climber.aim.any : -1
+      climbLive.coachOn = ti >= 0 && toScreen(r!, r!.holds[ti].u, r!.holds[ti].y)
+      if (climbLive.coachOn) { climbLive.coachX = tmp.p.x; climbLive.coachY = tmp.p.y }
+    } else { climbLive.visible = false; climbLive.tagHold = -1; climbLive.coachOn = false }
 
     const counts = { glow: 0, jump: 0, rest: 0, dots: 0 }
     if (r && live) {

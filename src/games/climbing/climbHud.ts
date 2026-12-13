@@ -17,4 +17,10 @@ export const climbLive = {
   chalk: 0,
   /** Metres up the route (the higher hand). */
   at: 0,
+  /** For the star strip: falls so far, climb seconds (stops while the coach has it frozen), the star time, topped out. */
+  falls: 0, time: 0, par: 0, done: false,
+  /** The tag on the hold the green ring is on: screen spot (CSS px), its index on the route (-1 none), a jump. */
+  tagX: 0, tagY: 0, tagHold: -1, tagJump: false,
+  /** Where the coach card points on the wall (a hold or the aim ring), when it points at one. */
+  coachX: 0, coachY: 0, coachOn: false,
 }

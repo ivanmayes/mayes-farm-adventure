@@ -12,6 +12,8 @@ const read = async (page: Page) => {
 
 test('Phoebe Ledge: card, on the wall, climb with Space, let go and get lowered, climb again to the top', async ({ page }) => {
   test.setTimeout(600_000)
+  // This player has had the lesson and every tip already (the coach has its own test: climbing-coach.spec.ts).
+  await page.addInitScript(() => localStorage.setItem('farm-adventure:climbing:coach:Explorer', JSON.stringify({ lesson: true, tips: ['rest', 'chalk', 'jump', 'loose', 'fossil', 'fall'] })))
   await openAt(page, 506, 47, 290)
   await advance(page, 300)
   let s = await read(page)

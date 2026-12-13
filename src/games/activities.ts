@@ -138,6 +138,8 @@ export interface Run {
   level: string | null
   /** Free space for the game's own state. */
   data: Record<string, unknown>
+  /** The game has stopped the clock (a lesson step on screen): `elapsed` stands still, onTick still runs. */
+  hold?: boolean
 }
 
 /** One stat tile on the results card. */
@@ -682,7 +684,7 @@ export function tickActivities(dt: number, player?: { x: number; z: number }) {
     return
   }
   if (r.phase !== 'running') return
-  r.elapsed += dt
+  if (!r.hold) r.elapsed += dt
   r.spec.onTick?.(r, dt)
   if (run !== r) return // the game ended itself
   const d = r.spec.duration

@@ -19,6 +19,7 @@ import { setStretched, useStretch } from '../../world/bluffStretch'
 import { buildRoutes, routeById, routeNormal, routePoint, routeStart, GRADE_NAME, type Route } from './routes'
 import { climber, climberName, endClimb, initClimber, startClimb } from './climber'
 import { parTime, stars, type ClimbEvent, type ClimbLevel, type ClimbState } from './climb'
+import { coachFreeze, coachSnapshot, startCoach, stopCoach, useClimbCoach } from './coach'
 import { catchFx, fallFx, grabFx, heightFx, jumpFx, rockfallFx, streakFx, topFx } from './climbFx'
 
 // ---- Level (Kid / Climber), kept in the browser ----
@@ -107,8 +108,8 @@ function onClimbEvent(run: Run, e: ClimbEvent | { kind: 'lowered' } | { kind: 's
       sfx.peep(0.6)
       if (!bluffLog.nest) { bluffLog.nest = true; logChanged() }
       break
-    case 'rest': shout('Rest ledge! Both hands on it to rest. A fall comes back here'); sfx.ding(0.25); break
-    case 'jump': shout('Jump! Press again when the ring is on the circle'); jumpFx(); break
+    case 'rest': if (useClimbCoach.getState().step) break; shout('Rest ledge! Both hands on it to rest. A fall comes back here'); sfx.ding(0.25); break
+    case 'jump': if (!useClimbCoach.getState().step) shout('Jump! Press again when the ring is on the circle'); jumpFx(); break
     case 'catch': catchFx(holdPos(d.route, e.hold)); break
     case 'loose': shout('The block broke off!'); rockfallFx(holdPos(d.route, e.hold).clone(), routeNormal(d.route, tmpN)); break
     case 'chalk': shout(`Chalk! ${e.left} left`); sfx.pop(); break
@@ -199,13 +200,14 @@ export function registerClimbing(hm: Heightmap): () => void {
       countdown: 3,
       difficulty: CLIMB_DIFFICULTY,
       controls: CLIMB_CONTROLS,
-      goal: `Climb to the top of ${route.name} as fast as you can.`,
+      goal: `Climb to the top of ${route.name} and win 3 stars: reach the top, don't fall, beat the star time.`,
       rules: [
-        'Push the stick toward a hold, then press a hand. Big holds are easy, small ones tire you.',
-        'Grip runs down while you hang. Rest with both hands on a ledge, or chalk up.',
-        'Too far? A gold ring means a jump: press, then press again as the ring shrinks onto the hold.',
-        'You are on a top rope: fall and it lowers you to the last ledge you rested on.',
-        'Kid: the game picks the hand and holds don\'t break. Climber: you pick, and loose blocks fall.',
+        'A / Space grabs the hold in the green ring. Push the stick (WASD) to move the ring to another glowing hold.',
+        'The tag on the ring names the hold: jugs are easy, crimps tire your hands, ledges let you rest.',
+        'Your grip ring runs down as you hang. Both hands on a ledge fills it, or chalk up with X / C.',
+        'A gold ring is too far to reach: press to jump, then press again when the ring turns green.',
+        'Fall and the rope lowers you to the last ledge you rested on, but you lose the no-fall star.',
+        'First climb? The game stops and shows you each step.',
       ],
       onStart: (run) => begin(run, route),
       onTick: (run, dt) => tick(run, dt),
@@ -247,12 +249,15 @@ export function registerClimbing(hm: Heightmap): () => void {
     routes: routes.map((r) => ({ id: r.id, grade: r.grade, height: +r.height.toFixed(1), holds: r.holds.length, moves: r.moves, start: routeStart(r) })),
     log: { fossils: bluffLog.fossils.size, tops: bluffLog.tops, nest: bluffLog.nest },
     level: climbLevel(),
+    coach: coachSnapshot(),
   })))
 
   function begin(run: Run, route: Route) {
     raiseBluff(true)
     run.data.climb = { route, level: climbLevel(), topAt: null, statusT: 0, high: 0, mission: MISSIONS[route.id] ?? MISSIONS.notch } satisfies ClimbRunData
     startClimb(route, climbLevel())
+    startCoach({ lesson: true })
+    run.hold = coachFreeze()
     climber.locked = true
     climber.onEvent = (e) => onClimbEvent(run, e)
     shout(`${climberName()} is on ${route.name}`)
@@ -262,6 +267,8 @@ export function registerClimbing(hm: Heightmap): () => void {
   function tick(run: Run, dt: number) {
     const d = run.data.climb as ClimbRunData
     climber.locked = false
+    // A coach step on screen stops the clock (coach.ts).
+    run.hold = climber.on && coachFreeze()
     const m = player.motor
     if (d.bluffRun && m) {
       m.flying = false
@@ -270,6 +277,7 @@ export function registerClimbing(hm: Heightmap): () => void {
         if (Math.hypot(m.pos.x - st.x, m.pos.z - st.z) < 2.2) {
           d.bluffRun.stage = 'climb'
           startClimb(d.route, d.level)
+          startCoach({ lesson: false })
           climber.onEvent = (e) => onClimbEvent(run, e)
           shout('Grab on!')
         }
@@ -289,6 +297,7 @@ export function registerClimbing(hm: Heightmap): () => void {
   }
 
   function finish() {
+    stopCoach()
     // Topping out finishes the run; the climber still pulls over the edge and stands up.
     if (climber.state) climber.lastState = climber.state
     if (climber.on && climber.phase !== 'topout') endClimb('foot')

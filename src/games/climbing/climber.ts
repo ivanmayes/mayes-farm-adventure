@@ -13,8 +13,9 @@ import { sampleHeight, slopeDegrees } from '../../terrain/heightmap'
 import { player } from '../../player/motor'
 import { characterById } from '../../player/characters'
 import { world } from '../../world/store'
-import { aimHold, catchDyno, fall, newClimb, stepClimb, tryMove, useChalk, type ClimbEvent, type ClimbLevel, type ClimbState, type Hand } from './climb'
+import { aimHold, catchDyno, reach, fall, newClimb, stepClimb, tryMove, useChalk, type ClimbEvent, type ClimbLevel, type ClimbState, type Hand } from './climb'
 import { routeNormal, routePoint, routeStart, type Route, type HoldType } from './routes'
+import { coachAimHint, coachEvents, coachFreeze, coachInput } from './coach'
 /** How a hand holds on: a hold's shape, round the rope, or open (reaching). */
 export type GripKind = HoldType | 'rope' | 'open'
 
@@ -168,15 +169,25 @@ export function tickClimber(dt: number, inp: ClimbInput) {
   if (climber.phase === 'climb' && climber.locked) {
     climber.aim.l = climber.aim.r = climber.aim.any = -1
   } else if (climber.phase === 'climb') {
-    stepClimb(s, dt)
+    stepClimb(s, dt, coachFreeze())
     // Aim: what each hand would go for, given the stick.
     climber.aim.l = aimHold(s, inp.x, inp.y, 'l')
     climber.aim.r = aimHold(s, inp.x, inp.y, 'r')
     climber.aim.any = aimHold(s, inp.x, inp.y, null)
+    // The coach can ask for a hold: with the stick left alone, the ring goes there.
+    // That's the other half of a rest ledge: the hand that isn't on the ledge goes.
+    const hint = coachAimHint()
+    let hintHand: Hand | null = null
+    if (hint >= 0 && Math.hypot(inp.x, inp.y) < 0.3) {
+      const h: Hand = s.route.holds[s.l].type === 'ledge' ? 'r' : 'l'
+      if (reach(s, h, hint) === 1) { climber.aim.any = hint; climber.aim[h] = hint; hintHand = h }
+    }
+    // The coach (coach.ts) may hold some presses back while it teaches one thing.
+    inp = coachInput(s, inp, climber.aim.any, dt)
     const kid = s.level === 'kid'
     if (s.dyno) {
       if (inp.left || inp.right || inp.reach) catchDyno(s)
-    } else if (inp.reach || (kid && (inp.left || inp.right))) tryMove(s, climber.aim.any, null)
+    } else if (inp.reach || (kid && (inp.left || inp.right))) tryMove(s, climber.aim.any, hintHand)
     else if (inp.left) tryMove(s, climber.aim.l, 'l')
     else if (inp.right) tryMove(s, climber.aim.r, 'r')
     if (inp.chalk) useChalk(s)
@@ -187,6 +198,7 @@ export function tickClimber(dt: number, inp: ClimbInput) {
       climber.lowerFrom = climber.pelvis.y
       fall(s, 'letgo')
     }
+    coachEvents(s, s.events)
     for (const e of s.events) {
       if (e.kind === 'top') beginTopout()
       climber.onEvent?.(e)

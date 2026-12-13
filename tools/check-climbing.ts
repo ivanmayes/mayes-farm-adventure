@@ -31,6 +31,7 @@ const C = await import('../src/games/climbing/climb.ts')
 const { climber, tickClimber, NO_CLIMB_INPUT } = await import('../src/games/climbing/climber.ts')
 const { tickRaise } = await import('../src/games/climbing/raise.ts')
 const { registerClimbing, CLIMB_DIFFICULTY, BLUFF_RUN, CAIRN, bluffLog } = await import('../src/games/climbing/climbingGames.ts')
+const Coach = await import('../src/games/climbing/coach.ts')
 
 await R.init()
 const meta = JSON.parse(readFileSync('public/terrain/meta.json', 'utf8'))
@@ -182,6 +183,37 @@ function botClimb(maxS: number) {
     frame(inp)
   }
   return t
+}
+
+// ---- The lesson on a first climb (Ivan, 2026-12-13): it stops, waits for each thing, then lets go ----
+{
+  CLIMB_DIFFICULTY.set('kid')
+  const r = routes.find((x) => x.id === 'notch')!
+  const st = routeStart(r)
+  motor.teleport(new THREE.Vector3(st.x, sampleHeight(hm, st.x, st.z) + 0.2, st.z))
+  for (let i = 0; i < 10; i++) frame()
+  A.startActivity('climb-notch')
+  for (let i = 0; i < 60 * 3.5; i++) frame()
+  const snap = () => Coach.coachSnapshot()
+  check(snap().step === 'reach' && snap().left === 5, `lesson: first step up after Go (${snap().step}, ${snap().left} to go)`)
+  const g0 = climber.state!.grip
+  for (let i = 0; i < 60 * 3; i++) frame()
+  check(A.activeRun()!.elapsed === 0 && climber.state!.grip === g0 && climber.state!.time === 0, 'lesson: the clock and the grip stand still while it waits')
+  const order: string[] = [snap().step!]
+  for (let k = 0; k < 12 && snap().step; k++) {
+    frame({ ...NO_CLIMB_INPUT, reach: true })
+    for (let i = 0; i < 40; i++) frame()
+    if (snap().step && snap().step !== order[order.length - 1]) order.push(snap().step!)
+  }
+  check(order.join(',') === 'reach,stick,holds,grip,height,stars', `lesson: steps in order (${order.join(',')})`)
+  check(climber.state!.l + climber.state!.r > 1 && !snap().learned, 'lesson: two moves made; not learned until a top')
+  for (let i = 0; i < 60; i++) frame()
+  check(A.activeRun()!.elapsed > 0.9, `lesson over: the clock runs (${A.activeRun()!.elapsed.toFixed(2)} s)`)
+  A.cancelActivity()
+  for (let i = 0; i < 10; i++) frame()
+  check(!climber.on && !Coach.useClimbCoach.getState().step, 'quit mid-climb: off the wall, no coach card left up')
+  // The timed bot climbs below play without the coach.
+  Coach.coachSettings.enabled = false
 }
 
 for (const r of routes) {
