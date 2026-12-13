@@ -43,6 +43,7 @@ import { rearPitch, tickSenses } from '../animals/senses'
 import { juiceSettings } from '../games/fx'
 import { eagleFlight } from '../animals/eagle'
 import { pilot } from '../games/drone/pilot'
+import { flea } from '../games/fleamarket/state'
 import { NO_CLIMB_INPUT, climber, climberSnapshot, dropClimber, tickClimber } from '../games/climbing/climber'
 import { NO_SWING_INPUT, dropRider, releaseGlow, riderSnapshot, swingRider, swingTimeScale, tickSwing } from '../games/swing/rider'
 import { amplitude } from '../games/swing/pendulum'
@@ -663,7 +664,15 @@ export function Player({ hm }: { hm: Heightmap }) {
     const juiceOff = () => charJuice.update({ dt, motor, hm, human: false, hv: 0, yawRate: 0, sprint: false }, squash.current, camera)
 
     // Being the mole: MoleView has the controls and the camera; the character waits, hidden, over the mole.
-    if (group.current) group.current.visible = !mole.active
+    if (group.current) group.current.visible = !mole.active && !flea.active
+    // Playing Moomoo's Flea Market: Moomoo is on the board (FleaScene has the keys and the camera); the character waits by the ring.
+    if (flea.active) {
+      if (animalState.id) becomeHuman()
+      s.snapCamera = true
+      if (world().prompt) useWorld.setState({ prompt: '' })
+      juiceOff()
+      return
+    }
     if (mole.active && mole.sim) {
       // B / d-pad down as the mole: climb out and open the picker (not during the Worm Hunt).
       const run = activeRun()

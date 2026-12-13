@@ -30,6 +30,7 @@ import { Buildings } from './scene/Buildings'
 import { Trampolines } from './scene/Trampoline'
 import { RangeScene } from './games/range/RangeScene'
 import { GardenScene } from './games/whack/GardenScene'
+import { FleaScene } from './games/fleamarket/FleaScene'
 import { Dens } from './games/animals/Dens'
 import { EggScene } from './games/eggs/EggScene'
 import { RockPond } from './scene/RockPond'
@@ -152,6 +153,7 @@ function World({ hm }: { hm: Heightmap }) {
       </StaticBatch>
       <StaticBatch>
         <GardenScene hm={hm} />
+        <FleaScene hm={hm} />
       </StaticBatch>
       <StaticBatch>
         <EggScene hm={hm} />
