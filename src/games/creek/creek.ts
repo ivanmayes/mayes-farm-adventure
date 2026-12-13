@@ -16,11 +16,10 @@ import { sfx } from '../../audio/sfx'
 import { juice, pitchLadder } from '../fx'
 import { playClip } from '../playerApi'
 import { rumble } from '../../controls/input'
-import { STONES, type CreekLevel } from './balance'
+import { LEVELS, STONES, type CreekLevel } from './balance'
 import { buildCourse, CENTRE, LEAVE_RADIUS, RING_RADIUS, START, type Course } from './course'
 import { crosser, crosserSnapshot, endCrossing, initCrosser, startCrossing } from './crosser'
-import { progress, type CrossEvent, type CrossState } from './cross'
-import { LEVELS } from './balance'
+import { progress, type CrossEvent, type CrossState, type FallReason } from './cross'
 
 // ---- Level, kept in the browser ----
 const KEY = 'farm-adventure:creek:level'
@@ -66,10 +65,10 @@ export function courseFor(level: CreekLevel): Course {
 /** Bumped when the courses are (re)built, so CreekView rebuilds its stones. */
 export const useCreekReady = create<{ version: number }>(() => ({ version: 0 }))
 
-interface CreekRunData { level: CreekLevel; statusT: number; ladder: ReturnType<typeof pitchLadder>; lastWord: string }
+interface CreekRunData { level: CreekLevel; statusT: number; ladder: ReturnType<typeof pitchLadder> }
 
 const STUCK_WORDS: Record<number, string> = { 3: 'Nimble! x3', 5: 'Like a frog! x5', 8: 'Creek legend! x8', 12: 'Shale master! x12' }
-const FALL_WORDS = { tip: 'SPLOOSH!', flop: 'Belly flop!', sank: 'It sank!', miss: 'Missed it! SPLASH!' }
+const FALL_WORDS: Record<FallReason, string> = { tip: 'SPLOOSH!', flop: 'Belly flop!', sank: 'It sank!', miss: 'Missed it! SPLASH!' }
 
 function onCreekEvent(run: Run, e: CrossEvent) {
   const d = run.data.creek as CreekRunData
@@ -95,7 +94,6 @@ function onCreekEvent(run: Run, e: CrossEvent) {
       } else {
         d.ladder = pitchLadder(10)
         if (e.off > 0.6) { juice.shake(0.03); rumble(0.4, 0.3, 120) }
-        if (st.kind !== d.lastWord) { d.lastWord = st.kind }
       }
       break
     }
@@ -196,7 +194,7 @@ export function registerCreek(hm: Heightmap): () => void {
     ],
     onStart: (run) => {
       const level = creekLevel()
-      run.data.creek = { level, statusT: 0, ladder: pitchLadder(10), lastWord: '' } satisfies CreekRunData
+      run.data.creek = { level, statusT: 0, ladder: pitchLadder(10) } satisfies CreekRunData
       startCrossing(courseFor(level), 1 + Math.floor(Math.random() * 1000))
       crosser.onEvent = (e) => onCreekEvent(run, e)
       setStatus('On Launch Rock. Get ready!')

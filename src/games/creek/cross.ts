@@ -16,8 +16,9 @@
  */
 import { LEVELS, FLOP_AT, landOn, newBalance, steady, stepBalance, tippyTilt, type Balance, type CreekLevel } from './balance'
 import { F, U, gap, hopTarget, type Course, type Stone } from './course'
-import { mulberry32 } from '../../world/geometry'
+import { mulberry32, smoothstep } from '../../world/geometry'
 
+export type FallReason = 'tip' | 'flop' | 'sank' | 'miss'
 export type CrossPhase = 'stand' | 'hop' | 'windmill' | 'topple' | 'swim' | 'climb' | 'shake' | 'turn' | 'done'
 
 export interface CrossInput {
@@ -39,7 +40,7 @@ export type CrossEvent =
   | { kind: 'land'; stone: number; off: number; stuck: boolean; streak: number }
   | { kind: 'windmill' }
   | { kind: 'saved' }
-  | { kind: 'fall'; why: 'tip' | 'flop' | 'sank' | 'miss' }
+  | { kind: 'fall'; why: FallReason }
   | { kind: 'splash'; x: number; y: number; z: number }
   | { kind: 'out'; stone: number }
   | { kind: 'checkpoint'; stone: number }
@@ -269,7 +270,7 @@ function land(s: CrossState) {
   }
 }
 
-function fall(s: CrossState, why: 'tip' | 'flop' | 'sank' | 'miss') {
+function fall(s: CrossState, why: FallReason) {
   s.falls++
   s.streak = 0
   s.phase = 'topple'
@@ -302,7 +303,7 @@ function toShake(s: CrossState) {
   emit(s, { kind: 'out', stone: s.checkpoint })
 }
 
-const ease = (k: number) => k * k * (3 - 2 * k)
+const ease = (k: number) => smoothstep(0, 1, k)
 const lerp = (a: number, b: number, k: number) => a + (b - a) * k
 
 /** Where the body is this frame (crosser.ts copies it onto the character). */
@@ -366,10 +367,9 @@ export function placeBody(s: CrossState) {
       b.x = st.x + rx * s.foot
       b.z = st.z + rz * s.foot
       b.y = top
-      b.lean = s.bal.th
+      b.lean = s.phase === 'shake' ? 0 : s.bal.th
     }
   }
-  if (s.phase === 'shake' || s.phase === 'stand' || s.phase === 'turn' || s.phase === 'done' || s.phase === 'windmill') b.lean = s.phase === 'shake' ? 0 : s.bal.th
 }
 
 /** The stone a hop would go to now (the HUD rings it), or null. */

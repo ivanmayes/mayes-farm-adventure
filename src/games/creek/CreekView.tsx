@@ -49,15 +49,18 @@ const LOOK: Record<StoneKind, { color: string; moss: number; rough?: number }> =
 }
 
 function useStoneParts() {
-  return useMemo(() => {
+  const mats = useMemo(() => {
     const mats = {} as Record<StoneKind, THREE.Material>
     for (const k of Object.keys(LOOK) as StoneKind[]) {
-      const m = makeRockMaterial({ color: LOOK[k].color, moss: LOOK[k].moss, scale: 1.2 })
-      if (LOOK[k].rough !== undefined) m.roughness = LOOK[k].rough!
+      const { color, moss, rough } = LOOK[k]
+      const m = makeRockMaterial({ color, moss, scale: 1.2 })
+      if (rough !== undefined) m.roughness = rough
       mats[k] = m
     }
     return mats
   }, [])
+  useEffect(() => () => Object.values(mats).forEach((m) => m.dispose()), [mats])
+  return mats
 }
 
 /** A little crawdad: a reddish-brown body, tail and two claws. */
@@ -104,6 +107,7 @@ function Stones({ course, mats }: { course: Course; mats: Record<StoneKind, THRE
   const crawdads = useRef<(THREE.Group | null)[]>([])
   const ring = useRef<THREE.Mesh>(null)
   const ringMat = useMemo(() => new THREE.MeshBasicMaterial({ color: '#ffd23f', transparent: true, opacity: 0.85, depthWrite: false }), [])
+  useEffect(() => () => ringMat.dispose(), [ringMat])
   const gustT = useRef(0)
   useFrame((state, dt) => {
     const s = crosser.state && crosser.state.course === course ? crosser.state : null

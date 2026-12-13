@@ -11,7 +11,7 @@ import { GREEN, STONES, YELLOW } from '../games/creek/balance'
 import { lastInputWasPad } from '../controls/input'
 import { progress } from '../games/creek/cross'
 
-/** The arc: 140 degrees either side of straight up at full lean is too much to read; 60 is plenty. */
+/** Needle swing in degrees either side of straight up at full lean. */
 const SPAN = 62
 const R = 96
 const CX = 120, CY = 116

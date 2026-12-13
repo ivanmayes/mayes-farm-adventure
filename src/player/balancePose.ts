@@ -41,7 +41,7 @@ export function createBalancePose(model: THREE.Object3D) {
     .filter((l): l is { key: Key; bone: THREE.Bone; child: THREE.Bone } => !!l.bone && !!l.child)
 
   const st = { on: 0, lean: 0, wind: 0, air: 0 }
-  const v = { a: new THREE.Vector3(), cur: new THREE.Vector3(), want: new THREE.Vector3(), q: new THREE.Quaternion(), qw: new THREE.Quaternion(), qp: new THREE.Quaternion(), qm: new THREE.Quaternion() }
+  const v = { a: new THREE.Vector3(), cur: new THREE.Vector3(), want: new THREE.Vector3(), c: new THREE.Vector3(), q: new THREE.Quaternion(), qw: new THREE.Quaternion(), qp: new THREE.Quaternion(), qm: new THREE.Quaternion() }
 
   /** Where an arm points: out to its side (sign +1 left, -1 right), raised by `up`, windmilling at phase `w`. */
   const armDir = (side: number, up: number, wind: number, phase: number, out: THREE.Vector3) => {
@@ -49,7 +49,7 @@ export function createBalancePose(model: THREE.Object3D) {
     out.set(side, -0.15 + up, 0.12).normalize()
     if (wind > 0.01) {
       // Big forward circles: the arm sweeps round in the plane beside the body.
-      const c = new THREE.Vector3(side * 0.55, Math.cos(phase), Math.sin(phase)).normalize()
+      const c = v.c.set(side * 0.55, Math.cos(phase), Math.sin(phase)).normalize()
       out.lerp(c, wind).normalize()
     }
     return out
