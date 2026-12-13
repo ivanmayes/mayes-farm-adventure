@@ -10,6 +10,7 @@ import { create } from 'zustand'
 import { activitySpec, startActivity, startGate, type ActivitySpec } from '../games/activities'
 import { onGameEvent } from '../games/events'
 import { raceGrid } from '../games/race/race'
+import { creekLane } from '../games/creek/creek'
 import { serverNow } from './clock'
 import { isConnected, myId, nameOf, onNet, sendNet } from './connection'
 import { others, useNet } from './roster'
@@ -109,7 +110,11 @@ export function tickLobby() {
   }
   // Everyone races the starter's level.
   if (l.level && spec.difficulty && spec.difficulty.current() !== l.level) spec.difficulty.set(l.level)
-  if (l.kind === 'race') raceGrid.slot = me.slot
+  // Your place on the line: a grid slot on a race course, a lane of stones over the creek.
+  if (l.kind === 'race') {
+    if (spec.id.startsWith('creek-')) { creekLane.slot = me.slot; creekLane.racing = true }
+    else raceGrid.slot = me.slot
+  }
   // The run may have been re-registered by the level change: look it up again.
   const run = activitySpec(me.ride) ?? spec
   startActivity(run.id, { countdown: Math.max(0.5, (l.goAt - now) / 1000), viaLobby: true })

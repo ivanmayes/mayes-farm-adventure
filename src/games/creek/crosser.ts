@@ -97,7 +97,7 @@ export function crosserSnapshot() {
   if (!s) return { on: false }
   const r2 = (v: number) => Math.round(v * 100) / 100
   return {
-    on: crosser.on, level: s.level, mode: s.mode, points: s.points, crawdadsOut: [...s.crawdads.keys()], phase: s.phase, at: s.at, dir: s.dir, checkpoint: s.checkpoint,
+    on: crosser.on, level: s.level, lane: s.course.lane, mode: s.mode, points: s.points, crawdadsOut: [...s.crawdads.keys()], phase: s.phase, at: s.at, dir: s.dir, checkpoint: s.checkpoint,
     lean: r2(s.bal.th), falls: s.falls, saves: s.saves, hops: s.hops, stuck: s.stuck, crawdads: s.caught,
     aimed: crosser.aimed, stones: s.course.stones.length, last: s.course.last, locked: s.locked,
     body: { x: r2(s.body.x), y: r2(s.body.y), z: r2(s.body.z) },

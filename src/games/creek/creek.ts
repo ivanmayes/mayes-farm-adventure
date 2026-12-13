@@ -16,7 +16,7 @@ import { sfx } from '../../audio/sfx'
 import { fx, juice, pitchLadder } from '../fx'
 import { rumble } from '../../controls/input'
 import { LEVELS, STONES, type CreekLevel } from './balance'
-import { buildCourse, CENTRE, LEAVE_RADIUS, RING_RADIUS, START, type Course } from './course'
+import { buildCourse, CENTRE, LEAVE_RADIUS, MAX_LANES, RING_RADIUS, START, type Course } from './course'
 import { crosser, crosserSnapshot, endCrossing, initCrosser, startCrossing } from './crosser'
 import { progress, type CrossEvent, type CrossMode, type CrossState, type FallReason } from './cross'
 import { loadCreekGhost, newRecorder, recordGhost, saveCreekGhost, useCreekGhost, type GhostRecorder } from './ghost'
@@ -58,19 +58,26 @@ export const CREEK_CONTROLS: GameControl[] = [
 ]
 export const CATCH_CONTROLS: GameControl[] = [...CREEK_CONTROLS.slice(0, 4), { key: 'S', pad: 'L stick back', label: 'turn round' }, CREEK_CONTROLS[4]]
 
-// ---- The courses, built once from the real creek ----
-const courses = new Map<CreekLevel, Course>()
+// ---- The courses, built once from the real creek (one per level and lane) ----
+const courses = new Map<string, Course>()
 let hmRef: Heightmap | null = null
-export function courseFor(level: CreekLevel): Course {
-  let c = courses.get(level)
+export function courseFor(level: CreekLevel, lane = 0): Course {
+  const key = `${level}:${lane}`
+  let c = courses.get(key)
   if (!c && hmRef) {
     const h = hmRef
     const water = waterLevelAt(CENTRE.x, CENTRE.z)
-    c = buildCourse(level, Number.isFinite(water) ? water : sampleHeight(h, CENTRE.x, CENTRE.z) + 0.9, (x, z) => sampleHeight(h, x, z))
-    courses.set(level, c)
+    c = buildCourse(level, Number.isFinite(water) ? water : sampleHeight(h, CENTRE.x, CENTRE.z) + 0.9, (x, z) => sampleHeight(h, x, z), lane)
+    courses.set(key, c)
   }
   return c!
 }
+
+/**
+ * Racing others side by side (src/net/lobby.ts sets it just before the run starts): your lane
+ * of stones, and whether this run is a lobby race (no ghost then: you're racing real people).
+ */
+export const creekLane = { slot: 0, racing: false }
 /** Bumped when the courses are (re)built, so CreekView rebuilds its stones. */
 export const useCreekReady = create<{ version: number }>(() => ({ version: 0 }))
 
@@ -240,12 +247,18 @@ function catchMedal(level: CreekLevel, points: number) {
 /** Onto the stones for either game. */
 function startOnStones(run: Run, mode: CrossMode) {
   const level = creekLevel()
+  const lane = creekLane.slot % MAX_LANES
+  const racing = creekLane.racing
+  creekLane.slot = 0
+  creekLane.racing = false
   const d: CreekRunData = { level, mode, statusT: 0, ladder: pitchLadder(10), dripT: 0, wakeT: 0, rec: mode === 'cross' ? newRecorder() : null }
   run.data.creek = d
   // ?test plays the same crossing every run, so the browser tests repeat exactly.
-  startCrossing(courseFor(level), TEST_MODE ? 7 : 1 + Math.floor(Math.random() * 1000), mode)
+  startCrossing(courseFor(level, lane), TEST_MODE ? 7 : 1 + Math.floor(Math.random() * 1000), mode)
   crosser.onEvent = (e) => onCreekEvent(run, e)
-  useCreekGhost.setState({ ghost: mode === 'cross' ? loadCreekGhost(level) : null, t: 0 })
+  useCreekGhost.setState({ ghost: mode === 'cross' && !racing ? loadCreekGhost(level) : null, t: 0 })
+  // A lobby race's crossing is only a ghost for your own lane's line, so don't keep it.
+  if (racing && lane) d.rec = null
   return d
 }
 
@@ -282,6 +295,8 @@ export function registerCreek(hm: Heightmap): () => void {
     difficulty: CREEK_DIFFICULTY,
     controls: CREEK_CONTROLS,
     group: GROUP('Cross', 0),
+    // Side by side with whoever's in the farm: each racer gets a lane of stones (creekLane).
+    multiplayer: 'race',
     goal: 'Get to the bell on the far bank as fast as you can. Race your best run\'s ghost.',
     rules: [
       'Keep the needle in the green: tap LB or RB (Q or E) to lean back.',

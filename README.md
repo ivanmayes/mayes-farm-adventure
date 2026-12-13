@@ -139,7 +139,9 @@ and sinking stones, gusts, ring the bell and cross back). Crawdads on the stones
 take a second off. Your best crossing on each level is saved as a see-through ghost you race next time.
 The same ring has a second tab, **Crawdad Catch**: a minute hopping back and forth (S / stick back
 turns round, the stick hops over to the other line) catching crawdads that keep turning up; a golden
-one counts 3. `npm run check:creek` plays every level and mode with bots headless;
+one counts 3. With others in the shared farm, Cross the Creek is a side-by-side race: whoever
+presses E at the ring in the join window gets their own lane of stones (up to 4, 3.8 m apart), one
+Go and placings at the end. `npm run check:creek` plays every level and mode with bots headless;
 `tests/e2e/creek.spec.ts` in the browser.
 
 ### Rocks at the big pond

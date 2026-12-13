@@ -27,6 +27,14 @@ export const RING_RADIUS = 2
 /** Walk further than this from the ring and the game cancels. */
 export const LEAVE_RADIUS = 45
 
+/**
+ * Racing side by side (src/net/lobby.ts): each racer gets a lane of stones of their own, LANE_GAP
+ * m apart. Lane 0 is the usual line; 1, 2, 3 go downstream, upstream, further downstream.
+ */
+export const LANE_GAP = 3.8
+export const MAX_LANES = 4
+export const laneOffset = (lane: number) => (lane % 2 ? 1 : -1) * Math.ceil(lane / 2) * LANE_GAP
+
 export const at = (t: number, s = 0) => ({ x: CENTRE.x + U.x * t + F.x * s, z: CENTRE.z + U.z * t + F.z * s })
 export const START = at(START_T)
 export const BELL = at(BELL_T, 1.4)
@@ -58,6 +66,8 @@ export interface Stone {
 
 export interface Course {
   level: CreekLevel
+  /** Side-by-side racing: which lane (0 = the usual line). */
+  lane: number
   stones: Stone[]
   /** The launch rock (start) and the far rock (finish, or the turn on Shale Master). */
   first: number
@@ -81,15 +91,16 @@ const PLAN: Record<CreekLevel, Seg> = {
 const ROCK_NAMES = ['Launch Rock', 'Turtle Rock', 'Frog Rock', 'Far Rock']
 
 /** The stones for one level. `ground(x, z)` is the terrain height; `water` the creek's surface here. */
-export function buildCourse(level: CreekLevel, water: number, ground: (x: number, z: number) => number): Course {
+export function buildCourse(level: CreekLevel, water: number, ground: (x: number, z: number) => number, lane = 0): Course {
   const plan = PLAN[level]
+  const off = laneOffset(lane)
   const rand = mulberry32(level === 'little' ? 11 : level === 'walker' ? 23 : 37)
   const stones: Stone[] = []
   const add = (kind: StoneKind, t: number, s: number, r: number, lift: number) => {
-    const p = at(t, s)
+    const p = at(t, s + off)
     // Tops sit just clear of the water; the launch and far rocks on the bank edge sit on the ground.
     const y = Math.max(water + lift, ground(p.x, p.z) + lift * 0.6)
-    const st: Stone = { i: stones.length, kind, t, s, x: p.x, z: p.z, y, r, next: [], prev: [], across: [], crawdad: false, checkpoint: kind === 'rock' }
+    const st: Stone = { i: stones.length, kind, t, s: s + off, x: p.x, z: p.z, y, r, next: [], prev: [], across: [], crawdad: false, checkpoint: kind === 'rock' }
     stones.push(st)
     return st
   }
@@ -134,7 +145,7 @@ export function buildCourse(level: CreekLevel, water: number, ground: (x: number
     const st = small[Math.floor(((k + 0.5) / plan.crawdads) * small.length + rand() * 2) % small.length]
     st.crawdad = true
   }
-  return { level, stones, first: rocks[0].i, last: rocks[rocks.length - 1].i, thereAndBack: level === 'master', water }
+  return { level, lane, stones, first: rocks[0].i, last: rocks[rocks.length - 1].i, thereAndBack: level === 'master', water }
 }
 
 /** Flat distance between two stones' centres. */
