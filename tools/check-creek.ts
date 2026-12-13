@@ -27,7 +27,7 @@ const A = await import('../src/games/activities.ts')
 const B = await import('../src/games/creek/balance.ts')
 const C = await import('../src/games/creek/course.ts')
 const X = await import('../src/games/creek/cross.ts')
-const { crosser, tickCrosser } = await import('../src/games/creek/crosser.ts')
+const { crosser, dropCrosser, tickCrosser } = await import('../src/games/creek/crosser.ts')
 const { registerCreek, CREEK_DIFFICULTY, courseFor } = await import('../src/games/creek/creek.ts')
 const { placeById } = await import('../src/world/places.ts')
 
@@ -228,6 +228,17 @@ for (const lv of LEVELS) {
   for (let k = 0; k < 60 * 5; k++) { A.tickActivities(dt, player.motor.pos); tickCrosser(dt, X.NO_CROSS_INPUT) }
   A.quitActivity()
   check(!crosser.on && player.motor.collider.isEnabled(), 'quitting takes you off the stones')
+
+  // Fast travel mid-crossing (the Player travel effect drops the crosser, then teleports):
+  // when the run cancels for leaving, you stay where you travelled to.
+  A.startActivity('creek-cross')
+  for (let k = 0; k < 60 * 5; k++) { A.tickActivities(dt, player.motor.pos); tickCrosser(dt, X.NO_CROSS_INPUT) }
+  dropCrosser()
+  const away = new THREE.Vector3(-300, sampleHeight(hm, -300, -300) + 0.3, -300)
+  player.motor.teleport(away)
+  for (let k = 0; k < 30 && A.activeRun(); k++) A.tickActivities(dt, player.motor.pos)
+  const p = player.motor.pos
+  check(!A.activeRun() && Math.hypot(p.x - away.x, p.z - away.z) < 1, `fast travel mid-crossing: you stay where you went (${p.x.toFixed(1)}, ${p.z.toFixed(1)})`)
 }
 
 off()

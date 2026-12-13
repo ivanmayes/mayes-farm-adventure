@@ -50,6 +50,7 @@ export function startCrossing(course: Course, seed = 1) {
 
 /** Off the stones: onto the bank you got to (the far one after a crossing), collider back on. */
 export function endCrossing() {
+  if (!crosser.on) return
   const m = motor()
   const s = crosser.state
   crosser.on = false
