@@ -47,6 +47,8 @@ export interface Stone {
   next: number[]
   /** And coming back (Shale Master's return). */
   prev: number[]
+  /** Crawdad Catch: stones on the other line close enough to hop sideways to. */
+  across: number[]
   crawdad: boolean
   /** A big rock: a fall brings you back to the last one of these. */
   checkpoint: boolean
@@ -87,7 +89,7 @@ export function buildCourse(level: CreekLevel, water: number, ground: (x: number
     const p = at(t, s)
     // Tops sit just clear of the water; the launch and far rocks on the bank edge sit on the ground.
     const y = Math.max(water + lift, ground(p.x, p.z) + lift * 0.6)
-    const st: Stone = { i: stones.length, kind, t, s, x: p.x, z: p.z, y, r, next: [], prev: [], crawdad: false, checkpoint: kind === 'rock' }
+    const st: Stone = { i: stones.length, kind, t, s, x: p.x, z: p.z, y, r, next: [], prev: [], across: [], crawdad: false, checkpoint: kind === 'rock' }
     stones.push(st)
     return st
   }
@@ -121,6 +123,11 @@ export function buildCourse(level: CreekLevel, water: number, ground: (x: number
     ks = line(rocks[k], rocks[k + 1], plan.safe, ks)
     if (plan.quick) kq = line(rocks[k], rocks[k + 1], plan.quick, kq)
   }
+  // Sideways neighbours on the other line (Crawdad Catch hops between lines with the stick).
+  for (const a of stones) for (const b of stones) {
+    if (a === b || a.checkpoint || b.checkpoint || a.next.includes(b.i) || a.prev.includes(b.i)) continue
+    if (Math.abs(a.t - b.t) < 1.1 && gap(a, b) <= 2.1) a.across.push(b.i)
+  }
   // Crawdads on stones spread along the way (never on the rocks), a few on the quick line.
   const small = stones.filter((s) => !s.checkpoint)
   for (let k = 0; k < plan.crawdads && small.length; k++) {
@@ -139,10 +146,12 @@ export const gap = (a: Stone, b: Stone) => Math.hypot(a.x - b.x, a.z - b.z)
  * of the way you face) picks between lines; with no stick, the safe line (or the furthest a long
  * jump reaches along it).
  */
-export function hopTarget(c: Course, from: Stone, dir: 1 | -1, side: number, range: number, long: boolean): Stone | null {
+export function hopTarget(c: Course, from: Stone, dir: 1 | -1, side: number, range: number, long: boolean, across = false): Stone | null {
   const nextOf = (s: Stone) => (dir === 1 ? s.next : s.prev).map((i) => c.stones[i])
   let cands = nextOf(from)
   if (long) cands = [...cands, ...cands.flatMap(nextOf)]
+  // Crawdad Catch: push the stick and you can hop over to the other line.
+  if (across && Math.abs(side) > 0.35) cands = [...cands, ...from.across.map((i) => c.stones[i])]
   cands = cands.filter((s, k, all) => all.indexOf(s) === k && gap(from, s) <= range)
   if (!cands.length) return null
   // The kid's right, going this way: across is -U (home is +U), so right = (-fz, fx) of the facing.
@@ -150,6 +159,11 @@ export function hopTarget(c: Course, from: Stone, dir: 1 | -1, side: number, ran
   const rx = -fz, rz = fx
   const lateral = (s: Stone) => ((s.x - from.x) * rx + (s.z - from.z) * rz) / Math.max(0.3, gap(from, s))
   const progress = (s: Stone) => (from.t - s.t) * dir
+  if (across && Math.abs(side) > 0.35) {
+    // The stone most that way; between equals, the one furthest along.
+    const want = cands.filter((s) => lateral(s) * side > 0.3 && progress(s) > -0.4)
+    if (want.length) return want.reduce((best, s) => (lateral(s) * side + progress(s) * 0.3 > lateral(best) * side + progress(best) * 0.3 ? s : best))
+  }
   if (Math.abs(side) > 0.35) {
     // Push the stick: the stone most that way, then the furthest.
     return cands.reduce((best, s) => (lateral(s) * side > lateral(best) * side + 0.15 || (Math.abs(lateral(s) * side - lateral(best) * side) <= 0.15 && progress(s) > progress(best)) ? s : best))

@@ -9,7 +9,7 @@ import { create } from 'zustand'
 import type { Heightmap } from '../../terrain/heightmap'
 import { sampleHeight } from '../../terrain/heightmap'
 import { player } from '../../player/motor'
-import { aimedStone, newCross, placeBody, stepCross, NO_CROSS_INPUT, type CrossEvent, type CrossInput, type CrossState } from './cross'
+import { aimedStone, newCross, placeBody, stepCross, NO_CROSS_INPUT, type CrossEvent, type CrossInput, type CrossMode, type CrossState } from './cross'
 import { BELL_T, START_T, at, type Course } from './course'
 
 export const crosser = {
@@ -32,10 +32,10 @@ export function initCrosser(h: Heightmap) { hm = h }
 const motor = () => player.motor
 
 /** Onto Launch Rock, waiting for Go. */
-export function startCrossing(course: Course, seed = 1) {
+export function startCrossing(course: Course, seed = 1, mode: CrossMode = 'cross') {
   const m = motor()
   if (!m) return
-  const s = newCross(course, seed)
+  const s = newCross(course, seed, mode)
   s.onEvent = (e) => crosser.onEvent?.(e)
   crosser.state = crosser.lastState = s
   crosser.on = true
@@ -97,7 +97,7 @@ export function crosserSnapshot() {
   if (!s) return { on: false }
   const r2 = (v: number) => Math.round(v * 100) / 100
   return {
-    on: crosser.on, level: s.level, phase: s.phase, at: s.at, dir: s.dir, checkpoint: s.checkpoint,
+    on: crosser.on, level: s.level, mode: s.mode, points: s.points, crawdadsOut: [...s.crawdads.keys()], phase: s.phase, at: s.at, dir: s.dir, checkpoint: s.checkpoint,
     lean: r2(s.bal.th), falls: s.falls, saves: s.saves, hops: s.hops, stuck: s.stuck, crawdads: s.caught,
     aimed: crosser.aimed, stones: s.course.stones.length, last: s.course.last, locked: s.locked,
     body: { x: r2(s.body.x), y: r2(s.body.y), z: r2(s.body.z) },

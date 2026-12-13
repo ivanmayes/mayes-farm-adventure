@@ -10,16 +10,16 @@ import { create } from 'zustand'
 import type { Heightmap } from '../../terrain/heightmap'
 import { sampleHeight } from '../../terrain/heightmap'
 import { waterLevelAt } from '../../world/water'
-import { finishActivity, registerActivity, setMission, setStatus, shout, type Difficulty, type GameControl, type Run } from '../activities'
+import { finishActivity, registerActivity, setMission, setScore, setStatus, shout, type ActivitySpec, type Difficulty, type GameControl, type Run } from '../activities'
 import { TEST_MODE, registerGameState } from '../../debug/testHooks'
 import { sfx } from '../../audio/sfx'
-import { juice, pitchLadder } from '../fx'
-import { playClip } from '../playerApi'
+import { fx, juice, pitchLadder } from '../fx'
 import { rumble } from '../../controls/input'
 import { LEVELS, STONES, type CreekLevel } from './balance'
 import { buildCourse, CENTRE, LEAVE_RADIUS, RING_RADIUS, START, type Course } from './course'
 import { crosser, crosserSnapshot, endCrossing, initCrosser, startCrossing } from './crosser'
-import { progress, type CrossEvent, type CrossState, type FallReason } from './cross'
+import { progress, type CrossEvent, type CrossMode, type CrossState, type FallReason } from './cross'
+import { loadCreekGhost, newRecorder, recordGhost, saveCreekGhost, useCreekGhost, type GhostRecorder } from './ghost'
 
 // ---- Level, kept in the browser ----
 const KEY = 'farm-adventure:creek:level'
@@ -41,6 +41,14 @@ export const MEDALS: Record<CreekLevel, { gold: number; silver: number; bronze: 
   master: { gold: 26, silver: 38, bronze: 70 },
 }
 
+/** Crawdad Catch: points (a golden crawdad is 3) for each medal, per level. Perfect bots get 23-34 in tools/check-creek.ts. */
+export const CATCH_MEDALS: Record<CreekLevel, { gold: number; silver: number; bronze: number }> = {
+  little: { gold: 20, silver: 12, bronze: 5 },
+  walker: { gold: 20, silver: 12, bronze: 6 },
+  master: { gold: 16, silver: 10, bronze: 5 },
+}
+export const CATCH_SECONDS = 60
+
 export const CREEK_CONTROLS: GameControl[] = [
   { key: 'Q / E', pad: 'LB / RB', label: 'lean left / right' },
   { key: 'Space', pad: 'A', label: 'hop' },
@@ -48,6 +56,7 @@ export const CREEK_CONTROLS: GameControl[] = [
   { key: 'A / D', pad: 'L stick', label: 'pick a stone' },
   { key: 'C', pad: 'X', label: 'crouch (steadier)' },
 ]
+export const CATCH_CONTROLS: GameControl[] = [...CREEK_CONTROLS.slice(0, 4), { key: 'S', pad: 'L stick back', label: 'turn round' }, CREEK_CONTROLS[4]]
 
 // ---- The courses, built once from the real creek ----
 const courses = new Map<CreekLevel, Course>()
@@ -65,7 +74,17 @@ export function courseFor(level: CreekLevel): Course {
 /** Bumped when the courses are (re)built, so CreekView rebuilds its stones. */
 export const useCreekReady = create<{ version: number }>(() => ({ version: 0 }))
 
-interface CreekRunData { level: CreekLevel; statusT: number; ladder: ReturnType<typeof pitchLadder> }
+interface CreekRunData {
+  level: CreekLevel
+  mode: CrossMode
+  statusT: number
+  ladder: ReturnType<typeof pitchLadder>
+  /** Seconds of dripping left after climbing out, and the swim's wake timer. */
+  dripT: number
+  wakeT: number
+  /** Your crossing, 15 times a second, for the ghost (crossings only). */
+  rec: GhostRecorder | null
+}
 
 const STUCK_WORDS: Record<number, string> = { 3: 'Nimble! x3', 5: 'Like a frog! x5', 8: 'Creek legend! x8', 12: 'Shale master! x12' }
 const FALL_WORDS: Record<FallReason, string> = { tip: 'SPLOOSH!', flop: 'Belly flop!', sank: 'It sank!', miss: 'Missed it! SPLASH!' }
@@ -112,19 +131,35 @@ function onCreekEvent(run: Run, e: CrossEvent) {
       d.ladder = pitchLadder(10)
       break
     case 'splash':
+      // A crown of white water, a tall column, rings running out and drops on the camera.
       sfx.splash(1)
-      juice.drops(e.x, e.y, e.z, 26, 2.6, 4)
+      fx.splash(e.x, e.y, e.z, 1.1)
+      juice.drops(e.x, e.y, e.z, 20, 2.8, 4.6)
+      juice.drops(e.x, e.y, e.z, 6, 0.5, 6.5)
       juice.ring(e.x, e.y + 0.02, e.z, 1.6, '#e9fbff')
-      juice.droplets(0.7)
-      juice.shake(0.06)
+      juice.ring(e.x, e.y + 0.02, e.z, 2.6, '#cfeef7')
+      juice.droplets(0.8)
+      juice.shake(0.07)
       juice.praise('SPLOOSH!', 0.8, '#9fe8ff')
       rumble(1, 0.6, 350)
       break
+    case 'surface':
+      // Head up, spitting out a fountain of creek water.
+      sfx.splash(0.35)
+      fx.ripple(e.x, e.y, e.z, 0.7)
+      juice.drops(e.x, e.y + 0.4, e.z, 8, 0.3, 2.6)
+      juice.popup(e.x, e.y + 1.3, e.z, 'Pfffft!', '', '#9fe8ff')
+      break
+    case 'boing':
+      sfx.whoosh(0.8)
+      juice.drops(b.x, s.course.water, b.z, 10, 1.4, 3.4, s.course.water - 0.05, '#eef8ff')
+      juice.popup(b.x, s.course.water + 2, b.z, 'Boing!', '', '#ffe28a')
+      break
     case 'out':
-      playClip('Hit_Knockback', { rate: 0.6, from: 0.5 })
-      juice.drops(b.x, b.y + 1, b.z, 14, 1.4, 1.5)
+      juice.drops(b.x, b.y + 1, b.z, 12, 2.2, 1.6, b.y - 0.05, '#eef8ff')
       sfx.drip()
       shout('Brrr! Shake it off')
+      d.dripT = 3
       break
     case 'checkpoint': {
       const st = s.course.stones[e.stone]
@@ -133,10 +168,26 @@ function onCreekEvent(run: Run, e: CrossEvent) {
       break
     }
     case 'crawdad': {
+      sfx.pickup()
+      if (d.mode === 'catch') {
+        setScore(s.points)
+        if (e.value > 1) {
+          juice.praise('Golden crawdad! +3', 0.7, '#ffd45a')
+          juice.sparkles(b.x, b.y + 1, b.z, 16, '#ffd45a', 2.4)
+          setMission({ text: 'Catch a golden crawdad', done: 1, total: 1 })
+        }
+        else juice.popup(b.x, b.y + 1.6, b.z, 'Crawdad!', '+1', '#ff8a5c')
+        break
+      }
       const bonus = LEVELS[d.level].crawdadBonus
       if (bonus) run.elapsed = Math.max(0, run.elapsed - bonus)
-      sfx.pickup()
       juice.popup(b.x, b.y + 1.6, b.z, 'Crawdad!', bonus ? `-${bonus} s` : `${e.count} caught`, '#ff8a5c')
+      break
+    }
+    case 'spawn': {
+      const st = s.course.stones[e.stone]
+      fx.ripple(st.x, s.course.water + 0.02, st.z, 0.6)
+      if (e.value > 1) shout('A golden crawdad! Worth 3')
       break
     }
     case 'gust':
@@ -144,8 +195,8 @@ function onCreekEvent(run: Run, e: CrossEvent) {
       sfx.plip(2)
       break
     case 'turn':
-      sfx.clank(1)
-      juice.praise('Ding! Now back home!', 0.6, '#ffd45a')
+      if (e.why === 'bell') { sfx.clank(1); juice.praise('Ding! Now back home!', 0.6, '#ffd45a') }
+      else sfx.whoosh(0.25)
       break
     case 'finish':
       sfx.clank(1)
@@ -154,14 +205,59 @@ function onCreekEvent(run: Run, e: CrossEvent) {
   }
 }
 
+const IN_WATER = new Set(['topple', 'under', 'surface', 'swim', 'boing'])
+
 function statusLine(s: CrossState) {
   const st = s.course.stones[s.at]
-  const where = s.phase === 'swim' || s.phase === 'topple' ? 'Swim back to the big rock' : s.phase === 'turn' ? 'Turning round' : STONES[st.kind].name
+  const where = IN_WATER.has(s.phase) ? 'Swim back to the big rock' : s.phase === 'turn' ? 'Turning round' : STONES[st.kind].name
   const bits = [where]
-  if (s.caught) bits.push(`${s.caught} crawdad${s.caught > 1 ? 's' : ''}`)
+  if (s.mode === 'catch') bits.push(s.crawdads.size ? `${s.crawdads.size} crawdads out · S turns round` : 'S turns round')
+  else if (s.caught) bits.push(`${s.caught} crawdad${s.caught > 1 ? 's' : ''}`)
   if (s.falls) bits.push(`${s.falls} splash${s.falls > 1 ? 'es' : ''}`)
   return bits.join(' · ')
 }
+
+/** Every frame on the stones, either game: bubbles under, the swim's wake, drips after. */
+function tickFeel(d: CreekRunData, s: CrossState, dt: number) {
+  const b = s.body
+  const w = s.course.water
+  if (s.phase === 'under' && Math.random() < dt * 30) juice.bubbles(b.x + (Math.random() - 0.5) * 0.4, w - 0.6, b.z + (Math.random() - 0.5) * 0.4, 2, w)
+  if (s.phase === 'swim' || s.phase === 'surface') {
+    d.wakeT += dt
+    if (d.wakeT > 0.28) { d.wakeT = 0; fx.ripple(b.x, w + 0.02, b.z, 0.45) }
+  }
+  if (d.dripT > 0) {
+    d.dripT -= dt
+    if (Math.random() < dt * 9 * Math.min(1, d.dripT)) juice.drops(b.x + (Math.random() - 0.5) * 0.3, b.y + 0.6 + Math.random() * 0.8, b.z + (Math.random() - 0.5) * 0.3, 1, 0.1, 0.2)
+  }
+}
+
+function catchMedal(level: CreekLevel, points: number) {
+  const m = CATCH_MEDALS[level]
+  return points >= m.gold ? 'gold' : points >= m.silver ? 'silver' : points >= m.bronze ? 'bronze' : null
+}
+
+/** Onto the stones for either game. */
+function startOnStones(run: Run, mode: CrossMode) {
+  const level = creekLevel()
+  const d: CreekRunData = { level, mode, statusT: 0, ladder: pitchLadder(10), dripT: 0, wakeT: 0, rec: mode === 'cross' ? newRecorder() : null }
+  run.data.creek = d
+  // ?test plays the same crossing every run, so the browser tests repeat exactly.
+  startCrossing(courseFor(level), TEST_MODE ? 7 : 1 + Math.floor(Math.random() * 1000), mode)
+  crosser.onEvent = (e) => onCreekEvent(run, e)
+  useCreekGhost.setState({ ghost: mode === 'cross' ? loadCreekGhost(level) : null, t: 0 })
+  return d
+}
+
+function offStones() {
+  setMission(null)
+  crosser.onEvent = null
+  endCrossing()
+  juice.clear()
+  useCreekGhost.setState({ ghost: null, t: 0 })
+}
+
+const GROUP = (tab: string, order: number): ActivitySpec['group'] => ({ id: 'creek', name: 'Cross the Creek', tab, order })
 
 function medalFor(level: CreekLevel, t: number) {
   const m = MEDALS[level]
@@ -185,7 +281,8 @@ export function registerCreek(hm: Heightmap): () => void {
     countdown: 3,
     difficulty: CREEK_DIFFICULTY,
     controls: CREEK_CONTROLS,
-    goal: 'Get to the bell on the far bank as fast as you can.',
+    group: GROUP('Cross', 0),
+    goal: 'Get to the bell on the far bank as fast as you can. Race your best run\'s ghost.',
     rules: [
       'Keep the needle in the green: tap LB or RB (Q or E) to lean back.',
       'Mossy and wet stones are slippery. Big rocks are safe.',
@@ -193,11 +290,7 @@ export function registerCreek(hm: Heightmap): () => void {
       'Each crawdad you land on takes a second off. Shale Master: ring the bell, then cross back.',
     ],
     onStart: (run) => {
-      const level = creekLevel()
-      run.data.creek = { level, statusT: 0, ladder: pitchLadder(10) } satisfies CreekRunData
-      // ?test plays the same crossing every run, so the browser tests repeat exactly.
-      startCrossing(courseFor(level), TEST_MODE ? 7 : 1 + Math.floor(Math.random() * 1000))
-      crosser.onEvent = (e) => onCreekEvent(run, e)
+      const level = startOnStones(run, 'cross').level
       setStatus('On Launch Rock. Get ready!')
       setMission(level === 'little' ? { text: 'Catch a crawdad', done: 0, total: 1 } : { text: 'Cross with dry feet', done: 0, total: 1 })
     },
@@ -206,6 +299,8 @@ export function registerCreek(hm: Heightmap): () => void {
       const s = crosser.state
       if (!s) return
       s.locked = false
+      tickFeel(d, s, dt)
+      if (d.rec) { recordGhost(d.rec, s, dt); useCreekGhost.setState({ t: d.rec.t }) }
       if (s.phase === 'done') {
         // Let the bell ring a beat before the results card.
         if (s.phaseT > 0.8) finishActivity()
@@ -238,12 +333,65 @@ export function registerCreek(hm: Heightmap): () => void {
         { label: 'Splashes', value: s.falls },
       ]
     },
-    onEnd: () => {
-      setMission(null)
-      crosser.onEvent = null
-      endCrossing()
-      juice.clear()
+    onEnd: (run, result) => {
+      const d = run.data.creek as CreekRunData | undefined
+      // A new best crossing leaves its ghost for next time.
+      if (d?.rec && result?.completed) saveCreekGhost(d.level, result.value, d.rec)
+      offStones()
     },
+  }))
+  offs.push(registerActivity({
+    id: 'creek-catch',
+    name: 'Crawdad Catch',
+    blurb: 'Hop back and forth over the stones and grab every crawdad you can.',
+    place: 'creek',
+    start: { x: START.x, z: START.z, radius: RING_RADIUS },
+    leaveRadius: LEAVE_RADIUS,
+    scoring: 'points',
+    units: 'crawdads',
+    duration: CATCH_SECONDS,
+    countdown: 3,
+    difficulty: CREEK_DIFFICULTY,
+    controls: CATCH_CONTROLS,
+    group: GROUP('Crawdad Catch', 1),
+    goal: 'Catch as many crawdads as you can in a minute.',
+    rules: [
+      'Crawdads keep turning up on the stones. Land on one to catch it.',
+      'A golden crawdad counts 3. Press S (stick back) to turn round.',
+      'Keep the needle in the green with LB / RB (Q / E).',
+      'Fall in and you swim back to the last big rock. The clock keeps going.',
+    ],
+    onStart: (run) => {
+      startOnStones(run, 'catch')
+      setStatus('On Launch Rock. Get ready!')
+      setMission({ text: 'Catch a golden crawdad', done: 0, total: 1 })
+    },
+    onTick: (run, dt) => {
+      const d = run.data.creek as CreekRunData
+      const s = crosser.state
+      if (!s) return
+      s.locked = false
+      tickFeel(d, s, dt)
+      d.statusT += dt
+      if (d.statusT > 0.2) { d.statusT = 0; setStatus(statusLine(s)) }
+    },
+    resultNote: (run) => {
+      const s = crosser.lastState
+      if (!s) return ''
+      const m = CATCH_MEDALS[(run.data.creek as CreekRunData).level]
+      return [s.falls === 0 ? 'Dry feet!' : `${s.falls} splash${s.falls === 1 ? '' : 'es'}`, `gold at ${m.gold}`].join(' · ')
+    },
+    resultBadge: (run, result) => catchMedal((run.data.creek as CreekRunData).level, result.value),
+    resultStats: () => {
+      const s = crosser.lastState
+      if (!s) return []
+      return [
+        { label: 'Crawdads', value: s.caught },
+        { label: 'Best streak', value: s.bestStreak },
+        { label: 'Splashes', value: s.falls },
+      ]
+    },
+    onEnd: () => offStones(),
   }))
   offs.push(registerGameState('creek', () => ({ level: creekLevel(), crossing: crosserSnapshot() })))
   return () => {

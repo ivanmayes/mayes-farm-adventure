@@ -3,6 +3,7 @@ import { useFrame, useThree } from '@react-three/fiber'
 import { useGLTF } from '@react-three/drei'
 import { useRapier } from '@react-three/rapier'
 import * as THREE from 'three'
+import { smoothstep } from '../world/geometry'
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js'
 import type { Heightmap } from '../terrain/heightmap'
 import { sampleHeight } from '../terrain/heightmap'
@@ -67,6 +68,7 @@ for (const c of CHARACTERS) useGLTF.preload(c.url)
 
 /** Clip names in the Quaternius Universal Animation Library. */
 const CLIP = {
+  climbOut: 'ClimbUp_1m_RM',
   sit: 'Sitting_Idle_Loop',
   idle: 'Idle_Loop',
   walk: 'Walk_Loop',
@@ -336,6 +338,8 @@ export function Player({ hm }: { hm: Heightmap }) {
     /** On the creek stones last frame (src/games/creek): the over-the-shoulder camera, its sideways look. */
     wasCrossing: false,
     crossOrbit: 0,
+    /** Stick / S held back last frame (Crawdad Catch turns round on the press). */
+    crossBack: false,
     camDistBeforeClimb: 4.5,
   })
   const pivot = useRef<THREE.Group>(null)
@@ -428,6 +432,9 @@ export function Player({ hm }: { hm: Heightmap }) {
   const thighs = useMemo(() => [model.getObjectByName('thigh_l') ?? null, model.getObjectByName('thigh_r') ?? null] as const, [model])
   const calves = useMemo(() => [model.getObjectByName('calf_l') ?? null, model.getObjectByName('calf_r') ?? null] as const, [model])
   const handBone = useMemo(() => model.getObjectByName('hand_r') ?? model.getObjectByName('RightHand') ?? null, [model])
+  /** The skeleton's root and where it rests (the creek climb-out clip's root motion is undone). */
+  const rootBone = useMemo(() => model.getObjectByName('root') ?? null, [model])
+  const rootRest = useMemo(() => rootBone?.position.clone() ?? new THREE.Vector3(), [rootBone])
 
   /** Climb in: the character's collider goes away and the vehicle takes the controls. */
   const enter = (v: VehicleSim) => {
@@ -665,33 +672,40 @@ export function Player({ hm }: { hm: Heightmap }) {
     const cs = crosser.state
     if (!cs) return
     const b = cs.body
-    // Clips: idle (crouched if held), the hop, falling, swimming back.
-    if (b.swim) play(cs.phase === 'swim' && cs.swimDur > 0.7 ? CLIP.swimMove : CLIP.swimIdle, 0.25)
+    // Clips: idle (crouched if held), the hop, falling, under and bobbing up, swimming back, hauling out.
+    if (b.swim) play(cs.phase === 'swim' && cs.swimDur > 0.7 ? CLIP.swimMove : CLIP.swimIdle, cs.phase === 'under' ? 0.1 : 0.25)
     else if (cs.phase === 'hop') play(cs.phaseT < 0.12 ? CLIP.jumpStart : CLIP.jumpLoop, 0.08, 1.6)
-    else if (cs.phase === 'topple') play(CLIP.jumpLoop, 0.15)
-    else if (cs.phase === 'climb') play(CLIP.crouchIdle, 0.15)
+    else if (cs.phase === 'topple' || cs.phase === 'boing') play(CLIP.jumpLoop, 0.15)
+    else if (cs.phase === 'climb') play(CLIP.climbOut, 0.12, 0.7)
     else if (crosser.input.crouch && cs.phase === 'stand') play(CLIP.crouchIdle, 0.2)
     else play(CLIP.idle, 0.2)
     mixer.update(dt)
+    // The climb-out clip carries its own root motion: the crossing already moves the body.
+    if (rootBone && cs.phase === 'climb') rootBone.position.copy(rootRest)
     const g = group.current
     if (g) {
       g.visible = true
       s.facing = b.facing
       // Tip about the feet: + leans to the character's right.
       const k = cs.phase === 'topple' ? Math.min(1, cs.phaseT / 0.55) : 0
-      const roll = cs.phase === 'topple' ? b.lean * (0.45 + k * k * 1.15) : cs.phase === 'shake' ? Math.sin(cs.phaseT * 40) * 0.05 : b.lean * 0.42 + b.tilt
-      g.rotation.set(0, b.facing, 0, 'YXZ')
+      // Shaking off like a wet dog: quick twists either way, dying out.
+      const shakeK = cs.phase === 'shake' ? Math.max(0, 1 - cs.phaseT / 0.8) : 0
+      const twist = Math.sin(cs.phaseT * 34) * 0.45 * shakeK
+      const roll = cs.phase === 'topple' ? b.lean * (0.45 + k * k * 1.15) : cs.phase === 'shake' ? Math.sin(cs.phaseT * 34 + 1) * 0.08 * shakeK : b.lean * 0.42 + b.tilt
+      g.rotation.set(0, b.facing + twist, 0, 'YXZ')
       g.rotation.z = roll
       model.quaternion.identity()
       model.position.set(0, 0, 0)
-      pivot.current?.rotation.set(cs.phase === 'topple' && Math.abs(b.lean) < 0.5 ? k * 1.2 : 0, 0, 0)
+      // Little Splasher's spring: a whole somersault back onto the rock.
+      const flip = cs.phase === 'boing' ? -Math.PI * 2 * smoothstep(0.1, 0.85, cs.phaseT / 0.75) : 0
+      pivot.current?.rotation.set(cs.phase === 'topple' && Math.abs(b.lean) < 0.5 ? k * 1.2 : flip, 0, 0)
       g.position.set(b.x, b.y, b.z)
       s.visualY = b.y
       g.updateMatrixWorld(true)
       flyPose.update(dt, { flying: false, local: tmp.dir.set(0, 0, 0), yawRate: 0 })
       bouncePose.update(dt, { tuck: 0, open: 0, wobble: 0 })
       const balancing = b.swim || cs.phase === 'climb' ? 0 : 1
-      balancePose.update(dt, { on: balancing, lean: b.lean, windmill: cs.phase === 'topple' ? 1 : b.windmill, air: cs.phase === 'hop' ? 1 : 0, time: cs.t })
+      balancePose.update(dt, { on: balancing, lean: b.lean, windmill: cs.phase === 'topple' ? 1 : b.windmill, air: cs.phase === 'hop' || cs.phase === 'boing' ? 1 : 0, time: cs.t })
       fx.update(dt)
       if (handBone) handBone.getWorldPosition(playerRequests.hand)
     }
@@ -702,7 +716,7 @@ export function Player({ hm }: { hm: Heightmap }) {
       s.crossOrbit = THREE.MathUtils.clamp(s.crossOrbit - lookX, -1.1, 1.1) * Math.exp(-dt * 1.5)
       const o = s.crossOrbit
       const bx = -fx2 * Math.cos(o) - rx * Math.sin(o), bz = -fz2 * Math.cos(o) - rz * Math.sin(o)
-      const inWater = b.swim || cs.phase === 'topple' || cs.phase === 'climb'
+      const inWater = b.swim || cs.phase === 'topple' || cs.phase === 'climb' || cs.phase === 'boing'
       const back = inWater ? 2.4 : 3.0, up = inWater ? 1.25 : 1.8
       const want = tmp.dir.set(b.x + bx * back + rx * 0.75, (inWater ? cs.course.water : b.y) + up, b.z + bz * back + rz * 0.75)
       const ground = sampleHeight(hm, want.x, want.z) + 0.5
@@ -710,7 +724,9 @@ export function Player({ hm }: { hm: Heightmap }) {
       if (s.snapCamera || !s.wasCrossing) s.camPos.copy(want)
       else s.camPos.lerp(want, 1 - Math.exp(-dt * 6))
       const aimed = crosser.aimed >= 0 ? cs.course.stones[crosser.aimed] : null
-      const look = tmp.fwd.set(b.x + fx2 * 3.6, (inWater ? cs.course.water : b.y) + 0.5, b.z + fz2 * 3.6)
+      // In the water, watch yourself splash about; on the stones, look ahead.
+      const ahead = inWater ? 1.2 : 3.6
+      const look = tmp.fwd.set(b.x + fx2 * ahead, (inWater ? cs.course.water + 0.1 : b.y + 0.5), b.z + fz2 * ahead)
       if (aimed) look.lerp(tmp.right.set(aimed.x, aimed.y + 0.4, aimed.z), 0.45)
       if (s.snapCamera || !s.wasCrossing) s.camTarget.copy(look)
       else s.camTarget.lerp(look, 1 - Math.exp(-dt * 7))
@@ -839,8 +855,11 @@ export function Player({ hm }: { hm: Heightmap }) {
     // ---- On the creek stones (src/games/creek): balance, hops and the camera belong to the crossing ----
     if (crosser.on) {
       if (animalState.id) becomeHuman()
+      const back = active && inp.moveY < -0.6
+      const turn = back && !s.crossBack
+      s.crossBack = back
       tickCrosser(dt, active ? {
-        lean: (inp.leanR ? 1 : 0) - (inp.leanL ? 1 : 0), crouch: inp.low, hop: a.has('jump'), long: inp.sprint, side: mx,
+        lean: (inp.leanR ? 1 : 0) - (inp.leanL ? 1 : 0), crouch: inp.low, hop: a.has('jump'), long: inp.sprint, side: mx, turn,
       } : NO_CROSS_INPUT)
       creekFrame(dt, active, active ? inp.lookX : 0)
       return

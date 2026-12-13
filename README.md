@@ -132,11 +132,15 @@ Stand on the ring on the east bank and press E. Q / E (pad LB / RB) lean to keep
 curved meter at the bottom shows which way you're tipping. Space / A hops to the next stone,
 Shift+Space / LT+A long-jumps past one, A / D or the left stick picks the line, C / X crouches for
 grip. While you're on the stones those keys only balance and hop: no camera zoom, flying, emotes or
-character switching. Falling in only costs time: you splash, swim back to the last stone you stood on
-and climb out. Levels: Little Splasher (self-righting, pops you back up), Creek Walker, and Shale
-Master (tippy and sinking stones, gusts, ring the bell and cross back). Crawdads on the stones (Walker and
-Master) take a second off. `npm run check:creek` plays every level with bots headless; `tests/e2e/creek.spec.ts` in
-the browser.
+character switching. Falling in only costs time: you splash under, bob up spitting water, swim back to
+the last big rock, haul yourself out and shake off like a wet dog (Little Splasher springs you straight
+back onto the rock with a somersault). Levels: Little Splasher, Creek Walker, and Shale Master (tippy
+and sinking stones, gusts, ring the bell and cross back). Crawdads on the stones (Walker and Master)
+take a second off. Your best crossing on each level is saved as a see-through ghost you race next time.
+The same ring has a second tab, **Crawdad Catch**: a minute hopping back and forth (S / stick back
+turns round, the stick hops over to the other line) catching crawdads that keep turning up; a golden
+one counts 3. `npm run check:creek` plays every level and mode with bots headless;
+`tests/e2e/creek.spec.ts` in the browser.
 
 ### Rocks at the big pond
 

@@ -7,19 +7,26 @@
  *   stand     on a stone, balancing; hop with Space / A (hold Shift / LT for a long jump)
  *   hop       in the air to the next stone (a fixed arc, so landings repeat exactly)
  *   windmill  past the tipping point: hold the other bumper to save it
- *   topple    falling in (the splash comes part way)
- *   swim      paddling back to the last big rock (Little Splasher pops you straight back)
+ *   topple    falling in, arms windmilling (the splash comes part way)
+ *   under     under the water for a moment, bubbles coming up
+ *   surface   bobbing up, spitting out creek water
+ *   boing     Little Splasher: springs you out of the water and back onto the rock
+ *   swim      paddling back to the last big rock
  *   climb     hauling out onto the rock
- *   shake     shaking the water off; then you stand again
- *   turn      Shale Master: rang the bell on the far rock, turning round to cross home
+ *   shake     shaking the water off like a dog; then you stand again
+ *   turn      turning round: Shale Master after the bell, Crawdad Catch whenever you like
  *   done      across
+ *
+ * Modes: 'cross' gets to the far bank (and back on Shale Master) against the clock; 'catch'
+ * (Crawdad Catch) hops back and forth catching crawdads that keep turning up on the stones.
  */
 import { LEVELS, FLOP_AT, landOn, newBalance, steady, stepBalance, tippyTilt, type Balance, type CreekLevel } from './balance'
 import { F, U, gap, hopTarget, type Course, type Stone } from './course'
 import { mulberry32, smoothstep } from '../../world/geometry'
 
 export type FallReason = 'tip' | 'flop' | 'sank' | 'miss'
-export type CrossPhase = 'stand' | 'hop' | 'windmill' | 'topple' | 'swim' | 'climb' | 'shake' | 'turn' | 'done'
+export type CrossPhase = 'stand' | 'hop' | 'windmill' | 'topple' | 'under' | 'surface' | 'boing' | 'swim' | 'climb' | 'shake' | 'turn' | 'done'
+export type CrossMode = 'cross' | 'catch'
 
 export interface CrossInput {
   /** -1 (Q / LB held) .. 1 (E / RB held). */
@@ -32,8 +39,10 @@ export interface CrossInput {
   long: boolean
   /** Stick / WASD sideways: pick a line, -1 left .. 1 right. */
   side: number
+  /** Pressed this frame: turn round (S / stick back; Crawdad Catch only). */
+  turn: boolean
 }
-export const NO_CROSS_INPUT: CrossInput = { lean: 0, crouch: false, hop: false, long: false, side: 0 }
+export const NO_CROSS_INPUT: CrossInput = { lean: 0, crouch: false, hop: false, long: false, side: 0, turn: false }
 
 export type CrossEvent =
   | { kind: 'hop'; from: number; to: number; long: boolean }
@@ -42,22 +51,34 @@ export type CrossEvent =
   | { kind: 'saved' }
   | { kind: 'fall'; why: FallReason }
   | { kind: 'splash'; x: number; y: number; z: number }
+  | { kind: 'surface'; x: number; y: number; z: number }
+  | { kind: 'boing' }
   | { kind: 'out'; stone: number }
   | { kind: 'checkpoint'; stone: number }
-  | { kind: 'crawdad'; stone: number; count: number }
+  | { kind: 'crawdad'; stone: number; count: number; value: number }
+  | { kind: 'spawn'; stone: number; value: number }
   | { kind: 'gust'; side: number }
-  | { kind: 'turn' }
+  | { kind: 'turn'; why: 'bell' | 'end' | 'back' }
   | { kind: 'finish' }
 
-/** Seconds: toppling in (and when the splash comes), climbing out, shaking off, turning round. */
+/** Seconds: toppling in (and when the splash comes), under, bobbing up, the Little Splasher spring, climbing out, shaking off, turning round. */
 export const TOPPLE = 0.55
 export const SPLASH_AT = 0.32
-export const CLIMB = 0.7
-export const SHAKE = 0.6
+export const UNDER = 0.42
+export const SURFACE = 0.55
+export const BOING = 0.75
+export const CLIMB = 0.95
+export const SHAKE = 0.8
 export const TURN = 0.9
+/** Crawdad Catch turns round quicker. */
+export const QUICK_TURN = 0.4
 export const SWIM_SPEED = 1.7
-/** Little Splasher: under the water this long, then back on the rock. */
-export const POP = 0.55
+/** Head under: how far below the surface the feet go, and the depth of the plunge. */
+const FLOAT = 1.15
+const PLUNGE = 1.75
+/** Crawdad Catch: this many on the stones at once, and how often one is a big golden one (worth 3). */
+export const CATCH_LIVE = 3
+export const GOLDEN = 0.2
 /** Sinking stones go under this far (metres) and you're in. */
 export const SINK_DEPTH = 0.3
 export const SINK_RATE = 0.12
@@ -65,6 +86,7 @@ export const SINK_RATE = 0.12
 export interface CrossState {
   course: Course
   level: CreekLevel
+  mode: CrossMode
   phase: CrossPhase
   phaseT: number
   /** Going across (1) or home (-1, Shale Master's return). */
@@ -79,9 +101,11 @@ export interface CrossState {
   foot: number
   /** How far each stone has sunk. */
   sink: number[]
-  /** Crawdads still on their stones. */
-  crawdads: Set<number>
+  /** Crawdads on the stones: stone -> worth (1, or 3 for a golden one). */
+  crawdads: Map<number, number>
   caught: number
+  /** Crawdad Catch: points from crawdads. */
+  points: number
   falls: number
   saves: number
   /** "Stuck it!" landings, and in a row. */
@@ -108,19 +132,31 @@ export interface CrossState {
   onEvent: ((e: CrossEvent) => void) | null
 }
 
-export function newCross(course: Course, seed = 1): CrossState {
+export function newCross(course: Course, seed = 1, mode: CrossMode = 'cross'): CrossState {
   const s: CrossState = {
-    course, level: course.level, phase: 'stand', phaseT: 0, dir: 1, at: course.first, checkpoint: course.first,
+    course, level: course.level, mode, phase: 'stand', phaseT: 0, dir: 1, at: course.first, checkpoint: course.first,
     bal: newBalance(), hop: null, foot: 0, sink: course.stones.map(() => 0),
-    crawdads: new Set(course.stones.filter((st) => st.crawdad).map((st) => st.i)), caught: 0,
+    crawdads: new Map(mode === 'cross' ? course.stones.filter((st) => st.crawdad).map((st) => [st.i, 1]) : []), caught: 0, points: 0,
     falls: 0, saves: 0, stuck: 0, streak: 0, bestStreak: 0, hops: 0, turned: false,
     gustIn: 4, gust: 0, gustSide: 0,
     body: { x: 0, y: 0, z: 0, facing: 0, lean: 0, tilt: 0, wet: false, swim: false, windmill: 0 },
     swimFrom: { x: 0, z: 0 }, swimTo: { x: 0, z: 0 }, swimDur: 1,
     t: 0, locked: true, rand: mulberry32(seed), onEvent: null,
   }
+  if (mode === 'catch') for (let k = 0; k < CATCH_LIVE; k++) spawnCrawdad(s, false)
   placeBody(s)
   return s
+}
+
+/** Crawdad Catch: a new crawdad on a small stone away from you that hasn't got one. */
+function spawnCrawdad(s: CrossState, tell = true) {
+  const near = (st: Stone) => Math.abs(st.t - s.course.stones[s.at].t) < 1.6
+  const free = s.course.stones.filter((st) => !st.checkpoint && !s.crawdads.has(st.i) && !near(st))
+  if (!free.length) return
+  const st = free[Math.floor(s.rand() * free.length)]
+  const value = s.rand() < GOLDEN ? 3 : 1
+  s.crawdads.set(st.i, value)
+  if (tell) emit(s, { kind: 'spawn', stone: st.i, value })
 }
 
 const emit = (s: CrossState, e: CrossEvent) => s.onEvent?.(e)
@@ -170,11 +206,13 @@ export function stepCross(s: CrossState, dt: number, inp: CrossInput) {
         s.sink[st.i] += dt * SINK_RATE
         if (s.sink[st.i] >= SINK_DEPTH) { fall(s, 'sank'); break }
       }
+      // Crawdad Catch: turn round on the spot (from a steady stance).
+      if (inp.turn && s.mode === 'catch' && s.phase === 'stand') { turnRound(s, 'back'); break }
       // Hop: from a steady stance only; from a big wobble (or mid windmill) it's a belly flop.
       if (inp.hop) {
         if (s.phase === 'windmill' || Math.abs(s.bal.th) > FLOP_AT) { fall(s, 'flop'); break }
         const range = inp.long ? L.longJump : L.hop
-        const to = hopTarget(s.course, st, s.dir, inp.side, range, inp.long)
+        const to = hopTarget(s.course, st, s.dir, inp.side, range, inp.long, s.mode === 'catch')
         if (to) { startHop(s, st, to, inp.long); break }
       }
       const r = stepBalance(s.bal, dt, { lean: inp.lean, crouch: inp.crouch }, { kind: st.kind, level: s.level, t: s.t, gust: s.gust, rand: s.rand })
@@ -194,16 +232,26 @@ export function stepCross(s: CrossState, dt: number, inp: CrossInput) {
         s.body.wet = true
         emit(s, { kind: 'splash', x: b.x, y: s.course.water, z: b.z })
       }
-      if (s.phaseT >= TOPPLE) {
-        if (L.pop) { s.phase = 'swim'; s.phaseT = 0; s.swimDur = POP }
-        else startSwim(s)
+      if (s.phaseT >= TOPPLE) { s.phase = 'under'; s.phaseT = 0 }
+      break
+    case 'under':
+      if (s.phaseT >= UNDER) {
+        s.phaseT = 0
+        if (L.pop) { s.phase = 'boing'; emit(s, { kind: 'boing' }) }
+        else {
+          s.phase = 'surface'
+          emit(s, { kind: 'surface', x: s.body.x, y: s.course.water, z: s.body.z })
+        }
       }
       break
+    case 'surface':
+      if (s.phaseT >= SURFACE) startSwim(s)
+      break
+    case 'boing':
+      if (s.phaseT >= BOING) toShake(s)
+      break
     case 'swim':
-      if (s.phaseT >= s.swimDur) {
-        if (L.pop) toShake(s)
-        else { s.phase = 'climb'; s.phaseT = 0 }
-      }
+      if (s.phaseT >= s.swimDur) { s.phase = 'climb'; s.phaseT = 0 }
       break
     case 'climb':
       if (s.phaseT >= CLIMB) toShake(s)
@@ -212,7 +260,7 @@ export function stepCross(s: CrossState, dt: number, inp: CrossInput) {
       if (s.phaseT >= SHAKE) { s.phase = 'stand'; s.phaseT = 0 }
       break
     case 'turn':
-      if (s.phaseT >= TURN) { s.phase = 'stand'; s.phaseT = 0 }
+      if (s.phaseT >= turnTime(s)) { s.phase = 'stand'; s.phaseT = 0 }
       break
     case 'done':
       break
@@ -247,27 +295,40 @@ function land(s: CrossState) {
   const stuck = off < 0.28 && Math.abs(takeOffLean) < 0.35
   if (stuck) { s.stuck++; s.streak++; s.bestStreak = Math.max(s.bestStreak, s.streak) } else s.streak = 0
   emit(s, { kind: 'land', stone: to.i, off, stuck, streak: s.streak })
-  if (s.crawdads.has(to.i)) {
+  const value = s.crawdads.get(to.i)
+  if (value) {
     s.crawdads.delete(to.i)
     s.caught++
-    emit(s, { kind: 'crawdad', stone: to.i, count: s.caught })
+    s.points += value
+    emit(s, { kind: 'crawdad', stone: to.i, count: s.caught, value })
+    if (s.mode === 'catch') spawnCrawdad(s)
   }
   if (to.checkpoint && to.i !== s.checkpoint) { s.checkpoint = to.i; emit(s, { kind: 'checkpoint', stone: to.i }) }
   // The end of the line.
   const end = s.dir === 1 ? s.course.last : s.course.first
   if (to.i === end) {
-    if (s.course.thereAndBack && !s.turned) {
+    if (s.mode === 'catch') turnRound(s, 'end')
+    else if (s.course.thereAndBack && !s.turned) {
       s.turned = true
-      s.dir = -1
-      s.phase = 'turn'
-      steady(s.bal)
-      emit(s, { kind: 'turn' })
+      turnRound(s, 'bell')
     } else {
       s.phase = 'done'
       steady(s.bal)
       emit(s, { kind: 'finish' })
     }
   }
+}
+
+function turnTime(s: CrossState) {
+  return s.mode === 'catch' ? QUICK_TURN : TURN
+}
+
+function turnRound(s: CrossState, why: 'bell' | 'end' | 'back') {
+  s.dir = s.dir === 1 ? -1 : 1
+  s.phase = 'turn'
+  s.phaseT = 0
+  steady(s.bal)
+  emit(s, { kind: 'turn', why })
 }
 
 function fall(s: CrossState, why: FallReason) {
@@ -310,7 +371,7 @@ const lerp = (a: number, b: number, k: number) => a + (b - a) * k
 export function placeBody(s: CrossState) {
   const b = s.body
   const { fx, fz, rx, rz } = facingDir(s.dir)
-  const turnK = s.phase === 'turn' ? ease(Math.min(1, s.phaseT / TURN)) : 1
+  const turnK = s.phase === 'turn' ? ease(Math.min(1, s.phaseT / turnTime(s))) : 1
   // Facing: across, or swinging round on the far rock.
   const base = Math.atan2(fx, fz)
   b.facing = s.phase === 'turn' ? base + Math.PI * (1 - turnK) : base
@@ -336,19 +397,51 @@ export function placeBody(s: CrossState) {
       const k = ease(Math.min(1, s.phaseT / TOPPLE))
       const side = b.lean
       const top = topOf(s, st)
-      b.x = st.x + rx * (s.foot + side * 0.7 * k)
-      b.z = st.z + rz * (s.foot + side * 0.7 * k)
-      b.y = lerp(top, water - 1.15, k)
+      // Off the launch or far rock (half on the bank), you go in forwards, into the water.
+      const ahead = st.i === s.course.first || st.i === s.course.last ? (st.r + 0.8) * k : 0
+      b.x = st.x + rx * (s.foot + side * 0.7 * k) + fx * ahead
+      b.z = st.z + rz * (s.foot + side * 0.7 * k) + fz * ahead
+      b.y = lerp(top, water - FLOAT, k)
       s.swimFrom = { x: b.x, z: b.z }
+      break
+    }
+    case 'under': {
+      // Down under, then starting back up.
+      const k = Math.min(1, s.phaseT / UNDER)
+      b.x = s.swimFrom.x
+      b.z = s.swimFrom.z
+      const deep = k < 0.5 ? ease(k / 0.5) : 1 - 0.6 * ease((k - 0.5) / 0.5)
+      b.y = water - FLOAT - (PLUNGE - FLOAT) * deep
+      b.swim = true
+      break
+    }
+    case 'surface': {
+      // Bob up through the surface, overshoot a little, settle treading water.
+      const k = Math.min(1, s.phaseT / SURFACE)
+      b.x = s.swimFrom.x
+      b.z = s.swimFrom.z
+      const from = water - FLOAT - (PLUNGE - FLOAT) * 0.4
+      b.y = k < 0.4 ? lerp(from, water - FLOAT + 0.18, ease(k / 0.4)) : water - FLOAT + 0.18 * Math.cos(((k - 0.4) / 0.6) * Math.PI * 1.5) * (1 - (k - 0.4) / 0.6)
+      b.swim = true
+      break
+    }
+    case 'boing': {
+      // Little Splasher: sprung out of the water in a big arc, landing back on the rock.
+      const cp = stone(s, s.checkpoint)
+      const k = Math.min(1, s.phaseT / BOING)
+      const e = ease(k)
+      b.x = lerp(s.swimFrom.x, cp.x, e)
+      b.z = lerp(s.swimFrom.z, cp.z, e)
+      b.y = lerp(water - FLOAT, topOf(s, cp), k) + Math.sin(Math.PI * k) * 1.6
+      b.lean = 0
       break
     }
     case 'swim': {
       b.swim = true
-      if (LEVELS[s.level].pop) { b.y = water - 1.15; break }
       const k = Math.min(1, s.phaseT / s.swimDur)
       b.x = lerp(s.swimFrom.x, s.swimTo.x, k)
       b.z = lerp(s.swimFrom.z, s.swimTo.z, k)
-      b.y = water - 1.15 + Math.sin(s.t * 5) * 0.04
+      b.y = water - FLOAT + Math.sin(s.t * 5) * 0.04
       // Paddle the way you're going.
       b.facing = Math.atan2(s.swimTo.x - s.swimFrom.x, s.swimTo.z - s.swimFrom.z)
       break
@@ -358,7 +451,7 @@ export function placeBody(s: CrossState) {
       const k = ease(Math.min(1, s.phaseT / CLIMB))
       b.x = lerp(s.swimTo.x, cp.x, k)
       b.z = lerp(s.swimTo.z, cp.z, k)
-      b.y = lerp(water - 1.15, topOf(s, cp), Math.min(1, k * 1.3))
+      b.y = lerp(water - FLOAT, topOf(s, cp), Math.min(1, k * 1.3))
       b.facing = Math.atan2(cp.x - s.swimTo.x, cp.z - s.swimTo.z)
       break
     }
@@ -376,7 +469,7 @@ export function placeBody(s: CrossState) {
 export function aimedStone(s: CrossState, inp: CrossInput): Stone | null {
   if (s.phase !== 'stand' && s.phase !== 'windmill') return null
   const L = LEVELS[s.level]
-  return hopTarget(s.course, stone(s), s.dir, inp.side, inp.long ? L.longJump : L.hop, inp.long)
+  return hopTarget(s.course, stone(s), s.dir, inp.side, inp.long ? L.longJump : L.hop, inp.long, s.mode === 'catch')
 }
 
 /** How far along you are, 0..1 (both ways on Shale Master). */
