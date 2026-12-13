@@ -16,6 +16,7 @@ import { createCharacterJuice } from './characterJuice'
 import { createBouncePose } from './bouncePose'
 import { createSwingPose } from './swingPose'
 import { createClimbPose } from './climbPose'
+import { createBalancePose } from './balancePose'
 import { safeSpot } from '../ui/hud/nav'
 import { registerGameState, TEST_MODE } from '../debug/testHooks'
 import { garage, isStranded, strandedNear, vehicleWithinReach } from '../vehicles/garage'
@@ -44,6 +45,8 @@ import { juiceSettings } from '../games/fx'
 import { eagleFlight } from '../animals/eagle'
 import { pilot } from '../games/drone/pilot'
 import { NO_CLIMB_INPUT, climber, climberSnapshot, dropClimber, tickClimber } from '../games/climbing/climber'
+import { crosser, dropCrosser, tickCrosser } from '../games/creek/crosser'
+import { NO_CROSS_INPUT } from '../games/creek/cross'
 import { NO_SWING_INPUT, dropRider, releaseGlow, riderSnapshot, swingRider, swingTimeScale, tickSwing } from '../games/swing/rider'
 import { amplitude } from '../games/swing/pendulum'
 import { SWING, bearingDir, restPoint, seatAt } from '../world/swings'
@@ -176,6 +179,7 @@ export function Player({ hm }: { hm: Heightmap }) {
     return () => fx.dispose()
   }, [fx, model, character.id, wornKey])
   const climbPose = useMemo(() => createClimbPose(model), [model])
+  const balancePose = useMemo(() => createBalancePose(model), [model])
   const actions = useMemo(() => {
     const map = new Map<string, THREE.AnimationAction>()
     for (const clip of animations) map.set(clip.name, mixer.clipAction(clip))
@@ -329,6 +333,9 @@ export function Player({ hm }: { hm: Heightmap }) {
     camDistBeforeSwing: 4.5,
     /** On the rock last frame, and the zoom to go back to after. */
     wasClimbing: false,
+    /** On the creek stones last frame (src/games/creek): the over-the-shoulder camera, its sideways look. */
+    wasCrossing: false,
+    crossOrbit: 0,
     camDistBeforeClimb: 4.5,
   })
   const pivot = useRef<THREE.Group>(null)
@@ -374,6 +381,7 @@ export function Player({ hm }: { hm: Heightmap }) {
     const [x, z, yaw] = SPAWN
     dropRider()
     dropClimber()
+    dropCrosser()
     motor.teleport(new THREE.Vector3(x, sampleHeight(hm, x, z) + 0.3, z))
     st.current.camYaw = yaw
     st.current.facing = faceAway(yaw)
@@ -467,6 +475,7 @@ export function Player({ hm }: { hm: Heightmap }) {
     if (garage.driving) exit(garage.driving)
     dropRider()
     dropClimber()
+    dropCrosser()
     const [x, z] = safeSpot(hm, travel.x, travel.z)
     motor.teleport(new THREE.Vector3(x, sampleHeight(hm, x, z) + 0.3, z))
     motor.flying = false
@@ -650,6 +659,87 @@ export function Player({ hm }: { hm: Heightmap }) {
     }
   }
 
+  /** On the creek stones (src/games/creek/crosser.ts): the body tipped about the feet, arms out, and the camera over the right shoulder. */
+  const creekFrame = (dt: number, active: boolean, lookX: number) => {
+    const s = st.current
+    const cs = crosser.state
+    if (!cs) return
+    const b = cs.body
+    // Clips: idle (crouched if held), the hop, falling, swimming back.
+    if (b.swim) play(cs.phase === 'swim' && cs.swimDur > 0.7 ? CLIP.swimMove : CLIP.swimIdle, 0.25)
+    else if (cs.phase === 'hop') play(cs.phaseT < 0.12 ? CLIP.jumpStart : CLIP.jumpLoop, 0.08, 1.6)
+    else if (cs.phase === 'topple') play(CLIP.jumpLoop, 0.15)
+    else if (cs.phase === 'climb') play(CLIP.crouchIdle, 0.15)
+    else if (crosser.input.crouch && cs.phase === 'stand') play(CLIP.crouchIdle, 0.2)
+    else play(CLIP.idle, 0.2)
+    mixer.update(dt)
+    const g = group.current
+    if (g) {
+      g.visible = true
+      s.facing = b.facing
+      // Tip about the feet: + leans to the character's right.
+      const k = cs.phase === 'topple' ? Math.min(1, cs.phaseT / 0.55) : 0
+      const roll = cs.phase === 'topple' ? b.lean * (0.45 + k * k * 1.15) : cs.phase === 'shake' ? Math.sin(cs.phaseT * 40) * 0.05 : b.lean * 0.42 + b.tilt
+      g.rotation.set(0, b.facing, 0, 'YXZ')
+      g.rotation.z = roll
+      model.quaternion.identity()
+      model.position.set(0, 0, 0)
+      pivot.current?.rotation.set(cs.phase === 'topple' && Math.abs(b.lean) < 0.5 ? k * 1.2 : 0, 0, 0)
+      g.position.set(b.x, b.y, b.z)
+      s.visualY = b.y
+      g.updateMatrixWorld(true)
+      flyPose.update(dt, { flying: false, local: tmp.dir.set(0, 0, 0), yawRate: 0 })
+      bouncePose.update(dt, { tuck: 0, open: 0, wobble: 0 })
+      const balancing = b.swim || cs.phase === 'climb' ? 0 : 1
+      balancePose.update(dt, { on: balancing, lean: b.lean, windmill: cs.phase === 'topple' ? 1 : b.windmill, air: cs.phase === 'hop' ? 1 : 0, time: cs.t })
+      fx.update(dt)
+      if (handBone) handBone.getWorldPosition(playerRequests.hand)
+    }
+    if (active) {
+      // Over the right shoulder, looking past you at the stone you'd hop to.
+      const fx2 = Math.sin(b.facing), fz2 = Math.cos(b.facing)
+      const rx = -fz2, rz = fx2
+      s.crossOrbit = THREE.MathUtils.clamp(s.crossOrbit - lookX, -1.1, 1.1) * Math.exp(-dt * 1.5)
+      const o = s.crossOrbit
+      const bx = -fx2 * Math.cos(o) - rx * Math.sin(o), bz = -fz2 * Math.cos(o) - rz * Math.sin(o)
+      const inWater = b.swim || cs.phase === 'topple' || cs.phase === 'climb'
+      const back = inWater ? 2.4 : 3.0, up = inWater ? 1.25 : 1.8
+      const want = tmp.dir.set(b.x + bx * back + rx * 0.75, (inWater ? cs.course.water : b.y) + up, b.z + bz * back + rz * 0.75)
+      const ground = sampleHeight(hm, want.x, want.z) + 0.5
+      if (want.y < ground) want.y = ground
+      if (s.snapCamera || !s.wasCrossing) s.camPos.copy(want)
+      else s.camPos.lerp(want, 1 - Math.exp(-dt * 6))
+      const aimed = crosser.aimed >= 0 ? cs.course.stones[crosser.aimed] : null
+      const look = tmp.fwd.set(b.x + fx2 * 3.6, (inWater ? cs.course.water : b.y) + 0.5, b.z + fz2 * 3.6)
+      if (aimed) look.lerp(tmp.right.set(aimed.x, aimed.y + 0.4, aimed.z), 0.45)
+      if (s.snapCamera || !s.wasCrossing) s.camTarget.copy(look)
+      else s.camTarget.lerp(look, 1 - Math.exp(-dt * 7))
+      camera.position.copy(s.camPos)
+      if (playerRequests.shake > 0.002) {
+        const k2 = playerRequests.shake
+        camera.position.x += (Math.random() * 2 - 1) * k2
+        camera.position.y += (Math.random() * 2 - 1) * k2
+        camera.position.z += (Math.random() * 2 - 1) * k2
+        playerRequests.shake = k2 * Math.exp(-dt * 16)
+      } else playerRequests.shake = 0
+      camera.lookAt(s.camTarget)
+      // The view rolls a little with your lean, so you feel the wobble.
+      if (!inWater) camera.rotateZ(-b.lean * 0.05)
+      // Keep the ordinary camera behind you for when you step off.
+      s.camYaw = b.facing + Math.PI
+      s.snapCamera = false
+    }
+    s.wasCrossing = true
+    s.hudTimer += dt
+    if (s.hudTimer > 0.15) {
+      s.hudTimer = 0
+      const w = world()
+      const status = b.swim ? 'swimming' : 'balancing'
+      if (w.flying || w.status !== status) useWorld.setState({ flying: false, status })
+      if (w.prompt) useWorld.setState({ prompt: '' })
+    }
+  }
+
   useFrame((_, rawDt) => {
     // Trees and rocks only have colliders near the character and whatever it's driving.
     const drivingAt = garage.driving?.pos
@@ -745,6 +835,20 @@ export function Player({ hm }: { hm: Heightmap }) {
         s.camYaw = climber.body.facing + Math.PI
         s.facing = climber.body.facing
       }
+    }
+    // ---- On the creek stones (src/games/creek): balance, hops and the camera belong to the crossing ----
+    if (crosser.on) {
+      if (animalState.id) becomeHuman()
+      tickCrosser(dt, active ? {
+        lean: (inp.leanR ? 1 : 0) - (inp.leanL ? 1 : 0), crouch: inp.low, hop: a.has('jump'), long: inp.sprint, side: mx,
+      } : NO_CROSS_INPUT)
+      creekFrame(dt, active, active ? inp.lookX : 0)
+      return
+    }
+    if (s.wasCrossing) {
+      s.wasCrossing = false
+      s.crossOrbit = 0
+      s.snapCamera = true
     }
     // ---- Tree swing (src/games/swing/rider.ts): E gets off; jump flips, it never starts flying ----
     let swingGetOff = false

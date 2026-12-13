@@ -36,6 +36,7 @@ import { JuiceView } from './JuiceView'
 import { setCelebrationAnchor } from './celebrate'
 import { HayingView } from './haying/HayingView'
 import { ClimbingView } from './climbing/ClimbingView'
+import { CreekView } from './creek/CreekView'
 
 function hudOnScreen() {
   const h = useActivityHud.getState()
@@ -168,6 +169,7 @@ export function Games({ hm }: { hm: Heightmap }) {
       <RaceView hm={hm} />
       <HayingView hm={hm} />
       <ClimbingView hm={hm} />
+      <CreekView hm={hm} />
     </>
   )
 }

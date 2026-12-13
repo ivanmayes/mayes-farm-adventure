@@ -4,6 +4,7 @@ import { LobbyHud } from './hud/LobbyHud'
 import { Fragment, useEffect, useRef, useState } from 'react'
 import { ActivityPanel } from './ActivityPanel'
 import { ClimbHud } from './ClimbHud'
+import { CreekHud } from './CreekHud'
 import { RaceHud } from './RaceHud'
 import { DroneHud } from '../games/drone/DroneCockpit'
 import { RecordsRoom, openRecords, useRecords } from './RecordsRoom'
@@ -83,6 +84,7 @@ const STATUS_LABEL: Record<PlayerStatus, string> = {
   idle: 'Standing',
   swinging: 'Swinging',
   climbing: 'Climbing',
+  balancing: 'Balancing',
   walking: 'Walking',
   jogging: 'Running',
   sprinting: 'Sprinting',
@@ -367,6 +369,7 @@ export function Hud() {
           <ActivityPanel />
           <RaceHud />
           <ClimbHud />
+          <CreekHud />
           <DroneHud />
           <LobbyHud />
           {mode === 'walk' && <AnimalPicker />}

@@ -125,6 +125,19 @@ agree; the rider (`rider.ts`) seats the character like a vehicle seat and hands 
 the motor's `ballistic` flight when you let go. `npm run check:swing` checks it all headless,
 `tests/e2e/swing.spec.ts` in the browser.
 
+### Cross the Creek
+
+Hop the slippery stepping stones over the pool just upstream of the west ford (`src/games/creek/`).
+Stand on the ring on the east bank and press E. Q / E (pad LB / RB) lean to keep your balance: the
+curved meter at the bottom shows which way you're tipping. Space / A hops to the next stone,
+Shift+Space / LT+A long-jumps past one, A / D or the left stick picks the line, C / X crouches for
+grip. While you're on the stones those keys only balance and hop: no camera zoom, flying, emotes or
+character switching. Falling in only costs time: you splash, swim back to the last stone you stood on
+and climb out. Levels: Little Splasher (self-righting, pops you back up), Creek Walker, and Shale
+Master (tippy and sinking stones, gusts, ring the bell and cross back). Crawdads on the stones (Walker and
+Master) take a second off. `npm run check:creek` plays every level with bots headless; `tests/e2e/creek.spec.ts` in
+the browser.
+
 ### Rocks at the big pond
 
 Rock throwing is on the west bank of the big pond (`src/games/rocks/`, scene in `src/scene/RockPond.tsx`).

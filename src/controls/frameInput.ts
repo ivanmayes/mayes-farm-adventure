@@ -4,11 +4,15 @@ import { attachInput, gamepadName, readInput, type InputFrame } from './input'
 import { useWorld, world } from '../world/store'
 import { toggleMap, openPause } from '../ui/hud/hudStore'
 import { activeRun, useActivityHud } from '../games/activities'
+import { crosser } from '../games/creek/crosser'
+
+/** On the creek stones only these do anything: hop, quit / pause, the map and the builder view. */
+const CROSSING_ACTIONS = new Set(['jump', 'reset', 'start', 'map', 'debug'])
 
 /** This frame's input, read once by InputPump and shared by the player and cameras. */
 export let frameInput: InputFrame = {
   moveX: 0, moveY: 0, lookX: 0, lookY: 0, up: false, down: false, low: false, sprint: false, steady: false, zoom: 0, actions: new Set(), gamepad: false,
-  throttle: 0, brake: 0, steer: 0, handbrake: false, horn: false, aim: false, fireHeld: false, letGo: false,
+  throttle: 0, brake: 0, steer: 0, handbrake: false, horn: false, aim: false, fireHeld: false, letGo: false, leanL: false, leanR: false,
 }
 
 /**
@@ -23,6 +27,12 @@ export function InputPump() {
   useFrame((_, dt) => {
     frameInput = readInput(Math.min(dt, 0.1))
     const a = frameInput.actions
+    // Crossing the creek, Q / E and the bumpers lean: they mustn't also zoom, fly, emote,
+    // switch characters or the camera (src/games/creek).
+    if (crosser.on) {
+      for (const k of [...a]) if (!CROSSING_ACTIONS.has(k)) a.delete(k)
+      frameInput.zoom = 0
+    }
     const s = world()
     // Start: in a vehicle, a mini game or on a start card it does what it always did
     // (recover, quit, close: the 'reset' action); anywhere else it opens the pause menu.

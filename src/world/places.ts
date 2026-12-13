@@ -82,6 +82,10 @@ export const PLACES: Place[] = [
   // src/games/whack/rules.ts BED); the ring is on its north side.
   { id: 'whack', name: 'Garden Guard', kind: 'game', icon: 'hammer', at: [-310, -445], arrive: [-310, -455, 180], discoverRadius: 30,
     blurb: 'Whack-a-mole: bonk the moles before they steal the carrots.', game: { status: 'ready' } },
+  // Cross the Creek (Ivan, 2026-12-13): stepping stones over the pool just upstream of the west ford
+  // (src/games/creek/course.ts); the ring is on the north-east bank, the stones run south-west to a bell.
+  { id: 'creek', name: 'Cross the Creek', kind: 'game', icon: 'footprints', at: [-412, -448], arrive: [-409, -451, 135], discoverRadius: 30,
+    blurb: 'Hop the slippery stones over the creek without falling in.', game: { status: 'ready' } },
   // West bank of the big pond (Ivan, 2026-12-06): throw east along its 40 m length. Spots in src/games/rocks/layout.ts.
   { id: 'rocks', name: 'Rock throwing', kind: 'game', icon: 'waves', at: [342, 505], arrive: [338, 505, 270], discoverRadius: 35,
     blurb: 'Skip flat stones, knock cans off, make big splashes.', game: { status: 'ready' } },

@@ -70,6 +70,9 @@ export interface InputFrame {
   fireHeld: boolean
   /** Held: let go of the rock (climbing: Backspace, pad B). */
   letGo: boolean
+  /** Held: lean left / right on a creek stone (Q / E, pad LB / RB). */
+  leanL: boolean
+  leanR: boolean
 }
 
 const keys = new Set<string>()
@@ -268,6 +271,8 @@ export function readInput(dt: number): InputFrame {
     aim: mouseAim,
     fireHeld: mouseFire,
     letGo: k.has('Backspace'),
+    leanL: k.has('KeyQ'),
+    leanR: k.has('KeyE'),
   }
   lookDX = lookDY = wheel = 0
   pending.clear()
@@ -303,7 +308,7 @@ export function readInput(dt: number): InputFrame {
     const b = pad ? pad.buttons.map((x) => x.pressed) : []
     if (pad && b.some(Boolean)) usingPad = true
     prevButtons = b
-    return { ...f, moveX: 0, moveY: 0, lookX: 0, lookY: 0, up: false, down: false, low: false, sprint: false, steady: false, zoom: 0, throttle: 0, brake: 0, steer: 0, handbrake: false, horn: false, letGo: false }
+    return { ...f, moveX: 0, moveY: 0, lookX: 0, lookY: 0, up: false, down: false, low: false, sprint: false, steady: false, zoom: 0, throttle: 0, brake: 0, steer: 0, handbrake: false, horn: false, letGo: false, leanL: false, leanR: false }
   }
   padName = pad ? pad.id.replace(/\(.*?\)/g, '').trim() || 'Controller' : ''
   if (pad) {
@@ -344,6 +349,8 @@ export function readInput(dt: number): InputFrame {
     if (b[PAD.X] || b[PAD.DOWN]) f.low = true
     if (b[PAD.L3] || b[PAD.LT] || (pad.buttons[PAD.LT]?.value ?? 0) > 0.4) f.sprint = true
     if (b[PAD.L3]) f.steady = true
+    if (b[PAD.LB]) f.leanL = true
+    if (b[PAD.RB]) f.leanR = true
     if (b[PAD.LB]) f.zoom -= dt * 8
     if (b[PAD.RB]) f.zoom += dt * 8
     if (pressed(PAD.A)) { tapJumpInto(f); f.actions.add('swingRelease'); f.actions.add('again') }
