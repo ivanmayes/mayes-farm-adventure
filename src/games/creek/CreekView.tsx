@@ -1,8 +1,9 @@
 /**
  * Cross the Creek in the scene: the stepping stones for the level you're on (or will play),
  * a ring on the stone a hop would go to, crawdads on their stones, the bell on the far bank,
- * and the current's ripples on Shale Master. The stones are made here until the Blender
- * thread's creek stone kit lands (docs: the pitch page's model list).
+ * and the current's ripples on Shale Master. Stones, crawdads, the frog and the bell come from
+ * the Blender creek kit (public/models/props/creek.glb, scripts/blender/props/creek.py); the code
+ * shapes below stand in until it loads, or if it fails.
  */
 import { useEffect, useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
@@ -17,6 +18,31 @@ import { BELL, F, U, type Course, type Stone } from './course'
 import { tippyTilt, type StoneKind } from './balance'
 import { juice } from '../fx'
 import { activeRun } from '../activities'
+import { useModel } from '../../scene/useModel'
+
+export const CREEK_KIT_URL = '/models/props/creek.glb'
+
+/** A copy of one named part of the kit, casting shadows. Geometry and materials stay shared. */
+function kitPart(kit: THREE.Object3D, name: string): THREE.Object3D | null {
+  const src = kit.getObjectByName(name)
+  if (!src) return null
+  const o = src.clone(true)
+  o.position.set(0, 0, 0)
+  o.rotation.set(0, 0, 0)
+  o.traverse((m) => { if ((m as THREE.Mesh).isMesh) { m.castShadow = true; m.receiveShadow = true } })
+  return o
+}
+
+/** Kit stones: origin at the top centre; [part, half-width of its top, depth below the top]. */
+function kitStone(kind: StoneKind, i: number): [string, number, number] {
+  const ab = i % 2 ? 'b' : 'a'
+  switch (kind) {
+    case 'rock': return ['rock_big', 0.62, 2]
+    case 'tippy': return ['stone_tippy', 0.56, 0.95]
+    case 'sink': return ['stone_sink', 0.5, 0.12]
+    default: return [`stone_${kind}_${ab}`, 0.53, 1.5]
+  }
+}
 
 /** A rough river stone: a squashed, jittered ball with a flat-ish top at y = 0. */
 function stoneGeometry(seed: number, kind: StoneKind) {
@@ -63,8 +89,19 @@ function useStoneParts() {
   return mats
 }
 
-/** A little crawdad: a reddish-brown body, tail and two claws. */
-function Crawdad() {
+/** A little crawdad: the kit's, flicking its tail and snapping its claws, or a code one. */
+function Crawdad({ kit, seed }: { kit: THREE.Object3D | null; seed: number }) {
+  const model = useMemo(() => (kit ? kitPart(kit, 'crawdad') : null), [kit])
+  useFrame((state) => {
+    if (!model) return
+    const t = state.clock.elapsedTime + seed
+    const tail = model.getObjectByName('crawdad_tail'), l = model.getObjectByName('crawdad_claw_l'), r = model.getObjectByName('crawdad_claw_r')
+    if (tail) tail.rotation.x = Math.max(0, Math.sin(t * 1.7)) ** 8 * 0.9
+    const snap = Math.max(0, Math.sin(t * 2.3)) ** 4 * 0.5
+    if (l) l.rotation.y = snap
+    if (r) r.rotation.y = -snap
+  })
+  if (model) return <primitive object={model} />
   return (
     <group scale={0.9}>
       <mesh position={[0, 0.03, 0]} scale={[0.035, 0.025, 0.07]} castShadow><sphereGeometry args={[1, 10, 8]} /><meshStandardMaterial color="#9a3f22" roughness={0.5} /></mesh>
@@ -79,15 +116,20 @@ function Crawdad() {
   )
 }
 
-function Bell({ hm }: { hm: Heightmap }) {
+function Bell({ hm, kit }: { hm: Heightmap; kit: THREE.Object3D | null }) {
   const bell = useRef<THREE.Group>(null)
+  const model = useMemo(() => (kit ? kitPart(kit, 'bell_post') : null), [kit])
   const y = sampleHeight(hm, BELL.x, BELL.z)
   const yaw = Math.atan2(F.x, F.z)
   useFrame(() => {
     const s = crosser.state
     const ring = s && (s.phase === 'done' || (s.phase === 'turn' && s.turned)) ? Math.sin(s.phaseT * 14) * Math.max(0, 1 - s.phaseT * 0.6) * 0.6 : 0
     if (bell.current) bell.current.rotation.x = ring
+    const b = model?.getObjectByName('bell')
+    if (b) b.rotation.x = ring
   })
+  // The kit's arm points along +x: turn it to reach out over the path like the code post.
+  if (model) return <primitive object={model} position={[BELL.x, y, BELL.z]} rotation={[0, yaw - Math.PI / 2, 0]} />
   return (
     <group position={[BELL.x, y, BELL.z]} rotation={[0, yaw, 0]}>
       <mesh position={[0, 1.1, 0]} castShadow><boxGeometry args={[0.12, 2.2, 0.12]} /><meshStandardMaterial color="#5a3d24" roughness={0.9} /></mesh>
@@ -100,7 +142,22 @@ function Bell({ hm }: { hm: Heightmap }) {
   )
 }
 
-function Stones({ course, mats }: { course: Course; mats: Record<StoneKind, THREE.Material> }) {
+function Stones({ course, mats, kit }: { course: Course; mats: Record<StoneKind, THREE.Material>; kit: THREE.Object3D | null }) {
+  const kitStones = useMemo(() => {
+    if (!kit) return null
+    return course.stones.map((st) => {
+      const [name, half, depth] = kitStone(st.kind, st.i)
+      const o = kitPart(kit, name)
+      if (!o) return null
+      // Wide enough for the stone's footing, and deep enough to stand on the creek bed.
+      const w = (st.r * (st.kind === 'rock' ? 1.1 : 1.02)) / half
+      const d = st.kind === 'sink' ? 1 : Math.max(1, (st.y - course.water + 1.6) / depth)
+      o.scale.set(w, d, w)
+      return o
+    })
+  }, [kit, course])
+  const frog = useMemo(() => (kit ? kitPart(kit, 'frog') : null), [kit])
+  const frogStone = course.stones.find((st) => st.name === 'Frog Rock')
   const geos = useMemo(() => course.stones.map((s) => stoneGeometry(101 + s.i * 7 + course.stones.length, s.kind)), [course])
   useEffect(() => () => geos.forEach((g) => g.dispose()), [geos])
   const refs = useRef<(THREE.Group | null)[]>([])
@@ -159,8 +216,11 @@ function Stones({ course, mats }: { course: Course; mats: Record<StoneKind, THRE
       {course.stones.map((st: Stone) => (
         <group key={st.i} ref={(g) => { refs.current[st.i] = g }} position={[st.x, st.y, st.z]} rotation={[0, (st.i * 1.7) % Math.PI, 0]}>
           {/* The top's highest bumps sit at the stone's top (where your feet go). */}
-          <mesh geometry={geos[st.i]} material={mats[st.kind]} position-y={-0.15 * (st.r * 1.4 + 0.25) * (st.kind === 'tippy' ? 2.5 : 1)} scale={[st.r * (st.kind === 'rock' ? 1.15 : 1.08), st.r * 1.4 + 0.25, st.r * (st.kind === 'rock' ? 1.3 : 0.95)]} castShadow receiveShadow />
-          {st.crawdad && <group ref={(g) => { crawdads.current[st.i] = g }} position={[0, 0.03, 0]}><Crawdad /></group>}
+          {kitStones?.[st.i]
+            ? <primitive object={kitStones[st.i]!} />
+            : <mesh geometry={geos[st.i]} material={mats[st.kind]} position-y={-0.15 * (st.r * 1.4 + 0.25) * (st.kind === 'tippy' ? 2.5 : 1)} scale={[st.r * (st.kind === 'rock' ? 1.15 : 1.08), st.r * 1.4 + 0.25, st.r * (st.kind === 'rock' ? 1.3 : 0.95)]} castShadow receiveShadow />}
+          {st.crawdad && <group ref={(g) => { crawdads.current[st.i] = g }} position={[0, kitStones ? 0.01 : 0.03, 0]}><Crawdad kit={kit} seed={st.i * 1.3} /></group>}
+          {frog && frogStone === st && <primitive object={frog} position={[st.r * 0.55, 0, -st.r * 0.3]} rotation={[0, -2.2, 0]} scale={1.3} />}
         </group>
       ))}
       <mesh ref={ring} rotation-x={-Math.PI / 2} material={ringMat} renderOrder={2}>
@@ -174,13 +234,14 @@ export function CreekView({ hm }: { hm: Heightmap }) {
   const version = useCreekReady((s) => s.version)
   const level = useCreekLevel((s) => s.level)
   const mats = useStoneParts()
+  const kit = useModel(CREEK_KIT_URL)
   // Show the stones of the level being played, or the one the card is on.
   const course = useMemo(() => (version ? courseFor(activeRun()?.spec.id === 'creek-cross' && crosser.state ? crosser.state.level : creekLevel()) : null), [version, level])
   if (!course) return null
   return (
     <group>
-      <Stones course={course} mats={mats} />
-      <Bell hm={hm} />
+      <Stones course={course} mats={mats} kit={kit} />
+      <Bell hm={hm} kit={kit} />
     </group>
   )
 }
