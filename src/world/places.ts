@@ -78,6 +78,10 @@ export const PLACES: Place[] = [
   // middle pasture (open, ~4 deg, short grass shows the ridges), ~110 m west of the bull ring.
   { id: 'mole', name: 'Molehill', kind: 'game', icon: 'footprints', at: [30, -190], arrive: [40, -202, 40], discoverRadius: 30,
     blurb: 'Be the mole: burrow under the hay field, hunt worms, dig deep. Worm Hunt.', game: { status: 'ready' } },
+  // Moomoo's Flea Market: a furniture puzzle on the workshop floor, played from the ring outside its roll-up door
+  // (src/games/fleamarket/board.ts RING).
+  { id: 'flea-market', name: "Moomoo's Flea Market", kind: 'game', icon: 'sofa', at: [-84.6, -535.9], arrive: [-89, -535.2, 90], discoverRadius: 25,
+    blurb: 'Be Moomoo: slide the furniture and get the treasure out of the workshop door.', game: { status: 'ready' } },
   // Garden Guard's bed in the west field, by the county road where the west-ford track turns off (Ivan, 2026-12-07;
   // src/games/whack/rules.ts BED); the ring is on its north side.
   { id: 'whack', name: 'Garden Guard', kind: 'game', icon: 'hammer', at: [-310, -445], arrive: [-310, -455, 180], discoverRadius: 30,
