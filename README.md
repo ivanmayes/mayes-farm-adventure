@@ -164,6 +164,18 @@ is `GardenScene.tsx` and uses the mole from `mole/moleModel.ts`. `layout.bare` k
 hay out of the bed. `npm run check:whack` plays whole rounds headless (bot and kid speed);
 `tests/e2e/whack.spec.ts` plays it in the browser.
 
+**Moomoo's Flea Market** (`src/games/fleamarket/`): a furniture sliding puzzle on the workshop floor,
+started from the ring outside its roll-up door (-84.6, -535.9). You play as Moomoo, the kids' grandmother, seen from
+above: WASD / arrows / left stick walk her square by square and walking into furniture pushes it; Space / pad A grabs
+(walk away to pull, sideways to slide it along, step toward another piece to move your grip); Z / X / pad X undo
+for free; F / pad Y shows a hint (Little and Normal); Backspace / D-pad down starts the order again. Pieces are
+fixed shapes that never turn; get the glowing treasure out of the door. Three orders make a Market Day: 100 coins
+an order, 2 less per move over par, plus a coin per second left on Normal and Pro. Levels: Little (5 x 5, no clock),
+Normal (6 x 6, corner sofas, 4 min), Pro (7 x 6, piano, no hints, 4 min). The rules and the solver are pure
+(`rules.ts`); the rooms in `levels.ts` come from `npm run gen:fleamarket` and every par is proved by the solver
+under Moomoo's own moves. `npm run check:fleamarket` re-proves them and has a bot win each room in exactly par;
+`tests/e2e/fleamarket.spec.ts` plays it in the browser.
+
 **Egg Raid** (`src/games/eggs/`): be the snake at the rocks just north of the chicken coop
 (`world/chickens/coop.ts`). The hens lay in the coop's three nest boxes, which you reach by hopping
 onto the row of hay bales against them and slithering along the top (`shelf.ts`, also a collider).

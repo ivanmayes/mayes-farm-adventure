@@ -18,6 +18,10 @@ model (`species.ts`, `fight.ts`, `session.ts`) ticked from `<Games/>`, with the 
 headless check plays with a bot and a kid-speed player, and `layout.bare` to clear grass from a game's ground. Its `feel.ts` is the
 pattern for game feel kept out of the rules: the activity pushes events (bonk, steal, slam), the scene turns them into
 hit-stop, dirt clods, rings and floating "+10" sprites, and `playerRequests.shake` kicks the camera.
+Moomoo's Flea Market (`src/games/fleamarket/`) is the grid puzzle: a pure session and a breadth-first solver in
+`rules.ts` give the hint, prove every shipped room's par, and drive a bot (`bot.ts`) that the headless check plays
+with; the game hides the character (a `flea` state Player.tsx checks) and its scene owns a top-down camera, using
+the near plane to cut away the workshop roof.
 Egg Raid (`src/games/eggs/`) is the animal game with AI that hunts you: chickens are a small state
 machine in the pure session (roam, alert, chase, rest, return, flee) drawn by procedural rigs, with
 a warning beat before every chase, a calm-down after a peck and a short grace for everyone, so a
