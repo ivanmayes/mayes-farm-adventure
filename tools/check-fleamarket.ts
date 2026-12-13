@@ -28,7 +28,7 @@ const { frameInput } = await import('../src/controls/frameInput.ts')
 const { placeById } = await import('../src/world/places.ts')
 const { WORKSHOP } = await import('../src/world/bigBuildings.ts')
 const { FleaSession, SHAPES, solve, orderCoins, orderStars, mooStart } = R
-const { botMove, botPlay } = await import('../src/games/fleamarket/bot.ts')
+const { botMove, botPlay, makeMove } = await import('../src/games/fleamarket/bot.ts')
 type Room = import('../src/games/fleamarket/rules.ts').Room
 
 let failed = 0
@@ -117,7 +117,7 @@ for (const lv of ['little', 'normal', 'pro'] as const) {
     const ms = performance.now() - t0
     if (!sol || sol.par !== room.par) { bad += ` #${k} solver says ${sol?.par ?? 'no way'} not ${room.par}`; continue }
     const s = new FleaSession(room)
-    if (!botPlay(s, 3_000_000) || s.moves !== room.par) bad += ` #${k} bot sold in ${s.moves} (${s.sold ? 'sold' : 'stuck'})`
+    if (!sol.moves.every((mv) => makeMove(s, mv)) || !s.sold || s.moves !== room.par) bad += ` #${k} bot sold in ${s.moves} (${s.sold ? 'sold' : 'stuck'})`
     pars.push(room.par)
     if (ms > 4000) console.log(`     (${lv} #${k} took ${(ms / 1000).toFixed(1)} s to solve)`)
   }
@@ -179,8 +179,8 @@ check(!flea.active && flea.session === null, 'the day is over: Moomoo puts the b
 check(A.bestFor(F.FLEA_ID, 'little') === 300 && A.bestFor(F.FLEA_ID, 'normal') === null, 'its best is saved under Little only')
 check(spec.duration === undefined, 'Little has no clock')
 const r2 = playDay('normal')
-check(!!r2 && r2.completed && r2.value > 300 && r2.value < 300 + 240, `a Normal day at par earns 300 plus seconds left (${r2?.value})`)
-check(spec.duration === 240, 'Normal has a 4 minute clock')
+check(!!r2 && r2.completed && r2.value > 300 && r2.value < 300 + 300, `a Normal day at par earns 300 plus seconds left (${r2?.value})`)
+check(spec.duration === 300, 'Normal has a 5 minute clock')
 check(mem.get('farm-adventure:flea:level') === 'normal', 'the level is remembered')
 
 // Input: a tap walks one square, holding repeats, Space grabs, Z undoes, Backspace restarts.

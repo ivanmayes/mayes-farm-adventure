@@ -3,7 +3,7 @@
  * walks there square by square, and makes the move with the same step / grab presses.
  * Used by the headless check (every room in exactly par slides) and the activity check.
  */
-import { DIRS, type FleaSession } from './rules'
+import { DIRS, type FleaSession, type SolverMove } from './rules'
 
 /** Shortest walk over free squares to (tx, ty) as a list of steps, or null. */
 export function walkTo(s: FleaSession, tx: number, ty: number): [number, number][] | null {
@@ -30,7 +30,11 @@ const walk = (s: FleaSession, path: [number, number][]) => { for (const [dx, dy]
 /** One hinted move. Returns false if the bot got stuck. */
 export function botMove(s: FleaSession, cap?: number): boolean {
   const h = s.hint(cap)?.next
-  if (!h) return false
+  return !!h && makeMove(s, h)
+}
+
+/** Walk to where the move starts and make it with real presses. Returns false if that didn't slide it. */
+export function makeMove(s: FleaSession, h: SolverMove): boolean {
   if (s.grab >= 0 || s.hands) s.toggleGrab()
   const path = walkTo(s, h.stand.x, h.stand.y)
   if (!path) return false
@@ -46,7 +50,10 @@ export function botMove(s: FleaSession, cap?: number): boolean {
   s.toggleGrab()
   return s.moves === before + 1
 }
+/** Solve once and play the whole way. */
 export function botPlay(s: FleaSession, cap?: number) {
-  for (let i = 0; i < 200 && !s.sold; i++) if (!botMove(s, cap)) return false
+  const sol = s.hint(cap)
+  if (!sol) return false
+  for (const mv of sol.moves) if (!makeMove(s, mv)) return false
   return s.sold
 }

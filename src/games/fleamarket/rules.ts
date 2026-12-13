@@ -232,6 +232,9 @@ export class FleaSession {
   }
 }
 
+/** Fewest slides, the first move, and the whole way (each move as Moomoo makes it). */
+export interface Solution { par: number; next: SolverMove; moves: SolverMove[] }
+
 /** A move the solver found: Moomoo stands on `stand` and moves (dx, dy), taking piece `piece` with her. */
 export interface SolverMove { piece: number; dx: number; dy: number; stand: { x: number; y: number }; how: 'push' | 'pull' | 'scoot' }
 
@@ -241,7 +244,7 @@ export interface SolverMove { piece: number; dx: number; dy: number; stand: { x:
  * and pulls or scoots a piece she holds. State = piece positions + the area she can reach.
  * Returns null when it can't be done (or the search passes `cap` states).
  */
-export function solve(room: Room, pieces: readonly (PieceDef & { gone?: boolean })[], moo: { x: number; y: number }, cap = 400_000): { par: number; next: SolverMove } | null {
+export function solve(room: Room, pieces: readonly (PieceDef & { gone?: boolean })[], moo: { x: number; y: number }, cap = 400_000): Solution | null {
   if (pieces[0]?.gone) return null
   const r = search(room, pieces, moo, cap, true)
   return r && 'par' in r ? r : null
@@ -264,7 +267,7 @@ export function furthest(room: Room, pieces: readonly PieceDef[], moo: { x: numb
 
 /** The breadth-first search behind solve() (sell = stop at the first sale) and furthest(). */
 function search(room: Room, pieces: readonly PieceDef[], moo: { x: number; y: number }, cap: number, sell: boolean):
-  { par: number; next: SolverMove } | { depth: number; states: Int32Array[] } | null {
+  Solution | { depth: number; states: Int32Array[] } | null {
   const { W, H, door } = room
   const n = pieces.length
   const shapes = pieces.map((p) => SHAPES[p.s])
@@ -302,10 +305,11 @@ function search(room: Room, pieces: readonly PieceDef[], moo: { x: number; y: nu
   start[n] = flood(moo.y * W + moo.x, reach)
   const key = (st: Int32Array) => String.fromCharCode(...st)
   const seen = new Map<string, { prev: string; mv: SolverMove } | null>([[key(start), null]])
-  const first = (k: string) => {
-    let mv: SolverMove | null = null, len = 0
-    for (let e = seen.get(k); e; e = seen.get(e.prev)) { mv = e.mv; len++ }
-    return { mv: mv!, len }
+  /** The moves that led to state k, first move first. */
+  const movesTo = (k: string) => {
+    const out: SolverMove[] = []
+    for (let e = seen.get(k); e; e = seen.get(e.prev)) out.push(e.mv)
+    return out.reverse()
   }
   let frontier: Int32Array[] = [start]
   let depth = 0
@@ -350,8 +354,8 @@ function search(room: Room, pieces: readonly PieceDef[], moo: { x: number; y: nu
           if (stand < 0) continue
           const mv: SolverMove = { piece: i, dx, dy, stand: { x: stand % W, y: (stand / W) | 0 }, how }
           if (out) {
-            const path = first(sk)
-            return { par: path.len + 1, next: path.mv ?? mv }
+            const moves = [...movesTo(sk), mv]
+            return { par: moves.length, next: moves[0], moves }
           }
           const m = st.slice()
           m[i] = (oy + dy) * W + ox + dx
