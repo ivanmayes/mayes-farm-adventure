@@ -19,6 +19,8 @@ import { tippyTilt, type StoneKind } from './balance'
 import { juice } from '../fx'
 import { activeRun } from '../activities'
 import { useModel } from '../../scene/useModel'
+import { ghostAt, useCreekGhost } from './ghost'
+import { useCourseParts } from '../courseModel'
 
 export const CREEK_KIT_URL = '/models/props/creek.glb'
 
@@ -179,7 +181,11 @@ function Stones({ course, mats, kit }: { course: Course; mats: Record<StoneKind,
       g.rotation.z = st.kind === 'tippy' ? (on ? tippyTilt(s!.t) : Math.sin(t * 1.3 + st.i) * 0.02) : 0
       const c = crawdads.current[st.i]
       if (c) {
-        c.visible = !s || s.crawdads.has(st.i)
+        // Crawdad Catch has them turn up anywhere; a golden one is bigger and glints.
+        const worth = s ? s.crawdads.get(st.i) ?? 0 : st.crawdad ? 1 : 0
+        c.visible = worth > 0
+        c.scale.setScalar(worth > 1 ? 1.6 : 1)
+        if (worth > 1 && Math.random() < dt * 4) juice.sparkles(st.x, st.y + 0.15, st.z, 1, '#ffd45a', 0.6)
         // Scuttle back and forth on the stone, and back off when you're close.
         c.position.x = Math.sin(t * 0.9 + st.i) * st.r * 0.4
         c.rotation.y = Math.cos(t * 0.9 + st.i) > 0 ? Math.PI / 2 : -Math.PI / 2
@@ -219,7 +225,7 @@ function Stones({ course, mats, kit }: { course: Course; mats: Record<StoneKind,
           {kitStones?.[st.i]
             ? <primitive object={kitStones[st.i]!} />
             : <mesh geometry={geos[st.i]} material={mats[st.kind]} position-y={-0.15 * (st.r * 1.4 + 0.25) * (st.kind === 'tippy' ? 2.5 : 1)} scale={[st.r * (st.kind === 'rock' ? 1.15 : 1.08), st.r * 1.4 + 0.25, st.r * (st.kind === 'rock' ? 1.3 : 0.95)]} castShadow receiveShadow />}
-          {st.crawdad && <group ref={(g) => { crawdads.current[st.i] = g }} position={[0, kitStones ? 0.01 : 0.03, 0]}><Crawdad kit={kit} seed={st.i * 1.3} /></group>}
+          {!st.checkpoint && <group ref={(g) => { crawdads.current[st.i] = g }} position={[0, kitStones ? 0.01 : 0.03, 0]}><Crawdad kit={kit} seed={st.i * 1.3} /></group>}
           {frog && frogStone === st && <primitive object={frog} position={[st.r * 0.55, 0, -st.r * 0.3]} rotation={[0, -2.2, 0]} scale={1.3} />}
         </group>
       ))}
@@ -230,18 +236,43 @@ function Stones({ course, mats, kit }: { course: Course; mats: Record<StoneKind,
   )
 }
 
+const ghostMat = new THREE.MeshStandardMaterial({ color: '#bfe3ff', emissive: '#4a7aa0', transparent: true, opacity: 0.42, depthWrite: false })
+
+/** Your best crossing, see-through, hopping the stones beside you. */
+function GhostKid() {
+  const parts = useCourseParts()
+  const g = useRef<THREE.Group>(null)
+  useFrame(() => {
+    const { ghost, t } = useCreekGhost.getState()
+    const p = ghost ? ghostAt(ghost, t) : null
+    const o = g.current
+    if (!o) return
+    o.visible = !!p
+    if (p) { o.position.set(p.x, p.y, p.z); o.rotation.y = p.facing }
+  })
+  return (
+    <group ref={g} visible={false}>
+      {parts
+        ? <mesh geometry={parts.ghostRunner.geometry} material={ghostMat} rotation-y={Math.PI} renderOrder={2} />
+        : <mesh material={ghostMat} position-y={0.75} renderOrder={2}><capsuleGeometry args={[0.25, 0.9, 4, 10]} /></mesh>}
+    </group>
+  )
+}
+
 export function CreekView({ hm }: { hm: Heightmap }) {
+  const ghost = useCreekGhost((s) => !!s.ghost)
   const version = useCreekReady((s) => s.version)
   const level = useCreekLevel((s) => s.level)
   const mats = useStoneParts()
   const kit = useModel(CREEK_KIT_URL)
   // Show the stones of the level being played, or the one the card is on.
-  const course = useMemo(() => (version ? courseFor(activeRun()?.spec.id === 'creek-cross' && crosser.state ? crosser.state.level : creekLevel()) : null), [version, level])
+  const course = useMemo(() => (version ? courseFor(activeRun()?.spec.id.startsWith('creek-') && crosser.state ? crosser.state.level : creekLevel()) : null), [version, level])
   if (!course) return null
   return (
     <group>
       <Stones course={course} mats={mats} kit={kit} />
       <Bell hm={hm} kit={kit} />
+      {ghost && <GhostKid />}
     </group>
   )
 }

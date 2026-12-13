@@ -27,6 +27,9 @@ const BANDS: [string, number, number][] = [
   ['#e2553a', -1, -YELLOW], ['#f6c341', -YELLOW, -GREEN], ['#79c24a', -GREEN, GREEN], ['#f6c341', GREEN, YELLOW], ['#e2553a', YELLOW, 1],
 ]
 
+/** In the water (the meter fades back). */
+const WET = new Set(['topple', 'under', 'surface', 'boing', 'swim', 'climb'])
+
 export function CreekHud() {
   const on = useCrossing((s) => s.on)
   const courseKey = useCrossing((s) => s.course)
@@ -51,7 +54,7 @@ export function CreekHud() {
       const el = wrap.current
       if (el) {
         el.dataset.tone = tone
-        el.dataset.wet = String(s.phase === 'topple' || s.phase === 'swim' || s.phase === 'climb')
+        el.dataset.wet = String(WET.has(s.phase))
       }
       // Tipping right? Press LB (lean left). The key glows on the side you need.
       const need = s.phase === 'windmill' || Math.abs(th) >= GREEN ? (th > 0 ? 'l' : 'r') : ''
@@ -64,7 +67,7 @@ export function CreekHud() {
         if (right.current) right.current.textContent = pad ? 'RB' : 'E'
       }
       const st = s.course.stones[s.at]
-      const word = s.phase === 'windmill' ? 'Whoa!' : s.phase === 'topple' || s.phase === 'swim' ? 'Splash! Swim back' : s.phase === 'climb' || s.phase === 'shake' ? 'Back on the rock' : s.phase === 'hop' ? 'Hop!' : s.phase === 'turn' ? 'Now back home!' : s.phase === 'done' ? 'Made it!' : st.name ?? STONES[st.kind].name
+      const word = s.phase === 'windmill' ? 'Whoa!' : s.phase === 'topple' || s.phase === 'under' ? 'SPLASH!' : s.phase === 'surface' || s.phase === 'swim' ? 'Swim back' : s.phase === 'boing' ? 'Boing!' : s.phase === 'climb' || s.phase === 'shake' ? 'Back on the rock' : s.phase === 'hop' ? 'Hop!' : s.phase === 'turn' ? (s.mode === 'catch' ? 'Turning round' : 'Now back home!') : s.phase === 'done' ? 'Made it!' : st.name ?? STONES[st.kind].name
       if (word !== lastName && name.current) { name.current.textContent = word; lastName = word }
       // The stone line: done, here, to go.
       const k = progress(s)

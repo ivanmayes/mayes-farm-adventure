@@ -28,7 +28,8 @@ const B = await import('../src/games/creek/balance.ts')
 const C = await import('../src/games/creek/course.ts')
 const X = await import('../src/games/creek/cross.ts')
 const { crosser, dropCrosser, tickCrosser } = await import('../src/games/creek/crosser.ts')
-const { registerCreek, CREEK_DIFFICULTY, courseFor } = await import('../src/games/creek/creek.ts')
+const { registerCreek, CREEK_DIFFICULTY, CATCH_MEDALS, courseFor } = await import('../src/games/creek/creek.ts')
+const G = await import('../src/games/creek/ghost.ts')
 const { placeById } = await import('../src/world/places.ts')
 
 await R.init()
@@ -186,6 +187,66 @@ function cross(lv: (typeof LEVELS)[number], skill: number, opts: { long?: boolea
   const safe = C.hopTarget(c3, fork, 1, 0, 1.9, false), quick = C.hopTarget(c3, fork, 1, fork.next[1] !== undefined ? Math.sign(((c3.stones[fork.next[1]].x - fork.x) * X.facingDir(1).rx + (c3.stones[fork.next[1]].z - fork.z) * X.facingDir(1).rz)) : 0, 1.9, false)
   check(!!safe && !!quick && safe.i !== quick.i, 'at a fork the stick picks the other line')
 }
+// ---- Falling in: the whole splash, under, up, back out ----
+function fallPhases(lv: (typeof LEVELS)[number]) {
+  const s = X.newCross(courseFor(lv), 4)
+  s.locked = false
+  const seen: string[] = []
+  const events: string[] = []
+  s.onEvent = (e) => events.push(e.kind)
+  for (let k = 0; k < 60 * 20 && !(seen.length > 1 && s.phase === 'stand'); k++) {
+    X.stepCross(s, dt, { ...X.NO_CROSS_INPUT, lean: 1 })
+    if (seen[seen.length - 1] !== s.phase) seen.push(s.phase)
+    // Once in, let go so you climb out and stand again.
+    if (s.phase === 'topple') { while (s.phase !== 'stand') { X.stepCross(s, dt, X.NO_CROSS_INPUT); if (seen[seen.length - 1] !== s.phase) seen.push(s.phase) } }
+  }
+  return { seen: seen.join(' > '), events }
+}
+{
+  const w = fallPhases('walker')
+  check(w.seen.includes('topple > under > surface > swim > climb > shake > stand') && ['splash', 'surface', 'out'].every((k) => w.events.includes(k)),
+    `walker: falling in goes splash, under, bob up, swim, climb out, shake off (${w.seen})`)
+  const l = fallPhases('little')
+  check(l.seen.includes('topple > under > boing > shake > stand') && l.events.includes('boing'), `little: falling in springs you straight back onto the rock (${l.seen})`)
+}
+
+// ---- Crawdad Catch: a minute hopping back and forth after crawdads ----
+function catchBot(lv: (typeof LEVELS)[number], skill: number, seed: number) {
+  const s = X.newCross(courseFor(lv), seed, 'catch')
+  s.locked = false
+  const hist: number[] = []
+  let turns = 0, golden = 0
+  s.onEvent = (e) => { if (e.kind === 'turn') turns++; if (e.kind === 'crawdad' && e.value > 1) golden++ }
+  let t = 0
+  while (t < 60) {
+    hist.push(B.botLean(s.bal, skill))
+    const lean = hist.length > 8 ? hist[hist.length - 9] : 0
+    const here = s.course.stones[s.at]
+    // Go for the nearest crawdad along the creek.
+    let target: (typeof here) | null = null
+    for (const i of s.crawdads.keys()) { const st = s.course.stones[i]; if (!target || Math.abs(st.t - here.t) < Math.abs(target.t - here.t)) target = st }
+    const ahead = target ? (here.t - target.t) * s.dir : 1
+    const { rx, rz } = X.facingDir(s.dir)
+    const lat = target ? (target.x - here.x) * rx + (target.z - here.z) * rz : 0
+    const steadyNow = s.phase === 'stand' && Math.abs(s.bal.th) < 0.3 && s.phaseT > 0.25
+    const turn = steadyNow && ahead < -0.3
+    const side = Math.abs(lat) > 0.5 && Math.abs(ahead) < 2 ? Math.sign(lat) : 0
+    // Long jump when an ordinary hop can't reach (Shale Master's quick line).
+    const long = !X.aimedStone(s, { ...X.NO_CROSS_INPUT, side })
+    X.stepCross(s, dt, { lean, crouch: false, hop: steadyNow && !turn, long, side, turn })
+    t += dt
+  }
+  return { points: s.points, caught: s.caught, falls: s.falls, turns, golden, live: s.crawdads.size }
+}
+for (const lv of LEVELS) {
+  const good = catchBot(lv, 1, 5)
+  const kid = catchBot(lv, 0.5, 6)
+  const m = CATCH_MEDALS[lv]
+  check(good.turns > 0 && good.live === X.CATCH_LIVE && good.points >= m.silver,
+    `${lv} catch: a good player gets ${good.points} (${good.caught} crawdads, ${good.golden} golden, ${good.falls} falls, ${good.turns} turns; silver ${m.silver}, gold ${m.gold})`)
+  check(kid.points >= m.bronze || lv !== 'little', `${lv} catch: a slow kid gets ${kid.points} (${kid.falls} falls; bronze ${m.bronze})`)
+}
+
 for (const lv of LEVELS) {
   const good = cross(lv, 1)
   check(good.s.phase === 'done', `${lv}: a good player crosses (${good.t.toFixed(1)} s, ${good.s.falls} falls, ${good.s.hops} hops, ${good.s.caught} crawdads${good.s.turned ? ', there and back' : ''})`)
@@ -222,6 +283,29 @@ for (const lv of LEVELS) {
     check(!crosser.on && player.motor.collider.isEnabled(), `${lv}: off the stones afterwards, collider back on`)
     A.dismissResult()
   }
+  // The best crossing left a ghost that plays back; a slower one doesn't replace it.
+  const ghost = G.loadCreekGhost('master')
+  const mid = ghost && G.ghostAt(ghost, 2)
+  check(!!ghost && !!mid && Number.isFinite(mid.y) && !G.ghostAt(ghost, ghost.path.length), `a finished crossing leaves its ghost (${ghost ? (ghost.path.length / 4) : 0} samples, ${ghost?.score.toFixed(1)} s)`)
+  const slower = G.newRecorder(); slower.path.push(0, 0, 0, 0, 1, 1, 1, 1)
+  check(ghost !== null && !G.saveCreekGhost('master', ghost.score + 5, slower) && G.loadCreekGhost('master')!.score === ghost.score, 'a slower run keeps the old ghost')
+
+  // Crawdad Catch through the framework: a minute, then a points result.
+  CREEK_DIFFICULTY.set('walker')
+  A.startActivity('creek-catch')
+  {
+    const s = crosser.state!
+    check(crosser.on && s.mode === 'catch' && s.crawdads.size === X.CATCH_LIVE, 'catch: start puts you on Launch Rock with crawdads out')
+    let result: ReturnType<typeof A.useActivityHud.getState>['result'] = null
+    for (let k = 0; k < 60 * 70 && !result; k++) {
+      A.tickActivities(dt, player.motor.pos)
+      tickCrosser(dt, crosser.on ? { ...X.NO_CROSS_INPUT, lean: B.botLean(s.bal), hop: s.phase === 'stand' && s.phaseT > 0.4 && Math.abs(s.bal.th) < 0.3 } : X.NO_CROSS_INPUT)
+      result = A.useActivityHud.getState().result
+    }
+    check(!!result && result.completed && result.value === s.points && !crosser.on, `catch: the minute ends with a points result (${result?.value})`)
+    A.dismissResult()
+  }
+
   // Quit mid-crossing: off the stones.
   CREEK_DIFFICULTY.set('walker')
   A.startActivity('creek-cross')
