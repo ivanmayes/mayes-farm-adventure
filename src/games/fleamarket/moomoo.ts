@@ -2,11 +2,11 @@
  * Moomoo, the kids' grandmother, built from simple shapes so she reads from straight above:
  * a big cloud of curls (lit on top), round glasses, a raspberry cardigan and arms that reach
  * forward when she grabs. She faces +z. A Blender model can replace this later.
- * Her real hair colour and outfit are a guess until Ivan says (silver curls, raspberry cardigan).
+ * Her hair is mostly gray with a little dark brown (Ivan, 2026-12-13); the cardigan is still a guess.
  */
 import * as THREE from 'three'
 
-const MOOMOO_LOOK = { hair: '#d9d4e6', hairShade: '#b3abc6', cardigan: '#c2185b', skirt: '#4a4f73', skin: '#f1c7a5', glasses: '#3a2a2a' }
+const MOOMOO_LOOK = { hair: '#aaa6a1', hairShade: '#76726d', brown: '#4a3324', cardigan: '#c2185b', skirt: '#4a4f73', skin: '#f1c7a5', glasses: '#3a2a2a' }
 
 export interface MoomooRig {
   root: THREE.Group
@@ -82,11 +82,12 @@ export function buildMoomoo(): MoomooRig {
   }
   curls.push([0, 0.26, -0.02, 0.11], [0.08, 0.24, 0.07, 0.09], [-0.09, 0.24, 0.06, 0.09])
   const curlMesh = new THREE.InstancedMesh(geo(new THREE.IcosahedronGeometry(1, 2)), mat('#ffffff', 0.95), curls.length)
-  const m4 = new THREE.Matrix4(), c = new THREE.Color(), top = new THREE.Color(MOOMOO_LOOK.hair), shade = new THREE.Color(MOOMOO_LOOK.hairShade)
+  const m4 = new THREE.Matrix4(), c = new THREE.Color(), top = new THREE.Color(MOOMOO_LOOK.hair), shade = new THREE.Color(MOOMOO_LOOK.hairShade), brown = new THREE.Color(MOOMOO_LOOK.brown)
   curls.forEach(([x, y, z, s], i) => {
     m4.makeScale(s, s, s).setPosition(x, y, z)
     curlMesh.setMatrixAt(i, m4)
-    curlMesh.setColorAt(i, c.copy(shade).lerp(top, Math.min(1, y / 0.24)))
+    // About one curl in six is dark brown; the rest gray, lighter on top.
+    curlMesh.setColorAt(i, i % 6 === 2 ? c.copy(brown) : c.copy(shade).lerp(top, Math.min(1, y / 0.24)))
   })
   curlMesh.castShadow = true
   head.add(curlMesh)
