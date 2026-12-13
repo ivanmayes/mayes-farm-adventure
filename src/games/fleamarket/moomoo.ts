@@ -6,7 +6,7 @@
  */
 import * as THREE from 'three'
 
-export const MOOMOO_LOOK = { hair: '#d9d4e6', hairShade: '#b3abc6', cardigan: '#c2185b', skirt: '#4a4f73', skin: '#f1c7a5', glasses: '#3a2a2a' }
+const MOOMOO_LOOK = { hair: '#d9d4e6', hairShade: '#b3abc6', cardigan: '#c2185b', skirt: '#4a4f73', skin: '#f1c7a5', glasses: '#3a2a2a' }
 
 export interface MoomooRig {
   root: THREE.Group

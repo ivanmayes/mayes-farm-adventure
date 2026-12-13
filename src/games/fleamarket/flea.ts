@@ -19,14 +19,14 @@ import { flea } from './state'
 import { askHint, dropHint } from './hint'
 
 export const FLEA_ID = 'flea-market'
-export const ORDERS = 3
+const ORDERS = 3
 /**
  * Seconds for the whole Market Day per level (Little has no clock). A perfect run needs about
  * 260 presses on Normal and 530 on Pro (tools/check-fleamarket.ts counts them), so these leave time to think.
  */
-export const CLOCK: Record<LevelId, number | undefined> = { little: undefined, normal: 300, pro: 480 }
+const CLOCK: Record<LevelId, number | undefined> = { little: undefined, normal: 300, pro: 480 }
 /** The hint is for Little and Normal; Pro works it out alone. */
-export const HINTS: Record<LevelId, boolean> = { little: true, normal: true, pro: false }
+const HINTS: Record<LevelId, boolean> = { little: true, normal: true, pro: false }
 /** States the hint may search before it gives up. */
 const HINT_CAP = 1_000_000
 /** Seconds of SOLD before the next order comes in. */
@@ -57,7 +57,7 @@ export const FLEA_DIFFICULTY: Difficulty = {
   },
 }
 
-export const FLEA_CONTROLS: GameControl[] = [
+const FLEA_CONTROLS: GameControl[] = [
   { key: 'WASD / arrows', pad: 'Left stick', label: 'walk, push' },
   { key: 'Space', pad: 'A', label: 'grab / let go' },
   { key: 'Z or X', pad: 'X', label: 'undo (free)' },
@@ -74,6 +74,12 @@ const ladder = pitchLadder(10)
 /** Held direction and its repeat timer. */
 const held = { dx: 0, dy: 0, t: 0 }
 
+/** Take the hint off the board and forget any question still being thought about. */
+function clearHint() {
+  flea.hint = null
+  dropHint()
+}
+
 /** Three rooms for the day, no repeats (in test mode the first three, in order). */
 function pickRooms(lv: LevelId): Room[] {
   const pile = [...ROOMS[lv]]
@@ -84,8 +90,7 @@ function pickRooms(lv: LevelId): Room[] {
 function startOrder(fr: FleaRun, k: number) {
   flea.order = k
   flea.session = new FleaSession(fr.rooms[k])
-  flea.hint = null
-  dropHint()
+  clearHint()
   flea.wobble = fr.rooms[k].pieces.map(() => 0)
   flea.soldPause = 0
   ladder.miss()
@@ -145,8 +150,7 @@ function play(s: FleaSession, fr: FleaRun, run: Run) {
         sfx.squeak(ladder.next())
         const w = pieceWorld(s, e.piece)
         juice.dust(w.x, y, w.z, 3 + size * 2, '#b59a76', 0.9, 0.1 + 0.03 * size)
-        flea.hint = null
-        dropHint()
+        clearHint()
         break
       }
       case 'bonk':
@@ -158,8 +162,7 @@ function play(s: FleaSession, fr: FleaRun, run: Run) {
       case 'grab': sfx.pickup(); break
       case 'hands': sfx.whoosh(0.25); break
       case 'release': sfx.pop(); break
-      case 'undo': sfx.whoosh(0.35); ladder.miss(); flea.hint = null; dropHint(); break
-      case 'walk': break
+      case 'undo': sfx.whoosh(0.35); ladder.miss(); clearHint(); break
       case 'sold': {
         const par = s.room.par
         const coins = orderCoins(s.moves, par)
@@ -204,7 +207,7 @@ function onTick(run: Run, dt: number) {
   const a = frameInput.actions
   if (a.has('jump')) s.toggleGrab()
   if (a.has('toggleWalk') || a.has('toggleCrouch') || a.has('driveMode')) s.undo()
-  if (a.has('lastGate')) { s.restart(); flea.hint = null; dropHint(); ladder.miss(); shout('Order started again') }
+  if (a.has('lastGate')) { s.restart(); clearHint(); ladder.miss(); shout('Order started again') }
   if (a.has('toggleFly') && !a.has('doubleTap')) {
     if (!HINTS[flea.level]) shout('No hints on Pro!')
     else {
@@ -243,10 +246,9 @@ function statusLine() {
 }
 
 function onEnd() {
-  dropHint()
+  clearHint()
   flea.active = false
   flea.session = null
-  flea.hint = null
   flea.soldPause = 0
   held.dx = held.dy = 0
 }

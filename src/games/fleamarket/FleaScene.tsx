@@ -30,12 +30,13 @@ const LOOK: Record<ShapeId, { h: number; body: string; top: string; trim: string
   sofaJ: { h: 0.7, body: '#8a5fb0', top: '#b38dd6', trim: '#5f3f85' },
   piano: { h: 1.05, body: '#2b2a30', top: '#46454d', trim: '#f4f1e8' },
 }
-const TREASURE = { body: '#e0a526', top: '#ffd45c', glow: '#ffb300' }
+const TREASURE = { body: '#e0a526', top: '#ffd45c' }
 /** Board group sits on the floor, just over the floor mesh. */
 const LIFT = 0.075
 const UP = new THREE.Vector3(0, 1, 0)
+const arrowDir = new THREE.Vector3()
 
-interface PieceView { g: THREE.Group; shown: THREE.Vector2; gone: number }
+interface PieceView { g: THREE.Group; tag: THREE.Object3D | null; shown: THREE.Vector2; gone: number }
 
 /** A piece's group: one block per square, bridged to its neighbours, lid on top, a few details. */
 function buildPiece(s: ShapeId, treasure: boolean, mats: Map<string, THREE.Material>, geos: THREE.BufferGeometry[]) {
@@ -85,13 +86,11 @@ function buildPiece(s: ShapeId, treasure: boolean, mats: Map<string, THREE.Mater
     }
   }
   if (treasure) {
-    // A price tag on a string, and a soft light so it glows on the floor.
+    // A price tag on a string.
     const tag = new THREE.Mesh(box(0.32, 0.02, 0.2), mat('#fff6d8', 0.4))
     tag.name = 'tag'
     tag.position.set(0, h + 0.5, 0)
-    const light = new THREE.PointLight(TREASURE.glow, 2.5, 3.5, 2)
-    light.position.set(0, h + 0.4, 0)
-    g.add(tag, light)
+    g.add(tag)
   }
   g.traverse((o) => { if ((o as THREE.Mesh).isMesh) { o.castShadow = true; o.receiveShadow = true } })
   return g
@@ -142,11 +141,10 @@ export function FleaScene({ hm }: { hm: Heightmap }) {
     ring.rotation.x = -Math.PI / 2
     ring.position.y = 0.02
     const arrow = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.45, 12), new THREE.MeshBasicMaterial({ color: '#7cf0ff' }))
-    arrow.name = 'arrow'
     arrow.position.y = 1.7
     g.add(ring, arrow)
     g.visible = false
-    return g
+    return { g, arrow }
   }, [])
   // A warm work light over the board, so the furniture's colours read inside the shed.
   const lamp = useMemo(() => new THREE.PointLight('#fff1d6', 28, 16, 1.6), [])
@@ -160,15 +158,15 @@ export function FleaScene({ hm }: { hm: Heightmap }) {
     moo: new THREE.Vector2(),
     step: 0,
     reach: 0,
-    cam: { on: false, near: 0.5, pos: new THREE.Vector3(), look: new THREE.Vector3(), target: new THREE.Vector3(), tmp: new THREE.Vector3() },
+    cam: { on: false, near: 0.5, pos: new THREE.Vector3(), look: new THREE.Vector3(), target: new THREE.Vector3() },
   }), [])
 
   useEffect(() => {
-    board.add(view.room, moo.root, hintMark, lamp)
+    board.add(view.room, moo.root, hintMark.g, lamp)
     return () => {
       clearRoom()
       moo.dispose()
-      hintMark.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { m.geometry.dispose(); (m.material as THREE.Material).dispose() } })
+      hintMark.g.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { m.geometry.dispose(); (m.material as THREE.Material).dispose() } })
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
@@ -191,7 +189,7 @@ export function FleaScene({ hm }: { hm: Heightmap }) {
     view.pieces = s.pieces.map((p, i) => {
       const g = buildPiece(p.s, i === 0, view.pieceMats, view.geos)
       view.room.add(g)
-      return { g, shown: new THREE.Vector2(p.x, p.y), gone: 0 }
+      return { g, tag: g.getObjectByName('tag') ?? null, shown: new THREE.Vector2(p.x, p.y), gone: 0 }
     })
     view.moo.set(s.moo.x, s.moo.y)
   }
@@ -236,10 +234,7 @@ export function FleaScene({ hm }: { hm: Heightmap }) {
       v.g.rotation.y = w > 0 ? Math.sin(w * 60) * 0.05 * (w / 0.35) : 0
       v.g.scale.setScalar(1 - v.gone * 0.9)
       v.g.visible = v.gone < 1
-      if (i === 0) {
-        const tag = v.g.getObjectByName('tag')
-        if (tag) { tag.rotation.z = Math.sin(t * 2.4) * 0.25; tag.position.y = 1.4 + Math.sin(t * 3) * 0.05 }
-      }
+      if (v.tag) { v.tag.rotation.z = Math.sin(t * 2.4) * 0.25; v.tag.position.y = 1.4 + Math.sin(t * 3) * 0.05 }
     })
 
     // Moomoo walks square to square, faces where she last stepped, reaches out when holding.
@@ -263,13 +258,13 @@ export function FleaScene({ hm }: { hm: Heightmap }) {
 
     // Hint: a ring where to stand and an arrow the way to go.
     const h = flea.hint
-    hintMark.visible = !!h
+    hintMark.g.visible = !!h
     if (h) {
       const hl = cellLocal(H, h.stand.x, h.stand.y)
-      hintMark.position.set(hl.u, 0, hl.v)
-      const arrow = hintMark.getObjectByName('arrow')!
+      hintMark.g.position.set(hl.u, 0, hl.v)
+      const { arrow } = hintMark
       // The cone's tip (+y) turns to point along the move: board (dx, dy) is local (u, v) = (dy, -dx).
-      arrow.quaternion.setFromUnitVectors(UP, view.cam.tmp.set(h.dy, 0, -h.dx))
+      arrow.quaternion.setFromUnitVectors(UP, arrowDir.set(h.dy, 0, -h.dx))
       arrow.position.y = 1.7 + Math.sin(t * 5) * 0.08
     }
 
