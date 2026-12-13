@@ -216,8 +216,32 @@ tick(60 * 4)
   const hint = flea.hint
   frameInput.actions.add('doubleTap'); press('toggleFly')
   check(flea.hint === hint, 'a double tap of Space (which also sends fly) does not count as a hint press')
-  press('lastGate')
-  check(s.moves === 0 && s.moo.x === mooStart(s.room).x, 'Backspace starts the order again')
+  botMove(s)
+  frameInput.letGo = true
+  tick(20)
+  check(s.moves > 0, 'a short press of Backspace does nothing')
+  tick(40)
+  frameInput.letGo = false
+  tick(1)
+  check(s.moves === 0 && s.moo.x === mooStart(s.room).x, 'holding Backspace starts the order again')
+  // On a controller: the D-pad walks one square per press, D-pad down doesn't restart, holding B does.
+  frameInput.gamepad = true
+  const [ex, ey] = R.DIRS.find(([ddx, ddy]) => s.inside(s.moo.x + ddx, s.moo.y + ddy) && s.pieceAt(s.moo.x + ddx, s.moo.y + ddy) < 0)!
+  const pad = ey < 0 ? 'emote1' : ey > 0 ? 'animalPicker' : ex < 0 ? 'emote2' : 'emote3'
+  const sx = s.moo.x, sy = s.moo.y
+  if (pad === 'animalPicker') frameInput.actions.add('lastGate')
+  press(pad)
+  check(s.moo.x === sx + ex && s.moo.y === sy + ey, `the D-pad walks Moomoo one square (${pad})`)
+  botMove(s)
+  const m1 = s.moves
+  frameInput.actions.add('animalPicker'); press('lastGate')
+  check(m1 > 0 && s.moves >= m1, 'D-pad down on a pad does not start the order again')
+  frameInput.letGo = true // pad B held
+  tick(60)
+  frameInput.letGo = false
+  tick(1)
+  check(s.moves === 0, 'holding pad B starts the order again')
+  frameInput.gamepad = false
 }
 A.quitActivity()
 check(!A.activeRun() && !flea.active, 'R quits and the board goes away')

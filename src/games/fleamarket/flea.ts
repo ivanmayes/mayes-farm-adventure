@@ -34,6 +34,8 @@ const SOLD_PAUSE = 2.2
 /** Holding a direction: first repeat after this, then every REPEAT seconds. */
 const HOLD = 0.3
 const REPEAT = 0.17
+/** Seconds to hold Backspace / B to start the order again. */
+const RESTART_HOLD = 0.8
 
 const LEVEL_ORDER: LevelId[] = ['little', 'normal', 'pro']
 const LEVEL_NAMES: Record<LevelId, string> = { little: 'Little', normal: 'Normal', pro: 'Pro' }
@@ -58,11 +60,11 @@ export const FLEA_DIFFICULTY: Difficulty = {
 }
 
 const FLEA_CONTROLS: GameControl[] = [
-  { key: 'WASD / arrows', pad: 'Left stick', label: 'walk, push' },
+  { key: 'WASD / arrows', pad: 'Left stick or D-pad', label: 'walk, push' },
   { key: 'Space', pad: 'A', label: 'grab / let go' },
   { key: 'Z or X', pad: 'X', label: 'undo (free)' },
   { key: 'F', pad: 'Y', label: 'hint' },
-  { key: 'Backspace', pad: 'D-pad down', label: 'start order again' },
+  { key: 'Hold Backspace', pad: 'Hold B', label: 'start order again' },
 ]
 
 /** One sold (or unsold) order, for the results card. */
@@ -72,7 +74,7 @@ interface FleaRun { rooms: Room[]; orders: OrderResult[]; coins: number; bonus: 
 /** Each slide in a row (no bonk, no undo) plays one note higher. */
 const ladder = pitchLadder(10)
 /** Held direction and its repeat timer. */
-const held = { dx: 0, dy: 0, t: 0 }
+const held = { dx: 0, dy: 0, t: 0, restart: 0 }
 
 /** Take the hint off the board and forget any question still being thought about. */
 function clearHint() {
@@ -114,6 +116,19 @@ function heldDir(): [number, number] {
   const { moveX: x, moveY: y } = frameInput
   if (Math.max(Math.abs(x), Math.abs(y)) < 0.5) return [0, 0]
   return Math.abs(x) >= Math.abs(y) ? [Math.sign(x), 0] : [0, -Math.sign(y)]
+}
+
+/**
+ * A D-pad press on a controller: one square. The pad's D-pad sends actions, not movement
+ * (up emote1, down animalPicker, left emote2, right emote3 in controls/input.ts).
+ */
+function dpadStep(a: ReadonlySet<string>): [number, number] | null {
+  if (!frameInput.gamepad) return null
+  if (a.has('emote1')) return [0, -1]
+  if (a.has('animalPicker')) return [0, 1]
+  if (a.has('emote2')) return [-1, 0]
+  if (a.has('emote3')) return [1, 0]
+  return null
 }
 
 /** A step on a fresh press, then repeats while the direction is held. */
@@ -207,7 +222,11 @@ function onTick(run: Run, dt: number) {
   const a = frameInput.actions
   if (a.has('jump')) s.toggleGrab()
   if (a.has('toggleWalk') || a.has('toggleCrouch') || a.has('driveMode')) s.undo()
-  if (a.has('lastGate')) { s.restart(); clearHint(); ladder.miss(); shout('Order started again') }
+  // Hold Backspace / pad B to start the order again (a hold, so a stray press can't wipe it).
+  if (frameInput.letGo) {
+    held.restart += dt
+    if (held.restart >= RESTART_HOLD) { held.restart = -Infinity; s.restart(); clearHint(); ladder.miss(); shout('Order started again') }
+  } else held.restart = 0
   if (a.has('toggleFly') && !a.has('doubleTap')) {
     if (!HINTS[flea.level]) shout('No hints on Pro!')
     else {
@@ -219,7 +238,7 @@ function onTick(run: Run, dt: number) {
       })
     }
   }
-  const step = stepFromInput(dt)
+  const step = dpadStep(a) ?? stepFromInput(dt)
   if (step) s.step(step[0], step[1])
   play(s, fr, run)
   setStatus(statusLine())

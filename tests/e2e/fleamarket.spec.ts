@@ -126,3 +126,81 @@ test("Moomoo's Flea Market: card with three levels, a hinted slide, undo, quit b
   expect(d).toBeGreaterThan(1.6)
   expect(d).toBeLessThan(5)
 })
+
+/** A fake standard-mapping controller in place of navigator.getGamepads (as in pause.spec.ts). */
+const BTN = { A: 0, B: 1, X: 2, Y: 3, UP: 12, DOWN: 13, LEFT: 14, RIGHT: 15 }
+async function installPad(page: Page) {
+  await page.addInitScript(() => {
+    const buttons = Array.from({ length: 17 }, () => ({ pressed: false, touched: false, value: 0 }))
+    const pad = { id: 'Test pad (STANDARD GAMEPAD)', index: 0, connected: true, mapping: 'standard', timestamp: 0, axes: [0, 0, 0, 0], buttons }
+    ;(window as unknown as { __pad: typeof pad }).__pad = pad
+    Object.defineProperty(navigator, 'getGamepads', { value: () => [pad, null, null, null] })
+  })
+}
+async function tap(page: Page, button: number) {
+  const set = (on: boolean) => page.evaluate(([b, v]) => {
+    const p = (window as unknown as { __pad: { buttons: { pressed: boolean; value: number }[] } }).__pad
+    p.buttons[b as number].pressed = !!v
+    p.buttons[b as number].value = v ? 1 : 0
+  }, [button, on ? 1 : 0])
+  await set(true)
+  await advance(page, 60)
+  await set(false)
+  await advance(page, 120)
+}
+const DPAD: Record<string, number> = { '1,0': BTN.RIGHT, '-1,0': BTN.LEFT, '0,1': BTN.DOWN, '0,-1': BTN.UP }
+
+test("Moomoo's Flea Market on a controller: A starts, D-pad walks, A grabs, X undoes, Y hints, hold B restarts", async ({ page }) => {
+  test.setTimeout(300_000)
+  await installPad(page)
+  await openAt(page, RING.x, RING.z, 270)
+  await advance(page, 500)
+  await tap(page, BTN.Y) // Y is interact (E) on a pad: opens the card
+  await advance(page, 200)
+  const card = page.locator('.minigame-card')
+  await expect(card).toBeVisible()
+  await card.locator('[role=radio]', { hasText: 'Little' }).click()
+  await advance(page, 100)
+  await tap(page, BTN.A)
+  await advance(page, 3500)
+  let s = await read(page)
+  expect(s.games.running?.id).toBe('flea-market')
+  await expect(page.locator('.minigame-keys')).toContainText(/D-pad/)
+
+  // Y: the hint. Walk there with the D-pad and make the move.
+  await tap(page, BTN.Y)
+  for (let i = 0; i < 50 && !s.flea?.hint; i++) { await advance(page, 100); await page.waitForTimeout(100); s = await read(page) }
+  const h = s.flea!.hint!
+  expect(h).toBeTruthy()
+  for (const [dx, dy] of path(s.flea!, h.stand.x, h.stand.y)) await tap(page, DPAD[`${dx},${dy}`])
+  s = await read(page)
+  expect([s.flea!.moo.x, s.flea!.moo.y]).toEqual([h.stand.x, h.stand.y])
+  if (h.how !== 'push') {
+    await tap(page, BTN.A)
+    s = await read(page)
+    if (s.flea!.grab !== h.piece) {
+      const to = [[1, 0], [-1, 0], [0, 1], [0, -1]].find(([dx, dy]) => pieceAt(s.flea!, s.flea!.moo.x + dx, s.flea!.moo.y + dy) === h.piece)!
+      await tap(page, DPAD[`${to[0]},${to[1]}`])
+    }
+    s = await read(page)
+    expect(s.flea!.grab).toBe(h.piece)
+  }
+  await tap(page, DPAD[`${h.dx},${h.dy}`])
+  s = await read(page)
+  expect(s.flea!.moves).toBe(1)
+  expect(s.games.running).not.toBeNull()
+
+  await tap(page, BTN.X)
+  s = await read(page)
+  expect(s.flea!.moves).toBe(0)
+
+  // Make the move again, then B starts the order over.
+  await tap(page, DPAD[`${h.dx},${h.dy}`])
+  await page.evaluate((b) => { const p = (window as unknown as { __pad: { buttons: { pressed: boolean; value: number }[] } }).__pad; p.buttons[b].pressed = true; p.buttons[b].value = 1 }, BTN.B)
+  await advance(page, 1200)
+  await page.evaluate((b) => { const p = (window as unknown as { __pad: { buttons: { pressed: boolean; value: number }[] } }).__pad; p.buttons[b].pressed = false; p.buttons[b].value = 0 }, BTN.B)
+  await advance(page, 200)
+  s = await read(page)
+  expect(s.flea!.moves).toBe(0)
+  expect(s.games.running?.id).toBe('flea-market')
+})

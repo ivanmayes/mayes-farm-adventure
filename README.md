@@ -166,9 +166,9 @@ hay out of the bed. `npm run check:whack` plays whole rounds headless (bot and k
 
 **Moomoo's Flea Market** (`src/games/fleamarket/`): a furniture sliding puzzle on the workshop floor,
 started from the ring outside its roll-up door (-84.6, -535.9). You play as Moomoo, the kids' grandmother, seen from
-above: WASD / arrows / left stick walk her square by square and walking into furniture pushes it; Space / pad A grabs
+above: WASD / arrows / left stick / D-pad walk her square by square and walking into furniture pushes it; Space / pad A grabs
 (walk away to pull, sideways to slide it along, step toward another piece to move your grip); Z / X / pad X undo
-for free; F / pad Y shows a hint (Little and Normal); Backspace / D-pad down starts the order again. Pieces are
+for free; F / pad Y shows a hint (Little and Normal); hold Backspace / pad B to start the order again. Pieces are
 fixed shapes that never turn; get the glowing treasure out of the door. Three orders make a Market Day: 100 coins
 an order, 2 less per move over par, plus a coin per second left on Normal and Pro. Levels: Little (5 x 5, no clock),
 Normal (6 x 6, corner sofas, 5 min), Pro (7 x 6, piano, no hints, 8 min). The rules and the solver are pure
