@@ -48,7 +48,10 @@ the address) plays exactly as before. `?test` pages stay alone unless the URL al
 - A vehicle that goes home after a race (or is towed) moves only on the device that did it,
   until someone drives it.
 - Bests, medals and score boards stay on each device.
-- Mini games other than the race courses and the drone time trials are single player.
+- Mini games other than the race courses, the drone time trials and Cross the Creek are single
+  player. Cross the Creek races side by side: the lobby's slot is your lane of stones
+  (`creekLane` in `src/games/creek/creek.ts`); each device runs its own crossing and the others
+  show as their characters hopping their lanes (with a splash when they fall in).
 
 ## Making another game multiplayer (checklist)
 

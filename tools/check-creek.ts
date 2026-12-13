@@ -96,6 +96,30 @@ for (const lv of LEVELS) {
   }
 }
 
+// ---- Side by side: a lane of stones per racer ----
+for (const lv of LEVELS) {
+  const lanes = Array.from({ length: C.MAX_LANES }, (_, k) => courseFor(lv, k))
+  let closest = Infinity, dry = 0, small = 0
+  for (const c of lanes.slice(1)) for (const st of c.stones) {
+    for (const o of lanes) if (o !== c) for (const ot of o.stones) closest = Math.min(closest, C.gap(st, ot) - st.r - ot.r)
+    if (!st.checkpoint) { small++; if (!Number.isFinite(waterLevelAt(st.x, st.z))) dry++ }
+  }
+  check(closest > 0.8 && dry <= small * 0.25 && lanes.every((c, k) => c.lane === k && c.stones.length === lanes[0].stones.length),
+    `${lv}: ${C.MAX_LANES} lanes side by side, ${closest.toFixed(1)} m between lanes, ${small - dry} of ${small} extra small stones in the water`)
+  const ford = layout.paths.find((p) => p.id === 'west-ford')!
+  const dFord = Math.min(...lanes.flatMap((c) => c.stones.flatMap((st) => ford.points.map(([x, z]) => Math.hypot(x - st.x, z - st.z)))))
+  check(dFord > 8, `${lv}: every lane keeps clear of the west ford (${dFord.toFixed(1)} m)`)
+}
+{
+  // A lane crossing plays like the usual one.
+  const s = X.newCross(courseFor('walker', 2), 3)
+  s.locked = false
+  const input = bot(s, 1)
+  let t = 0
+  while (s.phase !== 'done' && t < 120) { X.stepCross(s, dt, input()); t += dt }
+  check(s.phase === 'done', `walker lane 2: a good player crosses (${t.toFixed(1)} s)`)
+}
+
 // ---- Balance ----
 {
   const run = (kind: (typeof B.STONES extends Record<infer K, unknown> ? K : never), level: (typeof LEVELS)[number], lean: (bal: ReturnType<typeof B.newBalance>) => number, secs: number, seed = 5) => {

@@ -146,6 +146,18 @@ check('lobby: join window, one start time, ride clash goes on foot, placings and
   assert.equal(r.last('p1', 'lobby')!.lobby.done, true)
 })
 
+check('lobby: creek crossers never clash (a lane each), slots in join order', () => {
+  const r = makeRoom()
+  r.join('p1', 'cora')
+  r.join('p2', 'roland')
+  r.join('p3', 'amirah')
+  r.room.handle('p1', { k: 'lobby-open', activity: 'creek', kind: 'race', level: 'walker', ride: 'creek-cross' })
+  const l = [...r.room.lobbies.values()][0]
+  r.room.handle('p2', { k: 'lobby-join', lobby: l.id, ride: 'creek-cross' })
+  r.room.handle('p3', { k: 'lobby-join', lobby: l.id, ride: 'creek-cross' })
+  assert.deepEqual(l.racers.map((x) => [x.ride, x.slot]), [['creek-cross', 0], ['creek-cross', 1], ['creek-cross', 2]])
+})
+
 check('lobby: drones never clash; alone, the window closes at once; leaving counts as quitting', () => {
   const r = makeRoom()
   r.join('p1', 'cora')

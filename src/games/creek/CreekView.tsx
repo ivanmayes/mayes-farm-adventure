@@ -21,6 +21,10 @@ import { activeRun } from '../activities'
 import { useModel } from '../../scene/useModel'
 import { ghostAt, useCreekGhost } from './ghost'
 import { useCourseParts } from '../courseModel'
+import { useNet } from '../../net/roster'
+import { remotes } from '../../net/remotes'
+import { fx } from '../fx'
+import { CENTRE, MAX_LANES } from './course'
 
 export const CREEK_KIT_URL = '/models/props/creek.glb'
 
@@ -259,18 +263,54 @@ function GhostKid() {
   )
 }
 
+/** How many lanes of stones a side-by-side race needs (the creek lobby you're in), else 1. */
+function useLanes() {
+  return useNet((n) => {
+    const l = Object.values(n.lobbies).find((x) => !x.done && x.activity === 'creek' && x.racers.some((r) => r.id === n.me))
+    return l ? Math.min(MAX_LANES, Math.max(1, l.racers.length)) : 1
+  })
+}
+
+/** Someone else racing beside you falls in: you see their splash too. */
+function RemoteSplashes({ water }: { water: number }) {
+  const lastY = useMemo(() => new Map<string, number>(), [])
+  useFrame(() => {
+    for (const [id, buf] of remotes) {
+      const p = buf.newest?.p
+      if (!p || Math.hypot(p[0] - CENTRE.x, p[2] - CENTRE.z) > 20) { lastY.delete(id); continue }
+      const was = lastY.get(id)
+      lastY.set(id, p[1])
+      if (was !== undefined && was > water - 0.3 && p[1] <= water - 0.3) {
+        fx.splash(p[0], water, p[2], 1)
+        juice.drops(p[0], water, p[2], 14, 2.4, 4)
+        juice.ring(p[0], water + 0.02, p[2], 1.4, '#e9fbff')
+      }
+    }
+  })
+  return null
+}
+
 export function CreekView({ hm }: { hm: Heightmap }) {
   const ghost = useCreekGhost((s) => !!s.ghost)
+  const lanes = useLanes()
   const version = useCreekReady((s) => s.version)
   const level = useCreekLevel((s) => s.level)
   const mats = useStoneParts()
   const kit = useModel(CREEK_KIT_URL)
   // Show the stones of the level being played, or the one the card is on.
   const course = useMemo(() => (version ? courseFor(activeRun()?.spec.id.startsWith('creek-') && crosser.state ? crosser.state.level : creekLevel()) : null), [version, level])
+  // A side-by-side race: every racer's lane, yours included (crosser.state's course).
+  const laneCourses = useMemo(() => {
+    if (!course || lanes < 2) return []
+    const mine = crosser.state?.course
+    return Array.from({ length: lanes }, (_, k) => (mine && mine.lane === k ? mine : courseFor(course.level, k))).filter((c) => c !== course)
+  }, [course, lanes, version])
   if (!course) return null
   return (
     <group>
       <Stones course={course} mats={mats} kit={kit} />
+      {laneCourses.map((c) => <Stones key={c.lane} course={c} mats={mats} kit={kit} />)}
+      {lanes > 1 && <RemoteSplashes water={course.water} />}
       <Bell hm={hm} kit={kit} />
       {ghost && <GhostKid />}
     </group>
