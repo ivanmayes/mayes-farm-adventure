@@ -149,7 +149,7 @@ export function FleaScene({ hm }: { hm: Heightmap }) {
     return g
   }, [])
   // A warm work light over the board, so the furniture's colours read inside the shed.
-  const lamp = useMemo(() => new THREE.PointLight('#fff1d6', 40, 16, 1.6), [])
+  const lamp = useMemo(() => new THREE.PointLight('#fff1d6', 28, 16, 1.6), [])
   const view = useMemo(() => ({
     session: null as FleaSession | null,
     pieces: [] as PieceView[],

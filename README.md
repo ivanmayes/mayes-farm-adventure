@@ -171,7 +171,7 @@ above: WASD / arrows / left stick walk her square by square and walking into fur
 for free; F / pad Y shows a hint (Little and Normal); Backspace / D-pad down starts the order again. Pieces are
 fixed shapes that never turn; get the glowing treasure out of the door. Three orders make a Market Day: 100 coins
 an order, 2 less per move over par, plus a coin per second left on Normal and Pro. Levels: Little (5 x 5, no clock),
-Normal (6 x 6, corner sofas, 4 min), Pro (7 x 6, piano, no hints, 4 min). The rules and the solver are pure
+Normal (6 x 6, corner sofas, 5 min), Pro (7 x 6, piano, no hints, 8 min). The rules and the solver are pure
 (`rules.ts`); the rooms in `levels.ts` come from `npm run gen:fleamarket` and every par is proved by the solver
 under Moomoo's own moves. `npm run check:fleamarket` re-proves them and has a bot win each room in exactly par;
 `tests/e2e/fleamarket.spec.ts` plays it in the browser.

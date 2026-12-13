@@ -79,9 +79,9 @@ test("Moomoo's Flea Market: card with three levels, a hinted slide, undo, quit b
   await page.screenshot({ path: 'test-results/flea-board.png' })
 
   // F shows the hint: where to stand and which way to go. Walk there with WASD and make the move.
+  // (Moomoo thinks in a worker, on real time: wait for her answer.)
   await page.keyboard.press('KeyF')
-  await advance(page, 200)
-  s = await read(page)
+  for (let i = 0; i < 50 && !s.flea?.hint; i++) { await advance(page, 100); await page.waitForTimeout(100); s = await read(page) }
   const h = s.flea!.hint!
   expect(h).toBeTruthy()
   await page.screenshot({ path: 'test-results/flea-hint.png' })
